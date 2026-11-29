@@ -3,6 +3,7 @@ extends RefCounted
 
 const Law := preload("res://scripts/law_network.gd")
 const Economy := preload("res://scripts/port_economy.gd")
+const Freight := preload("res://scripts/npc_freight.gd")
 const EMERGENCY_FUEL := 6.0
 const TRANSFER_RANGE := 260.0
 
@@ -91,7 +92,7 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 			var motion: Vector3 = contact.velocity
 			var reply := "Принимаю только опознавательные запросы." if contact.get("hostile", false) else "Могу передать координаты порта."
 			var shipment: Dictionary = contact.get("freight", {})
-			if shipment.get("planetary", false):
+			if shipment.get("planetary", false) or shipment.get("id", "") == Freight.LUNAR_ROUTE_ID:
 				var cargo := "%s · %d ед." % [Economy.good_name(shipment.good), shipment.amount] if shipment.amount > 0 else "Трюм пуст."
 				reply = "Пункт назначения «%s». %s" % [sim.target_name(int(shipment.destination)), cargo]
 			return _response("comms_report", "«%s». Скорость %.0f м/с, корпус %.0f%%. %s" % [
@@ -118,7 +119,7 @@ static func _contact(sim: RefCounted, id: String) -> Dictionary:
 
 static func _route_port(sim: RefCounted, contact: Dictionary) -> int:
 	var shipment: Dictionary = contact.get("freight", {})
-	if shipment.get("planetary", false):
+	if shipment.get("planetary", false) or shipment.get("id", "") == Freight.LUNAR_ROUTE_ID:
 		var destination := int(shipment.destination)
 		if destination not in [sim.docked, sim.landed_site] and destination in sim.local_ports():
 			return destination

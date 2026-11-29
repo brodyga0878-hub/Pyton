@@ -13,6 +13,12 @@ const LUNAR_ISSUER := 1
 const LUNAR_SYSTEM := 921125
 const LUNAR_SITE := 1763553945
 const LUNAR_SAVE := "user://reconnaissance-lunar-test.json"
+const LUNAR_FREIGHT_ID := "freighter-frontier-921125"
+const LUNAR_FIRST_DEPARTURE := 28.0
+const LUNAR_FIRST_ARRIVAL := 78.0
+const LUNAR_RETURN_DEPARTURE := 94.0
+const LUNAR_RETURN_ARRIVAL := 144.0
+const EVENT_MARGIN := 0.01
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -255,6 +261,9 @@ func _test_lunar_commission(flight: Flight) -> void:
 	var first := {"ore": 4, "circuits": 2}
 	var second := {"ice": 6, "crystal": 2}
 	var offer := flight.lunar_status()
+	_check(not flight.freight.frontier_active(LUNAR_SYSTEM) and _lunar_freight(flight, LUNAR_ISSUER).is_empty()
+		and _lunar_freight(flight, port).is_empty(),
+		"Neither market lists Снегирь while Иней exists only as a construction offer")
 	if not _check(offer.phase == "offer" and offer.can_accept and offer.total == 2 and offer.reward == 950
 		and offer.site == port and offer.station == "Иней" and offer.system == LUNAR_SYSTEM
 		and offer.batches == [first, second] and flight.factions.owner(LUNAR_SYSTEM) == -1,
@@ -289,8 +298,9 @@ func _test_lunar_commission(flight: Flight) -> void:
 		return
 	var cold := _lunar_checkpoint(flight)
 	if not _check(cold != null and cold.lunar_status().lot == 1 and cold.lunar_status().phase == "build"
-		and cold.lunar_status().can_deliver and cold.mining.snapshot() == flight.mining.snapshot(),
-		"Checkpoint reload preserves the first shipment, clear working position and remaining cargo"):
+		and cold.lunar_status().can_deliver and cold.mining.snapshot() == flight.mining.snapshot()
+		and not cold.freight.frontier_active(LUNAR_SYSTEM),
+		"Checkpoint reload keeps the first shipment and remaining cargo without scheduling a premature civilian route"):
 		return
 	var supplier := Flight.new()
 	var checkpoint := cold.snapshot()
@@ -301,6 +311,7 @@ func _test_lunar_commission(flight: Flight) -> void:
 			and supplier.lunar_status().can_sponsor and supplier.lunar_action("sponsor")
 			and supplier.planned_route().goal == Catalog.HOME_SYSTEM,
 			"An incomplete second batch consumes nothing and can plot a return to its supplier")
+	var commissioned_at := cold.orbit_time
 	if not _check(cold.lunar_action("deliver") and cold.lunar_status().phase == "active" and cold.lunar_status().lot == 2
 		and cold.mining.ore_hold == 0 and cold.station_operational(port) and port in cold.local_ports()
 		and port in cold.system_dossier(LUNAR_SYSTEM).ports
@@ -308,6 +319,15 @@ func _test_lunar_commission(flight: Flight) -> void:
 		and cold.credits == credits + int(offer.reward) and not cold.lunar_action("deliver"),
 		"The second lot opens Иней, gives jurisdiction to the original sponsor and pays commissioning once"):
 		return
+	var service := _lunar_freight(cold, port)
+	_check(cold.freight.frontier_active(LUNAR_SYSTEM) and not cold.freight.frontier_active(Catalog.HEATHER_SYSTEM)
+		and not cold.freight.frontier_active(Catalog.LIMIT_SYSTEM)
+		and cold.freight.snapshot().frontier_epochs[2] == commissioned_at and not service.is_empty()
+		and service.origin == LUNAR_ISSUER and service.destination == port and service.good == "circuits"
+		and service.amount == 0 and service.visual_phase == "waiting"
+		and is_equal_approx(float(service.departure_eta), LUNAR_FIRST_DEPARTURE)
+		and _lunar_freight(cold, LUNAR_ISSUER) == service,
+		"Commissioning starts the new shuttle immediately at both markets without opening either legacy frontier route")
 	if not _check(cold.lunar_action("dock") and _advance_until(cold, func() -> bool: return cold.docked == port, 170.0)
 		and cold.station_services_available() and cold.ship.hull == 100.0,
 		"The commission's berth action uses the normal approach, clearance and docking at the completed outpost"):
@@ -318,7 +338,101 @@ func _test_lunar_commission(flight: Flight) -> void:
 		and cold.market_quote("ore", "buy", 1).stock == int(ore.stock) - 1 and cold.mining.cargo_amount("ore") == 1,
 		"Trade through the commissioned port's real market and debit its own ore stock"):
 		return
+	_test_lunar_civilian_freight(cold, commissioned_at)
 	_test_lunar_calendar(cold, port)
+
+
+func _test_lunar_civilian_freight(flight: Flight, commissioned_at: float) -> void:
+	var port := Catalog.LUNAR_OUTPOST_PORT
+	var legacy := flight.snapshot()
+	legacy.schema = 68
+	legacy.freight.ships.resize(8)
+	legacy.freight.frontier_epochs.resize(2)
+	var migrated := Flight.new()
+	if _check(migrated.restore(legacy) and migrated.docked == port and migrated.station_operational(port)
+		and migrated.freight.frontier_active(LUNAR_SYSTEM)
+		and migrated.freight.snapshot().frontier_epochs[2] == flight.orbit_time
+		and is_equal_approx(float(_lunar_freight(migrated, port).get("departure_eta", -1.0)), LUNAR_FIRST_DEPARTURE)
+		and migrated.market.snapshot() == flight.market.snapshot(),
+		"A schema 68 commissioned station starts Снегирь at the saved epoch with unchanged market stocks"):
+		var before := migrated.market.stock(LUNAR_ISSUER, "circuits")
+		_advance_lunar_to(migrated, migrated.orbit_time + LUNAR_FIRST_DEPARTURE - EVENT_MARGIN)
+		_check(migrated.market.stock(LUNAR_ISSUER, "circuits") == before
+			and _lunar_freight(migrated, LUNAR_ISSUER).amount == 0,
+			"The migrated service makes no advance withdrawal before its new departure")
+	var civilian := _lunar_checkpoint(flight)
+	if not _check(civilian != null and civilian.orbit_time < commissioned_at + LUNAR_FIRST_DEPARTURE,
+		"Begin the first real scheduled departure from the newly docked construction voyage"):
+		return
+	civilian = _lunar_freight_leg(civilian, LUNAR_ISSUER, port, "circuits",
+		commissioned_at + LUNAR_FIRST_DEPARTURE, commissioned_at + LUNAR_FIRST_ARRIVAL)
+	if civilian != null:
+		_lunar_freight_leg(civilian, port, LUNAR_ISSUER, "optics",
+			commissioned_at + LUNAR_RETURN_DEPARTURE, commissioned_at + LUNAR_RETURN_ARRIVAL)
+
+
+func _lunar_freight_leg(flight: Flight, origin: int, destination: int, good: String, departure: float, arrival: float) -> Flight:
+	_advance_lunar_to(flight, departure - EVENT_MARGIN)
+	var waiting := _lunar_freight(flight, origin)
+	var source := flight.market.stock(origin, good)
+	var receiver := flight.market.stock(destination, good)
+	if not _check(not waiting.is_empty() and "Снегирь" in str(waiting.name)
+		and waiting.origin == origin and waiting.destination == destination and waiting.good == good
+		and not waiting.in_transit and waiting.amount == 0,
+		"At %.2f the %s shipment still waits unloaded at its own port" % [departure, good]):
+		return null
+	_advance_lunar_to(flight, departure + EVENT_MARGIN)
+	var launched := _lunar_freight(flight, origin)
+	var loaded := int(launched.get("amount", 0))
+	if not _check(loaded > 0 and loaded <= 8 and launched.in_transit and launched.visual_phase == "departure"
+		and launched.good == good and flight.market.stock(origin, good) == source - loaded
+		and flight.market.stock(destination, good) == receiver,
+		"Departure takes the bounded %s cargo from its source without changing the receiving warehouse" % good):
+		return null
+	_advance_lunar_to(flight, (departure + arrival) * 0.5)
+	var in_transit := _lunar_freight(flight, destination)
+	var cold := _lunar_checkpoint(flight)
+	if not _check(cold != null and in_transit.visual_phase == "hyperspace" and in_transit.amount == loaded
+		and cold.freight.snapshot() == flight.freight.snapshot() and cold.market.snapshot() == flight.market.snapshot()
+		and _lunar_freight(cold, origin) == in_transit and _lunar_freight(cold, destination) == in_transit,
+		"A cold restart in transit preserves %s, both warehouses and the exact cargo schedule" % good):
+		return null
+	if destination == Catalog.LUNAR_OUTPOST_PORT:
+		_advance_lunar_to(cold, arrival - 6.0)
+		var approaching := _lunar_freight(cold, destination)
+		var visible := false
+		for contact: Dictionary in cold.traffic_contacts():
+			if contact.id == LUNAR_FREIGHT_ID:
+				visible = contact.role == "trader" and contact.position.is_finite() and contact.velocity.is_finite()
+		_check(approaching.visual_phase == "arrival" and approaching.local_port == destination
+			and approaching.amount == loaded and visible, "The loaded shuttle becomes a physical arrival contact at Иней")
+	_advance_lunar_to(cold, arrival - EVENT_MARGIN)
+	var before_unload := cold.market.stock(destination, good)
+	var before_arrival := _lunar_freight(cold, destination)
+	_advance_lunar_to(cold, arrival + EVENT_MARGIN)
+	var delivered := _lunar_freight(cold, destination)
+	if not _check(before_arrival.in_transit and before_arrival.amount == loaded and not delivered.in_transit
+		and delivered.amount == 0 and delivered.last_port == destination and delivered.last_good == good
+		and delivered.last_delivered == loaded and cold.market.stock(destination, good) == before_unload + loaded,
+		"At the scheduled instant %s enters the target warehouse once" % good):
+		return null
+	_advance_lunar_to(cold, arrival + EVENT_MARGIN * 2.0)
+	_check(cold.market.stock(destination, good) == before_unload + loaded
+		and _lunar_freight(cold, origin).last_delivered == loaded,
+		"The next simulation update cannot unload the same %s shipment twice" % good)
+	return cold
+
+
+func _lunar_freight(flight: Flight, port: int) -> Dictionary:
+	for service: Dictionary in flight.freight_status(port):
+		if service.id == LUNAR_FREIGHT_ID:
+			return service
+	return {}
+
+
+func _advance_lunar_to(flight: Flight, epoch: float) -> void:
+	if epoch > flight.orbit_time:
+		flight.update(epoch - flight.orbit_time, Vector2.ZERO, 0.0, false, false)
 
 
 func _test_lunar_calendar(flight: Flight, port: int) -> void:

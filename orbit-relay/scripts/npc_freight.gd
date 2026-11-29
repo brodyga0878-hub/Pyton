@@ -6,8 +6,12 @@ const Economy = preload("res://scripts/port_economy.gd")
 const TRADER_NAMES := ["Торговец «Вектор»", "Торговец «Каскад»"]
 const FIRST_DEPARTURES := [28.0, 62.0]
 const LOCAL_ROUTE_COUNT := 6
-const FRONTIER_SYSTEMS := [Catalog.HEATHER_SYSTEM, Catalog.LIMIT_SYSTEM]
-const FRONTIER_NAMES := ["Шаттл «Перешеек»", "Шаттл «Меридиан»"]
+const LEGACY_FRONTIER_COUNT := 2
+const LEGACY_ROUTE_COUNT := LOCAL_ROUTE_COUNT + LEGACY_FRONTIER_COUNT
+const LUNAR_FRONTIER_SLOT := LEGACY_FRONTIER_COUNT
+const LUNAR_ROUTE_ID := "freighter-frontier-921125"
+const FRONTIER_SYSTEMS := [Catalog.HEATHER_SYSTEM, Catalog.LIMIT_SYSTEM, Catalog.LUNAR_OUTPOST_SYSTEM]
+const FRONTIER_NAMES := ["Шаттл «Перешеек»", "Шаттл «Меридиан»", "Снегирь"]
 const FRONTIER_DEPARTURE := 28.0
 const TRANSIT_SECONDS := 50.0
 const LAYOVER_SECONDS := 16.0
@@ -40,11 +44,12 @@ const ROUTES := [
 	{"ports": [Catalog.FRINGE_SECOND_PORT, Catalog.FRINGE_ARRIVAL_PORT], "goods": ["crystal", "ice"]},
 	{"ports": [Catalog.FRINGE_SECOND_PORT, Catalog.HEATHER_PORT], "goods": ["medical", "ice"]},
 	{"ports": [Catalog.HEATHER_PORT, Catalog.LIMIT_PORT], "goods": ["circuits", "crystal"]},
+	{"ports": [1, Catalog.LUNAR_OUTPOST_PORT], "goods": ["circuits", "optics"]},
 ]
 const SHIP_FIELDS := ["id", "step", "good", "amount", "last_good", "last_delivered"]
 
 var _seed_epoch := 0.0
-var _frontier_epochs: Array[float] = [-1.0, -1.0]
+var _frontier_epochs: Array[float] = [-1.0, -1.0, -1.0]
 var _ships: Array[Dictionary] = []
 var _next_ship := -1
 var _next_epoch := INF
@@ -73,7 +78,7 @@ func can_activate_frontier(system: int, epoch: float) -> bool:
 	var slot := FRONTIER_SYSTEMS.find(system)
 	if slot < 0 or not _valid_epoch(epoch) or epoch < _seed_epoch or _frontier_epochs[slot] >= 0.0:
 		return false
-	return slot == 0 or (_frontier_epochs[slot - 1] >= 0.0 and epoch >= _frontier_epochs[slot - 1])
+	return slot != 1 or (_frontier_epochs[slot - 1] >= 0.0 and epoch >= _frontier_epochs[slot - 1])
 
 
 func activate_frontier(system: int, epoch: float) -> bool:
@@ -85,8 +90,12 @@ func activate_frontier(system: int, epoch: float) -> bool:
 
 
 func frontier_active(system: int) -> bool:
+	return frontier_epoch(system) >= 0.0
+
+
+func frontier_epoch(system: int) -> float:
 	var slot := FRONTIER_SYSTEMS.find(system)
-	return slot >= 0 and _frontier_epochs[slot] >= 0.0
+	return _frontier_epochs[slot] if slot >= 0 else -1.0
 
 
 func activate_planetary(system: int, epoch: float) -> bool:
@@ -140,8 +149,7 @@ func services(system: int, epoch: float) -> Array[Dictionary]:
 	if system >= Catalog.SYSTEM_COUNT:
 		if planetary_active(system) and epoch >= float(_planetary[system].seed_epoch):
 			result.append(_planetary_service(system, epoch))
-		return result
-	if system < Catalog.CORE_SYSTEM_COUNT:
+	elif system < Catalog.CORE_SYSTEM_COUNT:
 		for slot in range(TRADER_NAMES.size()):
 			result.append(_service(system, slot, epoch))
 	for index in range(LOCAL_ROUTE_COUNT, _ships.size()):
@@ -190,7 +198,7 @@ func status_for(port: int, epoch: float) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if not _valid_epoch(epoch):
 		return result
-	if Catalog.is_procedural_port(port):
+	if Catalog.is_procedural_port(port) and port != Catalog.LUNAR_OUTPOST_PORT:
 		return services(Catalog.system_of_site(port), epoch)
 	for index in range(_ships.size()):
 		if _active(index) and epoch >= _route_seed(index) and port in ROUTES[index].ports:
@@ -199,7 +207,12 @@ func status_for(port: int, epoch: float) -> Array[Dictionary]:
 
 
 func snapshot() -> Dictionary:
-	var saved := {"seed_epoch": _seed_epoch, "ships": _ships.duplicate(true), "frontier_epochs": _frontier_epochs.duplicate()}
+	var ships := _ships.duplicate(true)
+	var frontier_epochs := _frontier_epochs.duplicate()
+	if not frontier_active(Catalog.LUNAR_OUTPOST_SYSTEM):
+		ships.resize(LEGACY_ROUTE_COUNT)
+		frontier_epochs.resize(LEGACY_FRONTIER_COUNT)
+	var saved := {"seed_epoch": _seed_epoch, "ships": ships, "frontier_epochs": frontier_epochs}
 	if has_planetary_routes():
 		var planetary := {}
 		for system: int in _planetary:
@@ -210,7 +223,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(raw: Variant, epoch: float, legacy_frontier := false,
-		legacy_planetary := false, known_planetary := Callable()) -> bool:
+		legacy_planetary := false, known_planetary := Callable(), allow_lunar := true) -> bool:
 	var include_planetary: bool = raw is Dictionary and raw.has("planetary")
 	if include_planetary and (legacy_frontier or legacy_planetary):
 		return false
@@ -219,21 +232,26 @@ func restore(raw: Variant, epoch: float, legacy_frontier := false,
 		return false
 	var seed: Variant = raw.get("seed_epoch")
 	var records: Variant = raw.get("ships")
-	var count := LOCAL_ROUTE_COUNT if legacy_frontier else ROUTES.size()
+	var count := LOCAL_ROUTE_COUNT if legacy_frontier else LEGACY_ROUTE_COUNT
+	var raw_epochs: Variant = raw.get("frontier_epochs")
+	if not legacy_frontier:
+		if not raw_epochs is Array or raw_epochs.size() not in [LEGACY_FRONTIER_COUNT, FRONTIER_SYSTEMS.size()]:
+			return false
+		if raw_epochs.size() == FRONTIER_SYSTEMS.size():
+			if not allow_lunar or not _valid_epoch(raw_epochs[LUNAR_FRONTIER_SLOT]):
+				return false
+			count += 1
 	if not _valid_epoch(seed) or seed > epoch or not records is Array or records.size() != count:
 		return false
-	var frontier_epochs: Array[float] = [-1.0, -1.0]
+	var frontier_epochs: Array[float] = [-1.0, -1.0, -1.0]
 	if not legacy_frontier:
-		var raw_epochs: Variant = raw.get("frontier_epochs")
-		if not raw_epochs is Array or raw_epochs.size() != FRONTIER_SYSTEMS.size():
-			return false
 		for slot in range(raw_epochs.size()):
 			var activation: Variant = raw_epochs[slot]
 			if activation == -1.0:
 				continue
 			if not _valid_epoch(activation) or activation < seed or activation > epoch:
 				return false
-			if slot > 0 and (frontier_epochs[slot - 1] < 0.0 or activation < frontier_epochs[slot - 1]):
+			if slot == 1 and (frontier_epochs[slot - 1] < 0.0 or activation < frontier_epochs[slot - 1]):
 				return false
 			frontier_epochs[slot] = float(activation)
 	var restored: Array[Dictionary] = []

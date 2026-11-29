@@ -13,6 +13,9 @@ const VELAR := Catalog.VELAR_SYSTEM
 const FIRST_DEPARTURE := 28.0
 const FIRST_ARRIVAL := 78.0
 const FIRST_RETURN := 144.0
+const LUNAR_SYSTEM := Catalog.LUNAR_OUTPOST_SYSTEM
+const LUNAR_PORT := Catalog.LUNAR_OUTPOST_PORT
+const LUNAR_SHIP := "freighter-frontier-921125"
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -30,6 +33,10 @@ func _run() -> void:
 	_test_interval_and_migration()
 	_test_stock_sensitive_prices()
 	_test_quick_sale()
+	_test_lunar_freight_activation()
+	_test_lunar_freight_ledger()
+	_test_lunar_freight_partial_unloading()
+	_test_lunar_freight_visual_phases()
 	await _test_market_touch()
 	await _test_planetary_freight()
 	print("NPC freight and market integration: %d checks, %d failures" % [_checks, _failures.size()])
@@ -271,6 +278,212 @@ func _test_quick_sale() -> void:
 		and flight.mining.cargo_amount("ore") == 8 and flight.mining.cargo_amount("ice") == 0
 		and flight.mining.cargo_amount("crystal") == 3,
 		"Quick sale uses the same prices and keeps goods that the port cannot store")
+
+
+func _test_lunar_freight_activation() -> void:
+	var freight := NpcFreight.new()
+	freight.reset(100.0)
+	var original := freight.snapshot()
+	_expect(original.ships.size() == 8 and original.frontier_epochs == [-1.0, -1.0]
+		and not freight.frontier_active(LUNAR_SYSTEM) and freight.status_for(LUNAR_PORT, 0.0).is_empty(),
+		"An uncommissioned lunar shuttle allocates neither a ninth saved ship nor a third activation epoch")
+	for epoch: float in [-1.0, 99.0, INF, NpcFreight.MAX_EPOCH + 1.0]:
+		_expect(not freight.activate_frontier(LUNAR_SYSTEM, epoch) and freight.snapshot() == original,
+			"An invalid lunar activation time leaves every historical route untouched")
+	_expect(freight.can_activate_frontier(LUNAR_SYSTEM, 100.0) and freight.activate_frontier(LUNAR_SYSTEM, 100.0)
+		and not freight.frontier_active(Catalog.HEATHER_SYSTEM) and not freight.frontier_active(Catalog.LIMIT_SYSTEM),
+		"The independent lunar route can start without either previous frontier colony")
+	var activated := freight.snapshot()
+	var row := _lunar_service(freight, 100.0)
+	_expect(activated.ships.size() == 9 and activated.ships.slice(0, 8) == original.ships
+		and activated.frontier_epochs == [-1.0, -1.0, 100.0] and row.id == LUNAR_SHIP
+		and "Снегирь" in str(row.name) and row.origin == 1 and row.destination == LUNAR_PORT
+		and row.good == "circuits" and row.amount == 0 and not row.in_transit
+		and row.departure_eta == 28.0 and row.arrival_eta == 78.0,
+		"Commissioning appends only Snowbird, carrying circuits from Quiet Port on its fresh 28/50-second schedule")
+	_expect(not freight.activate_frontier(LUNAR_SYSTEM, 101.0) and freight.snapshot() == activated
+		and not freight.can_activate_frontier(Catalog.LIMIT_SYSTEM, 101.0),
+		"Repeated lunar activation cannot reset its clock or bypass the old two-colony activation order")
+	var cold := NpcFreight.new()
+	_expect(cold.restore(_json(original), 100.0, false, false, Callable(), false)
+		and cold.snapshot() == original and not cold.frontier_active(LUNAR_SYSTEM),
+		"The old eight-ship/two-epoch format remains exact without retroactive lunar shipments")
+	_expect(cold.restore(_json(activated), 100.0) and cold.snapshot() == activated,
+		"The canonical nine-ship/three-epoch activation restores without requiring old frontier slots")
+	var intact := cold.snapshot()
+	_expect(not cold.restore(activated, 100.0, false, false, Callable(), false) and cold.snapshot() == intact,
+		"An older schema cannot introduce the optional lunar route")
+	var malformed: Array[Dictionary] = []
+	var bad := activated.duplicate(true); bad.ships.resize(8); malformed.append(bad)
+	bad = activated.duplicate(true); bad.frontier_epochs.resize(2); malformed.append(bad)
+	bad = activated.duplicate(true); bad.frontier_epochs[2] = -1.0; malformed.append(bad)
+	bad = activated.duplicate(true); bad.frontier_epochs[2] = 100.01; malformed.append(bad)
+	bad = activated.duplicate(true); bad.ships[8].id = "trader-0-0"; malformed.append(bad)
+	bad = activated.duplicate(true); bad.ships[8].amount = 9; malformed.append(bad)
+	for payload: Dictionary in malformed:
+		_expect(not cold.restore(payload, 100.0) and cold.snapshot() == intact,
+			"A malformed optional ship, epoch, capacity or identity cannot replace the active freight ledger")
+	freight.reset(200.0)
+	_expect(freight.snapshot().ships.size() == 8 and freight.snapshot().frontier_epochs == [-1.0, -1.0]
+		and not freight.frontier_active(LUNAR_SYSTEM), "Reset restores the compact historical freight shape")
+
+
+func _test_lunar_freight_ledger() -> void:
+	var fixture := _lunar_freight_fixture()
+	var freight: NpcFreight = fixture.freight
+	var market: Economy = fixture.market
+	var balance := _lunar_freight_totals(market, freight)
+	for epoch: float in [127.999, 128.0, 177.999, 178.0, 193.999, 194.0, 243.999, 244.0]:
+		freight.advance(market, fixture.epoch, epoch)
+		fixture.epoch = epoch
+		_expect(_lunar_freight_totals(market, freight) == balance,
+			"Departure, travel, arrival and layover conserve both actual commodities at epoch %.3f" % epoch)
+		var saved := _json(freight.snapshot())
+		var resumed := NpcFreight.new()
+		_expect(resumed.restore(saved, epoch) and resumed.snapshot() == freight.snapshot()
+			and _lunar_service(resumed, epoch) == _lunar_service(freight, epoch),
+			"A save on either side of a precise cargo boundary retains the same schedule and manifest")
+		var row := _lunar_service(freight, epoch)
+		match epoch:
+			127.999:
+				_expect(row.amount == 0 and market.stock(1, "circuits") == 30, "Cargo stays in Quiet Port before the first departure")
+			128.0:
+				_expect(row.amount == 8 and row.good == "circuits" and market.stock(1, "circuits") == 22
+					and market.stock(LUNAR_PORT, "circuits") == 10, "The exact departure debits eight real circuit units once")
+			178.0:
+				_expect(row.amount == 0 and row.last_delivered == 8 and row.last_good == "circuits"
+					and row.origin == LUNAR_PORT and row.destination == 1 and row.departure_eta == 16.0
+					and market.stock(LUNAR_PORT, "circuits") == 18, "Arrival unloads once at Inney and starts the sixteen-second turnaround")
+			194.0:
+				_expect(row.amount == 8 and row.good == "optics" and row.origin == LUNAR_PORT
+					and market.stock(LUNAR_PORT, "optics") == 22, "The return departure loads distinct optical cargo from Inney")
+			244.0:
+				_expect(row.amount == 0 and row.last_delivered == 8 and row.last_good == "optics"
+					and row.last_port == 1 and market.stock(1, "optics") == 18, "Return arrival credits the real Quiet Port optical warehouse")
+	var saved := _json(freight.snapshot())
+	var cold := NpcFreight.new()
+	if _expect(cold.restore(saved, 244.0), "Restore the delivered lunar cargo boundary"):
+		cold.advance(market, 244.0, 244.5)
+		_expect(market.stock(1, "optics") == 18 and _lunar_freight_totals(market, cold) == balance,
+			"A resumed exact arrival cannot deliver the same cargo twice")
+
+
+func _test_lunar_freight_partial_unloading() -> void:
+	var fixture := _lunar_freight_fixture()
+	var freight: NpcFreight = fixture.freight
+	var market: Economy = fixture.market
+	freight.advance(market, 0.0, 128.0)
+	market.change_stock(LUNAR_PORT, "circuits", Economy.MAX_STOCK - 3 - market.stock(LUNAR_PORT, "circuits"))
+	var balance := _lunar_freight_totals(market, freight)
+	freight.advance(market, 128.0, 178.0)
+	var waiting := _lunar_service(freight, 178.0)
+	_expect(waiting.amount == 5 and waiting.good == "circuits" and waiting.last_delivered == 3
+		and market.stock(LUNAR_PORT, "circuits") == Economy.MAX_STOCK
+		and _lunar_freight_totals(market, freight) == balance,
+		"A destination filled during transit accepts only three units and leaves five aboard without overflow")
+	var cold := NpcFreight.new()
+	_expect(cold.restore(_json(freight.snapshot()), 178.0) and _lunar_service(cold, 178.0) == waiting,
+		"Partial unloading preserves its exact retained remainder across restart")
+	cold.advance(market, 178.0, 194.0)
+	_expect(_lunar_service(cold, 194.0).amount == 5 and _lunar_service(cold, 194.0).good == "circuits"
+		and market.stock(LUNAR_PORT, "optics") == 30,
+		"The returning ship retains undelivered circuits instead of mixing a new optical load")
+	cold.advance(market, 194.0, 244.0)
+	_expect(_lunar_service(cold, 244.0).amount == 0 and _lunar_service(cold, 244.0).last_delivered == 5
+		and market.stock(1, "circuits") == 27 and market.stock(LUNAR_PORT, "circuits") == Economy.MAX_STOCK
+		and _lunar_freight_totals(market, cold) == balance,
+		"The retained five units return to their origin exactly once with both ledgers conserved")
+	fixture = _lunar_freight_fixture(); freight = fixture.freight; market = fixture.market
+	market.change_stock(1, "circuits", NpcFreight.STOCK_FLOOR + 3 - market.stock(1, "circuits"))
+	market.change_stock(LUNAR_PORT, "circuits", Economy.MAX_STOCK - 1 - market.stock(LUNAR_PORT, "circuits"))
+	freight.advance(market, 0.0, 128.0)
+	_expect(_lunar_service(freight, 128.0).amount == 1 and market.stock(1, "circuits") == NpcFreight.STOCK_FLOOR + 2,
+		"Snowbird respects both the origin's reserve and the destination's last free warehouse unit")
+	freight.advance(market, 128.0, 178.0)
+	_expect(market.stock(LUNAR_PORT, "circuits") == Economy.MAX_STOCK and _lunar_service(freight, 178.0).amount == 0,
+		"A capped destination never overflows on its exact lunar arrival")
+
+
+func _test_lunar_freight_visual_phases() -> void:
+	var fixture := _lunar_freight_fixture()
+	var freight: NpcFreight = fixture.freight
+	var market: Economy = fixture.market
+	var previous := 0.0
+	var arrival_position := Vector3.ZERO
+	for epoch: float in [134.0, 142.0, 166.0, 172.0, 178.0, 200.0, 208.0, 232.0, 244.0]:
+		freight.advance(market, previous, epoch); previous = epoch
+		var row := _lunar_service(freight, epoch)
+		var phase := "waiting" if epoch in [178.0, 244.0] else ("hyperspace" if epoch in [142.0, 208.0] else ("arrival" if epoch in [166.0, 172.0, 232.0] else "departure"))
+		var system := -1 if phase == "hyperspace" else (LUNAR_SYSTEM if epoch in [166.0, 172.0, 178.0, 200.0] else HOME)
+		_expect(row.visual_phase == phase and row.system == system and row.slot == 4,
+			"Snowbird retains its appended slot and correct physical system during %s at %.0f" % [phase, epoch])
+		for local_system: int in [HOME, LUNAR_SYSTEM]:
+			var listed := freight.services(local_system, epoch).any(func(service: Dictionary) -> bool: return service.id == LUNAR_SHIP)
+			_expect(listed == (local_system == system), "A generated arrival lists the physical ship only in its current endpoint system")
+		var sim := _lunar_visual_fixture(freight, market, system if system >= 0 else LUNAR_SYSTEM, epoch)
+		var contact := _freight_contact(sim, LUNAR_SHIP)
+		_expect(contact.is_empty() == (phase == "hyperspace"), "The world contact follows the same manifest's visible local phase")
+		if not contact.is_empty():
+			_expect(contact.position.is_finite() and contact.velocity.is_finite() and contact.freight == row
+				and not sim._blocked(contact.position), "The visible transport uses a clear physical lane and actual cargo at its current berth")
+			if epoch == 166.0: arrival_position = contact.position
+			if epoch == 172.0: _expect(contact.position.distance_to(arrival_position) > 50.0, "The incoming transport visibly moves beside the generated Inney station")
+		if epoch in [142.0, 172.0, 208.0]:
+			var origin := HOME if epoch < 194.0 else LUNAR_SYSTEM
+			var destination := LUNAR_SYSTEM if origin == HOME else HOME
+			var echoes := freight.hyperspace_windows(destination, epoch).filter(func(echo: Dictionary) -> bool: return str(echo.id).begins_with(LUNAR_SHIP + "-echo-"))
+			_expect(echoes.size() == 1 and echoes[0].origin == origin and echoes[0].destination == destination
+				and echoes[0].cargo == 8 and echoes[0].kind == ("residual" if epoch == 172.0 else "incoming"),
+				"The generated-endpoint hyperspace echo retains real cargo, direction and arrival timing")
+			sim.system_id = destination
+			var physical_echoes := sim.local_hyperspace_trails().filter(func(echo: Dictionary) -> bool: return str(echo.id).begins_with(LUNAR_SHIP + "-echo-"))
+			_expect(physical_echoes.size() == 1 and physical_echoes[0].position.is_finite() and physical_echoes[0].mass > 0.0,
+				"The actual flight trace places the loaded interstellar echo near its operational destination")
+
+
+func _lunar_freight_fixture() -> Dictionary:
+	var freight := NpcFreight.new()
+	var market := Economy.new()
+	var ports := market.snapshot().keys()
+	ports.append(str(LUNAR_PORT))
+	for key: String in ports:
+		for good: String in Economy.GOODS:
+			market.change_stock(int(key), good, -market.stock(int(key), good))
+	for port: int in [1, LUNAR_PORT]:
+		market.change_stock(port, "circuits", 30 if port == 1 else 10)
+		market.change_stock(port, "optics", 10 if port == 1 else 30)
+	_expect(freight.activate_frontier(LUNAR_SYSTEM, 100.0), "Prepare one independent lunar service with isolated real warehouse inventories")
+	return {"freight": freight, "market": market, "epoch": 0.0}
+
+
+func _lunar_service(freight: NpcFreight, epoch: float) -> Dictionary:
+	for row: Dictionary in freight.status_for(LUNAR_PORT, epoch):
+		if row.id == LUNAR_SHIP:
+			return row
+	return {}
+
+
+func _lunar_freight_totals(market: Economy, freight: NpcFreight) -> Dictionary:
+	var totals := {}
+	for good: String in ["circuits", "optics"]:
+		totals[good] = market.stock(1, good) + market.stock(LUNAR_PORT, good)
+	for ship: Dictionary in freight.snapshot().ships:
+		if int(ship.amount) > 0 and totals.has(ship.good): totals[ship.good] += int(ship.amount)
+	return totals
+
+
+func _lunar_visual_fixture(freight: NpcFreight, market: Economy, system: int, epoch: float) -> Flight:
+	var sim := Flight.new()
+	sim.scan_galaxy()
+	_expect(sim.expedition.lunar.restore({"lots": 2, "commissioned_at": 100.0}, epoch)
+		and sim.factions.commission(LUNAR_SYSTEM, 0, 100.0), "Stage the commissioned station for isolated freight rendering checks")
+	sim.freight = freight
+	sim.market = market
+	sim.orbit_time = epoch
+	sim.system_id = system
+	sim.docked = -1
+	sim.target = Catalog.star_for(system)
+	return sim
 
 
 func _test_market_touch() -> void:

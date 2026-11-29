@@ -7,6 +7,7 @@ signal passenger_requested(action: String, destination: int)
 signal dismissed()
 
 const Economy := preload("res://scripts/port_economy.gd")
+const Freight := preload("res://scripts/npc_freight.gd")
 const Sector := preload("res://scripts/sector_catalog.gd")
 const TEXT := Color("e8f4fa")
 const MUTED := Color("a5bac7")
@@ -511,7 +512,12 @@ func _add_freight_row() -> void:
 
 
 func _refresh_freight() -> void:
-	var statuses: Array[Dictionary] = _sim.freight_status(int(_sim.docked))
+	var port := int(_sim.docked)
+	var statuses: Array[Dictionary] = _sim.freight_status(port)
+	for index in range(1, statuses.size()):
+		if statuses[index].id == Freight.LUNAR_ROUTE_ID:
+			statuses.push_front(statuses.pop_at(index))
+			break
 	_freight_count.text = "%d корабля" % statuses.size() if statuses.size() in [2, 3, 4] else "%d корабль" % statuses.size() if statuses.size() == 1 else "%d кораблей" % statuses.size()
 	_freight_empty.visible = statuses.is_empty()
 	while _freight_rows.size() < statuses.size():
@@ -528,6 +534,9 @@ func _refresh_freight() -> void:
 		var phase_label := "В пути" if travelling else "Стоянка"
 		if interstellar:
 			phase_label = str(INTERSTELLAR_PHASES.get(str(status.get("visual_phase", "")), phase_label))
+		if status.id == Freight.LUNAR_ROUTE_ID:
+			var direction := "В этот порт" if int(status.destination) == port else "Из этого порта"
+			phase_label = "%s · %s" % [direction, phase_label]
 		widgets.state.text = phase_label
 		widgets.state.add_theme_color_override("font_color", MINT if travelling else AMBER)
 		widgets.route.text = "%s  →  %s" % [_freight_port_name(int(status.origin), interstellar), _freight_port_name(int(status.destination), interstellar)]

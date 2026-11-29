@@ -12,7 +12,9 @@ signal dismissed()
 const Sector := preload("res://scripts/sector_catalog.gd")
 const Ground := preload("res://scripts/ground_port.gd")
 const Atmosphere := preload("res://scripts/atmosphere.gd")
+const Economy := preload("res://scripts/port_economy.gd")
 const Expedition := preload("res://scripts/expedition.gd")
+const Freight := preload("res://scripts/npc_freight.gd")
 const Orbit := preload("res://scripts/orbit_ephemeris.gd")
 const Patrol := preload("res://scripts/patrol_encounter.gd")
 const Rendezvous := preload("res://scripts/rendezvous_navigation.gd")
@@ -120,6 +122,7 @@ var _select_button: Button
 var _site_list: VBoxContainer
 var _site_buttons: Dictionary[int, Button] = {}
 var _listed_targets: Array = []
+var _compact_home_ports := false
 var _touches: Dictionary[int, Button] = {}
 var _touch_sites: Dictionary[int, int] = {}
 var _scroll_touch := -1
@@ -500,9 +503,11 @@ func is_open() -> bool:
 
 
 func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array) -> void:
-	if _listed_targets == targets:
+	var compact_ports: bool = system_id == Sector.HOME_SYSTEM and _flight.freight.frontier_active(Sector.LUNAR_OUTPOST_SYSTEM)
+	if _listed_targets == targets and _compact_home_ports == compact_ports:
 		return
 	_listed_targets = targets.duplicate()
+	_compact_home_ports = compact_ports
 	_site_buttons.clear()
 	_focus_buttons.clear()
 	var gas_moon := int(Sector.system(system_id).get("gas_moon", -1))
@@ -512,7 +517,17 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 			container.remove_child(child)
 			child.queue_free()
 
-	for id: int in Sector.ports_for(system_id) + Sector.mines_for(system_id):
+	var ports: Container = _site_list
+	if compact_ports:
+		ports = HBoxContainer.new()
+		ports.add_theme_constant_override("separation", 4)
+		_site_list.add_child(ports)
+	for id: int in Sector.ports_for(system_id):
+		if targets.has(id):
+			_add_site(ports, id)
+			if compact_ports:
+				_site_buttons[id].clip_text = false
+	for id: int in Sector.mines_for(system_id):
 		if id != _gas_moon and targets.has(id):
 			_add_site(_site_list, id)
 	var flyby: int = _flight.local_flyby()
@@ -626,20 +641,7 @@ func _select_site(id: int) -> void:
 			prices.append(price)
 		prices.append(Sector.refuel_price(id))
 		_detail.text += "\nРуда %d · кристаллы %d · лёд %d кр.\nТопливо %d кр./ед." % prices
-		if procedural:
-			for route: Dictionary in _flight.freight_status(id):
-				if not route.get("planetary", false):
-					continue
-				var incoming := int(route.destination) == id
-				var peer := int(route.origin) if incoming else int(route.destination)
-				if not _chart.centers.has(peer):
-					continue
-				_chart.freight_contact = str(route.id)
-				_chart.freight_peer = peer
-				var wait := float(route.arrival_eta) if route.in_transit else float(route.departure_eta)
-				_detail.text += "\nШаттл %s «%s» · %s через %s" % ["←" if incoming else "→",
-					Sector.site(peer).name, "прибытие" if route.in_transit else "вылет", _duration_label(ceilf(wait))]
-				break
+		_show_port_freight(id)
 	elif entry.kind == "star":
 		_detail.text += "\nСбор в %d–%d м от центра\nСкорость до %d м/с" % [Sector.SCOOP_INNER, Sector.SCOOP_OUTER, Sector.SCOOP_SPEED]
 	elif Sector.is_gas_giant(id):
@@ -668,6 +670,41 @@ func _select_site(id: int) -> void:
 		_refresh_rendezvous()
 	elif _survey_panel.visible:
 		refresh_survey()
+
+
+func _show_port_freight(port: int) -> void:
+	for route: Dictionary in _flight.freight_status(port):
+		var lunar: bool = route.id == Freight.LUNAR_ROUTE_ID
+		if not lunar and not route.get("planetary", false):
+			continue
+		var incoming := int(route.destination) == port
+		var peer := int(route.origin) if incoming else int(route.destination)
+		if lunar:
+			_show_interstellar_freight(route, peer, incoming)
+			return
+		if not _chart.centers.has(peer):
+			continue
+		_chart.freight_contact = str(route.id)
+		_chart.freight_peer = peer
+		var wait := float(route.arrival_eta) if route.in_transit else float(route.departure_eta)
+		_detail.text += "\nШаттл %s «%s» · %s через %s" % ["←" if incoming else "→",
+			Sector.site(peer).name, "прибытие" if route.in_transit else "вылет", _duration_label(ceilf(wait))]
+		return
+
+
+func _show_interstellar_freight(route: Dictionary, peer: int, incoming: bool) -> void:
+	var peer_system := Sector.system_of_site(peer)
+	var awaits_delivery: bool = incoming or route.in_transit
+	var wait := float(route.arrival_eta) if awaits_delivery else float(route.departure_eta)
+	var event := "Прибытие" if incoming else "Доставка" if awaits_delivery else "Вылет"
+	var amount := int(route.amount)
+	var cargo := "%s ×%d" % [Economy.good_name(str(route.good)), amount] if amount > 0 else "без груза"
+	_detail.text += "\n%s %s %s · %s\n%s через %s · %s" % [route.name, "←" if incoming else "→",
+		Sector.site(peer).name, Sector.system(peer_system).name, event, _duration_label(ceilf(wait)), cargo]
+	for contact: Dictionary in _chart.traffic:
+		if contact.get("id", "") == route.id:
+			_chart.freight_contact = str(route.id)
+			break
 
 
 func _apply() -> void:

@@ -23,6 +23,10 @@ func commissioned() -> bool:
 	return _lots == BATCHES.size()
 
 
+func commissioned_at() -> float:
+	return _commissioned_at
+
+
 func status(sim: RefCounted) -> Dictionary:
 	var accepted := _lots >= 0
 	var active := commissioned()
@@ -41,7 +45,8 @@ func status(sim: RefCounted) -> Dictionary:
 		if short > 0:
 			missing[good] = short
 	var can_open: bool = _lots != BATCHES.size() - 1 or (sim.credits <= 1000000000 - REWARD
-		and sim.factions.can_commission(SYSTEM, SPONSOR, sim.orbit_time))
+		and sim.factions.can_commission(SYSTEM, SPONSOR, sim.orbit_time)
+		and sim.freight.can_activate_frontier(SYSTEM, sim.orbit_time))
 	var can_deliver: bool = ready and missing.is_empty() and sim.mining.phase == MiningRig.STOWED and can_open
 	var reason := ""
 	var phase := "build"
@@ -97,6 +102,7 @@ func deliver(sim: RefCounted) -> bool:
 	_lots += 1
 	if final_lot:
 		sim.factions.commission(SYSTEM, SPONSOR, sim.orbit_time)
+		sim.freight.activate_frontier(SYSTEM, sim.orbit_time)
 		_commissioned_at = sim.orbit_time
 		sim.credits += REWARD
 	return true

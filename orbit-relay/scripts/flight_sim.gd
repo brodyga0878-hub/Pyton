@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 68
+const SAVE_SCHEMA := 69
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -5352,7 +5352,7 @@ func _advance_background_clock(delta: float) -> void:
 
 
 func _advance_market_clock(previous: float) -> void:
-	if freight.has_planetary_routes():
+	if freight.has_planetary_routes() or freight.frontier_active(Catalog.LUNAR_OUTPOST_SYSTEM):
 		# Run departures and deliveries before each supply tick at the same epoch.
 		var tick := (floorf(previous / Economy.SUPPLY_INTERVAL) + 1.0) * Economy.SUPPLY_INTERVAL
 		while tick < orbit_time:
@@ -6298,6 +6298,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_lunar_freight := schema < 69
 	var pre_lunar_outpost := schema < 68
 	var pre_streamed_gas_moon := schema < 66
 	var pre_streamed_gas := schema < 65
@@ -6734,7 +6735,8 @@ func restore(state: Dictionary) -> bool:
 	if pre_freight:
 		restored_freight.reset(restored_epoch)
 	elif not restored_freight.restore(state.get("freight"), restored_epoch, pre_frontier_freight,
-			pre_planetary_freight, func(system: int) -> bool: return restored_cartography.discovered(system)):
+			pre_planetary_freight, func(system: int) -> bool: return restored_cartography.discovered(system),
+			not pre_lunar_freight):
 		return false
 	if pre_planetary_freight:
 		restored_freight.activate_planetary(restored_system, restored_epoch)
@@ -6745,6 +6747,15 @@ func restore(state: Dictionary) -> bool:
 				return false
 		elif restored_freight.frontier_active(frontier) != commissioned:
 			return false
+	var lunar_commissioned := restored_expedition.lunar.commissioned()
+	if pre_lunar_freight and lunar_commissioned:
+		# Start with the saved market, so loading an old outpost cannot move past cargo.
+		if not restored_freight.activate_frontier(Catalog.LUNAR_OUTPOST_SYSTEM, restored_epoch):
+			return false
+	var supply_epoch := restored_freight.frontier_epoch(Catalog.LUNAR_OUTPOST_SYSTEM)
+	if (supply_epoch >= 0.0) != lunar_commissioned \
+		or (lunar_commissioned and supply_epoch < restored_expedition.lunar.commissioned_at()):
+		return false
 	if not pre_traffic and not restored_patrol.restore(state.get("patrol"), schema < 51):
 		return false
 	if restored_patrol.origin >= 0 and not _site_available(restored_patrol.origin, restored_expedition):
