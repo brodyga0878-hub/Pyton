@@ -1,0 +1,175 @@
+{
+  "name": "Elite",
+  "version": "0.125.0",
+  "status": "release_candidate",
+  "source_commit": "5d69ec2b3aece6ea591aa32a3d2b809789720cb7",
+  "source_archive_files": 242,
+  "content": {
+    "save_schema": 69,
+    "previous_save_schema": 68,
+    "civilian_supply": {
+      "ship_name": "Снегирь",
+      "ship_id": "freighter-frontier-921125",
+      "origin": {
+        "name": "Тихий порт",
+        "id": 1
+      },
+      "outpost": {
+        "name": "Иней",
+        "id": 1764889915
+      },
+      "outbound_good": "circuits",
+      "return_good": "optics",
+      "capacity": 8,
+      "first_departure_game_seconds": 28,
+      "travel_game_seconds": 50,
+      "layover_game_seconds": 16,
+      "features": [
+        "activation after station commissioning",
+        "conserved port stock and ship cargo",
+        "retained partial cargo",
+        "visible arriving merchant ship",
+        "radio cargo report",
+        "both endpoint supply views",
+        "scheduled cargo and in-transit save migration"
+      ]
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 150,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.124.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 95,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 77579,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "legacy_freight": {
+      "baseline_zip_sha256": "29b4662865fd59fc3a6d2c9e75baffa325875afeb38617bd72426d2b6f1f8d90",
+      "scenario_count": 12,
+      "checkpoints": 636,
+      "variant_comparisons": 23532,
+      "same_variant_bytes": true
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 222,
+      "assertions": 1661,
+      "suites": {
+        "npc_freight": 194,
+        "reconnaissance": 85,
+        "law_comms": 24,
+        "economy": 191,
+        "docking": 196,
+        "frontier_freight": 33,
+        "frontier_calendar": 24,
+        "convoys": 46,
+        "sector": 405,
+        "sector_voyage": 128,
+        "hyperspace": 64,
+        "report": 91,
+        "android_report_share": 79,
+        "save_phases": 72,
+        "voyage_upgrade": 29
+      },
+      "commissioned_outpost_upgrade": {
+        "source_checks": 11,
+        "apk_checks": 11,
+        "old_market_and_cargo_preserved": true,
+        "clock_partition_matches": true
+      },
+      "runtime_upgrade": {
+        "from_version": "0.124.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "apk_sha256": "b24d00170cd3ae8caa356964c19238c39fc75a6ada35c62ef9693824de124735",
+        "checks": 56,
+        "failures": [],
+        "tested_on_device": false,
+        "renderer": "gl_compatibility",
+        "assets_verified": 224,
+        "file_hashes": {
+          "snegir-first-supply.png": "7be2a6183163b6f51275e0c95014b4b1e88f06af5876bef1cd90749b72847dfe",
+          "snegir-real-iney-arrival-compact.png": "f819ccc7e355ad265ad703050840e80f399cf4a95ac2f8d1f6fe24cebe115ef4"
+        },
+        "frames": [
+          {
+            "file": "snegir-first-supply.png",
+            "dimensions": [
+              1600,
+              720
+            ],
+            "epoch": 558.783333333198,
+            "composited": false,
+            "caption": "Elite: actual first civilian circuits shipment delivered from Quiet Port into Иней's own stock"
+          },
+          {
+            "file": "snegir-real-iney-arrival-compact.png",
+            "dimensions": [
+              1600,
+              720
+            ],
+            "epoch": 690.083333333078,
+            "composited": false,
+            "caption": "Elite: same genuine incoming Снегирь and world state with the existing compact mobile HUD"
+          }
+        ],
+        "capture_runs": {
+          "gl": {
+            "raw_proof_sha256": "1cf01ee9a3ad618097235a152240fd5ce9e0c1db36801dd2640d250bae06b5fc",
+            "scope": "Desktop Godot used the signed APK assets and a saved 0.124.0 voyage. The game clock advanced through both directions of the supply route.",
+            "checks": 44
+          },
+          "compact-gl": {
+            "raw_proof_sha256": "461304cf8bb1d0f02efc1f3d3c520d4d8ea848243466dff258f269906b19cc21",
+            "scope": "Desktop Godot restored the recorded approach and displayed the compact flight HUD at the saved epoch.",
+            "checks": 12
+          }
+        }
+      }
+    }
+  },
+  "files": {
+    "Elite-0.125.0-arm64.apk": {
+      "bytes": 37020869,
+      "sha256": "b24d00170cd3ae8caa356964c19238c39fc75a6ada35c62ef9693824de124735"
+    },
+    "Elite-0.125.0-source.zip": {
+      "bytes": 14697184,
+      "sha256": "df8913214b73d9f6e5aefeee227d73406304527e50b3a495233cce180ce80ee8"
+    },
+    "snegir-first-supply.png": {
+      "bytes": 66773,
+      "sha256": "7be2a6183163b6f51275e0c95014b4b1e88f06af5876bef1cd90749b72847dfe"
+    },
+    "snegir-real-iney-arrival-compact.png": {
+      "bytes": 136428,
+      "sha256": "f819ccc7e355ad265ad703050840e80f399cf4a95ac2f8d1f6fe24cebe115ef4"
+    }
+  }
+}
