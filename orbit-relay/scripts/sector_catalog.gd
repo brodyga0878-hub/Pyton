@@ -58,7 +58,8 @@ const GALAXY_SYSTEM_COUNT := FIRST_ASTRONOMICAL_STAR + StellarCatalog.COUNT
 const SYSTEM_ID_LIMIT := GALAXY_SYSTEM_COUNT
 const FIRST_STREAMED_MOON_SITE := FIRST_ASTRONOMICAL_STAR_SITE + StellarCatalog.COUNT
 const FIRST_STREAMED_COMPANION_SITE := FIRST_STREAMED_MOON_SITE + StreamedGalaxy.MOON_COUNT
-const SITE_ID_LIMIT := FIRST_STREAMED_COMPANION_SITE + StreamedGalaxy.COMPANION_COUNT
+const FIRST_STREAMED_PORT_SITE := FIRST_STREAMED_COMPANION_SITE + StreamedGalaxy.COMPANION_COUNT
+const SITE_ID_LIMIT := FIRST_STREAMED_PORT_SITE + StreamedGalaxy.PORT_COUNT
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -273,7 +274,11 @@ static func is_streamed_moon(id: int) -> bool:
 
 
 static func is_streamed_companion(id: int) -> bool:
-	return id >= FIRST_STREAMED_COMPANION_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_STREAMED_COMPANION_SITE and id < FIRST_STREAMED_PORT_SITE
+
+
+static func is_streamed_port(id: int) -> bool:
+	return id >= FIRST_STREAMED_PORT_SITE and id < SITE_ID_LIMIT
 
 
 static func is_extended_system(id: int) -> bool:
@@ -316,7 +321,9 @@ static func _streamed_for(id: int) -> Dictionary:
 		var moon_site := FIRST_STREAMED_MOON_SITE + moon_index if moon_index >= 0 else -1
 		var companion_index := StreamedGalaxy.companion_index(ordinal)
 		var companion_site := FIRST_STREAMED_COMPANION_SITE + companion_index if companion_index >= 0 else -1
-		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site)
+		var port_index := StreamedGalaxy.port_index(ordinal)
+		var port_site := FIRST_STREAMED_PORT_SITE + port_index if port_index >= 0 else -1
+		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site)
 	_streamed[id] = entry
 	return entry
 
@@ -450,6 +457,8 @@ static func _index_generated_systems() -> Dictionary:
 static func system_of_site(id: int) -> int:
 	if not is_site_id(id):
 		return -1
+	if is_streamed_port(id):
+		return SYSTEM_COUNT + StreamedGalaxy.port_ordinal(id - FIRST_STREAMED_PORT_SITE)
 	if is_streamed_companion(id):
 		return SYSTEM_COUNT + StreamedGalaxy.companion_ordinal(id - FIRST_STREAMED_COMPANION_SITE)
 	if is_streamed_moon(id):
@@ -594,10 +603,13 @@ static func resource_name(resource: String) -> String:
 
 
 static func price(port_id: int, resource: String) -> int:
-	return PORT_PRICES[port_id].get(resource, 0) if is_port(port_id) else 0
+	var prices: Dictionary = PORT_PRICES.get(port_id, {})
+	return prices.get(resource, 0)
 
 
 static func refuel_price(port_id: int) -> int:
+	if is_streamed_port(port_id):
+		return 2 if site(port_id).specialty == "transit" else 3
 	return FUEL_PRICES.get(port_id, 0)
 
 

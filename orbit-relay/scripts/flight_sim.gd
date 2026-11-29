@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 59
+const SAVE_SCHEMA := 60
 const INTERRUPTED_LABELS := {
 	"autopilot": "автопилот", "rig_approach": "заход к буру", "orbit_maneuver": "орбитальный манёвр",
 	"rendezvous": "автоматическое сближение", "patrol_course": "наведение дозора",
@@ -575,11 +575,11 @@ func local_targets() -> Array:
 	var targets := Catalog.targets_for(system_id)
 	if system_id < Catalog.CORE_SYSTEM_COUNT or expedition.commissioned(system_id):
 		return targets
-	return targets.filter(func(id: int) -> bool: return not Catalog.is_port(id))
+	return targets.filter(func(id: int) -> bool: return not Catalog.is_port(id) or station_operational(id))
 
 
 func local_ports() -> Array:
-	return Catalog.ports_for(system_id) if system_id < Catalog.CORE_SYSTEM_COUNT or expedition.commissioned(system_id) else []
+	return Catalog.ports_for(system_id).filter(station_operational)
 
 
 func _site_available(index: int, progress: RefCounted, atlas: RefCounted = null) -> bool:
@@ -5090,7 +5090,7 @@ func _dock() -> void:
 
 func _hold_docked_pose() -> void:
 	position = docking_position(docked)
-	velocity = target_velocity(docked) if Ground.is_port(docked) else Vector3.ZERO
+	velocity = target_velocity(docked) if Ground.is_port(docked) or Catalog.is_streamed_port(docked) else Vector3.ZERO
 	if Ground.is_port(docked):
 		_set_orientation(Ground.basis(docked, orbit_time).get_rotation_quaternion())
 	else:
@@ -6124,6 +6124,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_streamed_ports := schema < 60
 	var pre_streamed_companions := schema < 59
 	var pre_streamed_moons := schema < 58
 	var pre_extended := schema < 56
@@ -6272,9 +6273,13 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_STREAMED_MOON_SITE
 		elif pre_streamed_companions:
 			site_limit = Catalog.FIRST_STREAMED_COMPANION_SITE
+		elif pre_streamed_ports:
+			site_limit = Catalog.FIRST_STREAMED_PORT_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
-	for field in ["docked", "contract_origin", "contract_destination"]:
+	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
+		return false
+	for field in ["contract_origin", "contract_destination"]:
 		if not _integer(state.get(field), -1, site_count - 1):
 			return false
 		if int(state[field]) >= 0 and not Catalog.is_port(int(state[field])):
@@ -6299,18 +6304,6 @@ func restore(state: Dictionary) -> bool:
 				return false
 	if not pre_convoy_orders and not restored_convoy_order.restore(state.get("convoy_order"), restored_factions, restored_expedition):
 		return false
-	if not pre_passengers:
-		if not restored_passengers.restore(state.get("passengers"), restored_epoch):
-			return false
-		var manifest := restored_passengers.status(restored_epoch)
-		if manifest.active and (not _site_available(manifest.origin, restored_expedition) or not _site_available(manifest.destination, restored_expedition)):
-			return false
-	if not pre_crew:
-		if not restored_crew.restore(state.get("crew"), restored_epoch):
-			return false
-		for member: Dictionary in restored_crew.status(restored_epoch).members:
-			if not _site_available(member.origin, restored_expedition):
-				return false
 	if not pre_cartography:
 		if not restored_cartography.restore(state.get("cartography"), restored_epoch, pre_procedural, systems, site_count, not pre_extended):
 			return false
@@ -6320,6 +6313,20 @@ func restore(state: Dictionary) -> bool:
 	var known := _known_systems(restored_expedition, restored_cartography)
 	if restored_system not in known or (restored_jump >= 0 and restored_jump not in known):
 		return false
+	var available_port := func(id: int) -> bool:
+		return id < site_limit and Catalog.is_port(id) and _site_available(id, restored_expedition, restored_cartography)
+	if not pre_passengers:
+		if not restored_passengers.restore(state.get("passengers"), restored_epoch, site_limit):
+			return false
+		var manifest := restored_passengers.status(restored_epoch)
+		if manifest.active and (not available_port.call(manifest.origin) or not available_port.call(manifest.destination)):
+			return false
+	if not pre_crew:
+		if not restored_crew.restore(state.get("crew"), restored_epoch, site_limit):
+			return false
+		for member: Dictionary in restored_crew.status(restored_epoch).members:
+			if not available_port.call(member.origin):
+				return false
 	var restored_hyperspace := HyperspaceTrails.new()
 	if schema >= 50 and not restored_hyperspace.restore(state.get("hyperspace"), restored_epoch, known):
 		return false
@@ -6334,7 +6341,7 @@ func restore(state: Dictionary) -> bool:
 	if not _site_available(int(state.target), restored_expedition, restored_cartography):
 		return false
 	for field in ["docked", "contract_origin", "contract_destination"]:
-		if int(state[field]) >= 0 and not _site_available(int(state[field]), restored_expedition):
+		if int(state[field]) >= 0 and not available_port.call(int(state[field])):
 			return false
 	if Catalog.system_of_site(int(state.target)) != restored_system or (int(state.docked) >= 0 and Catalog.system_of_site(int(state.docked)) != restored_system):
 		return false
@@ -6412,8 +6419,6 @@ func restore(state: Dictionary) -> bool:
 		if int(restored_manifest.seats) + restored_missing.occupied_seats() > int(restored_manifest.capacity):
 			return false
 	if schema >= 49:
-		var available_port := func(id: int) -> bool:
-			return Catalog.is_port(id) and _site_available(id, restored_expedition, restored_cartography)
 		if not restored_port_account.restore(state.get("port_account"), restored_epoch, restored_dock, available_port) \
 				or not restored_civic.restore(state.get("civic"), restored_epoch, available_port):
 			return false
@@ -6429,9 +6434,7 @@ func restore(state: Dictionary) -> bool:
 	var restored_escape := EscapePod.new()
 	var restored_maintenance := ShipMaintenance.new()
 	if schema >= 51:
-		var rescue_port := func(id: int) -> bool:
-			return Catalog.is_port(id) and _site_available(id, restored_expedition, restored_cartography)
-		if not restored_escape.restore(state.get("escape"), restored_epoch, restored_system, rescue_port):
+		if not restored_escape.restore(state.get("escape"), restored_epoch, restored_system, available_port, site_limit):
 			return false
 		if not restored_maintenance.restore(state.get("maintenance"), restored_epoch):
 			return false
@@ -6479,8 +6482,9 @@ func restore(state: Dictionary) -> bool:
 						or restored_jump != Catalog.system_of_site(destination) or restored_jump == restored_system:
 					return false
 				restored_route.clear()
+	var allowed_streamed_port := func(id: int) -> bool: return not pre_streamed_ports and available_port.call(id)
 	if not pre_economy and not restored_market.restore(state.get("market"), pre_traffic, pre_expansion, pre_dual_fuel,
-			pre_ground_ports, pre_assortment, state.get("market_contacts")):
+			pre_ground_ports, pre_assortment, state.get("market_contacts"), allowed_streamed_port):
 		return false
 	if pre_freight:
 		restored_freight.reset(restored_epoch)
@@ -6622,13 +6626,18 @@ func restore(state: Dictionary) -> bool:
 			return false
 		if restored_departure and restored_crew.status(restored_epoch).count < restored_ship.crew_required():
 			return false
+	if Catalog.is_streamed_port(restored_dock) and restored_departure_seconds < 0.0:
+		var berth := Orbit.sample(restored_dock, restored_epoch)
+		var contact: Vector3 = berth.position + Vector3.BACK * float(Catalog.site(restored_dock).pad_offset)
+		if not restored_position.is_equal_approx(contact) or not restored_velocity.is_equal_approx(berth.velocity):
+			return false
 	if not pre_dock_access:
-		if not restored_access.restore(state.get("dock_access"), restored_epoch):
+		if not restored_access.restore(state.get("dock_access"), restored_epoch, site_limit):
 			return false
 		if restored_access.port >= 0:
-			if restored_access.port >= site_count or (Ground.is_port(restored_access.port) and not Ground.is_hangar(restored_access.port)):
+			if Ground.is_port(restored_access.port) and not Ground.is_hangar(restored_access.port):
 				return false
-			if Catalog.system_of_site(restored_access.port) != restored_system or not _site_available(restored_access.port, restored_expedition):
+			if Catalog.system_of_site(restored_access.port) != restored_system or not available_port.call(restored_access.port):
 				return false
 			var access := restored_access.status(restored_access.port, restored_epoch)
 			var access_port := restored_dock if restored_departure else int(state.target)
@@ -6809,17 +6818,21 @@ func restore(state: Dictionary) -> bool:
 					restored_position = _outside_rotating_surface(restored_position, remaining, restored_epoch)
 				restored_velocity = Vector3.ZERO
 	# A saved cruise position can now lie inside a body that did not exist in that version.
-	if pre_streamed_companions and Catalog.is_extended_system(restored_system) and restored_dock < 0 and restored_landing < 0:
+	if pre_streamed_ports and Catalog.is_extended_system(restored_system) and restored_dock < 0 and restored_landing < 0:
 		var overlap := _obstacle_at(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)
 		if pre_streamed_moons and Catalog.is_streamed_moon(overlap):
 			restored_position = _outside_rotating_surface(restored_position, overlap, restored_epoch)
 			restored_velocity = Vector3.ZERO
-		elif Catalog.is_streamed_companion(overlap):
+		elif pre_streamed_companions and Catalog.is_streamed_companion(overlap):
 			var center: Vector3 = Orbit.sample(overlap, restored_epoch).position
 			var outward := center.direction_to(restored_position)
 			if outward.is_zero_approx():
 				outward = Vector3.BACK
 			restored_position = center + outward * (Catalog.SCOOP_OUTER + 12.0)
+			restored_velocity = Vector3.ZERO
+		elif Catalog.is_streamed_port(overlap):
+			var gate: Vector3 = Orbit.sample(overlap, restored_epoch).position
+			restored_position = gate + Vector3.BACK * float(Catalog.site(overlap).gate_offset)
 			restored_velocity = Vector3.ZERO
 	var velocity_limit := MAX_SAVED_SPEED if schema >= 6 else MAX_SPEED * 1.56
 	if restored_velocity.length() > velocity_limit or (restored_dock < 0 and restored_landing < 0 and _blocked(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)):

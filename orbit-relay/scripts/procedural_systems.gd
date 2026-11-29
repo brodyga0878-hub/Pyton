@@ -45,6 +45,9 @@ const MINERAL_COLORS := [Color("#f8b981"), Color("#d9b4f4"), Color("#ade6f0")]
 const RESOURCES := ["ore", "crystal", "ice"]
 const MOON_TERRAIN_ENVELOPE := 1.13
 const MOON_ORBIT_CLEARANCE := 18.0
+const PORT_SPECIALTIES := ["mining", "industry", "food", "research", "transit", "recycling"]
+const PORT_COLORS := [Color("#e6ae7c"), Color("#91b7dc"), Color("#a6cea0"),
+	Color("#c1afe4"), Color("#83c9cb"), Color("#dfc890")]
 
 
 static func build(first_target: int) -> Dictionary:
@@ -309,6 +312,36 @@ static func _append_streamed_companion(systems: Array[Dictionary], sites: Array[
 	system.stars.make_read_only()
 	system.targets.make_read_only()
 	system.description += " Вокруг главной звезды по широкой орбите движется красный карлик."
+	system.make_read_only()
+	systems[0] = system
+
+
+static func _append_streamed_port(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
+	var system := systems[0].duplicate()
+	var primary: Vector3 = sites[0].center
+	var seed: int = system.seed
+	# Even at their worst orbital radii, the asteroid's gate and the new
+	# station's gate are separated by at least 215 m.
+	var distance := lerpf(2740.0, 3120.0, _sample(seed, 111))
+	var ray := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 112))
+	var spin := lerpf(0.17, 0.28, _sample(seed, 113))
+	if _sample(seed, 114) < 0.5:
+		spin = -spin
+	var profile := floori(_sample(seed, 115) * PORT_SPECIALTIES.size())
+	sites.append({
+		"name": "Пост %s" % system.name, "kind": "port", "center": primary + ray * distance,
+		"orbit_parent": int(system.star),
+		"orbital_elements": Vector3(0.0, 0.0, lerpf(7.0, 22.0, _sample(seed, 116))),
+		"radius": 32.0, "pad_offset": 8.0, "gate_offset": 70.0,
+		"spin": spin, "angle": TAU * _sample(seed, 117),
+		"accent": PORT_COLORS[profile], "specialty": PORT_SPECIALTIES[profile],
+	})
+	system.ports = [id]
+	system.arrival_port = id
+	system.targets = system.targets + [id]
+	system.ports.make_read_only()
+	system.targets.make_read_only()
+	system.description = "Обитаемая система. На внешней орбите работает перевалочный пост. Каменистая планета и астероид доступны для исследования."
 	system.make_read_only()
 	systems[0] = system
 

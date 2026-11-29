@@ -571,13 +571,18 @@ func _select_site(id: int) -> void:
 	var here := id == _current_site()
 	_detail.text = "%s · текущая стоянка" % category if here else "%s · %s (3D)" % [category, distance]
 	if entry.kind == "port":
-		var quote: int = _flight.mining.sale_quote(id)
-		if quote > 0:
-			_detail.text += " · за груз %d кр." % quote
-		_detail.text += "\nРуда %d · кристаллы %d · лёд %d кр.\nТопливо %d кр./ед." % [
-			Sector.price(id, "ore"), Sector.price(id, "crystal"), Sector.price(id, "ice"),
-			Sector.refuel_price(id),
-		]
+		var streamed := Sector.is_streamed_port(id)
+		if not streamed:
+			var quote: int = _flight.mining.sale_quote(id)
+			if quote > 0:
+				_detail.text += " · за груз %d кр." % quote
+		var market_profile: Dictionary = _flight.market_profile(id) if streamed else {}
+		var prices: Array[int] = []
+		for good: String in Sector.RESOURCES:
+			var price: int = _flight.market.trade_value(id, good, "sell", 1, market_profile) if streamed else Sector.price(id, good)
+			prices.append(price)
+		prices.append(Sector.refuel_price(id))
+		_detail.text += "\nРуда %d · кристаллы %d · лёд %d кр.\nТопливо %d кр./ед." % prices
 	elif entry.kind == "star":
 		_detail.text += "\nСбор в %d–%d м от центра\nСкорость до %d м/с" % [Sector.SCOOP_INNER, Sector.SCOOP_OUTER, Sector.SCOOP_SPEED]
 	elif Sector.is_gas_giant(id):

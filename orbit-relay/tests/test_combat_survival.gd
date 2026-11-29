@@ -26,6 +26,7 @@ func _run() -> void:
 	_test_energy_pulse()
 	_test_escape_rescue()
 	_test_rescue_without_local_port()
+	_test_streamed_rescue_checkpoint()
 	await _test_cockpit_emergency_controls()
 	for failure: String in _failures:
 		printerr(failure)
@@ -145,6 +146,42 @@ func _test_rescue_without_local_port() -> void:
 	_expect(_until(flight, func() -> bool: return not flight.escape_status().active, Escape.PICKUP_DELAY + Fixture.STEP)
 		and flight.system_id == Catalog.HOME_SYSTEM and flight.docked == 0 and flight.credits == 0,
 		"Remote recovery works without taking the player's credit balance below zero")
+
+
+func _test_streamed_rescue_checkpoint() -> void:
+	var flight := Flight.new()
+	var port := Catalog.FIRST_STREAMED_PORT_SITE
+	var system := Catalog.system_of_site(port)
+	var chart := flight.cartography.snapshot()
+	chart.sector_systems = [[flight.orbit_time, [system]]]
+	if not _expect(flight.cartography.restore(chart, flight.orbit_time) and Fixture.launch(flight),
+			"Chart a streamed system that has a local berth"):
+		return
+	flight.system_id = system
+	flight.target = Catalog.star_for(system)
+	flight.position = OPEN_SPACE
+	flight.credits = 500
+	flight.ship.hull = Escape.EJECT_HULL_LIMIT
+	if not _expect(flight.eject_escape_pod() and flight.request_rescue() and flight.escape_status().destination == port,
+			"Emergency signal selects the streamed local tug and its large port ID"):
+		return
+	var cold := _cold_load(flight)
+	if not _expect(cold != null and cold.escape_status().waiting and cold.escape_status().destination == port
+			and cold.escape_status().remaining == Escape.PICKUP_DELAY,
+			"Saving during a streamed port pickup retains its exact timer and destination"):
+		return
+	var active := cold.snapshot()
+	var old := active.duplicate(true)
+	old.schema = 59
+	_expect(not cold.restore(old) and cold.snapshot() == active,
+		"The previous schema rejects a generated rescue destination atomically")
+	if not _expect(_until(cold, func() -> bool: return not cold.escape_status().active, Escape.PICKUP_DELAY + Fixture.STEP)
+			and cold.docked == port and cold.credits == 500 - Escape.RESCUE_FEE,
+			"The tug brings the pilot to the streamed berth and charges once"):
+		return
+	var docked := _cold_load(cold)
+	_expect(docked != null and docked.docked == port and docked.credits == cold.credits and docked.station_services_available(),
+		"A fresh launch resumes after streamed rescue with local services available")
 
 
 func _test_cockpit_emergency_controls() -> void:

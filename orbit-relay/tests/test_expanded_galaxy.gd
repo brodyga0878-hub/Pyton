@@ -26,8 +26,10 @@ func _run() -> void:
 	_test_coordinate_catalog()
 	_test_streamed_moon_bank()
 	_test_streamed_companion_bank()
+	_test_streamed_port_bank()
 	_test_schema_57_cruise()
 	_test_schema_58_cruise()
+	_test_schema_59_cruise()
 	_test_center_corridor()
 	_test_streamed_round_trip()
 	for failure: String in _failures:
@@ -184,8 +186,10 @@ func _test_coordinate_catalog() -> void:
 		var id := int(streamed.back())
 		var targets := Catalog.targets_for(id)
 		var ordinal := id - Catalog.SYSTEM_COUNT
-		var count := 4 if ordinal % 3 == 1 or ordinal % 24 == 2 else 3
-		_expect(Catalog.sector_coordinates(id) == sector and targets.size() == count and Catalog.ports_for(id).is_empty()
+		var inhabited := Streamed.port_index(ordinal) >= 0
+		var count := 4 if ordinal % 3 == 1 or ordinal % 24 == 2 or inhabited else 3
+		_expect(Catalog.sector_coordinates(id) == sector and targets.size() == count
+			and Catalog.ports_for(id).size() == int(inhabited)
 			and targets.all(func(site: int) -> bool: return Catalog.is_site_id(site) and Catalog.system_of_site(site) == id),
 			"Streamed targets have stable IDs and owners including near the edge")
 	_expect(not Catalog.is_system_id(Catalog.SYSTEM_ID_LIMIT) and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),
@@ -241,8 +245,8 @@ func _test_streamed_moon_bank() -> void:
 
 func _test_streamed_companion_bank() -> void:
 	var first_companion := Catalog.FIRST_STREAMED_COMPANION_SITE
-	var last_companion := Catalog.SITE_ID_LIMIT - 1
-	_expect(first_companion == 1713115790 and Catalog.SITE_ID_LIMIT == 1734529643
+	var last_companion := Catalog.FIRST_STREAMED_PORT_SITE - 1
+	_expect(first_companion == 1713115790 and Catalog.FIRST_STREAMED_PORT_SITE == 1734529643
 		and Streamed.COMPANION_COUNT == 21413853 and last_companion < 2147483647,
 		"The dense companion range fits 32-bit site IDs and begins after the saved moon range")
 	_expect(Catalog.system_of_site(first_companion) == Catalog.SYSTEM_COUNT + 2
@@ -253,7 +257,7 @@ func _test_streamed_companion_bank() -> void:
 		and Streamed.companion_ordinal(-1) == -1 and Streamed.companion_ordinal(Streamed.COMPANION_COUNT) == -1
 		and not Catalog.is_streamed_companion(first_companion - 1)
 		and not Catalog.is_streamed_companion(last_companion + 1)
-		and Catalog.site(last_companion + 1).is_empty() and Catalog.system_of_site(last_companion + 1) == -1,
+		and Catalog.is_streamed_port(last_companion + 1),
 		"Neighbors and out-of-range inputs cannot claim a companion")
 
 	for index: int in [0, 1, 1200, 21413852]:
@@ -282,6 +286,50 @@ func _test_streamed_companion_bank() -> void:
 		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
 	_expect(Catalog.site(first_companion) == record,
 		"The same companion record is reconstructed after eviction")
+
+
+func _test_streamed_port_bank() -> void:
+	var first_port := Catalog.FIRST_STREAMED_PORT_SITE
+	var bounds := Streamed.PORT_BOUNDS
+	_expect(first_port == 1734529643 and Catalog.SITE_ID_LIMIT == 1734529724
+		and Streamed.PORT_COUNT == 81 and bounds == Rect2i(-4, -4, 9, 9),
+		"The dense station bank appends exactly 81 near-home addresses after the saved companion range")
+	_expect(not Catalog.is_streamed_port(first_port - 1) and Catalog.is_streamed_companion(first_port - 1)
+		and not Catalog.is_streamed_port(Catalog.SITE_ID_LIMIT) and Catalog.site(Catalog.SITE_ID_LIMIT).is_empty()
+		and Streamed.port_ordinal(-1) == -1 and Streamed.port_ordinal(Streamed.PORT_COUNT) == -1
+		and Streamed.port_index(0) == -1 and Streamed.port_index(Streamed.SYSTEMS) == -1,
+		"The station addresses have disjoint limits and leave the core untouched")
+	for index in range(Streamed.PORT_COUNT):
+		@warning_ignore("integer_division")
+		var sector := bounds.position + Vector2i(index % bounds.size.x, index / bounds.size.x)
+		var ordinal := Streamed.port_ordinal(index)
+		var system := Catalog.SYSTEM_COUNT + ordinal
+		var primary := Catalog.DESTINATION_COUNT + 3 * ordinal
+		var port := first_port + index
+		var row := Catalog.system(system)
+		var site := Catalog.site(port)
+		_expect(Streamed.port_index(ordinal) == index and Streamed.moon_index(ordinal) == -1
+			and Streamed.companion_index(ordinal) == -1 and Catalog.sector_coordinates(system) == sector
+			and Catalog.system_of_site(port) == system and Catalog.is_streamed_port(port) and Catalog.is_port(port)
+			and Catalog.targets_for(system) == [primary, primary + 1, primary + 2, port]
+			and Catalog.ports_for(system) == [port] and Catalog.stars_for(system) == [primary]
+			and row.arrival_port == port and row.arrival_target == primary,
+			"Near-home sector %s gets one dock after the original three preserved addresses" % str(sector))
+		var port_path := Orbit.extrema(port)
+		var port_gate := float(site.gate_offset)
+		var asteroid_gate := float(Catalog.site(primary + 2).gate_offset)
+		_expect(Orbit.orbit_parent(port) == primary and Orbit.period(port) > 0.0 and absf(site.spin) > 0.0
+			and port_path.x - port_gate > Catalog.SCOOP_OUTER
+			and port_path.x - port_gate - Orbit.extrema(primary + 2).y - asteroid_gate > 215.0,
+			"The rotating station in sector %s clears the original star and asteroid approaches" % str(sector))
+		var candidates := Catalog.sector_system_ids(sector)
+		_expect(candidates.filter(func(candidate: int) -> bool:
+			return Catalog.is_extended_system(candidate) and not Catalog.ports_for(candidate).is_empty()) == [system],
+			"The populated slot is unique within sector %s" % str(sector))
+	var recorded := Catalog.site(first_port)
+	for ordinal in range(1000, 1000 + Catalog.MAX_CACHED_STREAMED_SYSTEMS):
+		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
+	_expect(Catalog.site(first_port) == recorded, "Evicting the generated station leaves a stable dock record")
 
 
 func _test_schema_57_cruise() -> void:
@@ -371,10 +419,63 @@ func _test_schema_58_cruise() -> void:
 		"A pre-companion voyage inside the new star resumes beyond the hot collection band without damage"):
 		return
 	var relocated := cold.snapshot()
-	_expect(Flight.new().restore(relocated), "Relocating a schema-58 voyage leaves a valid schema-59 save")
+	_expect(Flight.new().restore(relocated), "Relocating a schema-58 voyage leaves a valid current save")
 	old.schema = Flight.SAVE_SCHEMA
 	_expect(not cold.restore(old) and cold.snapshot() == relocated,
 		"A new save inside the known star is rejected without replacing the working voyage")
+
+
+func _test_schema_59_cruise() -> void:
+	var port := Catalog.FIRST_STREAMED_PORT_SITE + 40
+	var owner := Catalog.system_of_site(port)
+	var old := Flight.new().snapshot()
+	old.schema = 59
+	old.system_id = owner
+	old.target = Catalog.star_for(owner)
+	old.docked = -1
+	old.position = [25.0, 15.0, 10.0]
+	old.velocity = [7.0, 8.0, -9.0]
+	old.cartography["sector_systems"] = [[0.0, [owner]]]
+	var cold := Flight.new()
+	if not _expect(cold.restore(old) and cold.system_id == owner and cold.target == old.target
+		and cold.position == Vector3(25.0, 15.0, 10.0) and cold.velocity == Vector3(7.0, 8.0, -9.0)
+		and cold.station_operational(port),
+		"A clear schema-59 cruise keeps its position, velocity and primary target and can visit the new dock"):
+		return
+	var safe := cold.snapshot()
+	_expect(not cold.restore(old.merged({"target": port}, true)) and cold.snapshot() == safe,
+		"A schema-59 voyage cannot claim a port as a target before the port bank exists")
+	var stock := cold.market.stock(port, "ore")
+	var updated := 1 if stock == 0 else stock - 1
+	var changed_market: Dictionary = safe.market.duplicate(true)
+	changed_market[str(port)] = {"ore": updated}
+	_expect(not cold.restore(old.merged({"market": changed_market}, true)) and cold.snapshot() == safe,
+		"A schema-59 voyage cannot introduce a generated port inventory")
+	if not _expect(cold.restore(safe.merged({"market": changed_market}, true))
+		and cold.market.stock(port, "ore") == updated and cold.snapshot().market == changed_market,
+		"The current schema restores the exact sparse change for a known generated port"):
+		return
+	var stocked := cold.snapshot()
+	var foreign := port + 1
+	var foreign_stock := cold.market.stock(foreign, "ore")
+	var forged: Dictionary = stocked.market.duplicate(true)
+	forged[str(foreign)] = {"ore": 1 if foreign_stock == 0 else foreign_stock - 1}
+	_expect(not cold.system_known(Catalog.system_of_site(foreign))
+		and not cold.restore(stocked.merged({"market": forged}, true)) and cold.snapshot() == stocked,
+		"Even the current schema rejects stock changes for a port in an undiscovered system")
+
+	var center: Vector3 = Orbit.sample(port, 0.0).position
+	var gate := center + Vector3.BACK * float(Catalog.site(port).gate_offset)
+	old.position = [center.x, center.y, center.z]
+	if not _expect(cold.restore(old) and cold.position.is_equal_approx(gate) and cold.target == old.target
+		and cold.velocity.is_zero_approx() and cold.ship.hull == 100.0,
+		"A schema-59 cruise inside the new station resumes undamaged outside its gate"):
+		return
+	var relocated := cold.snapshot()
+	_expect(Flight.new().restore(relocated), "A relocated cruise round-trips as an ordinary current save")
+	old.schema = Flight.SAVE_SCHEMA
+	_expect(not cold.restore(old) and cold.snapshot() == relocated,
+		"A new save inside an existing station is rejected without replacing the active voyage")
 
 
 func _test_center_corridor() -> void:

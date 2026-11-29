@@ -26,6 +26,9 @@ const MOON_COUNT := (SYSTEMS + 1) / MOON_STRIDE
 const COMPANION_STRIDE := 24
 const FIRST_COMPANION_ORDINAL := 2
 const COMPANION_COUNT := (SYSTEMS + COMPANION_STRIDE - FIRST_COMPANION_ORDINAL - 1) / COMPANION_STRIDE
+const PORT_BOUNDS := Rect2i(-4, -4, 9, 9)
+const PORT_COUNT := PORT_BOUNDS.size.x * PORT_BOUNDS.size.y
+const PORT_ORDINAL_MULTIPLE := 3
 const CORE_NAME := "Сердцевина"
 
 
@@ -113,7 +116,31 @@ static func companion_ordinal(index: int) -> int:
 	return index * COMPANION_STRIDE + FIRST_COMPANION_ORDINAL if index >= 0 and index < COMPANION_COUNT else -1
 
 
-static func build_system(ordinal: int, first_site: int, moon_site := -1, companion_site := -1) -> Dictionary:
+static func port_index(ordinal: int) -> int:
+	if ordinal <= 0 or ordinal >= SYSTEMS or ordinal % PORT_ORDINAL_MULTIPLE != 0:
+		return -1
+	var coordinates := address(ordinal)
+	var sector := Vector2i(coordinates.x, coordinates.y)
+	if not PORT_BOUNDS.has_point(sector):
+		return -1
+	var local := sector - PORT_BOUNDS.position
+	var index := local.y * PORT_BOUNDS.size.x + local.x
+	return index if port_ordinal(index) == ordinal else -1
+
+
+static func port_ordinal(index: int) -> int:
+	# Save IDs use rows of the fixed near-home square. The first multiple of
+	# three in each sector is among its three central slots and has no moon or companion.
+	if index < 0 or index >= PORT_COUNT:
+		return -1
+	var width := PORT_BOUNDS.size.x
+	@warning_ignore("integer_division")
+	var sector := PORT_BOUNDS.position + Vector2i(index % width, index / width)
+	var first: int = sector_ordinals(sector)[0]
+	return first + posmod(-first, PORT_ORDINAL_MULTIPLE)
+
+
+static func build_system(ordinal: int, first_site: int, moon_site := -1, companion_site := -1, port_site := -1) -> Dictionary:
 	var coordinates := address(ordinal)
 	var sector := Vector2i(coordinates.x, coordinates.y)
 	var seed := _seed(ordinal)
@@ -126,6 +153,8 @@ static func build_system(ordinal: int, first_site: int, moon_site := -1, compani
 		ProceduralSystems._append_streamed_moon(systems, sites, moon_site)
 	elif companion_site >= 0 and companion_index(ordinal) >= 0:
 		ProceduralSystems._append_streamed_companion(systems, sites, companion_site)
+	elif port_site >= 0 and port_index(ordinal) >= 0:
+		ProceduralSystems._append_streamed_port(systems, sites, port_site)
 	var system := systems[0]
 	if ordinal == 0:
 		var accent := Color("#b4d7ff")

@@ -3,6 +3,7 @@ extends SceneTree
 const Flight := preload("res://scripts/flight_sim.gd")
 const Fixture := preload("res://tests/flight_fixture.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
+const Crew := preload("res://scripts/crew.gd")
 const SessionIO := preload("res://scripts/session_io.gd")
 const Main := preload("res://main.tscn")
 const HOME_PORT := 0
@@ -21,6 +22,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_hiring_and_repair()
 	_test_payroll_and_repayment()
+	_test_streamed_roster()
 	_test_passenger_voyage()
 	_test_previous_schema()
 	await _test_crew_touch()
@@ -145,6 +147,35 @@ func _test_payroll_and_repayment() -> void:
 	_expect(cold.crew_dismiss(int(navigator.id)) and not cold.crew_dismiss(int(navigator.id))
 		and int(cold.crew_status().count) == 1 and cold.crew_status().engineer,
 		"The repaid navigator can now leave once without affecting the other job")
+
+
+func _test_streamed_roster() -> void:
+	var port := Catalog.FIRST_STREAMED_PORT_SITE
+	var candidates := Crew.candidates(port)
+	if not _expect(candidates.size() == Crew.CAPACITY and candidates == Crew.candidates(port)
+			and candidates[0].origin == port and candidates[0].id == port * Crew.CAPACITY
+			and candidates[1].id == candidates[0].id + 1
+			and str(Catalog.site(port).name) in str(candidates[0].name),
+			"A streamed port lists deterministic candidates using the real post name"):
+		return
+	var crew := Crew.new()
+	var candidate := candidates[0]
+	if not _expect(not crew.hire(int(candidate.id), HOME_PORT, 0.0, 200).ok
+			and crew.hire(int(candidate.id), port, 0.0, 200).ok and crew.active_role("engineer"),
+			"Only the correct local berth can hire the streamed engineer"):
+		return
+	crew.advance(WAGE_INTERVAL, 0)
+	var raw: Variant = JSON.parse_string(JSON.stringify(crew.snapshot()))
+	var cold := Crew.new()
+	_expect(cold.restore(raw, WAGE_INTERVAL) and cold.snapshot() == crew.snapshot()
+		and cold.status(WAGE_INTERVAL).arrears == candidate.wage and not cold.active_role("engineer"),
+		"The exact streamed roster ID and salary debt survive a JSON checkpoint")
+	var saved := cold.snapshot()
+	_expect(not cold.restore(raw, WAGE_INTERVAL, port) and cold.snapshot() == saved,
+		"A save version below the streamed port range rejects the new roster atomically")
+	raw.members[0].id = Catalog.SOLAR_EARTH * Crew.CAPACITY
+	_expect(not cold.restore(raw, WAGE_INTERVAL) and cold.snapshot() == saved,
+		"An arbitrary site at a high ID cannot become a valid home port for crew")
 
 
 func _test_passenger_voyage() -> void:

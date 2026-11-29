@@ -32,14 +32,15 @@ static func candidates(port: int) -> Array[Dictionary]:
 
 
 static func _candidate(id: int) -> Dictionary:
-	if id < 0 or id >= Catalog.DESTINATION_COUNT * CAPACITY:
+	if id < 0 or id >= Catalog.SITE_ID_LIMIT * CAPACITY:
 		return {}
 	@warning_ignore("integer_division")
 	var origin := id / CAPACITY
 	if not Catalog.is_port(origin):
 		return {}
 	var slot := id % CAPACITY
-	var names: Array = NAMES.get(origin, ["Инженер порта %d" % origin, "Штурман порта %d" % origin])
+	var port_name := str(Catalog.site(origin).name) if origin >= Catalog.DESTINATION_COUNT else str(origin)
+	var names: Array = NAMES.get(origin, ["Инженер порта %s" % port_name, "Штурман порта %s" % port_name])
 	return {"id": id, "origin": origin, "name": names[slot],
 		"role": "engineer" if slot == 0 else "navigator", "fee": 120 if slot == 0 else 90,
 		"wage": _wage(id)}
@@ -211,7 +212,7 @@ func snapshot() -> Dictionary:
 	return {"members": _members.duplicate(true)}
 
 
-func restore(raw: Variant, epoch: float) -> bool:
+func restore(raw: Variant, epoch: float, port_limit := Catalog.SITE_ID_LIMIT) -> bool:
 	if not _valid_epoch(epoch) or not raw is Dictionary or raw.size() != 1 or not raw.get("members") is Array:
 		return false
 	if raw.members.size() > CAPACITY:
@@ -221,7 +222,7 @@ func restore(raw: Variant, epoch: float) -> bool:
 	for record: Variant in raw.members:
 		if not record is Dictionary or record.size() != RECORD_FIELDS.size() or not record.has_all(RECORD_FIELDS):
 			return false
-		if not _integer(record.id, previous_id + 1, Catalog.DESTINATION_COUNT * CAPACITY - 1):
+		if not _integer(record.id, previous_id + 1, port_limit * CAPACITY - 1):
 			return false
 		var id := int(record.id)
 		if _candidate(id).is_empty() or not _number(record.hired_at, 0.0, minf(MAX_EPOCH, epoch + CLOCK_PRECISION)):

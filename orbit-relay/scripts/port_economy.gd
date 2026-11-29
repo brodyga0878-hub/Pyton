@@ -84,6 +84,14 @@ const PORT_SPECIALTIES := {
 	Catalog.HEATHER_PORT: "food", Catalog.LIMIT_PORT: "mining",
 	Catalog.GROUND_PAD: "food", Catalog.GROUND_HANGAR: "industry",
 }
+const STREAMED_LEGACY_GOODS := {
+	"ore": {"price": 31, "source": "mining", "buyer": "industry"},
+	"crystal": {"price": 48, "source": "mining", "buyer": "research"},
+	"ice": {"price": 25, "source": "mining", "buyer": "food"},
+	"circuits": {"price": 47, "source": "industry", "buyer": "research"},
+	"medical": {"price": 64, "source": "research", "buyer": "transit"},
+	HYDROGEN: {"price": 22, "source": "transit", "buyer": "mining"},
+}
 const NEW_GOODS := {
 	"grain": {"name": "Зерно", "price": 24, "source": "food", "buyer": "transit", "use": "Пищевое сырьё для снабжения экипажей."},
 	"protein": {"name": "Белковые смеси", "price": 33, "source": "food", "buyer": "research", "use": "Основа медицинских и пищевых смесей."},
@@ -181,6 +189,8 @@ const COURIERS := {
 
 var _stocks := _initial_stock()
 var _hidden_stocks := _initial_hidden_stock()
+# Unvisited streamed markets are at their deterministic baseline. Only changed goods are stored.
+var _streamed_stocks: Dictionary[String, Dictionary] = {}
 
 
 static func good_name(good: String) -> String:
@@ -204,19 +214,27 @@ static func allowance(authority: int, good: String) -> int:
 
 
 static func profile(port: int, owner: int, settlements: int, pressure: int, contested: bool) -> Dictionary:
-	if not PORT_SPECIALTIES.has(port):
+	var place := str(PORT_SPECIALTIES.get(port, ""))
+	var streamed := place.is_empty() and Catalog.is_streamed_port(port)
+	if streamed:
+		place = str(Catalog.site(port).get("specialty", "transit"))
+		if not SPECIALTIES.has(place):
+			place = "transit"
+	elif place.is_empty():
 		return {}
-	var place := str(PORT_SPECIALTIES[port])
 	var developed := Catalog.system_of_site(port) < Catalog.CORE_SYSTEM_COUNT
 	var hazard := (0 if developed else 2) + (3 + pressure / 20 if contested else 0)
-	return {"specialty": place, "label": SPECIALTIES[place], "owner": owner,
+	var local := {"specialty": place, "label": SPECIALTIES[place], "owner": owner,
 		"settlements": settlements, "risk": int(hazard)}
+	if streamed:
+		local["streamed"] = true
+	return local
 
 
 static func supply_flow(good: String, local: Dictionary) -> int:
-	if not NEW_GOODS.has(good) or local.is_empty():
+	var item := _supply_profile(good, local.get("streamed", false))
+	if item.is_empty() or local.is_empty():
 		return 0
-	var item: Dictionary = NEW_GOODS[good]
 	var producer: bool = local.specialty == item.source
 	var buyer: bool = local.specialty == item.buyer
 	var production := 2 + int(local.settlements) if producer else 0
@@ -224,6 +242,12 @@ static func supply_flow(good: String, local: Dictionary) -> int:
 	if producer and int(local.risk) >= 4:
 		production = maxi(1, production - 2)
 	return production - demand
+
+
+static func _supply_profile(good: String, streamed: bool) -> Dictionary:
+	if streamed and STREAMED_LEGACY_GOODS.has(good):
+		return STREAMED_LEGACY_GOODS[good]
+	return NEW_GOODS.get(good, {})
 
 
 static func contact(port: int, owner: int) -> Dictionary:
@@ -237,17 +261,18 @@ static func contact(port: int, owner: int) -> Dictionary:
 
 
 static func price(port: int, good: String, side: String, local: Dictionary = {}) -> int:
-	if not BUY_PRICES.has(port) or side not in ["buy", "sell"]:
+	var streamed := Catalog.is_streamed_port(port)
+	if side not in ["buy", "sell"] or (not BUY_PRICES.has(port) and not streamed):
 		return 0
-	if good in LEGACY_GOODS:
+	if not streamed and good in LEGACY_GOODS:
 		if side == "buy":
 			return BUY_PRICES[port].get(good, 0)
 		return Catalog.price(port, good) if good in Catalog.RESOURCES else SUPPLY_SELL_PRICES[port].get(good, 0)
-	if not NEW_GOODS.has(good):
+	var item := _supply_profile(good, streamed)
+	if item.is_empty():
 		return 0
 	if local.is_empty():
 		local = _default_profile(port)
-	var item: Dictionary = NEW_GOODS[good]
 	var tagged := int(item.price)
 	var spread := maxi(3, roundi(absi(tagged) * 0.07))
 	var flow := supply_flow(good, local)
@@ -262,6 +287,8 @@ static func price(port: int, good: String, side: String, local: Dictionary = {})
 
 
 static func repair_price(port: int) -> int:
+	if Catalog.is_streamed_port(port):
+		return 2 if _default_profile(port).specialty == "industry" else 3
 	return REPAIR_PRICES.get(port, 0)
 
 
@@ -277,6 +304,9 @@ static func courier(id: String) -> Dictionary:
 
 
 func stock(port: int, good: String, hidden := false) -> int:
+	if not hidden and Catalog.is_streamed_port(port):
+		var changes: Dictionary = _streamed_stocks.get(str(port), {})
+		return int(changes[good]) if changes.has(good) else _initial_count(port, good)
 	var inventory: Dictionary = (_hidden_stocks if hidden else _stocks).get(str(port), {})
 	return inventory.get(good, 0)
 
@@ -308,6 +338,8 @@ func trade_value(port: int, good: String, side: String, quantity: int, local: Di
 
 
 func change_stock(port: int, good: String, amount: int, hidden := false) -> bool:
+	if not hidden and Catalog.is_streamed_port(port):
+		return _change_streamed_stock(port, good, amount)
 	var inventory: Dictionary = (_hidden_stocks if hidden else _stocks).get(str(port), {})
 	if not inventory.has(good):
 		return false
@@ -316,6 +348,27 @@ func change_stock(port: int, good: String, amount: int, hidden := false) -> bool
 		return false
 	var capacity := MAX_HIDDEN_STOCK if hidden else MAX_STOCK
 	inventory[good] = current + mini(amount, capacity - current)
+	return true
+
+
+func _change_streamed_stock(port: int, good: String, amount: int) -> bool:
+	if good not in GOODS:
+		return false
+	var key := str(port)
+	var changes: Dictionary = _streamed_stocks.get(key, {})
+	var baseline := _initial_count(port, good)
+	var current := int(changes.get(good, baseline))
+	if amount < -current:
+		return false
+	var updated := current + mini(amount, MAX_STOCK - current)
+	if updated == baseline:
+		changes.erase(good)
+	else:
+		changes[good] = updated
+	if changes.is_empty():
+		_streamed_stocks.erase(key)
+	else:
+		_streamed_stocks[key] = changes
 	return true
 
 
@@ -331,10 +384,29 @@ func advance(previous_epoch: float, next_epoch: float, sim: RefCounted) -> void:
 		var inventory: Dictionary = _stocks[key]
 		for good: String in NEW_GOODS:
 			inventory[good] = clampi(int(inventory[good]) + intervals * supply_flow(good, local), 0, MAX_STOCK)
+	for key: String in _streamed_stocks.keys():
+		var port := int(key)
+		if not sim.station_operational(port):
+			continue
+		var local := _default_profile(port)
+		var changes := _streamed_stocks[key]
+		for good: String in changes.keys():
+			var baseline := _initial_count(port, good, local)
+			var offset := int(changes[good]) - baseline
+			var recovered := intervals * (1 + maxi(0, supply_flow(good, local)))
+			if recovered >= absi(offset):
+				changes.erase(good)
+			else:
+				changes[good] -= signi(offset) * recovered
+		if changes.is_empty():
+			_streamed_stocks.erase(key)
 
 
 func snapshot() -> Dictionary:
-	return _stocks.duplicate(true)
+	var recorded := _stocks.duplicate(true)
+	for key: String in _streamed_stocks:
+		recorded[key] = _streamed_stocks[key].duplicate()
+	return recorded
 
 
 func hidden_snapshot() -> Dictionary:
@@ -342,7 +414,8 @@ func hidden_snapshot() -> Dictionary:
 
 
 func restore(value: Variant, legacy := false, pre_expansion := false, pre_hydrogen := false,
-		pre_ground_ports := false, pre_assortment := false, hidden: Variant = null) -> bool:
+		pre_ground_ports := false, pre_assortment := false, hidden: Variant = null,
+		allowed_streamed_port := Callable()) -> bool:
 	var cutoff := Catalog.DESTINATION_COUNT
 	if legacy:
 		cutoff = Catalog.PRE_TRAFFIC_DESTINATION_COUNT
@@ -366,8 +439,22 @@ func restore(value: Variant, legacy := false, pre_expansion := false, pre_hydrog
 		var inventory: Variant = value.get(port)
 		if not _restore_inventory(inventory, fields, restored[port], MAX_STOCK):
 			return false
-	if value.size() != required_ports:
+	if value.size() != required_ports and not allowed_streamed_port.is_valid():
 		return false
+	var streamed: Dictionary[String, Dictionary] = {}
+	if value.size() > required_ports:
+		for key: Variant in value:
+			if not key is String or not key.is_valid_int() or key != str(int(key)):
+				return false
+			var port := int(key)
+			if restored.has(key) and port < cutoff:
+				continue
+			if not Catalog.is_streamed_port(port) or not allowed_streamed_port.call(port):
+				return false
+			var changes := _restore_streamed_inventory(port, value[key])
+			if changes.is_empty():
+				return false
+			streamed[key] = changes
 	var contacts := _initial_hidden_stock()
 	if not pre_assortment:
 		if not hidden is Dictionary or hidden.size() != contacts.size():
@@ -377,6 +464,7 @@ func restore(value: Variant, legacy := false, pre_expansion := false, pre_hydrog
 				return false
 	_stocks = restored
 	_hidden_stocks = contacts
+	_streamed_stocks = streamed
 	return true
 
 
@@ -385,12 +473,30 @@ static func _restore_inventory(raw: Variant, fields: Array, destination: Diction
 		return false
 	for good: String in fields:
 		var count: Variant = raw.get(good)
-		if not (count is int or count is float) or not is_finite(float(count)):
-			return false
-		if count < 0 or count > capacity or count != floorf(count):
+		if not _valid_stock_count(count, capacity):
 			return false
 		destination[good] = int(count)
 	return true
+
+
+static func _restore_streamed_inventory(port: int, raw: Variant) -> Dictionary:
+	if not raw is Dictionary or raw.is_empty() or raw.size() > GOODS.size():
+		return {}
+	var local := _default_profile(port)
+	var changes := {}
+	for good: Variant in raw:
+		if not good is String or good not in GOODS:
+			return {}
+		var count: Variant = raw[good]
+		if not _valid_stock_count(count, MAX_STOCK) or count == _initial_count(port, good, local):
+			return {}
+		changes[good] = int(count)
+	return changes
+
+
+static func _valid_stock_count(count: Variant, capacity: int) -> bool:
+	return (count is int or count is float) and is_finite(float(count)) \
+		and count >= 0 and count <= capacity and count == floorf(count)
 
 
 static func _initial_stock() -> Dictionary:
@@ -401,16 +507,22 @@ static func _initial_stock() -> Dictionary:
 	return inventories
 
 
-static func _initial_count(port: int, good: String) -> int:
+static func _initial_count(port: int, good: String, local: Dictionary = {}) -> int:
 	if not NEW_GOODS.has(good):
-		return int(INITIAL_STOCKS[str(port)].get(good, 0))
-	var local := _default_profile(port)
+		if not Catalog.is_streamed_port(port):
+			return int(INITIAL_STOCKS.get(str(port), {}).get(good, 0))
+		if not STREAMED_LEGACY_GOODS.has(good):
+			return 0
+	if local.is_empty():
+		local = _default_profile(port)
 	var supply := supply_flow(good, local)
 	return 24 + supply * 3 + ((port * 11 + GOODS.find(good) * 7) % 9)
 
 
 static func _default_profile(port: int) -> Dictionary:
 	var system := Catalog.system_of_site(port)
+	if Catalog.is_streamed_port(port):
+		return profile(port, -1, 1, 0, false)
 	return profile(port, 1 if system == Catalog.VELAR_SYSTEM else 0, Catalog.ports_for(system).size(), 0, false)
 
 

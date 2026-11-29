@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Catalog := preload("res://scripts/sector_catalog.gd")
+const Economy := preload("res://scripts/port_economy.gd")
 const Fixture := preload("res://tests/flight_fixture.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
 const Orbit := preload("res://scripts/orbit_ephemeris.gd")
@@ -28,6 +29,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _test_voyage()
 	await _test_binary_voyage()
+	await _test_inhabited_voyage()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".previous"))
 	for failure: String in _failures:
@@ -43,7 +45,7 @@ func _test_voyage() -> void:
 	var stop := -1
 	var next := -1
 	for candidate: int in candidates:
-		if not Catalog.is_extended_system(candidate) or StreamedGalaxy.moon_index(candidate - Catalog.SYSTEM_COUNT) < 0:
+		if not Catalog.is_extended_system(candidate) or StreamedGalaxy.moon_index(candidate - Catalog.SYSTEM_COUNT) < 0 or not Catalog.ports_for(candidate).is_empty():
 			continue
 		var fare := flight.jump_tariff(HOME, candidate)
 		if 2 * fare <= flight.ship.active_jump_fuel() + 5.0 or fare > flight.ship.active_jump_fuel():
@@ -114,7 +116,7 @@ func _test_binary_voyage() -> void:
 	var destination := -1
 	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
 		var reachable := flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel()
-		if reachable and Catalog.is_extended_system(candidate) and Catalog.stars_for(candidate).size() == 2:
+		if reachable and Catalog.is_extended_system(candidate) and Catalog.stars_for(candidate).size() == 2 and Catalog.ports_for(candidate).is_empty():
 			destination = candidate
 			break
 	if not _expect(destination >= 0 and not flight.system_known(destination) and not flight.plan_jump(destination),
@@ -211,6 +213,195 @@ func _scoop_at_companion(game: VoyageGame, primary: int, secondary: int) -> bool
 		"The actual flight command collects hydrogen from the companion via the standard scoop")
 
 
+func _test_inhabited_voyage() -> void:
+	var flight := Flight.new()
+	var destination := -1
+	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
+		var reachable := flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel()
+		if reachable and Catalog.is_extended_system(candidate) and not Catalog.ports_for(candidate).is_empty():
+			destination = candidate
+			break
+	if not _expect(destination >= 0 and not flight.system_known(destination) and not flight.plan_jump(destination),
+		"An inhabited streamed system still requires a radio discovery before a jump"):
+		return
+	flight.credits = 1000
+	var free_fuel := flight.ship.active_jump_fuel()
+	var fare := flight.jump_tariff(HOME, destination)
+	if not _expect(flight.scan_galaxy() and flight.plan_jump(destination) and Fixture.depart(flight)
+		and _charge_jump(flight, destination, 0)
+		and _advance(flight, func() -> bool: return flight.system_id == destination, 4.0)
+		and flight.ship.active_jump_fuel() == free_fuel - fare,
+		"Ordinary route, launch and paid jump reach the inhabited system"):
+		return
+	var ports := flight.local_ports()
+	if not _expect(ports.size() == 1 and flight.target == Catalog.star_for(destination) and flight.docked == -1,
+		"Arrival preserves the existing stellar gate and finds one local port away from the ship"):
+		return
+	var port: int = ports[0]
+	var previous_slot := Catalog.DESTINATION_COUNT + (destination - Catalog.SYSTEM_COUNT) * StreamedGalaxy.SITES_PER_SYSTEM
+	if not _expect(Catalog.is_streamed_port(port) and Catalog.system_of_site(port) == destination
+		and port >= Catalog.FIRST_STREAMED_PORT_SITE
+		and Catalog.site(port).spin != 0.0 and flight.station_operational(port)
+		and flight.local_targets() == [previous_slot, previous_slot + 1, previous_slot + 2, port]
+		and flight.system_dossier(destination).ports == [port],
+		"The stationed port has a stable appended address, visible dossier and rotating dock"):
+		return
+	var game := _game_for_flight(flight)
+	if _dock_at_streamed_port(game, port):
+		var commodity := _trade_at_streamed_port(game, port)
+		if not commodity.is_empty():
+			_board_streamed_passengers(game, port)
+			await _reload_and_leave_streamed_port(game, port, commodity)
+	game.get_viewport().queue_free()
+	await process_frame
+
+
+func _dock_at_streamed_port(game: VoyageGame, port: int) -> bool:
+	var flight: Flight = game.flight
+	var view := game._view
+	if not _expect(view._stations.has(port) and view._stations[port].visible and view._dock_hatches.has(port),
+		"The normal flight scene renders the station and its working hatch"):
+		return false
+	game._handle_action("map")
+	var map := game._map
+	if not _expect(map.is_open() and map._site_buttons.has(port)
+		and map._chart.centers.get(port, Vector3.INF) == flight.target_position(port),
+		"The map lists a physical station at its orbital coordinates"):
+		return false
+	map._site_buttons[port].pressed.emit()
+	map._select_button.pressed.emit()
+	if not _expect(flight.target == port and not map.is_open(), "Apply the selected port from the actual chart"):
+		return false
+	game._handle_action("autopilot")
+	var queued := false
+	var opened := false
+	for _frame in range(ceili(180.0 / STEP)):
+		if not flight.autopilot:
+			break
+		var access := flight.dock_access_status(port)
+		queued = queued or access.phase == "queued"
+		opened = opened or access.ready
+		flight.update(STEP, Vector2.ZERO, 0.0, false, false)
+	if not _expect(queued and opened and flight.docked == port and flight.ship.hull == 100.0,
+		"Autopilot queues for passage and docks intact through the open rotating hatch (%s)" % flight.status_message):
+		return false
+	var angle := flight.station_angle(port)
+	flight.update(0.25, Vector2.ZERO, 0.0, false, false)
+	game._update_display(0.0)
+	return _expect(absf(angle_difference(angle, flight.station_angle(port))) > 0.005
+		and absf(flight.roll_error(port)) < 0.02 and flight.station_services_available()
+		and flight.position.is_equal_approx(flight.docking_position(port))
+		and flight.velocity.is_equal_approx(flight.target_velocity(port)),
+		"The docked ship shares the moving berth's position and velocity and follows the ring's rotation")
+
+
+func _trade_at_streamed_port(game: VoyageGame, port: int) -> String:
+	var flight: Flight = game.flight
+	var commodity := ""
+	var buy := {}
+	for good: String in Economy.GOODS:
+		var quote := flight.market_quote(good, "buy", 2)
+		if quote.ok and quote.cost > 0:
+			commodity = good
+			buy = quote
+			break
+	game._handle_action("market")
+	var market := game._market
+	if not _expect(not commodity.is_empty() and market.is_open() and market._goods_buttons.has(commodity),
+		"The streamed port opens its own stock-backed market"):
+		return ""
+	var stock := flight.market.stock(port, commodity)
+	var home_stock := flight.market.stock(0, commodity)
+	var credits := flight.credits
+	@warning_ignore("integer_division")
+	var group := Economy.GOODS.find(commodity) / Economy.GROUP_SIZE
+	for _index in range(group):
+		market._next_group.pressed.emit()
+	market._goods_buttons[commodity].pressed.emit()
+	market._plus_button.pressed.emit()
+	market._buy_button.pressed.emit()
+	if not _expect(flight.credits == credits - buy.cost and flight.mining.cargo_amount(commodity) == 2
+		and flight.market.stock(port, commodity) == stock - 2,
+		"Buy two units through the exchange at the quoted price and debit local stock"):
+		return ""
+	var sale := flight.market_quote(commodity, "sell", 1)
+	market._minus_button.pressed.emit()
+	market._sell_button.pressed.emit()
+	if not _expect(sale.ok and flight.credits == credits - buy.cost + sale.cost
+		and flight.mining.cargo_amount(commodity) == 1 and flight.market.stock(port, commodity) == stock - 1
+		and flight.market.stock(0, commodity) == home_stock,
+		"Sell one unit back to the remote stock while the home-market inventory remains separate"):
+		return ""
+	game._close_market()
+	var before := flight.ship.active_jump_fuel()
+	var refuel := flight.service_offer("jump_refuel")
+	var payment := flight.credits
+	game._handle_action("services")
+	if not _expect(refuel.allowed and refuel.cost > 0 and game._services.is_open(),
+		"The streamed berth quotes normal paid jump refueling"):
+		return ""
+	game._services._action_buttons["jump_refuel"].pressed.emit()
+	game._close_services()
+	return commodity if _expect(flight.ship.active_jump_fuel() > before and flight.credits == payment - refuel.cost,
+		"Pay for jump fuel through the actual port service") else ""
+
+
+func _board_streamed_passengers(game: VoyageGame, port: int) -> void:
+	var flight: Flight = game.flight
+	game._handle_action("market")
+	game._market._passenger_tab.pressed.emit()
+	for row: Dictionary in game._market._passenger_offer_rows:
+		if not row.card.visible or row.accept.disabled:
+			continue
+		var destination: int = row.destination
+		row.accept.pressed.emit()
+		var booked := flight.passenger_status()
+		_expect(booked.active and booked.origin == port and booked.destination == destination
+			and Catalog.system_of_site(destination) != flight.system_id,
+			"The staffed streamed port accepts a real interstellar passenger ticket")
+		break
+	game._close_market()
+
+
+func _reload_and_leave_streamed_port(game: VoyageGame, port: int, commodity: String) -> void:
+	var flight: Flight = game.flight
+	var cold := _save_and_restart(flight)
+	if not _expect(cold != null and cold.docked == port and cold.system_id == flight.system_id
+		and cold.station_services_available() and cold.credits == flight.credits
+		and cold.mining.cargo_amount(commodity) == 1 and cold.market.stock(port, commodity) == flight.market.stock(port, commodity)
+		and is_equal_approx(cold.ship.active_jump_fuel(), flight.ship.active_jump_fuel()),
+		"Cold load retains streamed berth, inventory, credits and refueled drive"):
+		return
+	var ticket := flight.passenger_status()
+	if ticket.active:
+		var reloaded_ticket := cold.passenger_status()
+		_expect(reloaded_ticket.active and reloaded_ticket.origin == port
+			and reloaded_ticket.destination == ticket.destination and reloaded_ticket.seats == ticket.seats,
+			"Cold load preserves the passenger booking originating from the streamed address")
+	game.flight = cold
+	game._update_display(0.0)
+	await process_frame
+	var launch: Button = game._hud._actions["dock"]
+	if not _expect(launch.is_visible_in_tree() and not launch.disabled,
+		"The reloaded orbital berth exposes the standard touch departure button"):
+		return
+	_tap_flight_button(game, launch)
+	var opening := func() -> bool:
+		var state := cold.departure_status()
+		return state.phase == "opening" and state.progress >= 0.35
+	if not _expect(cold.departure_status().active and _advance(cold, opening, 12.0),
+		"The normal touch request waits for clearance and opens the hatch"):
+		return
+	var resumed := _save_and_restart(cold)
+	if not _expect(resumed != null and resumed.docked == port and resumed.departure_status().phase == "opening"
+		and is_equal_approx(resumed.departure_status().progress, cold.departure_status().progress),
+		"A second cold load keeps the opening hatch and its live departure slot"):
+		return
+	_expect(Fixture.await_departure(resumed) and resumed.system_id == flight.system_id
+		and resumed.ship.hull == 100.0 and resumed.mining.cargo_amount(commodity) == 1,
+		"The restored opening hatch releases the same ship, cargo and intact hull")
+
+
 func _visit_streamed_moon(flight: Flight) -> Flight:
 	var system := flight.system_id
 	var ordinal := system - Catalog.SYSTEM_COUNT
@@ -290,14 +481,18 @@ func _land_mine_and_depart(game: VoyageGame, moon: int, parent: int) -> Flight:
 	if not _expect(lift.is_visible_in_tree() and not lift.disabled and lift.text == "Взлёт",
 		"Restoring on a streamed moon exposes the regular touch takeoff control"):
 		return null
+	_tap_flight_button(game, lift)
+	return cold if _expect(not cold.landed and cold.system_id == flight.system_id,
+		"The visible touch takeoff button launches into the same system") else null
+
+
+func _tap_flight_button(game: VoyageGame, button: Button) -> void:
 	for pressed: bool in [true, false]:
 		var event := InputEventScreenTouch.new()
 		event.index = 7
-		event.position = lift.get_global_rect().get_center()
+		event.position = button.get_global_rect().get_center()
 		event.pressed = pressed
 		game.get_viewport().push_input(event, true)
-	return cold if _expect(not cold.landed and cold.system_id == flight.system_id,
-		"The visible touch takeoff button launches into the same system") else null
 
 
 func _game_for_flight(flight: Flight) -> VoyageGame:

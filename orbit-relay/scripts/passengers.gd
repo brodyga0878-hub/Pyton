@@ -121,10 +121,10 @@ func snapshot() -> Dictionary:
 	}
 
 
-func restore(raw: Variant, epoch: float) -> bool:
+func restore(raw: Variant, epoch: float, port_limit := Catalog.SITE_ID_LIMIT) -> bool:
 	if not _valid_epoch(epoch) or not raw is Dictionary or raw.size() != SAVE_FIELDS.size() or not raw.has_all(SAVE_FIELDS):
 		return false
-	if not _integer(raw.origin, -1, Catalog.DESTINATION_COUNT - 1) or not _integer(raw.destination, -1, Catalog.DESTINATION_COUNT - 1):
+	if not _integer(raw.origin, -1, port_limit - 1) or not _integer(raw.destination, -1, port_limit - 1):
 		return false
 	if not _number(raw.accepted_at, 0.0, MAX_EPOCH) or not _number(raw.deadline, 0.0, MAX_EPOCH + 600.0) or not raw.overdue is bool:
 		return false

@@ -79,10 +79,10 @@ func snapshot() -> Dictionary:
 	return {"port": port, "requested_at": _requested_at, "opening_at": _opening_at, "closing_at": _closing_at}
 
 
-func restore(raw: Variant, now: float) -> bool:
+func restore(raw: Variant, now: float, port_limit := Catalog.SITE_ID_LIMIT) -> bool:
 	if not _number_in_range(now, 0.0, MAX_EPOCH) or not raw is Dictionary or raw.size() != SAVE_FIELDS.size() or not raw.has_all(SAVE_FIELDS):
 		return false
-	if not _number_in_range(raw.port, -1.0, Catalog.DESTINATION_COUNT - 1) or float(raw.port) != floorf(float(raw.port)):
+	if not _number_in_range(raw.port, -1.0, port_limit - 1) or float(raw.port) != floorf(float(raw.port)):
 		return false
 	var site := int(raw.port)
 	if site == -1:

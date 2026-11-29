@@ -28,7 +28,7 @@ func eject(wreck: Vector3, epoch: float) -> void:
 
 
 func request(site: int, epoch: float) -> bool:
-	if not active or port >= 0 or site < 0:
+	if not active or port >= 0 or not Catalog.is_port(site):
 		return false
 	port = site
 	pickup_at = minf(epoch + PICKUP_DELAY, MAX_EPOCH)
@@ -42,14 +42,14 @@ func snapshot(system: int) -> Dictionary:
 		"ejected_at": ejected_at, "port": port, "pickup_at": pickup_at}
 
 
-func restore(raw: Variant, epoch: float, system: int, operational: Callable) -> bool:
+func restore(raw: Variant, epoch: float, system: int, operational: Callable, port_limit := Catalog.SITE_ID_LIMIT) -> bool:
 	if not raw is Dictionary:
 		return false
 	if raw.is_empty():
 		return true
 	if raw.size() != FIELDS.size() or not raw.has_all(FIELDS) or not _integer(raw.system, system, system):
 		return false
-	if not _number(raw.ejected_at, 0.0, epoch) or not _integer(raw.port, -1, Catalog.DESTINATION_COUNT - 1):
+	if not _number(raw.ejected_at, 0.0, epoch) or not _integer(raw.port, -1, port_limit - 1):
 		return false
 	var wreck := _decode_position(raw.wreck)
 	if not wreck.is_finite():

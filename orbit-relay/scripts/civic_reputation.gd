@@ -45,7 +45,7 @@ func restore(raw: Variant, epoch: float, operational: Callable) -> bool:
 		if not receipt.is_empty():
 			return false
 	else:
-		if receipt.size() != 2 or not _number(receipt.get("at"), epoch) or not _number(receipt.get("port"), Catalog.DESTINATION_COUNT - 1):
+		if receipt.size() != 2 or not _number(receipt.get("at"), epoch) or not _number(receipt.get("port"), Catalog.SITE_ID_LIMIT - 1):
 			return false
 		if float(receipt.port) != floorf(float(receipt.port)) or not operational.call(int(receipt.port)):
 			return false
