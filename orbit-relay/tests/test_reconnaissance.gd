@@ -349,6 +349,8 @@ func _test_lunar_civilian_freight(flight: Flight, commissioned_at: float) -> voi
 	var port := Catalog.LUNAR_OUTPOST_PORT
 	var legacy := flight.snapshot()
 	legacy.schema = 68
+	legacy.news.reports = legacy.news.reports.filter(
+		func(report: Dictionary) -> bool: return report.kind != Flight.SectorNews.SURVEY_KIND)
 	legacy.freight.ships.resize(8)
 	legacy.freight.frontier_epochs.resize(2)
 	var migrated := Flight.new()
