@@ -141,7 +141,8 @@ func _test_tractor_constraints() -> void:
 	_expect(not flight.restore(invalid) and flight.snapshot() == pending,
 		"Reject a corrupt module flag without mutating the live ship")
 	var recovered := Flight.new()
-	if not _expect(recovered.restore(JSON.parse_string(JSON.stringify(pending))) and recovered.ship.cargo_tractor
+	if not _expect(Session.save_state(pending, SAVE_PATH) == OK and recovered.restore(Session.load_state(SAVE_PATH))
+		and recovered.ship.cargo_tractor
 		and not recovered.ship.fragment_collector and recovered.cargo_pod_status(id).method == "tractor",
 		"The out-of-range pod and independent tractor survive cold load"):
 		return

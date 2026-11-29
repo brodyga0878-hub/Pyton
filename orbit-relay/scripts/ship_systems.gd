@@ -549,7 +549,7 @@ func snapshot() -> Dictionary:
 		"range_drive": range_drive, "drive_kind": drive_kind, "autopilot_fitted": autopilot_fitted,
 	}
 	if cargo_tractor:
-		state.cargo_tractor = true
+		state["cargo_tractor"] = true
 	return state
 
 
