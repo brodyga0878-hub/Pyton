@@ -1,0 +1,174 @@
+{
+  "name": "Elite",
+  "version": "0.120.0",
+  "status": "release_candidate",
+  "source_commit": "a5c14f05087bf9bea573eaba18f6b1049e1896da",
+  "source_archive_files": 241,
+  "content": {
+    "save_schema": 64,
+    "previous_save_schema": 63,
+    "timed_planetary_couriers": {
+      "paired_systems": 81,
+      "contract_directions": 162,
+      "standard_game_seconds": 240,
+      "hangar_descent_game_seconds": 270,
+      "rewards_credits": [
+        190,
+        280
+      ],
+      "features": [
+        "exchange acceptance",
+        "charted route",
+        "fixed deadline",
+        "journal countdown",
+        "saved progress",
+        "once-only payout",
+        "expiry without payout"
+      ]
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 145,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.119.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 94,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 70316,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 220,
+      "assertions": 1105,
+      "suites": {
+        "economy": 191,
+        "calendar": 53,
+        "time_warp": 19,
+        "presentation": 225,
+        "passengers": 50,
+        "ground_ports": 86,
+        "port_accounts": 28,
+        "npc_freight": 84,
+        "sector_voyage": 81,
+        "save_backup": 46,
+        "save_phases": 72,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "courier_catalogue_checks": 1347,
+      "courier_calendar": {
+        "pause_verified": true,
+        "fast_wait_margin_game_seconds": 15,
+        "background_expiry_verified": true
+      },
+      "runtime_upgrade": {
+        "from_version": "0.119.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "apk_sha256": "c537ebee30f9709a0df876f8a56569018595ae2bc9e41616f5d2a28e6966be67",
+        "file_hashes": {
+          "courier-offer.png": "c731653e61588612b4d8cdc6c0f1e2d757bb7010e159ed914a8ab1cb82f9e4db",
+          "courier-journal.png": "1a6b58a8abebe8bddb315c77499256f7e6c34fdf1c08abaadba6b89f69ec97c4",
+          "courier-paid.png": "660f5d2810610ffbf8e6bf9a8ecabf1b3752f7fba34f87f0998f20b6f7e04f74"
+        },
+        "frames": {
+          "courier-offer.png": {
+            "epoch_game_seconds": 87.1499999999981,
+            "credits": 0,
+            "hull_percent": 100.0
+          },
+          "courier-journal.png": {
+            "epoch_game_seconds": 95.5999999999976,
+            "credits": 0,
+            "hull_percent": 100.0
+          },
+          "courier-paid.png": {
+            "epoch_game_seconds": 143.316666666675,
+            "credits": 205,
+            "hull_percent": 100.0
+          }
+        },
+        "assets_verified": 220,
+        "engine": "Godot 4.6.3 OpenGL Compatibility",
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "resolution": [
+          1600,
+          720
+        ],
+        "tested_on_device": false,
+        "render_source": "Pristine signed APK game assets only",
+        "checks_passed": 63,
+        "voyage": {
+          "system": 906895,
+          "system_name": "Вэрирас DD290",
+          "origin": 1734529674,
+          "destination": 1758198036,
+          "jump_fuel_units": 51,
+          "contract": {
+            "cargo": "Опечатанные пробы породы",
+            "duration": 240,
+            "id": "planetary_delivery_1734529674",
+            "origin": 1734529674,
+            "reward": 205,
+            "stops": [
+              1758198036
+            ],
+            "title": "Доставка на планету"
+          },
+          "accepted_epoch_game_seconds": 87.1499999999981,
+          "deadline_game_seconds": 327.149999999998,
+          "paid_epoch_game_seconds": 143.316666666675,
+          "credits_paid": 205,
+          "remaining_time_before_handoff_game_seconds": 183.833333333323
+        }
+      }
+    }
+  },
+  "files": {
+    "Elite-0.120.0-arm64.apk": {
+      "bytes": 36992036,
+      "sha256": "c537ebee30f9709a0df876f8a56569018595ae2bc9e41616f5d2a28e6966be67"
+    },
+    "Elite-0.120.0-source.zip": {
+      "bytes": 14667836,
+      "sha256": "48965f8713b61e77360c62c76de53ca8f4709bb4e0a29f4a2a5e93037f43977c"
+    },
+    "courier-journal.png": {
+      "bytes": 90440,
+      "sha256": "1a6b58a8abebe8bddb315c77499256f7e6c34fdf1c08abaadba6b89f69ec97c4"
+    },
+    "courier-offer.png": {
+      "bytes": 68508,
+      "sha256": "c731653e61588612b4d8cdc6c0f1e2d757bb7010e159ed914a8ab1cb82f9e4db"
+    },
+    "courier-paid.png": {
+      "bytes": 1118313,
+      "sha256": "660f5d2810610ffbf8e6bf9a8ecabf1b3752f7fba34f87f0998f20b6f7e04f74"
+    }
+  }
+}
