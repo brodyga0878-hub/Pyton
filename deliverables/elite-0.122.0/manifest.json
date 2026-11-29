@@ -1,0 +1,256 @@
+{
+  "name": "Elite",
+  "version": "0.122.0",
+  "status": "release_candidate",
+  "source_commit": "40289f53610cde63cf5bb4c834d7cf35ed381c20",
+  "source_archive_files": 241,
+  "content": {
+    "save_schema": 66,
+    "previous_save_schema": 65,
+    "streamed_gas_moons": {
+      "count": 1338366,
+      "site_id_range": [
+        1763551549,
+        1764889914
+      ],
+      "first_world_ordinal": 37,
+      "world_ordinal_stride": 384,
+      "sample_system": {
+        "id": 921125,
+        "name": "Вэрирас E0A26",
+        "giant_site_id": 1758207670,
+        "moon_site_id": 1763553945,
+        "moon_name": "Вэрирас E0A26 II-а"
+      },
+      "features": [
+        "nested moving orbits",
+        "selectable map target and parent label",
+        "ice-resource terrain",
+        "autopilot landing",
+        "detachable mining rig",
+        "survey and resource depletion",
+        "saved landing on moving terrain",
+        "touch takeoff",
+        "legacy terrain overlap recovery"
+      ]
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 147,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.121.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 94,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 77413,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "legacy_body_descriptors": {
+      "baseline_zip_sha256": "3f808787763cbaf17a509ca650bbfdc0ee8a32c28c4de5fe4659635a8d7da827",
+      "descriptors": 2070,
+      "differences": [],
+      "same_variant_bytes": true
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 220,
+      "assertions": 26734,
+      "suites": {
+        "sector_voyage": 128,
+        "expanded_galaxy": 14109,
+        "sector": 405,
+        "generated_companions": 85,
+        "orbits": 561,
+        "surface": 10757,
+        "atmosphere": 40,
+        "fuel_modules": 37,
+        "cartography": 56,
+        "reference_frames": 54,
+        "save_phases": 72,
+        "report": 91,
+        "android_report_share": 79,
+        "orbital_mining": 37,
+        "physical_dossier": 101,
+        "system_dossier": 122
+      },
+      "gas_moon_approaches": {
+        "source_checks": 6,
+        "apk_checks": 6,
+        "initial_geometry": [
+          "inside parent atmosphere heading toward the moon",
+          "far side of the parent at three orbital epochs"
+        ],
+        "unchanged_hull_on_landing": true
+      },
+      "runtime_upgrade": {
+        "from_version": "0.121.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "apk_sha256": "a2cdcfa0eebec18fe076c201e2a3668e9597e4ee1299f93e009e270b7b9bcee8",
+        "checks": 57,
+        "engine": "4.6.3-stable (official)",
+        "renderer": "gl_compatibility",
+        "resolution": [
+          1600,
+          720
+        ],
+        "save_schema": 66,
+        "system": 921125,
+        "moon": 1763553945,
+        "giant": 1758207670,
+        "tested_on_device": false,
+        "harness_sha256": "f000e1b69216a1c337abee9b328d0431569aba4f6edc9795554bc472b96fc35e",
+        "scope": "Elite: actual exported signed-APK resources with default Home ship, ordinary radio discovery/physical departure/paid jump, chart selection, autopilot landing, real survey, detachable ice rig, cargo/reserve accounting, cold-save restore and actual touch takeoff. No position, cargo, fuel, geology, camera-world or result injection. Desktop Godot Compatibility GL, not physical Android or FPS benchmark. No compositing.",
+        "file_hashes": {
+          "streamed-ice-moon-atlas.png": "1cfea3ab9eb0575fb4ac7e7d3f36449055e7399b8586c0455b82f7fbf7d36628",
+          "streamed-ice-moon-mining.png": "b26ef645a1b3ddfd5971b8119cb880a095b5a15312b104249876c292572b025d"
+        },
+        "frames": [
+          {
+            "caption": "Elite: the real surveyed ice moon and its orbit around the gas giant",
+            "file": "streamed-ice-moon-atlas.png",
+            "dimensions": [
+              1600,
+              720
+            ],
+            "epoch": 123.816666666663,
+            "hull": 100.0,
+            "landed_site": 1763553945,
+            "composited": false
+          },
+          {
+            "caption": "Elite: actual detachable rig mining the landed ice moon",
+            "file": "streamed-ice-moon-mining.png",
+            "dimensions": [
+              1600,
+              720
+            ],
+            "epoch": 125.83333333333,
+            "hull": 100.0,
+            "landed_site": 1763553945,
+            "composited": false
+          }
+        ],
+        "rendered_pack": {
+          "apk_sha256": "a2cdcfa0eebec18fe076c201e2a3668e9597e4ee1299f93e009e270b7b9bcee8",
+          "pack_sha256": "9addeb56f1c9f682f02e2761cddba3b0e81e1b98e0ed44c22acee1cb41bc3f3a",
+          "assets_verified": 222,
+          "all_entries_identical": true,
+          "apk": "/workspace/Pyton/deliverables/elite-0.122.0/Elite-0.122.0-arm64.apk",
+          "pack": "/tmp/elite-0122/gl/signed-resources.zip"
+        },
+        "voyage": [
+          {
+            "stage": "paid_arrival",
+            "system": 921125,
+            "target": 2763500,
+            "epoch": 65.3833333333335,
+            "jump_fuel": 22.0,
+            "landed_site": -1,
+            "hull": 100.0,
+            "ice_in_hold": 0
+          },
+          {
+            "stage": "lunar_touchdown",
+            "system": 921125,
+            "target": 1763553945,
+            "epoch": 123.816666666663,
+            "jump_fuel": 22.0,
+            "landed_site": 1763553945,
+            "hull": 100.0,
+            "ice_in_hold": 0
+          },
+          {
+            "stage": "lunar_drilling",
+            "system": 921125,
+            "target": 1763553945,
+            "epoch": 125.83333333333,
+            "jump_fuel": 22.0,
+            "landed_site": 1763553945,
+            "hull": 100.0,
+            "ice_in_hold": 0
+          },
+          {
+            "stage": "lunar_takeoff",
+            "system": 921125,
+            "target": 2763501,
+            "epoch": 138.783333333339,
+            "jump_fuel": 22.0,
+            "landed_site": -1,
+            "hull": 100.0,
+            "ice_in_hold": 12
+          }
+        ],
+        "measured_world": {
+          "apoapsis": 1233.87817382812,
+          "associated_ports": [],
+          "atmosphere_density": 0.0,
+          "atmosphere_height": 0.0,
+          "contact_clearance": 4.0,
+          "diameter": 85.8783155977726,
+          "gravity": 0.00429391577988863,
+          "gravity_parameter": 7.91699856139715,
+          "ground_body": -1,
+          "ground_reference": "",
+          "landing_max_slope": 28.0,
+          "mass_kg": 118619159483.349,
+          "orbit_parent": 1758207670,
+          "orbit_reference": "Вэрирас E0A26 II",
+          "periapsis": 1233.87817382812,
+          "period": 5323.38783532721,
+          "radius": 42.9391577988863,
+          "reserve": 156,
+          "resource": "ice",
+          "resource_name": "Лёд",
+          "scoop_kind": "",
+          "spin": 0.0403303615748882,
+          "spin_period": 155.792932714291,
+          "surface_class": "solid",
+          "temperature_k": 102.245348285459
+        }
+      }
+    }
+  },
+  "files": {
+    "Elite-0.122.0-arm64.apk": {
+      "bytes": 37000228,
+      "sha256": "a2cdcfa0eebec18fe076c201e2a3668e9597e4ee1299f93e009e270b7b9bcee8"
+    },
+    "Elite-0.122.0-source.zip": {
+      "bytes": 14678164,
+      "sha256": "a110340205abec4753a53a67c88792fd9135003f483f9e5b9166889990205c1d"
+    },
+    "streamed-ice-moon-atlas.png": {
+      "bytes": 135519,
+      "sha256": "1cfea3ab9eb0575fb4ac7e7d3f36449055e7399b8586c0455b82f7fbf7d36628"
+    },
+    "streamed-ice-moon-mining.png": {
+      "bytes": 781695,
+      "sha256": "b26ef645a1b3ddfd5971b8119cb880a095b5a15312b104249876c292572b025d"
+    }
+  }
+}
