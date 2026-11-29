@@ -23,6 +23,9 @@ const SITES_PER_SYSTEM := ProceduralSystems.TARGETS_PER_SYSTEM
 const MOON_STRIDE := 3
 const FIRST_MOON_ORDINAL := 1
 const MOON_COUNT := (SYSTEMS + 1) / MOON_STRIDE
+const COMPANION_STRIDE := 24
+const FIRST_COMPANION_ORDINAL := 2
+const COMPANION_COUNT := (SYSTEMS + COMPANION_STRIDE - FIRST_COMPANION_ORDINAL - 1) / COMPANION_STRIDE
 const CORE_NAME := "Сердцевина"
 
 
@@ -98,7 +101,19 @@ static func moon_ordinal(index: int) -> int:
 	return index * MOON_STRIDE + FIRST_MOON_ORDINAL if index >= 0 and index < MOON_COUNT else -1
 
 
-static func build_system(ordinal: int, first_site: int, moon_site := -1) -> Dictionary:
+static func companion_index(ordinal: int) -> int:
+	# This bank uses ordinals 2, 26, 50, …, separate from the moon bank.
+	if ordinal < FIRST_COMPANION_ORDINAL or ordinal >= SYSTEMS or ordinal % COMPANION_STRIDE != FIRST_COMPANION_ORDINAL:
+		return -1
+	@warning_ignore("integer_division")
+	return (ordinal - FIRST_COMPANION_ORDINAL) / COMPANION_STRIDE
+
+
+static func companion_ordinal(index: int) -> int:
+	return index * COMPANION_STRIDE + FIRST_COMPANION_ORDINAL if index >= 0 and index < COMPANION_COUNT else -1
+
+
+static func build_system(ordinal: int, first_site: int, moon_site := -1, companion_site := -1) -> Dictionary:
 	var coordinates := address(ordinal)
 	var sector := Vector2i(coordinates.x, coordinates.y)
 	var seed := _seed(ordinal)
@@ -109,6 +124,8 @@ static func build_system(ordinal: int, first_site: int, moon_site := -1) -> Dict
 		position_at(ordinal, sector, coordinates.z))
 	if moon_site >= 0 and moon_index(ordinal) >= 0:
 		ProceduralSystems._append_streamed_moon(systems, sites, moon_site)
+	elif companion_site >= 0 and companion_index(ordinal) >= 0:
+		ProceduralSystems._append_streamed_companion(systems, sites, companion_site)
 	var system := systems[0]
 	if ordinal == 0:
 		var accent := Color("#b4d7ff")

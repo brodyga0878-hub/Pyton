@@ -42,6 +42,8 @@ func body_status(sim: RefCounted, site_id: int) -> Dictionary:
 		status["catalog_known"] = true
 	status.in_system = system_id == sim.system_id
 	status.scan_limit = float(site.radius) + SCAN_CLEARANCE
+	if Catalog.is_streamed_companion(site_id):
+		status.scan_limit = maxf(status.scan_limit, float(site.pad_offset) + 3.0)
 	if status.in_system:
 		status.range = sim.position.distance_to(sim.target_position(site_id))
 		status.relative_speed = sim.speed_relative_to(site_id)
@@ -401,7 +403,7 @@ static func _orbit_data(site_id: int, host: int) -> Dictionary:
 	if parent >= 0:
 		reference = Catalog.site(parent).name
 	elif period > 0.0:
-		if Catalog.stars_for(system).size() > 1:
+		if Catalog.system(system).has("barycenter"):
 			reference = "Центр масс звёзд"
 		else:
 			parent = Catalog.star_for(system)

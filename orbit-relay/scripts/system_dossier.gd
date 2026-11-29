@@ -16,7 +16,7 @@ const AUTHORED_SPECTRA := {
 	Catalog.BINARY_SECONDARY: "K V",
 }
 const GENERATED_SPECTRA := ["K V", "G V", "A V"]
-const STELLAR_TEMPERATURES := {"K V": 4650.0, "G V": 5772.0, "F V": 6850.0, "A V": 8300.0}
+const STELLAR_TEMPERATURES := {"M V": 3300.0, "K V": 4650.0, "G V": 5772.0, "F V": 6850.0, "A V": 8300.0}
 const CORE_PROFILES := {
 	Catalog.HOME_SYSTEM: ["Постоянные орбитальные поселения", "Добыча и перевалка ресурсов"],
 	Catalog.VELAR_SYSTEM: ["Орбитальные поселения и наземные службы на Лазури", "Торговые порты и ремонтные мастерские"],
@@ -101,6 +101,9 @@ static func stellar_class(site_id: int) -> String:
 	var star := Catalog.site(site_id)
 	if star.get("kind", "") != "star":
 		return ""
+	var spectrum := str(star.get("spectral_class", ""))
+	if not spectrum.is_empty():
+		return spectrum
 	if star.has("mu"):
 		return "K V" if site_id != Catalog.star_for(Catalog.system_of_site(site_id)) else "G V"
 	var color_group := Procedural.STELLAR_COLORS.find(star.accent)

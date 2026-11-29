@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 58
+const SAVE_SCHEMA := 59
 const INTERRUPTED_LABELS := {
 	"autopilot": "автопилот", "rig_approach": "заход к буру", "orbit_maneuver": "орбитальный манёвр",
 	"rendezvous": "автоматическое сближение", "patrol_course": "наведение дозора",
@@ -941,16 +941,22 @@ func _orbit_focus(requested: int) -> int:
 
 func _orbit_band(focus: int, center: Vector3) -> Vector2:
 	var star := Catalog.star_for(system_id)
+	var system := Catalog.system(system_id)
 	if Catalog.is_star(focus):
-		if Catalog.stars_for(system_id).size() > 1:
+		if system.has("barycenter"):
 			# A local circular burn would cross the shared gravitational region.
 			return Vector2.ZERO
+		if Catalog.is_streamed_companion(focus):
+			var separation := center.distance_to(target_position(star))
+			var mass_ratio := Dynamics.gravity_parameter(focus) / (3.0 * Dynamics.gravity_parameter(star))
+			var hill := separation * pow(mass_ratio, 1.0 / 3.0)
+			return Vector2(ORBIT_MIN_RADIUS, minf(ORBIT_MAX_RADIUS, Navigation.HILL_FRACTION * hill))
 		return Vector2(ORBIT_MIN_RADIUS, ORBIT_MAX_RADIUS)
 	var parent := Orbit.orbit_parent(focus)
 	if parent >= 0:
 		return Navigation.orbit_band(focus, center, target_position(parent), Dynamics.gravity_parameter(parent))
-	if Catalog.stars_for(system_id).size() > 1:
-		var barycenter: Vector3 = Catalog.system(system_id).barycenter
+	if system.has("barycenter"):
+		var barycenter: Vector3 = system.barycenter
 		return Navigation.orbit_band(focus, center, barycenter, Orbit.gravity_parameter(system_id))
 	return Navigation.orbit_band(focus, center, target_position(star), Dynamics.gravity_parameter(star))
 
@@ -6118,6 +6124,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_streamed_companions := schema < 59
 	var pre_streamed_moons := schema < 58
 	var pre_extended := schema < 56
 	var pre_reach := schema < 51
@@ -6261,7 +6268,12 @@ func restore(state: Dictionary) -> bool:
 		site_count = schema + 1 if pre_sector else (Catalog.SITE_COUNT if pre_fuel else Catalog.TARGET_COUNT)
 	var site_limit := site_count
 	if not pre_extended:
-		site_limit = Catalog.FIRST_STREAMED_MOON_SITE if pre_streamed_moons else Catalog.SITE_ID_LIMIT
+		if pre_streamed_moons:
+			site_limit = Catalog.FIRST_STREAMED_MOON_SITE
+		elif pre_streamed_companions:
+			site_limit = Catalog.FIRST_STREAMED_COMPANION_SITE
+		else:
+			site_limit = Catalog.SITE_ID_LIMIT
 	for field in ["docked", "contract_origin", "contract_destination"]:
 		if not _integer(state.get(field), -1, site_count - 1):
 			return false
@@ -6796,11 +6808,18 @@ func restore(state: Dictionary) -> bool:
 				if Ground.is_port(remaining):
 					restored_position = _outside_rotating_surface(restored_position, remaining, restored_epoch)
 				restored_velocity = Vector3.ZERO
-	# A saved cruise position can now lie inside a moon that did not exist in that version.
-	if pre_streamed_moons and Catalog.is_extended_system(restored_system) and restored_dock < 0 and restored_landing < 0:
+	# A saved cruise position can now lie inside a body that did not exist in that version.
+	if pre_streamed_companions and Catalog.is_extended_system(restored_system) and restored_dock < 0 and restored_landing < 0:
 		var overlap := _obstacle_at(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)
-		if Catalog.is_streamed_moon(overlap):
+		if pre_streamed_moons and Catalog.is_streamed_moon(overlap):
 			restored_position = _outside_rotating_surface(restored_position, overlap, restored_epoch)
+			restored_velocity = Vector3.ZERO
+		elif Catalog.is_streamed_companion(overlap):
+			var center: Vector3 = Orbit.sample(overlap, restored_epoch).position
+			var outward := center.direction_to(restored_position)
+			if outward.is_zero_approx():
+				outward = Vector3.BACK
+			restored_position = center + outward * (Catalog.SCOOP_OUTER + 12.0)
 			restored_velocity = Vector3.ZERO
 	var velocity_limit := MAX_SAVED_SPEED if schema >= 6 else MAX_SPEED * 1.56
 	if restored_velocity.length() > velocity_limit or (restored_dock < 0 and restored_landing < 0 and _blocked(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)):

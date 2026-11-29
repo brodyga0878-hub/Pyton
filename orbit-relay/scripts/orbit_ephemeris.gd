@@ -186,6 +186,9 @@ static func _build_track(site_id: int) -> Track:
 	if track.parent >= 0:
 		track.epoch -= Vector3(Catalog.site(track.parent).center)
 		mu = body_gravity_parameter(track.parent)
+		# In the primary-centred frame a wide pair uses the relative two-body period.
+		if site.kind == "star":
+			mu += body_gravity_parameter(site_id)
 	else:
 		track.focus = Catalog.site(Catalog.star_for(system_id)).center
 	var offset := track.epoch - track.focus

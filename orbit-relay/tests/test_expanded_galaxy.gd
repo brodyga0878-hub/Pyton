@@ -25,7 +25,9 @@ func _run() -> void:
 	_test_round_trip()
 	_test_coordinate_catalog()
 	_test_streamed_moon_bank()
+	_test_streamed_companion_bank()
 	_test_schema_57_cruise()
+	_test_schema_58_cruise()
 	_test_center_corridor()
 	_test_streamed_round_trip()
 	for failure: String in _failures:
@@ -181,7 +183,8 @@ func _test_coordinate_catalog() -> void:
 			continue
 		var id := int(streamed.back())
 		var targets := Catalog.targets_for(id)
-		var count := 4 if (id - Catalog.SYSTEM_COUNT) % 3 == 1 else 3
+		var ordinal := id - Catalog.SYSTEM_COUNT
+		var count := 4 if ordinal % 3 == 1 or ordinal % 24 == 2 else 3
 		_expect(Catalog.sector_coordinates(id) == sector and targets.size() == count and Catalog.ports_for(id).is_empty()
 			and targets.all(func(site: int) -> bool: return Catalog.is_site_id(site) and Catalog.system_of_site(site) == id),
 			"Streamed targets have stable IDs and owners including near the edge")
@@ -191,10 +194,9 @@ func _test_coordinate_catalog() -> void:
 
 func _test_streamed_moon_bank() -> void:
 	var first_moon := Catalog.FIRST_STREAMED_MOON_SITE
-	var last_moon := Catalog.SITE_ID_LIMIT - 1
-	_expect(first_moon == 1541804973 and Catalog.SITE_ID_LIMIT == 1713115790
-		and Streamed.MOON_COUNT == 171310817 and Catalog.SITE_ID_LIMIT < 2147483647,
-		"The supplemental moon range has the expected dense size and fits 32-bit IDs")
+	var last_moon := Catalog.FIRST_STREAMED_COMPANION_SITE - 1
+	_expect(first_moon == 1541804973 and last_moon == 1713115789 and Streamed.MOON_COUNT == 171310817,
+		"The supplemental moon range retains its schema-58 bounds")
 	_expect(Catalog.STREAMED_SITE_LIMIT == 1541800553
 		and Catalog.system_of_site(Catalog.STREAMED_SITE_LIMIT) == Catalog.SOLAR_SYSTEM
 		and Catalog.system_of_site(first_moon - 1) == Catalog.SYSTEM_ID_LIMIT - 1
@@ -203,9 +205,9 @@ func _test_streamed_moon_bank() -> void:
 	_expect(Catalog.system_of_site(first_moon) == Catalog.SYSTEM_COUNT + 1
 		and Catalog.system_of_site(last_moon) == Catalog.SYSTEM_COUNT + 513932449,
 		"The first and last supplementary IDs resolve to their owning streamed systems")
-	_expect(not Catalog.is_streamed_moon(last_moon + 1)
-		and Catalog.site(last_moon + 1).is_empty() and Catalog.system_of_site(last_moon + 1) == -1,
-		"An ID past the bank is rejected by the public catalogue")
+	_expect(not Catalog.is_streamed_moon(last_moon + 1) and Catalog.is_streamed_companion(last_moon + 1)
+		and Catalog.site(last_moon).kind == "moon",
+		"The moon range ends before the supplementary star IDs")
 
 	for ordinal: int in [0, 1, 2, 513932448, 513932449, 513932450, 513932451]:
 		var system := Catalog.SYSTEM_COUNT + ordinal
@@ -217,8 +219,8 @@ func _test_streamed_moon_bank() -> void:
 			and Catalog.site(first + 2).kind == "asteroid",
 			"The original target positions and ownership are unchanged for ordinal %d" % ordinal)
 		if ordinal % 3 != 1:
-			_expect(targets.size() == 3 and Streamed.moon_index(ordinal) == -1,
-				"A streamed ordinal outside the lunar population retains its three targets")
+			_expect(Streamed.moon_index(ordinal) == -1 and not Catalog.is_streamed_moon(int(targets.back())),
+				"A streamed ordinal outside the lunar population cannot claim a moon")
 			continue
 		@warning_ignore("integer_division")
 		var moon := first_moon + (ordinal - 1) / 3
@@ -235,6 +237,51 @@ func _test_streamed_moon_bank() -> void:
 		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
 	_expect(Catalog.site(first_moon) == stored_site and Catalog.targets_for(first_owner) == stored_targets,
 		"Evicting and rebuilding a streamed system leaves lunar data and its address identical")
+
+
+func _test_streamed_companion_bank() -> void:
+	var first_companion := Catalog.FIRST_STREAMED_COMPANION_SITE
+	var last_companion := Catalog.SITE_ID_LIMIT - 1
+	_expect(first_companion == 1713115790 and Catalog.SITE_ID_LIMIT == 1734529643
+		and Streamed.COMPANION_COUNT == 21413853 and last_companion < 2147483647,
+		"The dense companion range fits 32-bit site IDs and begins after the saved moon range")
+	_expect(Catalog.system_of_site(first_companion) == Catalog.SYSTEM_COUNT + 2
+		and Catalog.system_of_site(last_companion) == Catalog.SYSTEM_COUNT + 513932450
+		and Streamed.companion_index(513932450) == Streamed.COMPANION_COUNT - 1,
+		"The first and last companions map back to their original system addresses")
+	_expect(Streamed.companion_index(1) == -1 and Streamed.companion_index(513932451) == -1
+		and Streamed.companion_ordinal(-1) == -1 and Streamed.companion_ordinal(Streamed.COMPANION_COUNT) == -1
+		and not Catalog.is_streamed_companion(first_companion - 1)
+		and not Catalog.is_streamed_companion(last_companion + 1)
+		and Catalog.site(last_companion + 1).is_empty() and Catalog.system_of_site(last_companion + 1) == -1,
+		"Neighbors and out-of-range inputs cannot claim a companion")
+
+	for index: int in [0, 1, 1200, 21413852]:
+		var ordinal := 2 + index * 24
+		var system := Catalog.SYSTEM_COUNT + ordinal
+		var primary := Catalog.DESTINATION_COUNT + 3 * ordinal
+		var companion := first_companion + index
+		_expect(Streamed.moon_index(ordinal) == -1 and Streamed.companion_index(ordinal) == index
+			and Streamed.companion_ordinal(index) == ordinal and Catalog.system_of_site(companion) == system
+			and Catalog.targets_for(system) == [primary, primary + 1, primary + 2, companion]
+			and Catalog.stars_for(system) == [primary, companion] and Catalog.mines_for(system) == [primary + 1, primary + 2]
+			and Catalog.star_for(system) == primary and int(Catalog.system(system).arrival_target) == primary,
+			"The pair appends exactly one star and keeps the three original targets and arrival star")
+		var orbit := Orbit.extrema(companion)
+		var asteroid_path := Orbit.extrema(primary + 2)
+		var asteroid_gate := float(Catalog.site(primary + 2).gate_offset)
+		_expect(Catalog.is_star(companion) and Orbit.orbit_parent(companion) == primary
+			and Orbit.period(companion) > 0.0 and Orbit.period(primary) == 0.0
+			and Catalog.stellar_clearance(companion) < Catalog.SCOOP_OUTER
+			and orbit.x > 2.0 * Catalog.SCOOP_OUTER
+			and orbit.x > asteroid_path.y + asteroid_gate + Catalog.SCOOP_OUTER
+			and orbit.x > Orbit.extrema(primary + 1).y + float(Catalog.site(primary + 1).gate_offset) + Catalog.SCOOP_OUTER,
+			"The companion's entire collection band clears the primary and both old approach gates")
+	var record := Catalog.site(first_companion)
+	for ordinal in range(1000, 1000 + Catalog.MAX_CACHED_STREAMED_SYSTEMS):
+		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
+	_expect(Catalog.site(first_companion) == record,
+		"The same companion record is reconstructed after eviction")
 
 
 func _test_schema_57_cruise() -> void:
@@ -271,10 +318,63 @@ func _test_schema_57_cruise() -> void:
 		"A pre-moon cruise that overlaps a new surface resumes safely outside without damage"):
 		return
 	var relocated := cold.snapshot()
-	_expect(Flight.new().restore(relocated), "The relocated cruise produces an ordinary valid schema-58 save")
+	_expect(Flight.new().restore(relocated), "The relocated cruise produces an ordinary valid current-format save")
 	old.schema = Flight.SAVE_SCHEMA
 	_expect(not cold.restore(old) and cold.snapshot() == relocated,
 		"A new save inside a known lunar surface is rejected without mutating the running flight")
+
+
+func _test_schema_58_cruise() -> void:
+	var companion := Catalog.FIRST_STREAMED_COMPANION_SITE
+	var owner := Catalog.system_of_site(companion)
+	var old := Flight.new().snapshot()
+	old.schema = 58
+	old.system_id = owner
+	old.target = Catalog.star_for(owner)
+	old.docked = -1
+	old.position = [25.0, 15.0, 10.0]
+	old.velocity = [7.0, 8.0, -9.0]
+	old.cartography["sector_systems"] = [[0.0, [owner]]]
+	var cold := Flight.new()
+	if not _expect(cold.restore(old) and cold.system_id == owner and cold.target == old.target
+		and cold.position == Vector3(25.0, 15.0, 10.0) and cold.velocity == Vector3(7.0, 8.0, -9.0),
+		"An ordinary schema-58 cruise keeps its primary target, position and velocity"):
+		return
+	var safe := cold.snapshot()
+	var observed := [{"site": companion, "epoch": 0.0}]
+	var forged := old.merged({"target": companion}, true)
+	_expect(not cold.restore(forged) and cold.snapshot() == safe,
+		"A schema-58 voyage cannot have a companion as its target")
+	forged = old.merged({"cartography": old.cartography.merged({"scans": observed}, true)}, true)
+	_expect(not cold.restore(forged) and cold.snapshot() == safe,
+		"A schema-58 voyage cannot contain a companion observation")
+
+	var orphan := safe.duplicate(true)
+	var foreign_companion := companion + 1
+	orphan.cartography.scans = [{"site": foreign_companion, "epoch": 0.0}]
+	_expect(not cold.restore(orphan) and cold.snapshot() == safe,
+		"Even the new schema rejects an observation of a companion in an undiscovered system")
+	var foreign := safe.duplicate(true)
+	var foreign_owner := Catalog.system_of_site(foreign_companion)
+	foreign.cartography["sector_systems"] = [[0.0, [owner, foreign_owner]]]
+	foreign.target = foreign_companion
+	_expect(not cold.restore(foreign) and cold.snapshot() == safe,
+		"A known companion in another system cannot be restored as a local target")
+	var valid := safe.merged({"target": companion, "cartography": safe.cartography.merged({"scans": observed}, true)}, true)
+	_expect(cold.restore(valid) and cold.target == companion and cold.body_dossier(companion).known,
+		"A current voyage restores a local discovered companion and its observation")
+
+	var center: Vector3 = Orbit.sample(companion, 0.0).position
+	old.position = [center.x, center.y, center.z]
+	if not _expect(cold.restore(old) and cold.position.distance_to(center) > Catalog.SCOOP_OUTER
+		and cold.velocity.is_zero_approx() and cold.target == old.target and cold.ship.hull == 100.0,
+		"A pre-companion voyage inside the new star resumes beyond the hot collection band without damage"):
+		return
+	var relocated := cold.snapshot()
+	_expect(Flight.new().restore(relocated), "Relocating a schema-58 voyage leaves a valid schema-59 save")
+	old.schema = Flight.SAVE_SCHEMA
+	_expect(not cold.restore(old) and cold.snapshot() == relocated,
+		"A new save inside the known star is rejected without replacing the working voyage")
 
 
 func _test_center_corridor() -> void:

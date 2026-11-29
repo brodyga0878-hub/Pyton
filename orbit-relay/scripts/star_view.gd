@@ -23,6 +23,11 @@ func setup(star: Dictionary, scoop_inner: float, scoop_outer: float, cool := fal
 	_radius = star.radius
 	_build_photosphere(cool)
 	_build_corona(cool)
+	var red_dwarf: bool = star.get("spectral_class", "") == "M V"
+	if red_dwarf:
+		var tint := Vector3(1.0, 0.57, 0.75)
+		_photosphere_paint.set_shader_parameter("stellar_tint", tint)
+		_corona_paint.set_shader_parameter("stellar_tint", tint)
 	set_visual_profile(_visual_profile)
 	var safe_offset := clampf(float(star.pad_offset), scoop_inner, scoop_outer)
 	_build_guide(safe_offset)
@@ -30,6 +35,8 @@ func setup(star: Dictionary, scoop_inner: float, scoop_outer: float, cool := fal
 
 	var glow := OmniLight3D.new()
 	glow.light_color = Color("#9dcbff") if cool else Color("#ffb461")
+	if red_dwarf:
+		glow.light_color = star.accent
 	glow.light_energy = 1.65
 	glow.omni_range = 950.0
 	glow.omni_attenuation = 1.7
@@ -82,6 +89,7 @@ shader_type spatial;
 render_mode unshaded;
 uniform sampler2D plasma : filter_linear_mipmap, repeat_enable;
 uniform bool cool = false;
+uniform vec3 stellar_tint = vec3(1.0);
 uniform int profile = 1;
 void fragment() {
 	vec2 uv = vec2(UV.x + TIME * 0.006, UV.y);
@@ -103,7 +111,7 @@ void fragment() {
 	vec3 high = cool ? vec3(0.43, 0.75, 1.0) : vec3(1.0, 0.54, 0.105);
 	vec3 peak = cool ? vec3(0.93, 0.99, 1.0) : vec3(1.0, 0.91, 0.54);
 	float limb = smoothstep(0.0, 0.63, max(dot(normalize(NORMAL), VIEW), 0.0));
-	ALBEDO = mix(mix(low, high, ribbons), peak, sparks * 0.76) * (0.69 + limb * 0.31);
+	ALBEDO = mix(mix(low, high, ribbons), peak, sparks * 0.76) * (0.69 + limb * 0.31) * stellar_tint;
 }
 """
 	_photosphere_paint = ShaderMaterial.new()
@@ -150,6 +158,7 @@ func _build_corona(cool: bool) -> void:
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 uniform bool cool = false;
+uniform vec3 stellar_tint = vec3(1.0);
 uniform int profile = 1;
 void fragment() {
 	vec2 p = (UV * 2.0 - 1.0) * 1.48;
@@ -173,7 +182,7 @@ void fragment() {
 	float haze = (1.0 - smoothstep(1.0, 1.47, r)) * (0.68 + tongues * 0.32);
 	vec3 outer = cool ? vec3(0.16, 0.35, 0.94) : vec3(0.90, 0.20, 0.024);
 	vec3 inner = cool ? vec3(0.54, 0.80, 1.0) : vec3(1.0, 0.56, 0.11);
-	ALBEDO = mix(outer, inner, fringe);
+	ALBEDO = mix(outer, inner, fringe) * stellar_tint;
 	ALPHA = fringe * 0.52 + haze * 0.23 + arcs * 0.12;
 }
 """

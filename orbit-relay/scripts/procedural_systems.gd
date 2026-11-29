@@ -287,6 +287,32 @@ static func _append_streamed_moon(systems: Array[Dictionary], sites: Array[Dicti
 	systems[0] = system
 
 
+static func _append_streamed_companion(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
+	var system := systems[0].duplicate()
+	var primary: Vector3 = sites[0].center
+	var seed: int = system.seed
+	var distance := lerpf(3350.0, 3900.0, _sample(seed, 101))
+	var ray := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 102))
+	var radius := lerpf(120.0, 146.0, _sample(seed, 103))
+	# Use the companion's relative orbit about the primary as the reference frame.
+	# The primary and the original planet and asteroid retain their trajectories.
+	sites.append({
+		"name": "%s B" % system.name, "kind": "star", "center": primary + ray * distance,
+		"orbit_parent": int(system.star),
+		"orbital_elements": Vector3(0.0, 0.0, lerpf(12.0, 36.0, _sample(seed, 105))),
+		"radius": radius, "star_clearance": radius + 32.0, "pad_offset": 310.0, "gate_offset": 470.0,
+		"mu": lerpf(950.0, 1420.0, _sample(seed, 106)), "stellar_heat": lerpf(0.64, 0.82, _sample(seed, 107)),
+		"accent": Color("#ff8d71"), "cool_star": false, "spectral_class": "M V",
+	})
+	system.stars = [int(system.star), id]
+	system.targets = system.targets + [id]
+	system.stars.make_read_only()
+	system.targets.make_read_only()
+	system.description += " Вокруг главной звезды по широкой орбите движется красный карлик."
+	system.make_read_only()
+	systems[0] = system
+
+
 static func _append_outer_giant(systems: Array[Dictionary], sites: Array[Dictionary], system_index: int,
 		first_target: int) -> void:
 	var system := systems[system_index].duplicate()

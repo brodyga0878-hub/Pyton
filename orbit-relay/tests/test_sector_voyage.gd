@@ -27,6 +27,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_voyage()
+	await _test_binary_voyage()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".previous"))
 	for failure: String in _failures:
@@ -108,6 +109,108 @@ func _test_voyage() -> void:
 		"Return to the original galaxy with the refueled drive and streamed discoveries")
 
 
+func _test_binary_voyage() -> void:
+	var flight := Flight.new()
+	var destination := -1
+	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
+		var reachable := flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel()
+		if reachable and Catalog.is_extended_system(candidate) and Catalog.stars_for(candidate).size() == 2:
+			destination = candidate
+			break
+	if not _expect(destination >= 0 and not flight.system_known(destination) and not flight.plan_jump(destination),
+		"A streamed binary is initially hidden but within radio and fuel range"):
+		return
+	if not _expect(flight.scan_galaxy() and flight.plan_jump(destination) and Fixture.depart(flight)
+		and _charge_jump(flight, destination, 0)
+		and _advance(flight, func() -> bool: return flight.system_id == destination, 4.0),
+		"Scan and reach the streamed binary through the normal jump drive"):
+		return
+
+	var ordinal := destination - Catalog.SYSTEM_COUNT
+	var first_site := Catalog.DESTINATION_COUNT + ordinal * StreamedGalaxy.SITES_PER_SYSTEM
+	var stars := Catalog.stars_for(destination)
+	var primary: int = stars[0]
+	var secondary: int = stars[1]
+	if not _expect(flight.local_targets() == [first_site, first_site + 1, first_site + 2, secondary]
+		and primary == first_site and flight.target == primary and flight.local_ports().is_empty()
+		and Catalog.is_streamed_companion(secondary)
+		and secondary == Catalog.FIRST_STREAMED_COMPANION_SITE + StreamedGalaxy.companion_index(ordinal)
+		and Catalog.system_of_site(secondary) == destination and Catalog.is_star(secondary),
+		"The star, planet and asteroid retain their route IDs and the companion appends a new destination"):
+		return
+	var period := Orbit.period(secondary)
+	var epoch := flight.orbit_time
+	var anchor := flight.target_position(primary)
+	var relative := flight.target_position(secondary) - anchor
+	var quarter: Vector3 = Orbit.sample(secondary, epoch + period * 0.25).position
+	var later: Vector3 = Orbit.sample(secondary, epoch + period).position
+	_expect(period > 0.0 and Orbit.orbit_parent(secondary) == primary and Orbit.period(primary) == 0.0
+		and anchor == Catalog.site(primary).center and quarter.distance_to(anchor + relative) > 100.0
+		and later.distance_to(anchor + relative) < 0.01,
+		"The companion completes a true moving orbit around the unchanged primary gate")
+
+	var game := _game_for_flight(flight)
+	var refueled := _scoop_at_companion(game, primary, secondary)
+	game.get_viewport().queue_free()
+	await process_frame
+	if not refueled:
+		return
+	var cold := _save_and_restart(flight)
+	if not _expect(cold != null and cold.system_id == destination and cold.target == secondary
+		and cold.mining.cargo_amount("hydrogen") > 0 and cold.scoop_status().body == secondary,
+		"Restore the companion route and collected fuel using the new stable stellar address"):
+		return
+	_expect(_approach(cold, primary) and cold.scoop_status().ok and cold.scoop_status().body == primary,
+		"The original primary is still an independent reachable collection target (%s)" % cold.status_message)
+
+
+func _scoop_at_companion(game: VoyageGame, primary: int, secondary: int) -> bool:
+	var flight: Flight = game.flight
+	var view := game._view
+	if not _expect(view._stellar_views.has(primary) and view._stellar_views.has(secondary),
+		"Normal flight loads both physical stars in the rendered system"):
+		return false
+	var primary_mesh: Node3D = view._stellar_views[primary]
+	var secondary_mesh: Node3D = view._stellar_views[secondary]
+	_expect(primary_mesh.position == flight.target_position(primary)
+		and secondary_mesh.position == flight.target_position(secondary),
+		"Both rendered stars align with their simulated positions at arrival")
+	var secondary_arrival := secondary_mesh.position
+
+	game._handle_action("map")
+	var map := game._map
+	if not _expect(map.is_open() and map._site_buttons.has(primary) and map._site_buttons.has(secondary)
+		and map._chart.centers[primary] == primary_mesh.position and map._chart.centers[secondary] == secondary_arrival
+		and map._chart.stellar_orbits.get(secondary, PackedVector3Array()).size() > 2,
+		"The system map exposes both stars and the companion's analytic path"):
+		return false
+	map._site_buttons[secondary].pressed.emit()
+	map._select_button.pressed.emit()
+	if not _expect(flight.target == secondary, "Selecting the real map entry routes to the companion"):
+		return false
+	game._handle_action("autopilot")
+	if not _expect(flight.autopilot and _advance(flight, func() -> bool: return not flight.autopilot, 170.0)
+		and flight.scoop_status().ok and flight.scoop_status().body == secondary
+		and flight.thermal_status().body == secondary and flight.ship.hull == 100.0,
+		"Autopilot reaches the moving companion's safe collection shell (%s)" % flight.status_message):
+		return false
+	game._update_display(0.0)
+	_expect(secondary_mesh.position.distance_to(secondary_arrival) > 1.0
+		and secondary_mesh.position == flight.target_position(secondary)
+		and primary_mesh.position == flight.target_position(primary),
+		"The rendered companion follows orbital motion throughout the approach")
+	_expect(flight.body_dossier(secondary).can_scan and flight.survey_action(secondary),
+		"The companion can be surveyed from its autopilot arrival envelope")
+	var recorded := flight.body_dossier(secondary)
+	_expect(recorded.known and recorded.data.orbit_parent == primary and recorded.data.temperature_k == 3300.0,
+		"The observation records the parent star and the generated red dwarf's temperature")
+	game._handle_action("scoop")
+	return _expect(flight.scoop_active_at(secondary)
+		and _advance(flight, func() -> bool: return flight.mining.cargo_amount("hydrogen") > 0, 10.0)
+		and flight.scoop_action(),
+		"The actual flight command collects hydrogen from the companion via the standard scoop")
+
+
 func _visit_streamed_moon(flight: Flight) -> Flight:
 	var system := flight.system_id
 	var ordinal := system - Catalog.SYSTEM_COUNT
@@ -128,24 +231,11 @@ func _visit_streamed_moon(flight: Flight) -> Flight:
 		and quarter.distance_to(center) > 1.0,
 		"The moon travels around its moving parent and returns to the same relative position after one orbit")
 
-	var viewport := SubViewport.new()
-	viewport.size = Vector2i(1544, 720)
-	viewport.own_world_3d = true
-	root.add_child(viewport)
-	var game := VoyageGame.new()
-	game.show_voyage_menu_on_launch = true
-	viewport.add_child(game)
-	game.set_process(false)
-	game.set_physics_process(false)
-	game._flight_active = true
-	game._voyages.close()
-	game._hud.set_input_enabled(true)
-	game.flight = flight
-	game._update_display(0.0)
+	var game := _game_for_flight(flight)
 	_expect(game._view._surface_views.has(moon) and game._view._backdrop_planet == null,
 		"The streamed system renders the actual moon without an uncatalogued planet")
 	var departed := await _land_mine_and_depart(game, moon, parent)
-	viewport.queue_free()
+	game.get_viewport().queue_free()
 	await process_frame
 	return departed
 
@@ -208,6 +298,24 @@ func _land_mine_and_depart(game: VoyageGame, moon: int, parent: int) -> Flight:
 		game.get_viewport().push_input(event, true)
 	return cold if _expect(not cold.landed and cold.system_id == flight.system_id,
 		"The visible touch takeoff button launches into the same system") else null
+
+
+func _game_for_flight(flight: Flight) -> VoyageGame:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1544, 720)
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var game := VoyageGame.new()
+	game.show_voyage_menu_on_launch = true
+	viewport.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game._flight_active = true
+	game._voyages.close()
+	game._hud.set_input_enabled(true)
+	game.flight = flight
+	game._update_display(0.0)
+	return game
 
 
 func _save_and_restart(flight: Flight) -> Flight:
