@@ -157,6 +157,8 @@ func build() -> void:
 	content.add_child(header)
 	_title = _label(header, "Карта сектора", 32, TEXT)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.clip_text = true
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_here = _label(header, "", 17, MUTED)
 	_here.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_view_button = _button(header, "Сбоку", 44)
@@ -420,6 +422,7 @@ func open(sim: RefCounted) -> void:
 	_orbit_focus = int(sim.orbit_maneuver_focus) if sim.orbit_maneuver and sim.orbit_maneuver_focus >= 0 else _star_focus
 	_frame_focus = -1
 	_title.text = "Карта системы «%s»" % Sector.system(system_id).name
+	_title.tooltip_text = _title.text
 	var here := _current_site()
 	_here.text = "В полёте" if here < 0 else str(Sector.site(here).name)
 	var targets: Array = sim.local_targets()
@@ -521,6 +524,9 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 	else:
 		for id: int in stellar_ids:
 			_add_site(_site_list, id)
+		for id: int in Sector.gas_giants_for(system_id):
+			if targets.has(id) and Sector.is_streamed_gas_giant(id):
+				_add_site(_site_list, id)
 
 	var multiple_stars := stellar_ids.size() > 1
 	_companion_focus_choices.visible = multiple_stars
@@ -530,7 +536,10 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 	var body_focuses := _companion_focus_choices if multiple_stars else _focus_choices
 	for id: int in targets:
 		var body := Sector.site(id)
-		if body.kind in ["planet", "moon", "gas"]:
+		if Sector.is_streamed_gas_giant(id):
+			_companion_focus_choices.show()
+			_add_focus_button(_companion_focus_choices, id, str(body.name))
+		elif body.kind in ["planet", "moon", "gas"]:
 			_add_focus_button(body_focuses, id, str(body.name))
 
 
@@ -585,6 +594,8 @@ func _select_site(id: int) -> void:
 			category = "%s на «%s»" % [berth, parent_name]
 		else:
 			category = "%s · %s" % [berth, parent_name]
+	elif entry.get("rings", false) and Sector.is_streamed_gas_giant(id):
+		category = "Газовый гигант с кольцами"
 	var here := id == _current_site()
 	_detail.text = "%s · текущая стоянка" % category if here else "%s · %s (3D)" % [category, distance]
 	if entry.kind == "port":
@@ -1416,10 +1427,15 @@ class SectorChart extends Control:
 				draw_line(marker + Vector2(-10, 4), marker + Vector2(10, -4), tint.darkened(0.34), 2.5, true)
 				draw_arc(marker, 12.0, 0.0, TAU, 32, tint.lightened(0.38), 1.4, true)
 			elif entry.kind == "gas":
+				var ringed: bool = entry.get("rings", false) and Sector.is_streamed_gas_giant(id)
+				if ringed:
+					_draw_ring_half(marker, tint, PI)
 				draw_circle(marker, 13.0, tint, true, -1.0, true)
 				for stripe: int in [-5, 0, 5]:
 					draw_line(marker + Vector2(-11, stripe), marker + Vector2(11, stripe), tint.darkened(0.34), 1.7, true)
 				draw_arc(marker, 13.0, 0.0, TAU, 36, tint.lightened(0.32), 1.4, true)
+				if ringed:
+					_draw_ring_half(marker, tint, 0.0)
 			else:
 				draw_colored_polygon(PackedVector2Array([marker + Vector2(-8, 3), marker + Vector2(-3, -8), marker + Vector2(7, -3), marker + Vector2(6, 7)]), tint)
 			_draw_site_label(font, str(entry.name), marker, label_boxes)
@@ -1429,6 +1445,11 @@ class SectorChart extends Control:
 				var point := _project(contact.position, plot, bounds)
 				_draw_site_label(font, str(contact.name), point, label_boxes)
 		_draw_ship(ship)
+
+	func _draw_ring_half(marker: Vector2, tint: Color, start: float) -> void:
+		draw_set_transform(marker, -0.25, Vector2(1.0, 0.34))
+		draw_arc(Vector2.ZERO, 19.0, start, start + PI, 20, tint.lightened(0.44), 2.2, true)
+		draw_set_transform(Vector2.ZERO)
 
 	func _draw_orbit(points: PackedVector3Array, plot: Rect2, bounds: Rect2, color: Color, width: float) -> void:
 		if points.size() < 2:

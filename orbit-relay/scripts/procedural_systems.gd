@@ -48,6 +48,8 @@ const MOON_ORBIT_CLEARANCE := 18.0
 const PORT_SPECIALTIES := ["mining", "industry", "food", "research", "transit", "recycling"]
 const PORT_COLORS := [Color("#e6ae7c"), Color("#91b7dc"), Color("#a6cea0"),
 	Color("#c1afe4"), Color("#83c9cb"), Color("#dfc890")]
+const STREAMED_GAS_LOW := [Color("#6c493a"), Color("#284868"), Color("#51435e")]
+const STREAMED_GAS_HIGH := [Color("#e7c399"), Color("#99c7d5"), Color("#c7b7cf")]
 
 
 static func build(first_target: int) -> Dictionary:
@@ -286,6 +288,38 @@ static func _append_streamed_moon(systems: Array[Dictionary], sites: Array[Dicti
 		system[key] = system[key] + [id]
 		system[key].make_read_only()
 	system.description += " У планеты есть небольшой спутник."
+	system.make_read_only()
+	systems[0] = system
+
+
+static func _append_streamed_gas_giant(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
+	var system := systems[0].duplicate()
+	var seed: int = system.seed
+	var radius := lerpf(410.0, 510.0, _sample(seed, 121))
+	# A circular outer band stays beyond every old body's apoapsis and gate,
+	# including its solid terrain envelope and the planet's existing moon.
+	var distance := lerpf(3900.0, 4400.0, _sample(seed, 122))
+	var ray := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 123)).rotated(Vector3.RIGHT, 0.17)
+	var palette := floori(_sample(seed, 124) * STREAMED_GAS_LOW.size())
+	var low: Color = STREAMED_GAS_LOW[palette]
+	var high: Color = STREAMED_GAS_HIGH[palette]
+	var atmosphere := {"height": lerpf(100.0, 126.0, _sample(seed, 128)),
+		"density": lerpf(1.28, 1.81, _sample(seed, 129)), "color": high.lerp(low, 0.22)}
+	atmosphere.make_read_only()
+	sites.append({
+		"name": "%s II" % system.name, "kind": "gas", "seed": seed ^ 0x5AE13B,
+		"center": Vector3(sites[0].center) + ray * distance, "orbit_parent": int(system.star),
+		"orbital_elements": Vector3(0.0, 360.0 * _sample(seed, 125), lerpf(12.0, 34.0, _sample(seed, 126))),
+		"radius": radius, "pad_offset": radius + 45.0, "gate_offset": radius + 185.0,
+		"accent": atmosphere.color, "atmosphere": atmosphere,
+		"gas_palette_low": low, "gas_palette_high": high, "rings": _sample(seed, 127) < 0.35,
+	})
+	system.gas_giant = id
+	system.targets = system.targets + [id]
+	system.survey_sites = system.survey_sites + [id]
+	for key: String in ["targets", "survey_sites"]:
+		system[key].make_read_only()
+	system.description += " По внешней орбите движется газовый гигант; в верхней атмосфере можно собирать водород."
 	system.make_read_only()
 	systems[0] = system
 

@@ -2261,6 +2261,8 @@ func _build_gas_giant(cool: bool, fringe: bool, site_id: int) -> Dictionary:
 	var planet := Node3D.new()
 	_sector.add_child(planet)
 	var physical := site_id >= 0
+	var site := Catalog.site(site_id) if physical else {}
+	var streamed := physical and Catalog.is_streamed_gas_giant(site_id)
 	planet.name = "GasGiant_%d" % site_id if physical else "DistantGasGiant"
 	if not physical:
 		var display_scale := 1.65 if cool else 1.0
@@ -2274,7 +2276,7 @@ func _build_gas_giant(cool: bool, fringe: bool, site_id: int) -> Dictionary:
 		_backdrop_orbit_axis = _backdrop_orbit_offset.cross(Vector3.UP).normalized()
 
 	var sphere := SphereMesh.new()
-	sphere.radius = float(Catalog.site(site_id).radius) if physical else 870.0
+	sphere.radius = float(site.radius) if physical else 870.0
 	sphere.height = sphere.radius * 2.0
 	sphere.radial_segments = 72
 	sphere.rings = 36
@@ -2291,6 +2293,9 @@ uniform vec3 palette_high : source_color = vec3(0.77, 0.58, 0.40);
 uniform sampler2D cloud_detail : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform int cloud_quality = 1;
 uniform float weather_phase = 0.0;
+uniform float pattern_phase = 0.0;
+uniform float band_scale = 1.0;
+uniform vec3 latitude_axis = vec3(0.23, 1.0, 0.0);
 uniform vec3 light_direction = vec3(-0.6, 0.46, 0.72);
 varying vec3 surface_point;
 float strata(vec3 p) {
@@ -2301,8 +2306,8 @@ void vertex() {
 }
 void fragment() {
 	vec3 p = normalize(surface_point);
-	float latitude = p.y + p.x * 0.23 + strata(p) * 0.009;
-	float warp = sin(p.z * 10.0 + p.x * 13.0) * 0.52;
+	float latitude = (dot(p, latitude_axis) + strata(p) * 0.009) * band_scale;
+	float warp = sin(p.z * 10.0 + p.x * 13.0 + pattern_phase * 6.2831853) * 0.52;
 	float breakup = 0.0;
 	float wisps = 0.0;
 	float cloud_shadow = 0.0;
@@ -2310,7 +2315,7 @@ void fragment() {
 		// Integer repeats and full-tile phase wraps meet across the sphere seam.
 		// Fade noise into the continuous latitude bands at the two poles.
 		float polar_fade = smoothstep(0.012, 0.12, min(UV.y, 1.0 - UV.y));
-		vec2 bands_uv = vec2(UV.x * 4.0 + weather_phase, UV.y * 13.0);
+		vec2 bands_uv = vec2(UV.x * 4.0 + weather_phase + pattern_phase, UV.y * 13.0);
 		bands_uv += vec2(p.y * 0.12, sin(p.x * 6.0 + p.z * 7.0) * 0.18);
 		vec3 storm = texture(cloud_detail, bands_uv).rgb;
 		float fold = storm.r * 0.61 + storm.g * 0.39;
@@ -2319,7 +2324,7 @@ void fragment() {
 		wisps = smoothstep(0.48, 0.66, storm.b + (fold - 0.5) * 0.17) * polar_fade * 0.24;
 		cloud_shadow = (1.0 - smoothstep(0.33, 0.53, fold)) * polar_fade;
 		if (cloud_quality > 1) {
-			vec2 fine_uv = vec2(UV.x * 9.0 - weather_phase * 2.0, UV.y * 24.0) + storm.rg * 0.13;
+			vec2 fine_uv = vec2(UV.x * 9.0 - weather_phase * 2.0 + pattern_phase, UV.y * 24.0) + storm.rg * 0.13;
 			vec3 fine = texture(cloud_detail, fine_uv).rgb;
 			breakup += (fine.r - 0.5) * 0.19 * polar_fade;
 			wisps += smoothstep(0.50, 0.76, fine.g * 0.76 + storm.b * 0.31) * polar_fade * 0.31;
@@ -2361,18 +2366,26 @@ void fragment() {
 	material.set_shader_parameter("fringe", fringe)
 	material.set_shader_parameter("physical_atmosphere", physical)
 	material.set_shader_parameter("cloud_detail", preload("res://assets/materials/cloud_bands.png"))
-	if physical and Catalog.system_of_site(site_id) == Catalog.SOLAR_SYSTEM:
-		var site := Catalog.site(site_id)
+	if site.has("gas_palette_low"):
 		var accent: Color = site.accent
 		material.set_shader_parameter("custom_palette", true)
 		material.set_shader_parameter("palette_low", site.get("gas_palette_low", accent.darkened(0.48)))
 		material.set_shader_parameter("palette_high", site.get("gas_palette_high", accent.lightened(0.22)))
+	var ring_basis := Basis.IDENTITY
+	if streamed:
+		var seed := int(site.seed)
+		var phase := float(posmod(seed, 4093)) / 4093.0
+		var density := float((seed >> 12) & 255) / 255.0
+		ring_basis = Basis(Vector3.FORWARD, lerpf(-0.33, 0.13, phase)) * Basis(Vector3.RIGHT, lerpf(1.24, 1.56, density))
+		material.set_shader_parameter("latitude_axis", -ring_basis.z)
+		material.set_shader_parameter("pattern_phase", phase)
+		material.set_shader_parameter("band_scale", lerpf(0.78, 1.28, density))
 	_mesh(planet, sphere, material, Vector3.ZERO)
 	var giant := {"planet": planet, "material": material, "halo": null, "ring": null}
 	if physical:
 		# The live atmosphere provides the limb independently of the clouds.
-		if Catalog.site(site_id).get("rings", false):
-			giant.ring = _build_planet_ring(planet, sphere.radius, true)
+		if site.get("rings", false):
+			giant.ring = _build_planet_ring(planet, sphere.radius, true, ring_basis)
 		return giant
 	var air := SphereMesh.new()
 	air.radius = 894.0
@@ -2408,7 +2421,7 @@ void fragment() {
 	return giant
 
 
-func _build_planet_ring(planet: Node3D, body_radius := 870.0, solar := false) -> ShaderMaterial:
+func _build_planet_ring(planet: Node3D, body_radius := 870.0, solar := false, orientation := Basis.IDENTITY) -> ShaderMaterial:
 	var disc := QuadMesh.new()
 	disc.size = Vector2.ONE * (body_radius * 4.6 if solar else 3210.0)
 	var shader := Shader.new()
@@ -2448,5 +2461,5 @@ void fragment() {
 	material.set_shader_parameter("body_radius", body_radius)
 	material.set_shader_parameter("warm_palette", solar)
 	var ring := _mesh(planet, disc, material, Vector3.ZERO)
-	ring.basis = Basis(Vector3.FORWARD, -0.37) * Basis(Vector3.RIGHT, 1.12)
+	ring.basis = Basis(Vector3.FORWARD, -0.37) * Basis(Vector3.RIGHT, 1.12) if orientation == Basis.IDENTITY else orientation
 	return material

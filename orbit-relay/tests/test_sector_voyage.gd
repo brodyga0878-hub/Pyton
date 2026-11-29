@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Atmosphere := preload("res://scripts/atmosphere.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Fixture := preload("res://tests/flight_fixture.gd")
@@ -7,6 +8,7 @@ const Flight := preload("res://scripts/flight_sim.gd")
 const Orbit := preload("res://scripts/orbit_ephemeris.gd")
 const Rig := preload("res://scripts/mining_rig.gd")
 const Session := preload("res://scripts/session_io.gd")
+const ShipSystems := preload("res://scripts/ship_systems.gd")
 const StreamedGalaxy := preload("res://scripts/streamed_galaxy.gd")
 const Terrain := preload("res://scripts/surface_terrain.gd")
 
@@ -32,6 +34,7 @@ func _run() -> void:
 	await _test_binary_voyage()
 	await _test_inhabited_voyage()
 	await _test_flyby_voyage()
+	await _test_streamed_giant_voyage()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".previous"))
 	for failure: String in _failures:
@@ -213,6 +216,193 @@ func _scoop_at_companion(game: VoyageGame, primary: int, secondary: int) -> bool
 		and _advance(flight, func() -> bool: return flight.mining.cargo_amount("hydrogen") > 0, 10.0)
 		and flight.scoop_action(),
 		"The actual flight command collects hydrogen from the companion via the standard scoop")
+
+
+func _test_streamed_giant_voyage() -> void:
+	var flight := Flight.new()
+	var destination := -1
+	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
+		if Catalog.is_extended_system(candidate) and Catalog.gas_giant_for(candidate) >= 0 \
+			and flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel() and Catalog.ports_for(candidate).is_empty():
+			destination = candidate
+			break
+	if not _expect(destination >= 0 and flight.ship.hydrogen_scoop and not flight.system_known(destination)
+		and not flight.plan_jump(destination), "An uncharted streamed gas giant is within reach of the scoop-equipped starter ship"):
+		return
+	var fuel := flight.ship.active_jump_fuel()
+	var fare := flight.jump_tariff(HOME, destination)
+	if not _expect(fare > 0 and flight.scan_galaxy() and flight.plan_jump(destination) and Fixture.depart(flight)
+		and _charge_jump(flight, destination, 0)
+		and _advance(flight, func() -> bool: return flight.system_id == destination, 4.0)
+		and flight.ship.active_jump_fuel() == fuel - fare,
+		"Scan the neighborhood and pay the real jump fare to reach the streamed gas giant"):
+		return
+	var ordinal := destination - Catalog.SYSTEM_COUNT
+	var primary := Catalog.star_for(destination)
+	var primary_slot := Catalog.DESTINATION_COUNT + ordinal * StreamedGalaxy.SITES_PER_SYSTEM
+	var moon := Catalog.FIRST_STREAMED_MOON_SITE + StreamedGalaxy.moon_index(ordinal)
+	var giant := Catalog.gas_giant_for(destination)
+	@warning_ignore("integer_division")
+	var expected_giant := Catalog.FIRST_STREAMED_GAS_GIANT_SITE + (ordinal - 37) / 96
+	if not _expect(ordinal % 96 == 37 and giant == expected_giant and Catalog.is_streamed_gas_giant(giant)
+		and Catalog.is_gas_giant(giant) and not Catalog.is_mine_site(giant) and Catalog.system_of_site(giant) == destination
+		and flight.target == primary and primary == primary_slot and Catalog.gas_giants_for(destination) == [giant]
+		and flight.local_targets() == [primary, primary + 1, primary + 2, moon, giant],
+		"The gas giant gets its own stable address after the original four targets and the jump gate is unchanged"):
+		return
+	_test_giant_migration(flight, primary, giant)
+	var game := _game_for_flight(flight)
+	await _collect_and_leave_giant(game, primary, giant)
+	game.get_viewport().queue_free()
+	await process_frame
+
+
+func _test_giant_migration(flight: Flight, primary: int, giant: int) -> void:
+	var previous := flight.snapshot()
+	previous.schema = 64
+	var old_reference := primary + 1
+	previous.frame.choice = old_reference
+	previous.frame.auto_site = -1
+	var safe := Flight.new()
+	if not _expect(safe.restore(previous) and safe.target == primary and safe.frame.choice == old_reference
+		and safe.orbit_time == flight.orbit_time and safe.position.is_equal_approx(flight.position)
+		and safe.velocity.is_equal_approx(flight.velocity),
+		"Schema 64 preserves a clear old flight position, target and manual reference in the giant's system"):
+		return
+	var baseline := safe.snapshot()
+	var forged_target := previous.duplicate(true)
+	forged_target.target = giant
+	_expect(not safe.restore(forged_target) and safe.snapshot() == baseline,
+		"Schema 64 cannot claim a target that did not exist in that version")
+	var moving := Orbit.sample(giant, flight.orbit_time)
+	var center: Vector3 = moving.position
+	previous.position = [center.x, center.y, center.z]
+	previous.velocity = [17.0, -8.0, 2.0]
+	var forbidden := previous.duplicate(true)
+	forbidden.schema = Flight.SAVE_SCHEMA
+	_expect(not safe.restore(forbidden) and safe.snapshot() == baseline,
+		"A current save inside the giant is rejected without replacing the valid flight")
+	var gate := center + Vector3.BACK * float(Catalog.site(giant).gate_offset)
+	_expect(safe.restore(previous) and safe.position.is_equal_approx(gate)
+		and safe.velocity.is_equal_approx(moving.velocity) and not safe.atmosphere_status().inside and not safe._blocked(safe.position)
+		and safe.target == primary and safe.frame.choice == old_reference and safe.orbit_time == flight.orbit_time,
+		"Only an old overlapping flight relocates to the moving giant's clear gate at the saved epoch")
+
+
+func _collect_and_leave_giant(game: VoyageGame, primary: int, giant: int) -> void:
+	var flight: Flight = game.flight
+	var layer := Atmosphere.profile(giant)
+	var at_arrival := flight.target_position(giant)
+	var period := Orbit.period(giant)
+	var planet: Node3D = game._view._backdrop_planet
+	if not _expect(is_instance_valid(planet) and game._view._gas_giant_id == giant and planet.position == at_arrival
+		and period > 0.0 and Orbit.orbit_parent(giant) == primary and float(layer.get("height", 0.0)) > Flight.GAS_SCOOP_MAX_ALTITUDE
+		and flight.target_position(giant).distance_to(Orbit.sample(giant, flight.orbit_time + period * 0.25).position) > 100.0,
+		"The normal renderer uses the physical planet, orbit and atmospheric shell from the streamed catalog"):
+		return
+	game._handle_action("map")
+	var map := game._map
+	if not _expect(map.is_open() and map._site_buttons.has(giant) and map._chart.centers.get(giant) == at_arrival,
+		"The system chart lists the giant at its current orbital location"):
+		return
+	map._site_buttons[giant].pressed.emit()
+	_expect(map._chart.orbit.size() > 2 and Catalog.site(primary).name in map._chart.orbit_caption,
+		"Selecting the gas giant draws its analytic orbital path around the primary")
+	map._select_button.pressed.emit()
+	if not _expect(flight.target == giant and not map.is_open() and not flight.scoop_status().ok,
+		"Apply the map course and keep intake closed while still outside the collection band"):
+		return
+	game._handle_action("autopilot")
+	var observed_entry := false
+	var peak_heat := 0.0
+	for _frame in range(ceili(190.0 / STEP)):
+		if not flight.autopilot:
+			break
+		flight.update(STEP, Vector2.ZERO, 0.0, false, false)
+		observed_entry = observed_entry or flight.status_event == "atmosphere_enter"
+		peak_heat = maxf(peak_heat, flight.entry_heat)
+	var scoop := flight.scoop_status()
+	var entry := flight.atmosphere_status()
+	if not _expect(not flight.autopilot and flight.status_event == "gas_arrival" and observed_entry
+		and scoop.ok and scoop.kind == "gas" and scoop.body == giant
+		and entry.inside and entry.site == giant and float(entry.density) > 0.0
+		and scoop.altitude >= Flight.GAS_SCOOP_MIN_ALTITUDE and scoop.altitude <= Flight.GAS_SCOOP_MAX_ALTITUDE
+		and scoop.relative_speed <= Flight.GAS_SCOOP_SPEED and flight.star_heat == 0.0
+		and peak_heat < Flight.HEAT_SCOOP_LIMIT and flight.ship.hull == 100.0,
+		"Autopilot follows the moving world into its safe upper atmospheric band (%s, %.1f m, %.1f m/s)" % [
+			flight.status_message, float(scoop.altitude), float(scoop.relative_speed)]):
+		return
+	_expect(not flight.dock_action() and not flight.landed and flight.docked < 0,
+		"The gas giant permits atmospheric flight and offers no surface landing")
+	game._update_display(0.0)
+	_expect(planet.position.distance_to(at_arrival) > 1.0 and planet.position == flight.target_position(giant)
+		and game._hud._entry_readout.is_visible_in_tree() and Catalog.site(giant).name in game._hud._entry_readout.text,
+		"The moving rendered giant and atmospheric readout both follow the real target")
+	game._handle_action("map")
+	map._survey_button.pressed.emit()
+	map._scan_button.pressed.emit()
+	var body := flight.body_dossier(giant)
+	_expect(body.known and body.data.orbit_parent == primary and body.data.scoop_kind == "gas"
+		and body.data.atmosphere_height == layer.height and body.data.atmosphere_density == layer.density,
+		"The normal chart scan records the gas giant's parent and measured atmosphere")
+	game._close_map()
+	var jump_reserve := flight.ship.active_jump_fuel()
+	var needed := ceili((flight.ship.jump_tariff(Catalog.jump_cost(flight.system_id, HOME), 0,
+		flight.ship.active_jump_capacity()) - jump_reserve) / ShipSystems.HYDROGEN_UNITS_PER_CANISTER)
+	game._update_display(0.0)
+	await process_frame
+	var intake: Button = game._hud._actions["scoop"]
+	if not _expect(intake.is_visible_in_tree() and not intake.disabled,
+		"The touch scoop control is available inside the generated shell"):
+		return
+	_tap_flight_button(game, intake)
+	if not _expect(needed > 0 and flight.scoop_active_at(giant)
+		and _advance(flight, func() -> bool: return flight.mining.cargo_amount(Economy.HYDROGEN) >= needed, 16.0)
+		and flight.scoop_active_at(giant) and flight.ship.active_jump_fuel() == jump_reserve,
+		"Collect enough canisters for the return jump while the reserve remains unchanged"):
+		return
+	var cold := _save_and_restart(flight)
+	if not _expect(cold != null and cold.target == giant and not cold.scooping and cold.body_dossier(giant).known
+		and cold.scoop_status().ok and cold.scoop_status().body == giant and is_equal_approx(cold.entry_heat, flight.entry_heat)
+		and cold.mining.cargo_amount(Economy.HYDROGEN) == needed and cold.ship.active_jump_fuel() == jump_reserve,
+		"Cold reload keeps the moving target, atmospheric data and stored canisters while it closes the scoop"):
+		return
+	await _transfer_and_depart_giant(game, cold, giant)
+
+
+func _transfer_and_depart_giant(game: VoyageGame, flight: Flight, giant: int) -> void:
+	game.flight = flight
+	game._update_display(0.0)
+	var before := flight.ship.active_jump_fuel()
+	var cargo := flight.mining.cargo_amount(Economy.HYDROGEN)
+	var outlet := flight.fuel_transfer_offer("jump")
+	game._handle_action("fuel")
+	var services := game._services
+	await process_frame
+	var transfer: Button = services._transfer_buttons["jump"]
+	if not _expect(services.is_open() and outlet.ok and transfer.is_visible_in_tree() and not transfer.disabled,
+		"The standard fuel panel allows transfer from stored giant hydrogen"):
+		return
+	_tap_flight_button(game, transfer)
+	if not _expect(flight.ship.active_jump_fuel() == before + float(outlet.added)
+		and flight.mining.cargo_amount(Economy.HYDROGEN) == cargo - int(outlet.canisters),
+		"Touch transfer fills the jump tank from the collected cargo exactly once"):
+		return
+	game._close_services()
+	var cold := _save_and_restart(flight)
+	if not _expect(cold != null and cold.target == giant and cold.ship.active_jump_fuel() == flight.ship.active_jump_fuel()
+		and cold.mining.cargo_amount(Economy.HYDROGEN) == flight.mining.cargo_amount(Economy.HYDROGEN),
+		"The refilled reserve and remaining cargo survive a second disk restart"):
+		return
+	var fare := cold.jump_tariff(cold.system_id, HOME)
+	var fuel := cold.ship.active_jump_fuel()
+	if not _expect(fare > 0 and fuel >= fare and cold.plan_jump(HOME) and not cold.jump_status(HOME).ok
+		and cold.atmosphere_status().inside, "A funded jump remains unavailable while the ship is in the giant's atmosphere"):
+		return
+	_expect(_charge_jump(cold, HOME, giant) and not cold.atmosphere_status().inside
+		and _advance(cold, func() -> bool: return cold.system_id == HOME, 4.0)
+		and cold.ship.active_jump_fuel() == fuel - fare and cold.ship.hull == 100.0 and cold.body_dossier(giant).known,
+		"Leave the real atmospheric shell, pay for the safe return jump and retain the gas giant observation (%s)" % cold.status_message)
 
 
 func _test_inhabited_voyage() -> void:

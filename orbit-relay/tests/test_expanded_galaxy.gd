@@ -10,6 +10,7 @@ const Rig := preload("res://scripts/mining_rig.gd")
 const Streamed := preload("res://scripts/streamed_galaxy.gd")
 const Ground := preload("res://scripts/ground_port.gd")
 const Terrain := preload("res://scripts/surface_terrain.gd")
+const Atmosphere := preload("res://scripts/atmosphere.gd")
 const HOME := Catalog.HOME_SYSTEM
 const STEP := Fixture.STEP
 
@@ -31,6 +32,7 @@ func _run() -> void:
 	_test_streamed_port_bank()
 	_test_flyby_bank()
 	_test_streamed_surface_port_bank()
+	_test_streamed_gas_giant_bank()
 	_test_schema_57_cruise()
 	_test_schema_58_cruise()
 	_test_schema_59_cruise()
@@ -191,7 +193,8 @@ func _test_coordinate_catalog() -> void:
 		var targets := Catalog.targets_for(id)
 		var ordinal := id - Catalog.SYSTEM_COUNT
 		var inhabited := Streamed.port_index(ordinal) >= 0
-		var count := 5 if inhabited else (4 if ordinal % 3 == 1 or ordinal % 24 == 2 else 3)
+		var has_giant := ordinal >= 37 and (ordinal - 37) % 96 == 0
+		var count := 3 + 2 * int(inhabited) + int(ordinal % 3 == 1) + int(ordinal % 24 == 2) + int(has_giant)
 		_expect(Catalog.sector_coordinates(id) == sector and targets.size() == count
 			and Catalog.ports_for(id).size() == 2 * int(inhabited)
 			and targets.all(func(site: int) -> bool: return Catalog.is_site_id(site) and Catalog.system_of_site(site) == id),
@@ -217,7 +220,7 @@ func _test_streamed_moon_bank() -> void:
 		and Catalog.site(last_moon).kind == "moon",
 		"The moon range ends before the supplementary star IDs")
 
-	for ordinal: int in [0, 1, 2, 513932448, 513932449, 513932450, 513932451]:
+	for ordinal: int in [0, 1, 2, 37, 133, 513932389, 513932448, 513932449, 513932450, 513932451]:
 		var system := Catalog.SYSTEM_COUNT + ordinal
 		var first := Catalog.DESTINATION_COUNT + 3 * ordinal
 		var targets := Catalog.targets_for(system)
@@ -232,7 +235,8 @@ func _test_streamed_moon_bank() -> void:
 			continue
 		@warning_ignore("integer_division")
 		var moon := first_moon + (ordinal - 1) / 3
-		_expect(targets.size() == 4 and targets.back() == moon and Catalog.is_streamed_moon(moon)
+		var has_giant := ordinal >= 37 and (ordinal - 37) % 96 == 0
+		_expect(targets.size() == 4 + int(has_giant) and targets[3] == moon and Catalog.is_streamed_moon(moon)
 			and Catalog.site(moon).kind == "moon" and Catalog.system_of_site(moon) == system
 			and Orbit.orbit_parent(moon) == first + 1 and moon in Catalog.mines_for(system)
 			and moon in Catalog.system(system).survey_sites,
@@ -430,10 +434,11 @@ func _check_flyby_orbit(id: int, system: int) -> void:
 
 func _test_streamed_surface_port_bank() -> void:
 	var first := Catalog.FIRST_STREAMED_SURFACE_PORT_SITE
-	_expect(first == 1758198005 and Catalog.SITE_ID_LIMIT == 1758198086
-		and Catalog.SITE_ID_LIMIT - first == Streamed.PORT_COUNT
+	_expect(first == 1758198005 and Catalog.FIRST_STREAMED_GAS_GIANT_SITE == 1758198086
+		and Catalog.FIRST_STREAMED_GAS_GIANT_SITE - first == Streamed.PORT_COUNT
 		and Catalog.is_flyby(first - 1) and not Catalog.is_flyby(first)
-		and Catalog.is_port(first) and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),
+		and Catalog.is_port(first) and not Catalog.is_streamed_surface_port(Catalog.FIRST_STREAMED_GAS_GIANT_SITE)
+		and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),
 		"The 81 surface berth IDs append after the entire saved flyby range")
 	_expect(Ground.is_port(Catalog.GROUND_PAD) and not Ground.is_hangar(Catalog.GROUND_PAD)
 		and Ground.is_hangar(Catalog.GROUND_HANGAR) and Ground.body(Catalog.GROUND_HANGAR) == Catalog.GROUND_BODY,
@@ -461,6 +466,164 @@ func _test_streamed_surface_port_bank() -> void:
 		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
 	_expect(Catalog.site(first) == recorded and Ground.anchor_offset(first, 0.0) == original_anchor,
 		"Rebuilding a streamed sector gives the same surface site and terrain anchor")
+
+
+func _test_streamed_gas_giant_bank() -> void:
+	const FIRST_ORDINAL := 37
+	const STRIDE := 96
+	const COUNT := 5353463
+	const LAST_ORDINAL := 513932389
+	var first := Catalog.FIRST_STREAMED_GAS_GIANT_SITE
+	if not _expect(first == 1758198086 and Streamed.GAS_GIANT_COUNT == COUNT
+		and Catalog.SITE_ID_LIMIT == 1763551549 and Catalog.SITE_ID_LIMIT - first == COUNT
+		and Catalog.SITE_ID_LIMIT < 2147483647,
+		"The dense giant bank appends 5,353,463 addresses after all 81 saved surface berths"):
+		return
+	_expect(Catalog.is_streamed_surface_port(first - 1) and not Catalog.is_streamed_gas_giant(first - 1)
+		and not Catalog.is_streamed_surface_port(first) and Catalog.is_streamed_gas_giant(first)
+		and Catalog.is_streamed_gas_giant(Catalog.SITE_ID_LIMIT - 1)
+		and not Catalog.is_streamed_gas_giant(Catalog.SITE_ID_LIMIT)
+		and not Catalog.is_streamed_gas_giant(-1) and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT)
+		and Catalog.system_of_site(Catalog.SITE_ID_LIMIT) == -1 and Catalog.site(Catalog.SITE_ID_LIMIT).is_empty(),
+		"The gas bank is disjoint from surface ports and rejects both exterior endpoints")
+	_expect(Streamed.gas_giant_ordinal(0) == FIRST_ORDINAL
+		and Streamed.gas_giant_ordinal(COUNT - 1) == LAST_ORDINAL
+		and Catalog.system_of_site(first) == Catalog.SYSTEM_COUNT + FIRST_ORDINAL
+		and Catalog.system_of_site(first + COUNT - 1) == Catalog.SYSTEM_COUNT + LAST_ORDINAL
+		and Streamed.gas_giant_ordinal(-1) == -1 and Streamed.gas_giant_ordinal(COUNT) == -1,
+		"The first and highest giant IDs map back without truncation or changing a system address")
+	for ordinal: int in [-1, 0, 36, 38, 132, 134, LAST_ORDINAL - 1, LAST_ORDINAL + 1, Streamed.SYSTEMS - 1, Streamed.SYSTEMS]:
+		_expect(Streamed.gas_giant_index(ordinal) == -1,
+			"An ordinal outside 37 + 96n cannot claim a gas giant (%d)" % ordinal)
+
+	# A dense prefix exercises adjacent seed values. Distributed and high-end
+	# records also cross the three galactic density bands and integer-ID limits.
+	var indices: Array[int] = []
+	indices.assign(range(512))
+	for sample in range(65):
+		@warning_ignore("integer_division")
+		var index := (COUNT - 1) * sample / 64
+		if index not in indices:
+			indices.append(index)
+	for index in range(COUNT - 4, COUNT):
+		if index not in indices:
+			indices.append(index)
+	for index: int in indices:
+		var ordinal := FIRST_ORDINAL + STRIDE * index
+		var system := Catalog.SYSTEM_COUNT + ordinal
+		var primary := Catalog.DESTINATION_COUNT + 3 * ordinal
+		@warning_ignore("integer_division")
+		var moon := Catalog.FIRST_STREAMED_MOON_SITE + (ordinal - 1) / 3
+		var giant := first + index
+		var targets := Catalog.targets_for(system)
+		_expect(Streamed.gas_giant_index(ordinal) == index and Streamed.gas_giant_ordinal(index) == ordinal
+			and Streamed.companion_index(ordinal) == -1 and Streamed.port_index(ordinal) == -1
+			and Catalog.system_of_site(giant) == system and Catalog.is_streamed_gas_giant(giant)
+			and targets == [primary, primary + 1, primary + 2, moon, giant]
+			and Catalog.gas_giant_for(system) == giant and Catalog.gas_giants_for(system) == [giant]
+			and Catalog.stars_for(system) == [primary] and Catalog.ports_for(system).is_empty(),
+			"The giant appends after the resident moon while all old target addresses keep their owners (%d)" % index)
+		_expect(Catalog.site(primary).kind == "star" and Catalog.site(primary + 1).kind == "planet"
+			and Catalog.site(primary + 2).kind == "asteroid" and Catalog.site(moon).kind == "moon"
+			and [primary, primary + 1, primary + 2, moon].all(func(id: int) -> bool:
+				return Catalog.system_of_site(id) == system)
+			and Orbit.orbit_parent(moon) == primary + 1 and Orbit.orbit_parent(primary) == -1
+			and Orbit.period(primary) == 0.0 and Orbit.period(moon) > 0.0
+			and Catalog.mines_for(system) == [primary + 1, primary + 2, moon]
+			and giant in Catalog.system(system).survey_sites,
+			"The old rocky planet retains its own moon, mining destinations and fixed primary (%d)" % index)
+		var site := Catalog.site(giant)
+		_expect(Catalog.is_site_id(giant) and Catalog.is_gas_giant(giant) and not Catalog.is_star(giant)
+			and not Catalog.is_streamed_surface_port(giant) and not Ground.is_port(giant)
+			and not Catalog.is_port(giant) and not Catalog.is_mine_site(giant)
+			and not Terrain.landable(giant, Vector3.BACK) and not Terrain.landable(giant, Vector3.UP)
+			and not site.has("resource") and site.has("atmosphere") and float(site.atmosphere.height) > 0.0,
+			"A giant is a legal atmospheric survey target without a solid landing or mining surface (%d)" % index)
+		_check_streamed_gas_geometry(giant, system, index in [0, 1, 511, COUNT - 1])
+
+	var recorded := Catalog.site(first)
+	var owner := Catalog.system_of_site(first)
+	var moon := int(Catalog.targets_for(owner)[3])
+	var recorded_moon := Catalog.site(moon)
+	var original_targets := Catalog.targets_for(owner)
+	for ordinal in range(1000, 1000 + Catalog.MAX_CACHED_STREAMED_SYSTEMS):
+		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
+	_expect(Catalog.site(first) == recorded and Catalog.site(moon) == recorded_moon
+		and Catalog.targets_for(owner) == original_targets,
+		"Evicting the sector reconstructs the giant and its pre-existing rocky moon identically")
+	var flight := Flight.new()
+	flight.system_id = owner
+	flight.orbit_time = 12345.0
+	var state := Orbit.sample(first, flight.orbit_time)
+	var layer := Atmosphere.profile(first)
+	var radial := Vector3.UP * (float(recorded.radius) + float(layer.height) * 0.5)
+	var air := Atmosphere.sample(flight, Vector3(state.position) + radial, state.velocity)
+	_expect(air.site == first and air.inside and air.density > 0.0,
+		"The first extended giant supplies its actual moving atmosphere to flight sampling")
+
+
+func _check_streamed_gas_geometry(giant: int, system: int, sample_phases: bool) -> void:
+	var site := Catalog.site(giant)
+	var primary := Catalog.star_for(system)
+	var bounds := Orbit.extrema(giant)
+	var period := Orbit.period(giant)
+	if not _expect(Orbit.orbit_parent(giant) == primary and period > 0.0
+		and bounds.x > 0.0 and bounds.y >= bounds.x and Catalog.system(system).arrival_target == primary,
+		"The gas giant orbits the original primary and leaves the arrival target unchanged (%d)" % giant):
+		return
+	# The triangle inequality bounds every independent orbital phase, including
+	# the planet's moving moon. No simultaneous-phase sampling is used as proof.
+	var gas_envelope := maxf(float(site.gate_offset), float(site.radius) + float(site.atmosphere.height))
+	gas_envelope = maxf(gas_envelope, float(site.radius) + Flight.GAS_SCOOP_MAX_ALTITUDE) + Flight.JUMP_CLEARANCE
+	var arrival_envelope := maxf(Catalog.SCOOP_OUTER,
+		float(Catalog.site(primary).gate_offset) + Flight.ARRIVAL_OFFSET)
+	var resident_envelope := arrival_envelope
+	for target: int in Catalog.targets_for(system):
+		if target == giant or target == primary:
+			continue
+		var body := Catalog.site(target)
+		var local_envelope := maxf(float(body.gate_offset), float(body.radius) * Terrain.MAX_RADIUS_FACTOR)
+		resident_envelope = maxf(resident_envelope, _stellar_radial_envelope(target, primary) + local_envelope)
+	_expect(bounds.x - gas_envelope > resident_envelope,
+		"The full gas atmosphere, collection and approach envelope clears every old body and arrival at every phase (%d)" % giant)
+	var epoch := 12345.0
+	var state := Orbit.sample(giant, epoch)
+	var before: Vector3 = Orbit.sample(giant, epoch - 1.0).position
+	var after: Vector3 = Orbit.sample(giant, epoch + 1.0).position
+	var position: Vector3 = state.position
+	var velocity: Vector3 = state.velocity
+	var star: Vector3 = Orbit.sample(primary, epoch).position
+	_expect(position.is_finite() and velocity.is_finite() and not velocity.is_zero_approx()
+		and (after - before).length() > 0.01 and ((after - before) * 0.5).distance_to(velocity) < 0.003
+		and position.distance_to(star) >= bounds.x - 0.01 and position.distance_to(star) <= bounds.y + 0.01
+		and Vector3(Orbit.sample(giant, period).position).distance_to(Orbit.sample(giant, 0.0).position) < 0.01,
+		"The giant's moving conic and analytic velocity agree with a finite difference and one complete period (%d)" % giant)
+	if not sample_phases:
+		return
+	for phase: float in [0.0, 0.0625, 0.25, 0.5, 0.75, 0.9375, 1.0, 3155760000.0 / period]:
+		var at := phase * period
+		var center: Vector3 = Orbit.sample(giant, at).position
+		var clear := center.distance_to(Orbit.sample(primary, at).position) > gas_envelope + arrival_envelope
+		for target: int in Catalog.targets_for(system):
+			if target == giant or target == primary:
+				continue
+			var body := Catalog.site(target)
+			var local_envelope := maxf(float(body.gate_offset), float(body.radius) * Terrain.MAX_RADIUS_FACTOR)
+			clear = clear and center.distance_to(Orbit.sample(target, at).position) > gas_envelope + local_envelope
+		_expect(clear, "Sampled moving geometry also clears the legacy gates at epoch %.3f (%d)" % [at, giant])
+
+
+func _stellar_radial_envelope(site: int, primary: int) -> float:
+	var extent := 0.0
+	var body := site
+	for depth in range(4):
+		if body == primary:
+			return extent
+		extent += Orbit.extrema(body).y
+		body = Orbit.orbit_parent(body)
+		if body < 0:
+			return extent
+	return INF
 
 
 func _check_surface_anchor(port: int, planet: int, epoch: float) -> void:

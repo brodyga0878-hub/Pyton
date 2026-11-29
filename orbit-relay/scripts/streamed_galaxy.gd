@@ -23,6 +23,9 @@ const SITES_PER_SYSTEM := ProceduralSystems.TARGETS_PER_SYSTEM
 const MOON_STRIDE := 3
 const FIRST_MOON_ORDINAL := 1
 const MOON_COUNT := (SYSTEMS + 1) / MOON_STRIDE
+const GAS_GIANT_STRIDE := 96
+const FIRST_GAS_GIANT_ORDINAL := 37
+const GAS_GIANT_COUNT := (SYSTEMS - FIRST_GAS_GIANT_ORDINAL + GAS_GIANT_STRIDE - 1) / GAS_GIANT_STRIDE
 const COMPANION_STRIDE := 24
 const FIRST_COMPANION_ORDINAL := 2
 const COMPANION_COUNT := (SYSTEMS + COMPANION_STRIDE - FIRST_COMPANION_ORDINAL - 1) / COMPANION_STRIDE
@@ -104,6 +107,18 @@ static func moon_ordinal(index: int) -> int:
 	return index * MOON_STRIDE + FIRST_MOON_ORDINAL if index >= 0 and index < MOON_COUNT else -1
 
 
+static func gas_giant_index(ordinal: int) -> int:
+	# This fixed moon-family subset never shares a companion or inhabited pair.
+	if ordinal < FIRST_GAS_GIANT_ORDINAL or ordinal >= SYSTEMS or (ordinal - FIRST_GAS_GIANT_ORDINAL) % GAS_GIANT_STRIDE != 0:
+		return -1
+	@warning_ignore("integer_division")
+	return (ordinal - FIRST_GAS_GIANT_ORDINAL) / GAS_GIANT_STRIDE
+
+
+static func gas_giant_ordinal(index: int) -> int:
+	return FIRST_GAS_GIANT_ORDINAL + index * GAS_GIANT_STRIDE if index >= 0 and index < GAS_GIANT_COUNT else -1
+
+
 static func companion_index(ordinal: int) -> int:
 	# This bank uses ordinals 2, 26, 50, …, separate from the moon bank.
 	if ordinal < FIRST_COMPANION_ORDINAL or ordinal >= SYSTEMS or ordinal % COMPANION_STRIDE != FIRST_COMPANION_ORDINAL:
@@ -141,7 +156,7 @@ static func port_ordinal(index: int) -> int:
 
 
 static func build_system(ordinal: int, first_site: int, moon_site := -1, companion_site := -1,
-		port_site := -1, surface_port_site := -1) -> Dictionary:
+		port_site := -1, surface_port_site := -1, gas_giant_site := -1) -> Dictionary:
 	var coordinates := address(ordinal)
 	var sector := Vector2i(coordinates.x, coordinates.y)
 	var seed := _seed(ordinal)
@@ -158,6 +173,8 @@ static func build_system(ordinal: int, first_site: int, moon_site := -1, compani
 		var port_order := port_index(ordinal)
 		if port_order >= 0:
 			ProceduralSystems._append_streamed_port(systems, sites, port_site, surface_port_site, port_order)
+	if gas_giant_site >= 0 and moon_site >= 0 and gas_giant_index(ordinal) >= 0:
+		ProceduralSystems._append_streamed_gas_giant(systems, sites, gas_giant_site)
 	var system := systems[0]
 	if ordinal == 0:
 		var accent := Color("#b4d7ff")

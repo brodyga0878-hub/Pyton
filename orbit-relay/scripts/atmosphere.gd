@@ -96,6 +96,8 @@ static func _depth(altitude: float, height: float) -> float:
 
 
 static func _site_for_system(system: int) -> int:
+	if Catalog.is_extended_system(system):
+		return Catalog.gas_giant_for(system)
 	return _system_sites.get(system, -1)
 
 

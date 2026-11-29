@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 64
+const SAVE_SCHEMA := 65
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -6238,6 +6238,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_streamed_gas := schema < 65
 	var pre_timed_courier := schema < 64
 	var pre_planetary_freight := schema < 63
 	var pre_streamed_surface_ports := schema < 62
@@ -6397,6 +6398,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_FLYBY_SITE
 		elif pre_streamed_surface_ports:
 			site_limit = Catalog.FIRST_STREAMED_SURFACE_PORT_SITE
+		elif pre_streamed_gas:
+			site_limit = Catalog.FIRST_STREAMED_GAS_GIANT_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -7004,6 +7007,12 @@ func restore(state: Dictionary) -> bool:
 			restored_position = gate + Vector3.BACK * float(Catalog.site(overlap).gate_offset)
 			restored_velocity = Vector3.ZERO
 	var restored_in_flight := restored_dock < 0 and restored_landing < 0
+	if pre_streamed_gas and restored_in_flight and Catalog.is_extended_system(restored_system):
+		var giant := Catalog.gas_giant_for(restored_system)
+		if Catalog.is_streamed_gas_giant(giant) and _inside_hull(restored_position, giant, restored_epoch):
+			var body := Orbit.sample(giant, restored_epoch)
+			restored_position = body.position + Vector3.BACK * float(Catalog.site(giant).gate_offset)
+			restored_velocity = body.velocity
 	if pre_streamed_surface_ports:
 		for port: int in Catalog.ports_for(restored_system):
 			if not Catalog.is_streamed_surface_port(port):
