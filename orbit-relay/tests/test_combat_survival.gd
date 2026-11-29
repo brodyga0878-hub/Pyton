@@ -149,8 +149,13 @@ func _test_rescue_without_local_port() -> void:
 
 
 func _test_streamed_rescue_checkpoint() -> void:
+	var system := Catalog.system_of_site(Catalog.FIRST_STREAMED_PORT_SITE)
+	for port: int in Catalog.ports_for(system):
+		_test_streamed_rescue_to(port)
+
+
+func _test_streamed_rescue_to(port: int) -> void:
 	var flight := Flight.new()
-	var port := Catalog.FIRST_STREAMED_PORT_SITE
 	var system := Catalog.system_of_site(port)
 	var chart := flight.cartography.snapshot()
 	chart.sector_systems = [[flight.orbit_time, [system]]]
@@ -159,11 +164,11 @@ func _test_streamed_rescue_checkpoint() -> void:
 		return
 	flight.system_id = system
 	flight.target = Catalog.star_for(system)
-	flight.position = OPEN_SPACE
+	flight.position = flight.target_gate(port) + flight.station_axis(port) * 140.0
 	flight.credits = 500
 	flight.ship.hull = Escape.EJECT_HULL_LIMIT
 	if not _expect(flight.eject_escape_pod() and flight.request_rescue() and flight.escape_status().destination == port,
-			"Emergency signal selects the streamed local tug and its large port ID"):
+			"Emergency signal selects the nearby streamed berth and its large port ID"):
 		return
 	var cold := _cold_load(flight)
 	if not _expect(cold != null and cold.escape_status().waiting and cold.escape_status().destination == port
@@ -172,7 +177,7 @@ func _test_streamed_rescue_checkpoint() -> void:
 		return
 	var active := cold.snapshot()
 	var old := active.duplicate(true)
-	old.schema = 59
+	old.schema = 61 if Catalog.is_streamed_surface_port(port) else 59
 	_expect(not cold.restore(old) and cold.snapshot() == active,
 		"The previous schema rejects a generated rescue destination atomically")
 	if not _expect(_until(cold, func() -> bool: return not cold.escape_status().active, Escape.PICKUP_DELAY + Fixture.STEP)
