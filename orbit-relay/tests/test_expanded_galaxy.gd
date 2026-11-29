@@ -7,6 +7,7 @@ const Flight := preload("res://scripts/flight_sim.gd")
 const Fixture := preload("res://tests/flight_fixture.gd")
 const Session := preload("res://scripts/session_io.gd")
 const Rig := preload("res://scripts/mining_rig.gd")
+const Streamed := preload("res://scripts/streamed_galaxy.gd")
 const HOME := Catalog.HOME_SYSTEM
 const STEP := Fixture.STEP
 
@@ -23,6 +24,8 @@ func _run() -> void:
 	_test_schema_45()
 	_test_round_trip()
 	_test_coordinate_catalog()
+	_test_streamed_moon_bank()
+	_test_schema_57_cruise()
 	_test_center_corridor()
 	_test_streamed_round_trip()
 	for failure: String in _failures:
@@ -178,11 +181,100 @@ func _test_coordinate_catalog() -> void:
 			continue
 		var id := int(streamed.back())
 		var targets := Catalog.targets_for(id)
-		_expect(Catalog.sector_coordinates(id) == sector and targets.size() == 3 and Catalog.ports_for(id).is_empty()
+		var count := 4 if (id - Catalog.SYSTEM_COUNT) % 3 == 1 else 3
+		_expect(Catalog.sector_coordinates(id) == sector and targets.size() == count and Catalog.ports_for(id).is_empty()
 			and targets.all(func(site: int) -> bool: return Catalog.is_site_id(site) and Catalog.system_of_site(site) == id),
 			"Streamed targets have stable IDs and owners including near the edge")
 	_expect(not Catalog.is_system_id(Catalog.SYSTEM_ID_LIMIT) and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),
 		"Coordinates beyond the address limits cannot enter saves or routes")
+
+
+func _test_streamed_moon_bank() -> void:
+	var first_moon := Catalog.FIRST_STREAMED_MOON_SITE
+	var last_moon := Catalog.SITE_ID_LIMIT - 1
+	_expect(first_moon == 1541804973 and Catalog.SITE_ID_LIMIT == 1713115790
+		and Streamed.MOON_COUNT == 171310817 and Catalog.SITE_ID_LIMIT < 2147483647,
+		"The supplemental moon range has the expected dense size and fits 32-bit IDs")
+	_expect(Catalog.STREAMED_SITE_LIMIT == 1541800553
+		and Catalog.system_of_site(Catalog.STREAMED_SITE_LIMIT) == Catalog.SOLAR_SYSTEM
+		and Catalog.system_of_site(first_moon - 1) == Catalog.SYSTEM_ID_LIMIT - 1
+		and Catalog.site(first_moon - 1).kind == "star" and not Catalog.is_streamed_moon(first_moon - 1),
+		"Solar and named-star addresses remain unchanged immediately before the moon bank")
+	_expect(Catalog.system_of_site(first_moon) == Catalog.SYSTEM_COUNT + 1
+		and Catalog.system_of_site(last_moon) == Catalog.SYSTEM_COUNT + 513932449,
+		"The first and last supplementary IDs resolve to their owning streamed systems")
+	_expect(not Catalog.is_streamed_moon(last_moon + 1)
+		and Catalog.site(last_moon + 1).is_empty() and Catalog.system_of_site(last_moon + 1) == -1,
+		"An ID past the bank is rejected by the public catalogue")
+
+	for ordinal: int in [0, 1, 2, 513932448, 513932449, 513932450, 513932451]:
+		var system := Catalog.SYSTEM_COUNT + ordinal
+		var first := Catalog.DESTINATION_COUNT + 3 * ordinal
+		var targets := Catalog.targets_for(system)
+		_expect(targets.slice(0, 3) == [first, first + 1, first + 2]
+			and Catalog.system_of_site(first + 2) == system
+			and Catalog.site(first).kind == "star" and Catalog.site(first + 1).kind == "planet"
+			and Catalog.site(first + 2).kind == "asteroid",
+			"The original target positions and ownership are unchanged for ordinal %d" % ordinal)
+		if ordinal % 3 != 1:
+			_expect(targets.size() == 3 and Streamed.moon_index(ordinal) == -1,
+				"A streamed ordinal outside the lunar population retains its three targets")
+			continue
+		@warning_ignore("integer_division")
+		var moon := first_moon + (ordinal - 1) / 3
+		_expect(targets.size() == 4 and targets.back() == moon and Catalog.is_streamed_moon(moon)
+			and Catalog.site(moon).kind == "moon" and Catalog.system_of_site(moon) == system
+			and Orbit.orbit_parent(moon) == first + 1 and moon in Catalog.mines_for(system)
+			and moon in Catalog.system(system).survey_sites,
+			"The appended moon is a survey and landing destination around its original planet")
+
+	var first_owner := Catalog.system_of_site(first_moon)
+	var stored_site := Catalog.site(first_moon)
+	var stored_targets := Catalog.targets_for(first_owner)
+	for ordinal in range(2, 2 + Catalog.MAX_CACHED_STREAMED_SYSTEMS):
+		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
+	_expect(Catalog.site(first_moon) == stored_site and Catalog.targets_for(first_owner) == stored_targets,
+		"Evicting and rebuilding a streamed system leaves lunar data and its address identical")
+
+
+func _test_schema_57_cruise() -> void:
+	var moon := Catalog.FIRST_STREAMED_MOON_SITE
+	var owner := Catalog.system_of_site(moon)
+	var old := Flight.new().snapshot()
+	old.schema = 57
+	old.system_id = owner
+	old.target = Catalog.star_for(owner)
+	old.docked = -1
+	old.position = [25.0, 15.0, 10.0]
+	old.velocity = [7.0, 8.0, -9.0]
+	old.cartography["sector_systems"] = [[0.0, [owner]]]
+	var cold := Flight.new()
+	if not _expect(cold.restore(old) and cold.system_id == owner and cold.target == old.target
+		and cold.position == Vector3(25.0, 15.0, 10.0) and cold.velocity == Vector3(7.0, 8.0, -9.0),
+		"Loading an ordinary schema-57 streamed cruise preserves position and velocity"):
+		return
+	var safe := cold.snapshot()
+	var infixes := [
+		{"target": moon},
+		{"cartography": old.cartography.merged({"scans": [{"site": moon, "epoch": 0.0}]}, true)},
+		{"mining": old.mining.merged({"site_id": moon}, true)},
+		{"mining": old.mining.merged({"sector_reserves": {str(moon): int(Catalog.site(moon).reserve) - 1}}, true)},
+	]
+	for forged: Dictionary in infixes:
+		_expect(not cold.restore(old.merged(forged, true)) and cold.snapshot() == safe,
+			"A schema-57 save cannot contain a moon reference in %s" % str(forged.keys()))
+
+	var center: Vector3 = Orbit.sample(moon, 0.0).position
+	old.position = [center.x, center.y, center.z]
+	if not _expect(cold.restore(old) and cold.position.distance_squared_to(center) > 1.0
+		and cold.velocity.is_zero_approx() and cold.target == old.target and cold.ship.hull == 100.0,
+		"A pre-moon cruise that overlaps a new surface resumes safely outside without damage"):
+		return
+	var relocated := cold.snapshot()
+	_expect(Flight.new().restore(relocated), "The relocated cruise produces an ordinary valid schema-58 save")
+	old.schema = Flight.SAVE_SCHEMA
+	_expect(not cold.restore(old) and cold.snapshot() == relocated,
+		"A new save inside a known lunar surface is rejected without mutating the running flight")
 
 
 func _test_center_corridor() -> void:

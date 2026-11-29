@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 57
+const SAVE_SCHEMA := 58
 const INTERRUPTED_LABELS := {
 	"autopilot": "автопилот", "rig_approach": "заход к буру", "orbit_maneuver": "орбитальный манёвр",
 	"rendezvous": "автоматическое сближение", "patrol_course": "наведение дозора",
@@ -6118,6 +6118,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_streamed_moons := schema < 58
 	var pre_extended := schema < 56
 	var pre_reach := schema < 51
 	if schema >= 51 and not state.get("navigation_computer") is bool:
@@ -6258,7 +6259,9 @@ func restore(state: Dictionary) -> bool:
 		site_count = Catalog.PRE_SURFACE_DESTINATION_COUNT
 	if pre_galaxy:
 		site_count = schema + 1 if pre_sector else (Catalog.SITE_COUNT if pre_fuel else Catalog.TARGET_COUNT)
-	var site_limit := site_count if pre_extended else Catalog.SITE_ID_LIMIT
+	var site_limit := site_count
+	if not pre_extended:
+		site_limit = Catalog.FIRST_STREAMED_MOON_SITE if pre_streamed_moons else Catalog.SITE_ID_LIMIT
 	for field in ["docked", "contract_origin", "contract_destination"]:
 		if not _integer(state.get(field), -1, site_count - 1):
 			return false
@@ -6300,7 +6303,7 @@ func restore(state: Dictionary) -> bool:
 		if not restored_cartography.restore(state.get("cartography"), restored_epoch, pre_procedural, systems, site_count, not pre_extended):
 			return false
 		for site: int in restored_cartography.surveyed_sites():
-			if not _site_available(site, restored_expedition, restored_cartography):
+			if site >= site_limit or not _site_available(site, restored_expedition, restored_cartography):
 				return false
 	var known := _known_systems(restored_expedition, restored_cartography)
 	if restored_system not in known or (restored_jump >= 0 and restored_jump not in known):
@@ -6518,11 +6521,12 @@ func restore(state: Dictionary) -> bool:
 			restored_ship.cargo_capacity(), not pre_economy, pre_dual_fuel, pre_assortment, not pre_extended):
 		return false
 	if not pre_extended:
-		if (restored_mining.site_id >= Catalog.DESTINATION_COUNT
+		if restored_mining.site_id >= site_limit or (restored_mining.site_id >= Catalog.DESTINATION_COUNT
 				and not _site_available(restored_mining.site_id, restored_expedition, restored_cartography)):
 			return false
 		for address: String in state.mining.get("sector_reserves", {}):
-			if not _site_available(int(address), restored_expedition, restored_cartography):
+			var site := int(address)
+			if site >= site_limit or not _site_available(site, restored_expedition, restored_cartography):
 				return false
 	var restored_processor := SurfaceProcessor.new()
 	if schema >= 51:
@@ -6792,6 +6796,12 @@ func restore(state: Dictionary) -> bool:
 				if Ground.is_port(remaining):
 					restored_position = _outside_rotating_surface(restored_position, remaining, restored_epoch)
 				restored_velocity = Vector3.ZERO
+	# A saved cruise position can now lie inside a moon that did not exist in that version.
+	if pre_streamed_moons and Catalog.is_extended_system(restored_system) and restored_dock < 0 and restored_landing < 0:
+		var overlap := _obstacle_at(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)
+		if Catalog.is_streamed_moon(overlap):
+			restored_position = _outside_rotating_surface(restored_position, overlap, restored_epoch)
+			restored_velocity = Vector3.ZERO
 	var velocity_limit := MAX_SAVED_SPEED if schema >= 6 else MAX_SPEED * 1.56
 	if restored_velocity.length() > velocity_limit or (restored_dock < 0 and restored_landing < 0 and _blocked(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)):
 		return false

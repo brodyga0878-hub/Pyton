@@ -56,7 +56,8 @@ const FIRST_ASTRONOMICAL_STAR := SOLAR_SYSTEM + 1
 const FIRST_ASTRONOMICAL_STAR_SITE := STREAMED_SITE_LIMIT + Solar.SITE_COUNT
 const GALAXY_SYSTEM_COUNT := FIRST_ASTRONOMICAL_STAR + StellarCatalog.COUNT
 const SYSTEM_ID_LIMIT := GALAXY_SYSTEM_COUNT
-const SITE_ID_LIMIT := FIRST_ASTRONOMICAL_STAR_SITE + StellarCatalog.COUNT
+const FIRST_STREAMED_MOON_SITE := FIRST_ASTRONOMICAL_STAR_SITE + StellarCatalog.COUNT
+const SITE_ID_LIMIT := FIRST_STREAMED_MOON_SITE + StreamedGalaxy.MOON_COUNT
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -215,6 +216,8 @@ static var _astronomical_index := _index_astronomical_systems()
 static func site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if is_streamed_moon(id):
+		return _streamed_for(system_of_site(id)).sites[StreamedGalaxy.SITES_PER_SYSTEM]
 	if id >= STREAMED_SITE_LIMIT:
 		var astronomy := _astronomical_entry(system_of_site(id))
 		return astronomy.sites[id - STREAMED_SITE_LIMIT if id < FIRST_ASTRONOMICAL_STAR_SITE else 0]
@@ -264,6 +267,10 @@ static func is_site_id(id: int) -> bool:
 	return id >= 0 and id < SITE_ID_LIMIT
 
 
+static func is_streamed_moon(id: int) -> bool:
+	return id >= FIRST_STREAMED_MOON_SITE and id < SITE_ID_LIMIT
+
+
 static func is_extended_system(id: int) -> bool:
 	return id >= SYSTEM_COUNT and id < STREAMED_SYSTEM_LIMIT
 
@@ -299,7 +306,10 @@ static func _streamed_for(id: int) -> Dictionary:
 		entry = StellarCatalog.build(index, FIRST_ASTRONOMICAL_STAR_SITE + index, system_position3(id))
 	else:
 		var ordinal := id - SYSTEM_COUNT
-		entry = StreamedGalaxy.build_system(ordinal, DESTINATION_COUNT + ordinal * StreamedGalaxy.SITES_PER_SYSTEM)
+		var first_site := DESTINATION_COUNT + ordinal * StreamedGalaxy.SITES_PER_SYSTEM
+		var moon_index := StreamedGalaxy.moon_index(ordinal)
+		var moon_site := FIRST_STREAMED_MOON_SITE + moon_index if moon_index >= 0 else -1
+		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site)
 	_streamed[id] = entry
 	return entry
 
@@ -433,6 +443,8 @@ static func _index_generated_systems() -> Dictionary:
 static func system_of_site(id: int) -> int:
 	if not is_site_id(id):
 		return -1
+	if is_streamed_moon(id):
+		return SYSTEM_COUNT + StreamedGalaxy.moon_ordinal(id - FIRST_STREAMED_MOON_SITE)
 	if id >= FIRST_ASTRONOMICAL_STAR_SITE:
 		return FIRST_ASTRONOMICAL_STAR + id - FIRST_ASTRONOMICAL_STAR_SITE
 	if id >= STREAMED_SITE_LIMIT:

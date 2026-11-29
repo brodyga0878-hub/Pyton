@@ -20,6 +20,9 @@ const INNER_SYSTEMS := 4 * INNER_RANKS * INNER_DENSITY
 const MIDDLE_SYSTEMS := 4 * (MIDDLE_RANKS - INNER_RANKS) * MIDDLE_DENSITY
 const SYSTEMS := INNER_SYSTEMS + MIDDLE_SYSTEMS + 4 * (QUADRANT_AREA - MIDDLE_RANKS) * OUTER_DENSITY
 const SITES_PER_SYSTEM := ProceduralSystems.TARGETS_PER_SYSTEM
+const MOON_STRIDE := 3
+const FIRST_MOON_ORDINAL := 1
+const MOON_COUNT := (SYSTEMS + 1) / MOON_STRIDE
 const CORE_NAME := "Сердцевина"
 
 
@@ -83,7 +86,19 @@ static func position_at(ordinal: int, coordinates: Vector2i, slot: int) -> Vecto
 	return Vector3(plane.x, plane.y, lerpf(-0.85, 0.85, ProceduralSystems._sample(seed, 2)))
 
 
-static func build_system(ordinal: int, first_site: int) -> Dictionary:
+static func moon_index(ordinal: int) -> int:
+	# Ordinals 1, 4, 7, … share a dense supplemental bank. The old three-site stride stays intact.
+	if ordinal < FIRST_MOON_ORDINAL or ordinal >= SYSTEMS or ordinal % MOON_STRIDE != FIRST_MOON_ORDINAL:
+		return -1
+	@warning_ignore("integer_division")
+	return (ordinal - FIRST_MOON_ORDINAL) / MOON_STRIDE
+
+
+static func moon_ordinal(index: int) -> int:
+	return index * MOON_STRIDE + FIRST_MOON_ORDINAL if index >= 0 and index < MOON_COUNT else -1
+
+
+static func build_system(ordinal: int, first_site: int, moon_site := -1) -> Dictionary:
 	var coordinates := address(ordinal)
 	var sector := Vector2i(coordinates.x, coordinates.y)
 	var seed := _seed(ordinal)
@@ -92,6 +107,8 @@ static func build_system(ordinal: int, first_site: int) -> Dictionary:
 	var name := _name(ordinal, seed)
 	ProceduralSystems._append_single(systems, sites, first_site, sector, seed, name,
 		position_at(ordinal, sector, coordinates.z))
+	if moon_site >= 0 and moon_index(ordinal) >= 0:
+		ProceduralSystems._append_streamed_moon(systems, sites, moon_site)
 	var system := systems[0]
 	if ordinal == 0:
 		var accent := Color("#b4d7ff")

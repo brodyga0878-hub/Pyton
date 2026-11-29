@@ -3,7 +3,10 @@ extends SceneTree
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Fixture := preload("res://tests/flight_fixture.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
+const Orbit := preload("res://scripts/orbit_ephemeris.gd")
+const Rig := preload("res://scripts/mining_rig.gd")
 const Session := preload("res://scripts/session_io.gd")
+const StreamedGalaxy := preload("res://scripts/streamed_galaxy.gd")
 
 const SAVE_PATH := "user://streamed-sector-voyage.json"
 const HOME := Catalog.HOME_SYSTEM
@@ -13,17 +16,23 @@ var _checks := 0
 var _failures: Array[String] = []
 
 
+class VoyageGame extends "res://scripts/main.gd":
+	func _save(_keep_backup: bool = false) -> void:
+		pass
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
 
 func _run() -> void:
-	_test_voyage()
+	await _test_voyage()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".previous"))
 	for failure: String in _failures:
 		printerr(failure)
 	print("Streamed sector voyage: %d checks, %d failures" % [_checks, _failures.size()])
+	await create_timer(0.15).timeout
 	quit(0 if _failures.is_empty() else 1)
 
 
@@ -33,7 +42,7 @@ func _test_voyage() -> void:
 	var stop := -1
 	var next := -1
 	for candidate: int in candidates:
-		if not Catalog.is_extended_system(candidate):
+		if not Catalog.is_extended_system(candidate) or StreamedGalaxy.moon_index(candidate - Catalog.SYSTEM_COUNT) < 0:
 			continue
 		var fare := flight.jump_tariff(HOME, candidate)
 		if 2 * fare <= flight.ship.active_jump_fuel() + 5.0 or fare > flight.ship.active_jump_fuel():
@@ -81,6 +90,9 @@ func _test_voyage() -> void:
 	group.insert(1, group[0])
 	_expect(not Flight.new().restore(forged), "A duplicate streamed address is rejected during restore")
 
+	cold = await _visit_streamed_moon(cold)
+	if cold == null:
+		return
 	var star := Catalog.star_for(stop)
 	var return_fare := cold.ship.jump_tariff(Catalog.jump_cost(stop, HOME), cold.mining.ore_hold, cold.ship.jump_capacity())
 	var needed := ceili((return_fare - cold.ship.jump_fuel) / 10.0)
@@ -94,6 +106,106 @@ func _test_voyage() -> void:
 		and _advance(cold, func() -> bool: return cold.system_id == HOME, 4.0)
 		and cold.system_known(next),
 		"Return to the original galaxy with the refueled drive and streamed discoveries")
+
+
+func _visit_streamed_moon(flight: Flight) -> Flight:
+	var system := flight.system_id
+	var ordinal := system - Catalog.SYSTEM_COUNT
+	var first_site := Catalog.DESTINATION_COUNT + ordinal * StreamedGalaxy.SITES_PER_SYSTEM
+	var parent := first_site + 1
+	var moon := Catalog.FIRST_STREAMED_MOON_SITE + StreamedGalaxy.moon_index(ordinal)
+	if not _expect(flight.local_targets() == [first_site, parent, first_site + 2, moon]
+		and Catalog.is_streamed_moon(moon) and Catalog.system_of_site(moon) == system
+		and Catalog.mines_for(system).has(moon) and Catalog.site(moon).kind == "moon",
+		"The new lunar address appears after the unchanged star, planet and asteroid addresses"):
+		return null
+	var epoch := flight.orbit_time
+	var period := Orbit.period(moon)
+	var center := flight.target_position(moon) - flight.target_position(parent)
+	var later: Vector3 = Orbit.sample(moon, epoch + period).position - Orbit.sample(parent, epoch + period).position
+	var quarter: Vector3 = Orbit.sample(moon, epoch + period * 0.25).position - Orbit.sample(parent, epoch + period * 0.25).position
+	_expect(Orbit.orbit_parent(moon) == parent and period > 0.0 and center.distance_to(later) < 0.01
+		and quarter.distance_to(center) > 1.0,
+		"The moon travels around its moving parent and returns to the same relative position after one orbit")
+
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1544, 720)
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var game := VoyageGame.new()
+	game.show_voyage_menu_on_launch = true
+	viewport.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game._flight_active = true
+	game._voyages.close()
+	game._hud.set_input_enabled(true)
+	game.flight = flight
+	game._update_display(0.0)
+	var departed := await _land_mine_and_depart(game, moon, parent)
+	viewport.queue_free()
+	await process_frame
+	return departed
+
+
+func _land_mine_and_depart(game: VoyageGame, moon: int, parent: int) -> Flight:
+	var flight: Flight = game.flight
+	game._handle_action("map")
+	var map := game._map
+	if not _expect(map.is_open() and map._site_buttons.has(moon) and map._chart.centers.has(moon),
+		"The actual system map lists the new moon as a reachable destination"):
+		return null
+	map._site_buttons[moon].pressed.emit()
+	_expect(map._chart.orbit.size() > 2 and Catalog.site(parent).name in map._chart.orbit_caption,
+		"The selected trajectory on the system map is labeled relative to the parent planet")
+	map._select_button.pressed.emit()
+	if not _expect(flight.target == moon and not map.is_open(), "The map selects the moon for autopilot"):
+		return null
+	game._handle_action("autopilot")
+	if not _expect(flight.autopilot and _advance(flight, func() -> bool: return not flight.autopilot, 170.0)
+		and flight.landed_site == moon and flight.ship.hull == 100.0,
+		"Autopilot safely descends to the new moon after a real arrival from another system (%s)" % flight.status_message):
+		return null
+	game._update_display(0.0)
+	game._handle_action("map")
+	map._survey_button.pressed.emit()
+	map._scan_button.pressed.emit()
+	var body := flight.body_dossier(moon)
+	_expect(body.known and body.data.orbit_parent == parent and not map._survey_values.orbit_reference.text.is_empty(),
+		"A lunar observation records its parent in the personal dossier and the map displays it")
+	game._close_map()
+
+	var reserve := flight.mining.reserve_at(moon)
+	var resource := str(Catalog.site(moon).resource)
+	game._handle_action("mine")
+	if not _expect(flight.mining.phase == Rig.DEPLOYING, "The normal surface command deploys a mining rig"):
+		return null
+	flight.update(Rig.DEPLOY_SECONDS + float(Catalog.site(moon).drill_seconds) + 0.2, Vector2.ZERO, 0.0, false, false)
+	if not _expect(flight.mining.phase == Rig.READY, "The rig produces a batch from the lunar deposit"):
+		return null
+	game._handle_action("mine")
+	flight.update(Rig.RETURN_SECONDS + 0.1, Vector2.ZERO, 0.0, false, false)
+	var cold := _save_and_restart(flight)
+	if not _expect(cold != null and cold.landed_site == moon and cold.body_dossier(moon).known
+		and cold.mining.phase == Rig.STOWED and cold.mining.cargo_amount(resource) == Rig.BATCH
+		and cold.mining.reserve_at(moon) == reserve - Rig.BATCH,
+		"Cold restart retains the landed position, survey, recovered minerals and sparse lunar depletion"):
+		return null
+	game.flight = cold
+	game._update_display(0.0)
+	await process_frame
+	var lift: Button = game._hud._actions["dock"]
+	if not _expect(lift.is_visible_in_tree() and not lift.disabled and lift.text == "Взлёт",
+		"Restoring on a streamed moon exposes the regular touch takeoff control"):
+		return null
+	for pressed: bool in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.index = 7
+		event.position = lift.get_global_rect().get_center()
+		event.pressed = pressed
+		game.get_viewport().push_input(event, true)
+	return cold if _expect(not cold.landed and cold.system_id == flight.system_id,
+		"The visible touch takeoff button launches into the same system") else null
 
 
 func _save_and_restart(flight: Flight) -> Flight:

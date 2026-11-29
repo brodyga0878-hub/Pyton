@@ -43,6 +43,8 @@ const STELLAR_COLORS := [Color("#ffc195"), Color("#ffe3a8"), Color("#b4d7ff")]
 const SURFACE_COLORS := [Color("#906d5f"), Color("#776e8a"), Color("#69919d")]
 const MINERAL_COLORS := [Color("#f8b981"), Color("#d9b4f4"), Color("#ade6f0")]
 const RESOURCES := ["ore", "crystal", "ice"]
+const MOON_TERRAIN_ENVELOPE := 1.13
+const MOON_ORBIT_CLEARANCE := 18.0
 
 
 static func build(first_target: int) -> Dictionary:
@@ -239,6 +241,50 @@ static func _append_outer_moon(systems: Array[Dictionary], sites: Array[Dictiona
 		system[key].make_read_only()
 	system.make_read_only()
 	systems[system_index] = system
+
+
+static func _append_streamed_moon(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
+	var system := systems[0].duplicate()
+	var star_center: Vector3 = sites[0].center
+	var planet := sites[1]
+	var asteroid := sites[2]
+	var seed: int = system.seed
+	# Use the planet's apoapsis and the asteroid's periapsis in the existing conics.
+	var planet_elements: Vector3 = planet.orbital_elements
+	var asteroid_elements: Vector3 = asteroid.orbital_elements
+	var planet_extent := (1.0 + planet_elements.x * cos(deg_to_rad(planet_elements.y))) / (1.0 - planet_elements.x)
+	var asteroid_extent := (1.0 + asteroid_elements.x * cos(deg_to_rad(asteroid_elements.y))) / (1.0 + asteroid_elements.x)
+	var planet_outer := star_center.distance_to(planet.center) * planet_extent
+	var asteroid_inner := star_center.distance_to(asteroid.center) * asteroid_extent
+	var planet_surface := float(planet.radius) * MOON_TERRAIN_ENVELOPE
+	var asteroid_surface := float(asteroid.radius) * MOON_TERRAIN_ENVELOPE
+	var gap := asteroid_inner - planet_outer - asteroid_surface
+	var largest_moon := (gap - planet_surface - 2.0 * MOON_ORBIT_CLEARANCE) / (2.0 * MOON_TERRAIN_ENVELOPE)
+	var radius := minf(lerpf(30.0, 45.0, _sample(seed, 91)), largest_moon)
+	var moon_surface := radius * MOON_TERRAIN_ENVELOPE
+	var inner := planet_surface + moon_surface + MOON_ORBIT_CLEARANCE
+	var outer := gap - moon_surface - MOON_ORBIT_CLEARANCE
+	# Keep the asteroid's approach gate outside the lunar band when space permits.
+	var approach_limit := maxf(inner, outer - (float(asteroid.gate_offset) - asteroid_surface))
+	var distance := lerpf(inner, minf(approach_limit, inner + 80.0), _sample(seed, 92))
+	var ray := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 93))
+	var mineral := floori(_sample(seed, 94) * RESOURCES.size())
+	sites.append({
+		"name": "%s I-а" % system.name, "kind": "moon",
+		"center": Vector3(planet.center) + ray * distance, "orbit_parent": int(system.targets[1]),
+		"orbital_elements": Vector3(0.0, 360.0 * _sample(seed, 95), lerpf(18.0, 56.0, _sample(seed, 96))),
+		"radius": radius, "pad_offset": radius, "gate_offset": radius + 72.0,
+		"seed": seed ^ 0x38E49F, "surface_color": Color("#667d8b").lerp(SURFACE_COLORS[mineral], 0.38),
+		"accent": MINERAL_COLORS[mineral], "resource": RESOURCES[mineral],
+		"reserve": 84 + floori(_sample(seed, 97) * 10.0) * 12,
+		"drill_seconds": lerpf(8.0, 13.0, _sample(seed, 98)),
+	})
+	for key: String in ["targets", "mines", "survey_sites"]:
+		system[key] = system[key] + [id]
+		system[key].make_read_only()
+	system.description += " У планеты есть небольшой спутник."
+	system.make_read_only()
+	systems[0] = system
 
 
 static func _append_outer_giant(systems: Array[Dictionary], sites: Array[Dictionary], system_index: int,
