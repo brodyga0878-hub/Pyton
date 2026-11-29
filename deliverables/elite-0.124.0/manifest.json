@@ -1,0 +1,969 @@
+{
+  "name": "Elite",
+  "version": "0.124.0",
+  "status": "release_candidate",
+  "source_commit": "249c9af8aa0e5590018dcfadf4d8ea877e5ae831",
+  "source_archive_files": 242,
+  "content": {
+    "save_schema": 68,
+    "previous_save_schema": 67,
+    "lunar_station": {
+      "site_id": 1764889915,
+      "system_id": 921125,
+      "station_name": "Иней",
+      "sponsor_port": "Тихий порт",
+      "founding_faction": "Содружество Маяков",
+      "orbit_radius_game_m": 6800,
+      "construction_reward_credits": 950,
+      "supply_lots": [
+        {
+          "ore": 4,
+          "circuits": 2
+        },
+        {
+          "ice": 6,
+          "crystal": 2
+        }
+      ],
+      "steps": [
+        "accept after lunar survey payout and deliver two construction lots",
+        "commission a rotating orbital station with docking, services and market",
+        "advance faction control and convoys on the world calendar"
+      ],
+      "faction_grace_game_seconds": 360
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 149,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.123.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 95,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 77453,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "legacy_catalogue": {
+      "baseline_zip_sha256": "3d58c03f8421c07659aa8bbc1fcbfae6d65ce1ca339ac4d0c6de06dc9f87e4d8",
+      "descriptors": 4014,
+      "reverse_maps": 4014,
+      "systems": 3277,
+      "paired_ports": 162,
+      "checks": {
+        "same_sampled_site_id_set": true,
+        "same_variant_bytes": true,
+        "same_reverse_maps": true,
+        "all_162_paired_ports_included": true,
+        "all_six_old_target_bodies_included": true,
+        "only_target_system_changed": true,
+        "only_target_ports_targets_changed": true,
+        "old_targets_preserved_order": true,
+        "old_ports_preserved_order": true,
+        "arrival_unchanged": true,
+        "all_old_id_bases_preserved": true,
+        "exactly_one_new_site_id": true,
+        "new_site_is_port": true,
+        "frozen_sector_hash_matches": true
+      }
+    },
+    "legacy_front_events": {
+      "identical": true,
+      "events": 96,
+      "duration_game_seconds": 5000,
+      "sha256": "f1121f34f02610a1c548748dd7ca6a750910e0a19999bbfa20d6db39b722d9f6"
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 222,
+      "assertions": 15243,
+      "suites": {
+        "reconnaissance": 69,
+        "expanded_galaxy": 14109,
+        "sector_voyage": 128,
+        "frontier": 75,
+        "convoys": 46,
+        "frontier_calendar": 24,
+        "frontier_freight": 33,
+        "frontier_voyage": 17,
+        "economy": 191,
+        "npc_freight": 84,
+        "docking": 196,
+        "report": 91,
+        "android_report_share": 79,
+        "save_phases": 72,
+        "voyage_upgrade": 29
+      },
+      "runtime_upgrade": {
+        "from_version": "0.123.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "version": "0.124.0",
+        "apk_sha256": "9a62c1d01ac484bbb21b655abf5af9e69526de22a356cd6a60e8cca4f750d941",
+        "file_hashes": {
+          "iney-ordered-construction.png": "027303935b96c03d6ef61b828c5ec9e5c334f37d1a207b9cfbb9e394ef6d8b61",
+          "iney-first-docking.png": "9bd64284ad7cb05999620a2301e0bd718c1024936e088c38457f6e9c4fbaa081",
+          "iney-live-faction-dispute.png": "05b55f43b40eff009eda89a71309749033d19f00aff1e5303b7c2cc912109023"
+        },
+        "file_paths": {
+          "iney-ordered-construction.png": "/tmp/elite-0124/gl/iney-ordered-construction.png",
+          "iney-first-docking.png": "/tmp/elite-0124/gl/iney-first-docking.png",
+          "iney-live-faction-dispute.png": "/tmp/elite-0124/war-gl/iney-live-faction-dispute.png"
+        },
+        "files": [
+          "iney-ordered-construction.png",
+          "iney-first-docking.png",
+          "iney-live-faction-dispute.png"
+        ],
+        "resolution": [
+          1600,
+          720
+        ],
+        "engine": "4.6.3-stable (official)",
+        "renderer": "gl_compatibility",
+        "graphics_device": "Mesa llvmpipe LLVM19.1.7, OpenGL4.5 Compatibility",
+        "tested_on_device": false,
+        "checks": 165,
+        "checks_by_pass": {
+          "construction_docking_market": 146,
+          "elapsed_clock_dispute": 19
+        },
+        "failures": [],
+        "assets_verified": 224,
+        "all_asset_bytes_equal": true,
+        "pack_sha256": "ac05c2c82cce50cb802f56c4fc0e7ed059101e209c60a02b6db0bc3c4cca7190",
+        "save_schema": 68,
+        "station": 1764889915,
+        "system": 921125,
+        "construction_credit": 100,
+        "post_commission_credit": 1050,
+        "market_receipts": [
+          {
+            "amount": 4,
+            "cost": 100,
+            "credits_after": 689,
+            "credits_before": 789,
+            "good": "ore",
+            "site": 1,
+            "stock_after": 27,
+            "stock_before": 31
+          },
+          {
+            "amount": 2,
+            "cost": 94,
+            "credits_after": 595,
+            "credits_before": 689,
+            "good": "circuits",
+            "site": 1,
+            "stock_after": 29,
+            "stock_before": 31
+          },
+          {
+            "amount": 6,
+            "cost": 189,
+            "credits_after": 406,
+            "credits_before": 595,
+            "good": "ice",
+            "site": 1,
+            "stock_after": 11,
+            "stock_before": 17
+          },
+          {
+            "amount": 2,
+            "cost": 72,
+            "credits_after": 334,
+            "credits_before": 406,
+            "good": "crystal",
+            "site": 1,
+            "stock_after": 20,
+            "stock_before": 22
+          },
+          {
+            "amount": 1,
+            "cost": 36,
+            "credits_after": 1014,
+            "credits_before": 1050,
+            "good": "ore",
+            "site": 1764889915,
+            "stock_after": 31,
+            "stock_before": 32
+          }
+        ],
+        "journey": [
+          {
+            "credits": 789,
+            "docked": 1,
+            "epoch": 287.566666666711,
+            "faction": {
+              "challenger": -1,
+              "convoys": [],
+              "next_at": 0.0,
+              "next_event_at": 0.0,
+              "owner": -1,
+              "pressure": 0,
+              "stage": "neutral"
+            },
+            "hull": 100.0,
+            "hydrogen": 0,
+            "jump_fuel": 22.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": true,
+              "can_deliver": false,
+              "can_dock": false,
+              "can_follow": false,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 0,
+              "missing": {},
+              "needs": {},
+              "owner_name": "Содружество Маяков",
+              "phase": "offer",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Возьмите заказ на строительство в «Тихом порту».",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "reaction_fuel": 84.721078573909,
+            "stage": "genuine_prior_survey_checkpoint_loaded",
+            "system": 0,
+            "target": 1
+          },
+          {
+            "credits": 100,
+            "docked": 1,
+            "epoch": 287.566666666711,
+            "faction": {
+              "challenger": -1,
+              "convoys": [],
+              "next_at": 0.0,
+              "next_event_at": 0.0,
+              "owner": -1,
+              "pressure": 0,
+              "stage": "neutral"
+            },
+            "hull": 100.0,
+            "hydrogen": 0,
+            "jump_fuel": 100.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": false,
+              "can_dock": false,
+              "can_follow": true,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 0,
+              "missing": {},
+              "needs": {
+                "circuits": 2,
+                "ore": 4
+              },
+              "owner_name": "Содружество Маяков",
+              "phase": "build",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Доставьте материалы в систему «Вэрирас E0A26».",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "reaction_fuel": 84.721078573909,
+            "stage": "both_material_lots_purchased",
+            "system": 0,
+            "target": 1
+          },
+          {
+            "credits": 100,
+            "docked": -1,
+            "epoch": 469.216666666613,
+            "faction": {
+              "challenger": -1,
+              "convoys": [],
+              "next_at": 0.0,
+              "next_event_at": 0.0,
+              "owner": -1,
+              "pressure": 0,
+              "stage": "neutral"
+            },
+            "hull": 100.0,
+            "hydrogen": 0,
+            "jump_fuel": 16.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": true,
+              "can_dock": false,
+              "can_follow": true,
+              "can_sponsor": true,
+              "distance": 89.822883605957,
+              "has_point": true,
+              "lot": 1,
+              "missing": {},
+              "needs": {
+                "crystal": 2,
+                "ice": 6
+              },
+              "owner_name": "Содружество Маяков",
+              "phase": "build",
+              "point": "(8321.829, -157.5788, 869.5618)",
+              "ready": true,
+              "reason": "Материалы готовы к передаче.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "reaction_fuel": 23.4144419898811,
+            "stage": "first_ordered_construction_lot",
+            "system": 921125,
+            "target": 2763500
+          },
+          {
+            "credits": 1050,
+            "docked": -1,
+            "epoch": 469.216666666613,
+            "faction": {
+              "campaign": 0,
+              "challenger": -1,
+              "convoys": [],
+              "legacy_round": false,
+              "next_at": 829.216666666613,
+              "next_event_at": 829.216666666613,
+              "owner": 0,
+              "pressure": 0,
+              "round": 0,
+              "stage": "peace"
+            },
+            "hull": 100.0,
+            "hydrogen": 0,
+            "jump_fuel": 16.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": false,
+              "can_dock": true,
+              "can_follow": false,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 2,
+              "missing": {},
+              "needs": {},
+              "owner_name": "Содружество Маяков",
+              "phase": "active",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Станция принимает корабли. На борту доступны рынок и портовые службы.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "reaction_fuel": 23.4144419898811,
+            "stage": "station_commissioned_and_faction_assigned",
+            "system": 921125,
+            "target": 2763500
+          },
+          {
+            "credits": 1050,
+            "docked": 1764889915,
+            "epoch": 480.766666666602,
+            "faction": {
+              "campaign": 0,
+              "challenger": -1,
+              "convoys": [],
+              "legacy_round": false,
+              "next_at": 829.216666666613,
+              "next_event_at": 829.216666666613,
+              "owner": 0,
+              "pressure": 0,
+              "round": 0,
+              "stage": "peace"
+            },
+            "hull": 100.0,
+            "hydrogen": 0,
+            "jump_fuel": 16.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": false,
+              "can_dock": false,
+              "can_follow": false,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 2,
+              "missing": {},
+              "needs": {},
+              "owner_name": "Содружество Маяков",
+              "phase": "active",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Станция принимает корабли. На борту доступны рынок и портовые службы.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "reaction_fuel": 19.8673574956158,
+            "stage": "first_actual_iney_docking",
+            "system": 921125,
+            "target": 1764889915
+          },
+          {
+            "credits": 1014,
+            "docked": 1764889915,
+            "epoch": 480.766666666602,
+            "faction": {
+              "campaign": 0,
+              "challenger": -1,
+              "convoys": [],
+              "legacy_round": false,
+              "next_at": 829.216666666613,
+              "next_event_at": 829.216666666613,
+              "owner": 0,
+              "pressure": 0,
+              "round": 0,
+              "stage": "peace"
+            },
+            "hull": 100.0,
+            "hydrogen": 0,
+            "jump_fuel": 16.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": false,
+              "can_dock": false,
+              "can_follow": false,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 2,
+              "missing": {},
+              "needs": {},
+              "owner_name": "Содружество Маяков",
+              "phase": "active",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Станция принимает корабли. На борту доступны рынок и портовые службы.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "reaction_fuel": 19.8673574956158,
+            "stage": "first_live_outpost_market_trade",
+            "system": 921125,
+            "target": 1764889915
+          },
+          {
+            "credits": 1014,
+            "docked": 1764889915,
+            "epoch": 480.766666666602,
+            "faction": {
+              "campaign": 0,
+              "challenger": -1,
+              "convoys": [],
+              "legacy_round": false,
+              "next_at": 829.216666666613,
+              "next_event_at": 829.216666666613,
+              "owner": 0,
+              "pressure": 0,
+              "round": 0,
+              "stage": "peace"
+            },
+            "hull": 100.0,
+            "hydrogen": 0,
+            "jump_fuel": 16.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": false,
+              "can_dock": false,
+              "can_follow": false,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 2,
+              "missing": {},
+              "needs": {},
+              "owner_name": "Содружество Маяков",
+              "phase": "active",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Станция принимает корабли. На борту доступны рынок и портовые службы.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "reaction_fuel": 19.8673574956158,
+            "stage": "actual_commissioned_dock_checkpoint_loaded",
+            "system": 921125,
+            "target": 1764889915
+          },
+          {
+            "credits": 1014,
+            "docked": 1764889915,
+            "epoch": 829.233333332952,
+            "faction": {
+              "campaign": 1,
+              "challenger": 1,
+              "convoys": [
+                {
+                  "assistance": "none",
+                  "due_at": 919.216666666613,
+                  "faction": 1,
+                  "id": "front-921125-1-0-1",
+                  "launched_at": 829.216666666613,
+                  "shipment": "Энергоячейки",
+                  "stage": "en_route",
+                  "units": 7
+                },
+                {
+                  "assistance": "none",
+                  "due_at": 949.216666666613,
+                  "faction": 0,
+                  "id": "front-921125-1-0-0",
+                  "launched_at": 829.216666666613,
+                  "shipment": "Запасные узлы",
+                  "stage": "en_route",
+                  "units": 5
+                }
+              ],
+              "legacy_round": false,
+              "next_at": 1009.21666666661,
+              "next_event_at": 919.216666666613,
+              "owner": 0,
+              "pressure": 16,
+              "round": 0,
+              "stage": "war"
+            },
+            "hull": 100.0,
+            "hydrogen": 0,
+            "jump_fuel": 16.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": false,
+              "can_dock": false,
+              "can_follow": false,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 2,
+              "missing": {},
+              "needs": {},
+              "owner_name": "Содружество Маяков",
+              "phase": "active",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Станция принимает корабли. На борту доступны рынок и портовые службы.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "reaction_fuel": 19.8673574956158,
+            "stage": "real_clock_dispute_and_convoy_offers",
+            "system": 921125,
+            "target": 1764889915
+          }
+        ],
+        "frames": [
+          {
+            "caption": "Elite: genuine first construction shipment accepted; second purchased ice/crystal lot remains aboard",
+            "composited": false,
+            "construction_faction": "Содружество Маяков · За ввод станции 950 кр.",
+            "construction_progress": "Поставки 1 из 2 · в трюме / нужно",
+            "credits": 100,
+            "dimensions": [
+              1600,
+              720
+            ],
+            "docked": -1,
+            "epoch": 469.216666666613,
+            "faction": {
+              "challenger": -1,
+              "convoys": [],
+              "next_at": 0.0,
+              "next_event_at": 0.0,
+              "owner": -1,
+              "pressure": 0,
+              "stage": "neutral"
+            },
+            "file": "iney-ordered-construction.png",
+            "hull": 100.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": true,
+              "can_dock": false,
+              "can_follow": true,
+              "can_sponsor": true,
+              "distance": 89.822883605957,
+              "has_point": true,
+              "lot": 1,
+              "missing": {},
+              "needs": {
+                "crystal": 2,
+                "ice": 6
+              },
+              "owner_name": "Содружество Маяков",
+              "phase": "build",
+              "point": "(8321.829, -157.5788, 869.5618)",
+              "ready": true,
+              "reason": "Материалы готовы к передаче.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "market_receipt": "Куплено 2 ед. товара «Кристаллы» за 72 кр.",
+            "market_station": "Тихий порт"
+          },
+          {
+            "caption": "Elite: actual first physical docking at the commissioned Иней station",
+            "composited": false,
+            "construction_faction": "Фракция · Содружество Маяков",
+            "construction_progress": "До следующего события фракций · 6:00",
+            "credits": 1050,
+            "dimensions": [
+              1600,
+              720
+            ],
+            "docked": 1764889915,
+            "epoch": 480.766666666602,
+            "faction": {
+              "campaign": 0,
+              "challenger": -1,
+              "convoys": [],
+              "legacy_round": false,
+              "next_at": 829.216666666613,
+              "next_event_at": 829.216666666613,
+              "owner": 0,
+              "pressure": 0,
+              "round": 0,
+              "stage": "peace"
+            },
+            "file": "iney-first-docking.png",
+            "hull": 100.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": false,
+              "can_dock": false,
+              "can_follow": false,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 2,
+              "missing": {},
+              "needs": {},
+              "owner_name": "Содружество Маяков",
+              "phase": "active",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Станция принимает корабли. На борту доступны рынок и портовые службы.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "market_receipt": "Куплено 2 ед. товара «Кристаллы» за 72 кр.",
+            "market_station": "Тихий порт"
+          },
+          {
+            "caption": "Elite: actual elapsed commissioning grace triggers the new system's faction dispute and convoy offers at Иней",
+            "composited": false,
+            "construction_faction": "",
+            "construction_progress": "",
+            "credits": 1014,
+            "dimensions": [
+              1600,
+              720
+            ],
+            "docked": 1764889915,
+            "epoch": 829.233333332952,
+            "faction": {
+              "campaign": 1,
+              "challenger": 1,
+              "convoys": [
+                {
+                  "assistance": "none",
+                  "due_at": 919.216666666613,
+                  "faction": 1,
+                  "id": "front-921125-1-0-1",
+                  "launched_at": 829.216666666613,
+                  "shipment": "Энергоячейки",
+                  "stage": "en_route",
+                  "units": 7
+                },
+                {
+                  "assistance": "none",
+                  "due_at": 949.216666666613,
+                  "faction": 0,
+                  "id": "front-921125-1-0-0",
+                  "launched_at": 829.216666666613,
+                  "shipment": "Запасные узлы",
+                  "stage": "en_route",
+                  "units": 5
+                }
+              ],
+              "legacy_round": false,
+              "next_at": 1009.21666666661,
+              "next_event_at": 919.216666666613,
+              "owner": 0,
+              "pressure": 16,
+              "round": 0,
+              "stage": "war"
+            },
+            "file": "iney-live-faction-dispute.png",
+            "hull": 100.0,
+            "landed_site": -1,
+            "lunar": {
+              "batches": [
+                {
+                  "circuits": 2,
+                  "ore": 4
+                },
+                {
+                  "crystal": 2,
+                  "ice": 6
+                }
+              ],
+              "can_accept": false,
+              "can_deliver": false,
+              "can_dock": false,
+              "can_follow": false,
+              "can_sponsor": false,
+              "distance": -1.0,
+              "has_point": false,
+              "lot": 2,
+              "missing": {},
+              "needs": {},
+              "owner_name": "Содружество Маяков",
+              "phase": "active",
+              "point": "(0.0, 0.0, 0.0)",
+              "ready": false,
+              "reason": "Станция принимает корабли. На борту доступны рынок и портовые службы.",
+              "reward": 950,
+              "site": 1764889915,
+              "station": "Иней",
+              "system": 921125,
+              "system_name": "Вэрирас E0A26",
+              "total": 2
+            },
+            "market_receipt": "",
+            "market_station": ""
+          }
+        ],
+        "raw_capture_proofs": [
+          {
+            "pass": "gl",
+            "path": "/tmp/elite-0124/gl/proof.json",
+            "sha256": "1143259484eb6868913de42e6f8e6efa20f97ea73ee40b1fbc6e1cc823c0fbfb",
+            "checks": 146,
+            "failures": [],
+            "harness_sha256": "8fab46333d2f1eb7df8a9b8b43c90fb13a6e174c423e2d9e78fdef0922eb7d15"
+          },
+          {
+            "pass": "war-gl",
+            "path": "/tmp/elite-0124/war-gl/proof.json",
+            "sha256": "dfa50a71d792e0f79faab91df80e14d806920b1b76c818d0b18801bea2bf5f12",
+            "checks": 19,
+            "failures": [],
+            "harness_sha256": "277070065788599a74e972cd6f1cf9eb9127af77359550407f44558586285aa6"
+          }
+        ],
+        "checkpoint_chain": [
+          {
+            "path": "/tmp/elite-0124/input-paid-lunar-0123.json",
+            "sha256": "294366c8b2ef3370928104c538cb66b5f7c781719b12b6f9e0f37f43b40fcf5f",
+            "source_apk_sha256": "c99e7e877e81a153bfff07305024296adcea3b711803a22b065a36ca48819b8e",
+            "meaning": "Byte-identical final actual0.123 lunar reconnaissance paid checkpoint, QuietPort1,789credits. Earlier gameplay fully recorded by0.123 GL proof."
+          },
+          {
+            "path": "/tmp/elite-0124/input-actual-commissioned-save.json",
+            "sha256": "ebc0b194e9269a37a350ad6414f23a965b7ddaca14f0f392921273aa1c0650be",
+            "source_apk_sha256": "9a62c1d01ac484bbb21b655abf5af9e69526de22a356cd6a60e8cca4f750d941",
+            "meaning": "Byte-identical actual0.124 first-pass autosave after ordered construction, commissioning, physical station docking and one paid ore purchase."
+          }
+        ],
+        "scope": "Elite: three unedited full-viewport frames selected from two genuine GL passes of the exact same signed APK. First pass legally loads the earlier real paid-survey save, buys actual materials and jump fuel, physically approaches the moving site, delivers ordered lots, earns950once, docks through the actual rotating station gate and makes a stock-backed paid trade. Second pass loads only that actual resulting autosave and advances ordinary1/60s simulation ticks while docked through the real faction grace expiry into actual convoy dispatch. No money, material, location, project, faction or epoch injection. Desktop Compatibility GL, not an Android-device/FPS benchmark. Raw counts include repeated artifact/setup assertions, not distinct unit-test cases."
+      }
+    }
+  },
+  "files": {
+    "Elite-0.124.0-arm64.apk": {
+      "bytes": 37016773,
+      "sha256": "9a62c1d01ac484bbb21b655abf5af9e69526de22a356cd6a60e8cca4f750d941"
+    },
+    "Elite-0.124.0-source.zip": {
+      "bytes": 14690864,
+      "sha256": "29b4662865fd59fc3a6d2c9e75baffa325875afeb38617bd72426d2b6f1f8d90"
+    },
+    "iney-first-docking.png": {
+      "bytes": 250722,
+      "sha256": "9bd64284ad7cb05999620a2301e0bd718c1024936e088c38457f6e9c4fbaa081"
+    },
+    "iney-live-faction-dispute.png": {
+      "bytes": 147607,
+      "sha256": "05b55f43b40eff009eda89a71309749033d19f00aff1e5303b7c2cc912109023"
+    },
+    "iney-ordered-construction.png": {
+      "bytes": 108093,
+      "sha256": "027303935b96c03d6ef61b828c5ec9e5c334f37d1a207b9cfbb9e394ef6d8b61"
+    }
+  }
+}
