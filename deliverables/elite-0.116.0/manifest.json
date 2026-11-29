@@ -1,0 +1,195 @@
+{
+  "name": "Elite",
+  "version": "0.116.0",
+  "status": "release_candidate",
+  "source_commit": "bb4b741e171ded67eef6a1be1f373653ad69dd08",
+  "source_archive_files": 239,
+  "content": {
+    "save_schema": 60,
+    "previous_save_schema": 59,
+    "streamed_orbital_ports": {
+      "first_site_id": 1734529643,
+      "site_id_limit_exclusive": 1734529724,
+      "count": 81,
+      "region_center": "Гелион",
+      "region_sectors": [
+        9,
+        9
+      ],
+      "specialties": {
+        "mining": 17,
+        "research": 12,
+        "industry": 16,
+        "transit": 13,
+        "food": 12,
+        "recycling": 11
+      },
+      "market_goods": 33,
+      "restocking_interval_game_seconds": 300,
+      "public_services": [
+        "market",
+        "refuel",
+        "repair",
+        "passengers",
+        "crew",
+        "rescue"
+      ],
+      "verified_sample_docking_routes": 11
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 141,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.115.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 92,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 69705,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 216,
+      "assertions": 7840,
+      "suites": {
+        "sector": 405,
+        "sector_voyage": 60,
+        "expanded_galaxy": 6587,
+        "economy": 161,
+        "market_industry": 65,
+        "port_accounts": 28,
+        "crew": 50,
+        "combat_survival": 36,
+        "passengers": 50,
+        "docking": 196,
+        "departure": 32,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "runtime_upgrade": {
+        "from_version": "0.115.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "checks": [
+          "radio-discovery",
+          "paid-jump",
+          "real-orbit-and-hatch",
+          "sky-matches-catalogue",
+          "map-touch-live-price",
+          "open-hatch-approach",
+          "intact-autopilot-docking",
+          "market-touch",
+          "trade-stock-and-credit",
+          "market-autosave-cold-berth-reload",
+          "touch-departure"
+        ],
+        "files": [
+          "streamed-port-map.png",
+          "streamed-port-hatch.png",
+          "streamed-port-market.png"
+        ],
+        "hull": 100.0,
+        "jump": {
+          "distance_light_years": 6.50450372695923,
+          "fuel_units_paid": 51
+        },
+        "origin": {
+          "port": 0,
+          "port_name": "Маяк-7",
+          "system": 0,
+          "system_name": "Гелион"
+        },
+        "port": 1734529674,
+        "port_name": "Пост Вэрирас DD290",
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "resolution": [
+          1544,
+          720
+        ],
+        "system": 906895,
+        "system_name": "Вэрирас DD290",
+        "trade": {
+          "after_credits": 717,
+          "before_credits": 750,
+          "bought": 2,
+          "good": "ore",
+          "initial_stock": 39,
+          "saved_stock": 38,
+          "sold": 1
+        },
+        "version": "0.116.0",
+        "file_hashes": {
+          "streamed-port-map.png": "f3dba9895d0f0c4d7e0a20afc87938c373118fa5fcacd005e0013b214e16a08a",
+          "streamed-port-hatch.png": "c84f551dde255de837516fe46c01da6e1b05d6bacea5e7146544c95964a40879",
+          "streamed-port-market.png": "c92c3dd1afaa8ebad73efcd5b21ce6512a64f1874baf7351357f8cfaf1fc7a22"
+        },
+        "apk_sha256": "aad03879966ddf34c43f8d30ba74fb3221f93f01ee740670898e86cb68ce9296",
+        "assets_verified": 216,
+        "engine": "Godot 4.6.3 OpenGL Compatibility",
+        "tested_on_device": false,
+        "destination": {
+          "system": 906895,
+          "system_name": "Вэрирас DD290",
+          "port": 1734529674,
+          "port_name": "Пост Вэрирас DD290"
+        },
+        "route": [
+          "radio discovery",
+          "dock departure",
+          "paid hyperspace jump",
+          "system-map selection",
+          "autopilot through rotating open hatch",
+          "purchase and sale via touchscreen",
+          "cold reload of market autosave",
+          "dock departure after reload"
+        ]
+      }
+    }
+  },
+  "files": {
+    "Elite-0.116.0-arm64.apk": {
+      "bytes": 36958924,
+      "sha256": "aad03879966ddf34c43f8d30ba74fb3221f93f01ee740670898e86cb68ce9296"
+    },
+    "Elite-0.116.0-source.zip": {
+      "bytes": 14640802,
+      "sha256": "d0352b186e770571693350c71abc9451a70543a9d8e01243a943b486da85927a"
+    },
+    "streamed-port-hatch.png": {
+      "bytes": 138284,
+      "sha256": "c84f551dde255de837516fe46c01da6e1b05d6bacea5e7146544c95964a40879"
+    },
+    "streamed-port-map.png": {
+      "bytes": 101095,
+      "sha256": "f3dba9895d0f0c4d7e0a20afc87938c373118fa5fcacd005e0013b214e16a08a"
+    },
+    "streamed-port-market.png": {
+      "bytes": 108547,
+      "sha256": "c92c3dd1afaa8ebad73efcd5b21ce6512a64f1874baf7351357f8cfaf1fc7a22"
+    }
+  }
+}
