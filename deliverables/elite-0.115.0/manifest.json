@@ -1,0 +1,162 @@
+{
+  "name": "Elite",
+  "version": "0.115.0",
+  "status": "release_candidate",
+  "source_commit": "5eb3d58e668bfd2667baf79cfe15393c8dd8a990",
+  "source_archive_files": 239,
+  "content": {
+    "save_schema": 59,
+    "previous_save_schema": 58,
+    "streamed_stellar_companions": {
+      "first_site_id": 1713115790,
+      "site_id_limit_exclusive": 1734529643,
+      "count": 21413853,
+      "ordinal_first": 2,
+      "ordinal_stride": 24,
+      "model": "Relative two-body ephemeris in the frame of the original primary",
+      "clearance_sample_count": 50000,
+      "legacy_ephemerides_sample_count": 1024,
+      "legacy_ephemerides_digest": "362b7669725cc2972c6829b0fa2e27cf9bbe7ee2521e05e708eb7165161a6c4d",
+      "procedural_systems": 513933476,
+      "total_systems_with_astronomical_catalogue": 513937857
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 140,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.114.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 92,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 69419,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 216,
+      "assertions": 46834,
+      "suites": {
+        "expanded_galaxy": 6333,
+        "sector_voyage": 39,
+        "binary_orbits": 55,
+        "generated_companions": 85,
+        "astronomical_ephemeris": 526,
+        "physical_dossier": 101,
+        "stellar_catalog": 39432,
+        "solar_voyage": 16,
+        "galactic_atlas": 77,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "runtime_upgrade": {
+        "from_version": "0.114.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "checks": [
+          "radio-discovery",
+          "paid-jump",
+          "two-real-star-meshes",
+          "sky-matches-catalogue",
+          "light-direction-on-both-stars",
+          "map-touch",
+          "two-autopilot-stellar-approaches",
+          "two-independent-surveys",
+          "two-stellar-scoops",
+          "disk-roundtrip"
+        ],
+        "files": [
+          "binary-system-map.png",
+          "binary-companion-dossier.png",
+          "binary-scoop.png",
+          "binary-approach.png"
+        ],
+        "hull": 100.0,
+        "hydrogen": 2,
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "resolution": [
+          1544,
+          720
+        ],
+        "stars": [
+          {
+            "canisters": 1,
+            "id": 1713153535,
+            "name": "Морневаль DD29B B",
+            "parent": 2720843,
+            "period": 13720.7791742375
+          },
+          {
+            "canisters": 1,
+            "id": 2720843,
+            "name": "Морневаль DD29B",
+            "parent": -1,
+            "period": 0.0
+          }
+        ],
+        "system": 906906,
+        "system_name": "Морневаль DD29B",
+        "version": "0.115.0",
+        "apk_sha256": "2471ebd25d67ec8bccb24a74987c468c5f41e78d90385b4782d8c6e32e445025",
+        "assets_verified": 216,
+        "tested_on_device": false,
+        "engine": "Godot 4.6.3 OpenGL Compatibility",
+        "file_hashes": {
+          "binary-system-map.png": "ff58b2dbd6891bd5bb29db0c8c5df5da55f77bd00f01b17f1d50cf6d0ad5fdf7",
+          "binary-companion-dossier.png": "014d6aa85171f168f9f9b33999000f3fb0620266bfccffe4217db8faaa136b73",
+          "binary-scoop.png": "5f97517e721f0a4704af953ee617bcbf3ae10e8b9ebffc802eeb759a1195f938",
+          "binary-approach.png": "6ccaf9696c807d5670dfa7991bc6cca9b971398cf338aef9d08bdefa11c9b827"
+        }
+      }
+    }
+  },
+  "files": {
+    "Elite-0.115.0-arm64.apk": {
+      "bytes": 36954828,
+      "sha256": "2471ebd25d67ec8bccb24a74987c468c5f41e78d90385b4782d8c6e32e445025"
+    },
+    "Elite-0.115.0-source.zip": {
+      "bytes": 14634375,
+      "sha256": "69b0aaa6a2ef44e92690facb4da1ff4b0c820855fdb58c1f67416848f472f4ff"
+    },
+    "binary-approach.png": {
+      "bytes": 1125560,
+      "sha256": "6ccaf9696c807d5670dfa7991bc6cca9b971398cf338aef9d08bdefa11c9b827"
+    },
+    "binary-companion-dossier.png": {
+      "bytes": 149576,
+      "sha256": "014d6aa85171f168f9f9b33999000f3fb0620266bfccffe4217db8faaa136b73"
+    },
+    "binary-scoop.png": {
+      "bytes": 455420,
+      "sha256": "5f97517e721f0a4704af953ee617bcbf3ae10e8b9ebffc802eeb759a1195f938"
+    },
+    "binary-system-map.png": {
+      "bytes": 122821,
+      "sha256": "ff58b2dbd6891bd5bb29db0c8c5df5da55f77bd00f01b17f1d50cf6d0ad5fdf7"
+    }
+  }
+}
