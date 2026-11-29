@@ -1,0 +1,454 @@
+{
+  "name": "Elite",
+  "version": "0.121.0",
+  "status": "release_candidate",
+  "source_commit": "3c47dd035a219e4db931cef5007d7ce2f0dfed32",
+  "source_archive_files": 241,
+  "content": {
+    "save_schema": 65,
+    "previous_save_schema": 64,
+    "streamed_gas_giants": {
+      "count": 5353463,
+      "site_id_range": [
+        1758198086,
+        1763551548
+      ],
+      "first_world_ordinal": 37,
+      "world_ordinal_stride": 96,
+      "sample_system": {
+        "id": 921125,
+        "name": "Вэрирас E0A26",
+        "giant_site_id": 1758207670
+      },
+      "scoop_altitude_game_m": [
+        26,
+        84
+      ],
+      "scoop_max_air_relative_speed_m_per_s": 36,
+      "features": [
+        "moving orbit",
+        "selectable map site",
+        "cloud bands and optional rings",
+        "autopilot approach",
+        "air drag and heating",
+        "survey",
+        "hydrogen collection in cargo",
+        "refuel jump reserve",
+        "return jump",
+        "legacy hull overlap recovery"
+      ]
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 146,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.120.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 94,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 73866,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "legacy_body_descriptors": {
+      "baseline_zip_sha256": "48965f8713b61e77360c62c76de53ca8f4709bb4e0a29f4a2a5e93037f43977c",
+      "descriptors": 1729,
+      "differences": [],
+      "same_variant_bytes": true
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 220,
+      "assertions": 12468,
+      "suites": {
+        "sector_voyage": 104,
+        "expanded_galaxy": 10586,
+        "atmosphere": 40,
+        "heat_shield": 28,
+        "reach_catalog": 743,
+        "fuel_modules": 37,
+        "orbit_planning": 57,
+        "orbits": 561,
+        "stellar_lighting": 14,
+        "cartography": 56,
+        "save_phases": 72,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "high_speed_giant_entry": {
+        "source_checks": 4,
+        "apk_checks": 4,
+        "evidence": "Giant entry: speed 150.00 to 115.74 m/s, atmospheric heat 76.10; 4 checks, 0 failures"
+      },
+      "runtime_upgrade": {
+        "from_version": "0.120.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "apk_sha256": "1baa049c5769f72dccaaf0b6c55aeec701e40c803428ce6b1065e40023cf75a7",
+        "checks": 47,
+        "engine": "4.6.3-stable (official)",
+        "failures": [],
+        "file_hashes": {
+          "streamed-giant-atlas.png": "11aeee4ea1e78dfd66a69538f88ef89636e708bdbecd1988ec75e23237c01dfe",
+          "streamed-giant-scoop.png": "2eb4379cac1fa395c465a1969a53f24b83219d556186d9ebe8729430ee28a5c3"
+        },
+        "files": [
+          "streamed-giant-atlas.png",
+          "streamed-giant-scoop.png"
+        ],
+        "frames": [
+          {
+            "atmosphere": {
+              "altitude": 46.7991864830256,
+              "color": "(0.7998, 0.6595, 0.518, 1.0)",
+              "cooling": true,
+              "density": 0.60256756056087,
+              "depth": 0.625290178637774,
+              "drift": "(3.985979, -0.538817, -0.170497)",
+              "heat": 3.12807861647606,
+              "heat_reduction": 0,
+              "heating": false,
+              "height": 124.894475177862,
+              "inside": true,
+              "level": "normal",
+              "name": "Вэрирас E0A26 II",
+              "near": true,
+              "relative_speed": 3.95877766609192,
+              "safe_speed": 38.0,
+              "shielded": false,
+              "site": 1758207670,
+              "vertical_speed": -2.96202969551086,
+              "visible": true
+            },
+            "caption": "Elite: actual selected gas giant in the system atlas, recorded atmosphere and hydrogen scoop data",
+            "composited": false,
+            "dimensions": [
+              1600,
+              720
+            ],
+            "epoch": 111.349999999998,
+            "file": "streamed-giant-atlas.png",
+            "hull": 100.0,
+            "scoop": {
+              "altitude": 46.7991864830256,
+              "body": 1758207670,
+              "cargo_units": 0,
+              "distance": 524.54443359375,
+              "free": 24,
+              "inner": 503.745247110724,
+              "installed": true,
+              "kind": "gas",
+              "max_speed": 36.0,
+              "near": true,
+              "ok": true,
+              "outer": 561.745247110724,
+              "progress": 0.0,
+              "reason": "Можно собирать водород",
+              "relative_speed": 3.95877766609192,
+              "scooping": false
+            }
+          },
+          {
+            "atmosphere": {
+              "altitude": 46.6824872642756,
+              "color": "(0.7998, 0.6595, 0.518, 1.0)",
+              "cooling": true,
+              "density": 0.604369761547485,
+              "depth": 0.626224561192197,
+              "drift": "(3.985435, -0.538915, -0.169863)",
+              "heat": 2.19668616903617,
+              "heat_reduction": 0,
+              "heating": false,
+              "height": 124.894475177862,
+              "inside": true,
+              "level": "normal",
+              "name": "Вэрирас E0A26 II",
+              "near": true,
+              "relative_speed": 2.62186169624329,
+              "safe_speed": 38.0,
+              "shielded": false,
+              "site": 1758207670,
+              "vertical_speed": 1.22381607070565e-08,
+              "visible": true
+            },
+            "caption": "Elite: actual flight in the streamed giant's upper atmosphere, active scoop and completed hydrogen cargo",
+            "composited": false,
+            "dimensions": [
+              1600,
+              720
+            ],
+            "epoch": 112.533333333331,
+            "file": "streamed-giant-scoop.png",
+            "hull": 100.0,
+            "scoop": {
+              "altitude": 46.6824872642756,
+              "body": 1758207670,
+              "cargo_units": 1,
+              "distance": 524.427734375,
+              "free": 23,
+              "inner": 503.745247110724,
+              "installed": true,
+              "kind": "gas",
+              "max_speed": 36.0,
+              "near": true,
+              "ok": true,
+              "outer": 561.745247110724,
+              "progress": 0.00583333333333313,
+              "reason": "Можно собирать водород",
+              "relative_speed": 2.62186169624329,
+              "scooping": true
+            }
+          }
+        ],
+        "fuel_before": 100.0,
+        "giant": 1758207670,
+        "harness_sha256": "8a15f6add6ed855c1d79c00f2bf81b8747a614514d61df8e46476bf240b870a7",
+        "journey": [
+          {
+            "atmosphere": {
+              "altitude": 4119.85973335803,
+              "color": "(0.7998, 0.6595, 0.518, 1.0)",
+              "cooling": false,
+              "density": 0.0,
+              "depth": 0.0,
+              "drift": "(24.0666, -0.53494, -1.772454)",
+              "heat": 0.0,
+              "heat_reduction": 0,
+              "heating": false,
+              "height": 124.894475177862,
+              "inside": false,
+              "level": "normal",
+              "name": "Вэрирас E0A26 II",
+              "near": false,
+              "relative_speed": 24.1377105712891,
+              "safe_speed": 38.0,
+              "shielded": false,
+              "site": 1758207670,
+              "vertical_speed": 0.0237207412719727,
+              "visible": false
+            },
+            "epoch": 65.3833333333335,
+            "hull": 100.0,
+            "jump_fuel": 22.0,
+            "scoop": {
+              "altitude": 340.0,
+              "body": 2763500,
+              "cargo_units": 0,
+              "distance": 560.0,
+              "free": 24,
+              "inner": 268.0,
+              "installed": true,
+              "kind": "star",
+              "max_speed": 38.0,
+              "near": true,
+              "ok": false,
+              "outer": 382.0,
+              "progress": 0.0,
+              "reason": "Подойдите к отмеченной зоне сбора",
+              "relative_speed": 0.0,
+              "scooping": false
+            },
+            "stage": "paid_arrival",
+            "system": 921125,
+            "target": 2763500
+          },
+          {
+            "atmosphere": {
+              "altitude": 46.7991864830256,
+              "color": "(0.7998, 0.6595, 0.518, 1.0)",
+              "cooling": true,
+              "density": 0.60256756056087,
+              "depth": 0.625290178637774,
+              "drift": "(3.985979, -0.538817, -0.170497)",
+              "heat": 3.12807861647606,
+              "heat_reduction": 0,
+              "heating": false,
+              "height": 124.894475177862,
+              "inside": true,
+              "level": "normal",
+              "name": "Вэрирас E0A26 II",
+              "near": true,
+              "relative_speed": 3.95877766609192,
+              "safe_speed": 38.0,
+              "shielded": false,
+              "site": 1758207670,
+              "vertical_speed": -2.96202969551086,
+              "visible": true
+            },
+            "epoch": 111.349999999998,
+            "hull": 100.0,
+            "jump_fuel": 22.0,
+            "scoop": {
+              "altitude": 46.7991864830256,
+              "body": 1758207670,
+              "cargo_units": 0,
+              "distance": 524.54443359375,
+              "free": 24,
+              "inner": 503.745247110724,
+              "installed": true,
+              "kind": "gas",
+              "max_speed": 36.0,
+              "near": true,
+              "ok": true,
+              "outer": 561.745247110724,
+              "progress": 0.0,
+              "reason": "Можно собирать водород",
+              "relative_speed": 3.95877766609192,
+              "scooping": false
+            },
+            "stage": "safe_gas_approach",
+            "system": 921125,
+            "target": 1758207670
+          },
+          {
+            "atmosphere": {
+              "altitude": 46.6824872642756,
+              "color": "(0.7998, 0.6595, 0.518, 1.0)",
+              "cooling": true,
+              "density": 0.604369761547485,
+              "depth": 0.626224561192197,
+              "drift": "(3.985435, -0.538915, -0.169863)",
+              "heat": 2.19668616903617,
+              "heat_reduction": 0,
+              "heating": false,
+              "height": 124.894475177862,
+              "inside": true,
+              "level": "normal",
+              "name": "Вэрирас E0A26 II",
+              "near": true,
+              "relative_speed": 2.62186169624329,
+              "safe_speed": 38.0,
+              "shielded": false,
+              "site": 1758207670,
+              "vertical_speed": 1.22381607070565e-08,
+              "visible": true
+            },
+            "epoch": 112.533333333331,
+            "hull": 100.0,
+            "jump_fuel": 22.0,
+            "scoop": {
+              "altitude": 46.6824872642756,
+              "body": 1758207670,
+              "cargo_units": 1,
+              "distance": 524.427734375,
+              "free": 23,
+              "inner": 503.745247110724,
+              "installed": true,
+              "kind": "gas",
+              "max_speed": 36.0,
+              "near": true,
+              "ok": true,
+              "outer": 561.745247110724,
+              "progress": 0.00583333333333313,
+              "reason": "Можно собирать водород",
+              "relative_speed": 2.62186169624329,
+              "scooping": true
+            },
+            "stage": "active_hydrogen_intake",
+            "system": 921125,
+            "target": 1758207670
+          }
+        ],
+        "jump_fare": 78,
+        "moon": 1542111673,
+        "observed_world": {
+          "can_scan": false,
+          "data": {
+            "apoapsis": 4045.44653320312,
+            "associated_ports": [],
+            "atmosphere_density": 1.54114156247582,
+            "atmosphere_height": 124.894475177862,
+            "contact_clearance": 0.0,
+            "diameter": 955.490494221449,
+            "gravity": 0.0114658859306574,
+            "gravity_parameter": 2616.97978010934,
+            "ground_body": -1,
+            "ground_reference": "",
+            "landing_max_slope": 0.0,
+            "mass_kg": 39209801478946.8,
+            "orbit_parent": 2763500,
+            "orbit_reference": "Вэрирас E0A26",
+            "periapsis": 4045.44653320312,
+            "period": 17224.0572919076,
+            "radius": 477.745247110724,
+            "reserve": 0,
+            "resource": "",
+            "resource_name": "",
+            "scoop_kind": "gas",
+            "spin": 0.0,
+            "spin_period": 0.0,
+            "surface_class": "gas",
+            "temperature_k": 111.349480082145
+          },
+          "in_system": true,
+          "kind": "gas",
+          "known": true,
+          "name": "Вэрирас E0A26 II",
+          "range": 524.54443359375,
+          "reason": "Наблюдение сохранено.",
+          "recorded_at": 111.349999999998,
+          "relative_speed": 2.9620349407196,
+          "scan_limit": 622.745247110724,
+          "site": 1758207670
+        },
+        "ordinal": 920101,
+        "renderer": "gl_compatibility",
+        "resolution": [
+          1600,
+          720
+        ],
+        "scope": "Elite: actual exported signed-APK resources with default Home ship, ordinary radio discovery/physical departure/paid jump, chart selection, autopilot, real survey and active atmospheric hydrogen collection. No position, cargo, fuel, temperature, rings or result injection. Desktop Godot Compatibility GL, not physical Android or FPS benchmark. No compositing and no new visual effects invented for the capture.",
+        "system": 921125,
+        "tested_on_device": false,
+        "version": "0.121.0",
+        "rendered_pack": {
+          "apk_sha256": "1baa049c5769f72dccaaf0b6c55aeec701e40c803428ce6b1065e40023cf75a7",
+          "pack_sha256": "a32aa3659e86fab649bb108f8e81d769a6d9b42f4dd3549509d15be2da73c1dd",
+          "assets_verified": 222,
+          "all_entries_identical": true
+        }
+      }
+    }
+  },
+  "files": {
+    "Elite-0.121.0-arm64.apk": {
+      "bytes": 36996132,
+      "sha256": "1baa049c5769f72dccaaf0b6c55aeec701e40c803428ce6b1065e40023cf75a7"
+    },
+    "Elite-0.121.0-source.zip": {
+      "bytes": 14674310,
+      "sha256": "3f808787763cbaf17a509ca650bbfdc0ee8a32c28c4de5fe4659635a8d7da827"
+    },
+    "streamed-giant-atlas.png": {
+      "bytes": 149826,
+      "sha256": "11aeee4ea1e78dfd66a69538f88ef89636e708bdbecd1988ec75e23237c01dfe"
+    },
+    "streamed-giant-scoop.png": {
+      "bytes": 738402,
+      "sha256": "2eb4379cac1fa395c465a1969a53f24b83219d556186d9ebe8729430ee28a5c3"
+    }
+  }
+}
