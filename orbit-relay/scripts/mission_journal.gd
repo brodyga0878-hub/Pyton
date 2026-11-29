@@ -470,10 +470,12 @@ func _refresh_delivery() -> void:
 			var destination_system := Sector.system_of_site(destination)
 			var port: String = _sim.target_name(destination)
 			if _sim.docked == destination:
-				next = "На панели полёта нажмите «Отметить этап», чтобы продолжить рейс." if leg + 1 < stops.size() \
+				var intermediate := leg + 1 < stops.size()
+				next = "На панели полёта нажмите «Отметить этап», чтобы продолжить рейс." if intermediate \
 					else "На панели полёта нажмите «Сдать груз», чтобы получить оплату."
 				if timed:
-					next = "Сдайте груз на панели полёта или во вкладке «Биржа → Рейсы»."
+					next = "Во вкладке «Рейсы» на бирже нажмите «Отметить прибытие». Срок рейса сохраняется." if intermediate \
+						else "Сдайте груз на панели полёта или во вкладке «Биржа → Рейсы»."
 			else:
 				next = "Выполните посадку в порту «%s»." % port if Ground.is_port(destination) else "Пришвартуйтесь в порту «%s»." % port
 				if destination_system != _sim.system_id:
@@ -495,6 +497,8 @@ func _refresh_delivery() -> void:
 		_delivery_time.add_theme_color_override("font_color", AMBER if expired or remaining <= 60 else MUTED)
 	_delivery_next.text = next
 	var visited: Array = [origin] + stops if shown else []
+	var origin_system := Sector.system_of_site(origin)
+	var interstellar := timed and stops.any(func(site: int) -> bool: return Sector.system_of_site(site) != origin_system)
 	for i in range(_delivery_rows.size()):
 		_delivery_rows[i].visible = i < visited.size()
 		if i >= visited.size():
@@ -502,6 +506,8 @@ func _refresh_delivery() -> void:
 		var current := active and not expired and i == leg + 1
 		var port_id: int = visited[i]
 		_delivery_stops[i].text = _sim.target_name(port_id)
+		if interstellar:
+			_delivery_stops[i].text += " · %s" % Sector.system(Sector.system_of_site(port_id)).name
 		_delivery_stops[i].add_theme_color_override("font_color", MINT if current else INK)
 		var tag := "Старт" if i == 0 else ("Финиш" if i == stops.size() else "Остановка %d" % i)
 		if current:

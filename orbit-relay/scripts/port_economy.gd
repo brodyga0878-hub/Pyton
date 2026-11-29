@@ -136,6 +136,7 @@ const CONTACTS := {
 	Catalog.LIMIT_PORT: {"name": "Дальний снабженец", "goods": ["medical", "weapon_parts", "reactor_fuel"]},
 }
 
+const LUNAR_COURIER_ID := "iney_research_exchange"
 const COURIERS := {
 	"relay_calibration": {
 		"id": "relay_calibration", "origin": 0, "stops": [1, 3], "reward": 570,
@@ -184,6 +185,11 @@ const COURIERS := {
 	"lazur_workshop": {
 		"id": "lazur_workshop", "origin": Catalog.GROUND_HANGAR, "stops": [Catalog.GROUND_PAD, 10], "reward": 650,
 		"title": "Посылка из мастерской", "cargo": "Сменные клапаны",
+	},
+	LUNAR_COURIER_ID: {
+		"id": LUNAR_COURIER_ID, "origin": Catalog.LUNAR_OUTPOST_PORT,
+		"stops": [1, Catalog.LUNAR_OUTPOST_PORT], "reward": 1100, "duration": 720,
+		"title": "Сверка приборов", "cargo": "Калибровочный модуль",
 	},
 }
 const PLANETARY_DELIVERY_PREFIX := "planetary_delivery_"

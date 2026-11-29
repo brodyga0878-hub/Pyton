@@ -19,6 +19,8 @@ const LUNAR_FIRST_ARRIVAL := 78.0
 const LUNAR_RETURN_DEPARTURE := 94.0
 const LUNAR_RETURN_ARRIVAL := 144.0
 const EVENT_MARGIN := 0.01
+const INSTRUMENT_DEADLINE := 720.0
+const INSTRUMENT_REWARD := 1100
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -340,6 +342,7 @@ func _test_lunar_commission(flight: Flight) -> void:
 		return
 	_test_lunar_civilian_freight(cold, commissioned_at)
 	_test_lunar_calendar(cold, port)
+	_test_instruments_courier(cold, port)
 
 
 func _test_lunar_civilian_freight(flight: Flight, commissioned_at: float) -> void:
@@ -469,6 +472,98 @@ func _lunar_checkpoint(flight: Flight) -> Flight:
 	var cold := Flight.new()
 	return cold if SessionIO.save_state(flight.snapshot(), LUNAR_SAVE) == OK \
 		and cold.restore(SessionIO.load_state(LUNAR_SAVE)) else null
+
+
+func _test_instruments_courier(flight: Flight, outpost: int) -> void:
+	var courier := _lunar_checkpoint(flight)
+	if not _check(courier != null and courier.docked == outpost and courier.station_operational(outpost),
+		"Resume the real commissioned Иней voyage before accepting a new player delivery"):
+		return
+	var id := Economy.LUNAR_COURIER_ID
+	var offer := courier.courier_offer()
+	if not _check(offer.allowed and offer.id == id and offer.title == "Сверка приборов"
+		and offer.origin == outpost and offer.stops == [LUNAR_ISSUER, outpost]
+		and float(offer.duration) == INSTRUMENT_DEADLINE and int(offer.reward) == INSTRUMENT_REWARD,
+		"The outpost publishes the timed calibration run to Тихий порт and back"):
+		return
+	var started := courier.orbit_time
+	var deadline := started + INSTRUMENT_DEADLINE
+	var deliveries := courier.deliveries
+	if not _check(courier.service_action("jump_refuel") and courier.service_action("refuel") and courier.accept_courier(id)
+		and courier.contract_destination == LUNAR_ISSUER and courier.contract_itinerary().deadline == deadline
+		and courier.planned_route().goal == Catalog.HOME_SYSTEM
+		and not courier.accept_courier(id) and not courier.contract_action(),
+		"Acceptance starts one deadline, plots the outbound route and rejects a premature settlement at Иней"):
+		return
+	if not _check(_fly_courier_leg(courier, Catalog.HOME_SYSTEM, LUNAR_ISSUER)
+		and courier.contract_itinerary().leg == 0 and courier.deliveries == deliveries
+		and courier.service_action("jump_refuel") and courier.service_action("refuel"),
+		"Pay for the outbound jump, emerge already targeting Тихий порт, dock and refuel normally"):
+		return
+	var balance := courier.credits
+	if not _check(courier.contract_action() and courier.contract_itinerary().leg == 1
+		and courier.contract_itinerary().deadline == deadline and courier.contract_destination == outpost
+		and courier.planned_route().goal == LUNAR_SYSTEM and courier.credits == balance and courier.deliveries == deliveries
+		and not courier.contract_action(),
+		"Intermediate verification changes the destination without paying or resetting the original deadline"):
+		return
+	var cold := _lunar_checkpoint(courier)
+	if not _check(cold != null and cold.docked == LUNAR_ISSUER and cold.contract_itinerary().leg == 1
+		and cold.contract_itinerary().id == id and cold.contract_itinerary().deadline == deadline
+		and cold.contract_destination == outpost and cold.jump_target == LUNAR_SYSTEM
+		and cold.ship.active_jump_fuel() == courier.ship.active_jump_fuel() and cold.credits == balance
+		and cold.snapshot().contract_issuer == 0,
+		"Cold restart at the intermediate berth preserves verification, paid fuel, return route and deadline"):
+		return
+	var snapshot := cold.snapshot()
+	var old := snapshot.duplicate(true)
+	old.schema = 69
+	_check(not cold.restore(old) and cold.snapshot() == snapshot,
+		"Schema 69 cannot claim the newly published courier before the route existed")
+	if not _check(_fly_courier_leg(cold, LUNAR_SYSTEM, outpost) and cold.ship.hull == 100.0
+		and cold.contract_itinerary().deadline == deadline and cold.deliveries == deliveries
+		and cold.orbit_time < deadline - 1.0,
+		"Pay the return fare and emerge targeting the live Иней dock with the same outstanding delivery"):
+		return
+	_advance_lunar_to(cold, deadline - 1.0)
+	var late := _lunar_checkpoint(cold)
+	if _check(late != null and is_equal_approx(float(late.contract_itinerary().remaining), 1.0),
+		"Save the final timely second at the real delivery berth"):
+		_advance_lunar_to(late, deadline)
+		var expired := _lunar_checkpoint(late)
+		if _check(expired != null and expired.orbit_time == deadline and expired.contract_stage == Flight.CONTRACT_EXPIRED
+			and expired.contract_itinerary().expired and expired.contract_itinerary().remaining == 0.0,
+			"Exactly at the deadline, the unclaimed calibration shipment expires and stays expired after reload"):
+			var expired_balance := expired.credits
+			expired.contract_action()
+			_check(expired.credits == expired_balance and expired.deliveries == deliveries,
+				"The expired courier cannot earn a final payment even at the correct dock")
+	balance = cold.credits
+	if not _check(cold.contract_action() and cold.contract_itinerary().completed
+		and cold.credits == balance + INSTRUMENT_REWARD and cold.deliveries == deliveries + 1,
+		"Submitting at the origin on the final timely second pays the 1100-credit reward"):
+		return
+	var finished := _lunar_checkpoint(cold)
+	if not _check(finished != null and finished.contract_itinerary().completed and finished.credits == cold.credits
+		and finished.deliveries == deliveries + 1, "The paid trip and payout survive a cold restart"):
+		return
+	var repeat := Flight.new()
+	if _check(repeat.restore(finished.snapshot()), "Prepare the paid checkpoint for a repeated settlement attempt"):
+		repeat.contract_action()
+		_check(repeat.credits == finished.credits and repeat.deliveries == deliveries + 1,
+			"An extra delivery command cannot pay the same acceptance twice")
+	_check(finished.accept_courier(id) and finished.contract_itinerary().leg == 0
+		and finished.contract_itinerary().deadline == finished.orbit_time + INSTRUMENT_DEADLINE
+		and finished.credits == cold.credits and finished.deliveries == deliveries + 1,
+		"A new acceptance opens a fresh window without duplicating the earlier payout")
+
+
+func _fly_courier_leg(flight: Flight, destination: int, port: int) -> bool:
+	var reserve := flight.ship.active_jump_fuel()
+	var fare := flight.jump_tariff(flight.system_id, destination)
+	return fare > 0 and reserve >= fare and flight.jump_target == destination and Fixture.depart(flight) \
+		and _make_jump(flight, destination, 25.0) and flight.target == port \
+		and flight.ship.active_jump_fuel() == reserve - fare and _dock_at(flight, port)
 
 
 func _test_touch() -> void:

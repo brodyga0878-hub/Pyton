@@ -663,7 +663,12 @@ func _refresh_courier() -> void:
 	var duration := float(route.get("duration", 0.0))
 	var delivery_here: bool = active and duration > 0.0 and _sim.docked == _sim.contract_destination
 	var leg := int(route.get("leg", -1)) if active else -1
-	var stops: Array = [route.origin] + Array(route.stops) if known else []
+	var destinations: Array = route.stops if known else []
+	var stops: Array = [route.origin] + destinations if known else []
+	var intermediate := active and leg + 1 < destinations.size()
+	var shared_deadline := duration > 0.0 and destinations.size() > 1
+	var origin_system := Sector.system_of_site(int(route.origin)) if known else -1
+	var interstellar := duration > 0.0 and destinations.any(func(site: int) -> bool: return Sector.system_of_site(site) != origin_system)
 	for index in range(_route_rows.size()):
 		var row := _route_rows[index]
 		row.visible = index < stops.size()
@@ -672,7 +677,7 @@ func _refresh_courier() -> void:
 		var current := index == leg + 1 and active
 		var visited := completed or (active and index <= leg)
 		row.add_theme_stylebox_override("panel", _style(Color("153b41") if current else Color("112631"), MINT if current else BORDER, 9, 12))
-		_route_names[index].text = _sim.target_name(int(stops[index]))
+		_route_names[index].text = _freight_port_name(int(stops[index]), interstellar)
 		var step := "Отправление" if index == 0 else "Финиш" if index == stops.size() - 1 else "Остановка %d" % index
 		if current:
 			step += " · Следующая цель"
@@ -693,16 +698,17 @@ func _refresh_courier() -> void:
 		elif active:
 			_courier_time.text = "Осталось · %d с" % remaining
 		else:
-			_courier_time.text = "На доставку · %d с" % ceili(duration)
+			_courier_time.text = "%s · %d с" % ["Общий срок рейса" if shared_deadline else "На доставку", ceili(duration)]
 		_courier_time.add_theme_color_override("font_color", AMBER if expired or (active and remaining <= 60) else MUTED)
 	_courier_button.disabled = _sim.contract_stage == 1 or offer.is_empty() or not offer.get("allowed", false)
 	_courier_button.text = "Рейс принят" if active else "Взять рейс"
 	if delivery_here:
-		_courier_button.text = "Сдать груз"
+		_courier_button.text = "Отметить прибытие" if intermediate else "Сдать груз"
 		_courier_button.disabled = not _can_deliver_courier(route)
-		_courier_hint.text = "Оплата после сдачи груза."
+		_courier_hint.text = "После отметки летите в порт «%s». Срок рейса сохраняется." % _sim.target_name(int(destinations[leg + 1])) if intermediate \
+			else "Оплата после сдачи груза."
 	elif active and duration > 0.0:
-		_courier_hint.text = "Передайте груз в порту «%s»." % _sim.target_name(_sim.contract_destination)
+		_courier_hint.text = ("Отметьте прибытие в порту «%s»." if intermediate else "Передайте груз в порту «%s».") % _sim.target_name(_sim.contract_destination)
 	elif active:
 		_courier_hint.text = "Этап %d из %d. Отметьте прибытие на панели полёта." % [leg + 1, stops.size() - 1]
 	elif _sim.contract_stage == 1:

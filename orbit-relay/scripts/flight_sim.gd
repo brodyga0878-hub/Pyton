@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 69
+const SAVE_SCHEMA := 70
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -6576,6 +6576,9 @@ func restore(state: Dictionary) -> bool:
 			return false
 		route_id = state.contract_route_id
 		leg = int(state.contract_leg)
+	var lunar_courier := route_id == Economy.LUNAR_COURIER_ID
+	if lunar_courier and (schema < 70 or not restored_expedition.lunar.commissioned()):
+		return false
 	if stage == 0 and (origin != -1 or destination != -1):
 		return false
 	if route_id.is_empty():
@@ -6777,7 +6780,9 @@ func restore(state: Dictionary) -> bool:
 		if not _integer(state.get("contract_issuer"), -1, FactionFronts.FACTIONS.size() - 1):
 			return false
 		restored_contract_issuer = int(state.contract_issuer)
-		if (stage != 1 or course_duration > 0.0) and restored_contract_issuer != -1:
+		if (stage != 1 or (course_duration > 0.0 and not lunar_courier)) and restored_contract_issuer != -1:
+			return false
+		if stage == 1 and lunar_courier and restored_contract_issuer < 0:
 			return false
 		var has_patrol_record: bool = not career_state.patrol.is_empty()
 		if active_patrol != has_patrol_record:
