@@ -1,0 +1,182 @@
+{
+  "name": "Elite",
+  "version": "0.119.0",
+  "status": "release_candidate",
+  "source_commit": "d389685d6dee4bd8a1d72a1919aaa936f08d1d72",
+  "source_archive_files": 241,
+  "content": {
+    "save_schema": 63,
+    "previous_save_schema": 62,
+    "planetary_freight": {
+      "paired_systems": 81,
+      "capacity_units": 8,
+      "transit_game_seconds": 110,
+      "layover_game_seconds": 25,
+      "scope": "Activated on arrival and continues offscreen",
+      "tested_economic_route_pairs": 81,
+      "features": [
+        "actual stock transfer",
+        "saved cargo",
+        "exterior transfer",
+        "radio",
+        "map",
+        "supply board"
+      ]
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 144,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.118.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 94,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 70286,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 220,
+      "assertions": 822,
+      "suites": {
+        "npc_freight": 84,
+        "frontier_freight": 33,
+        "frontier_calendar": 24,
+        "ground_ports": 86,
+        "sector_voyage": 81,
+        "dock_access": 41,
+        "civilian_traffic": 41,
+        "flight_comms_view": 10,
+        "cockpit_navigation": 26,
+        "economy": 161,
+        "market_industry": 65,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "planetary_ledger_checks": 506,
+      "lane_geometry": {
+        "samples": 130410,
+        "systems": 81,
+        "epochs_per_system": 10,
+        "minimum_terrain_clearance_metres": 14.67
+      },
+      "calendar_equivalence": {
+        "remote_routes": 6,
+        "game_seconds": 4812,
+        "fixed_steps_compared": 1203,
+        "supply_ticks": 16
+      },
+      "runtime_upgrade": {
+        "from_version": "0.118.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "checks": [
+          "radio-discovery-and-paid-jump",
+          "same-shipment-at-both-ports",
+          "actual-ledger-dispatch-debit",
+          "moving-3d-contact",
+          "paired-map-selection",
+          "intact-autopilot-surface-arrival",
+          "touch-freight-board",
+          "active-shipment-cold-restore",
+          "actual-destination-stock-increase",
+          "last-unload-card"
+        ],
+        "files": [
+          "planetary-freight-map.png",
+          "planetary-freight-shuttle.png",
+          "planetary-freight-board.png"
+        ],
+        "player_jump": {
+          "distance_light_years": 6.50450372695923,
+          "fuel_units_paid": 51
+        },
+        "player_origin": {
+          "name": "Гелион",
+          "port": 0,
+          "port_name": "Маяк-7",
+          "system": 0
+        },
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "resolution": [
+          1544,
+          720
+        ],
+        "ship_screenshot_camera": "observation camera framed on the moving freighter mesh",
+        "shipment": {
+          "delivered": 8,
+          "destination": 1758198036,
+          "destination_name": "Вэрирас DD290 I · полярная площадка",
+          "destination_stock_after_arrival": 24,
+          "destination_stock_before_arrival": 16,
+          "good": "machinery",
+          "id": "planetary-freighter-906895",
+          "loaded": 8,
+          "name": "Планетарный грузовой шаттл",
+          "origin": 1734529674,
+          "origin_name": "Пост Вэрирас DD290",
+          "origin_stock_after_dispatch": 17,
+          "origin_stock_before": 25
+        },
+        "system": 906895,
+        "system_name": "Вэрирас DD290",
+        "version": "0.119.0",
+        "apk_sha256": "96422ac9908cb08469e12f0ebe19fdef072cf272468955e4b94841654395f375",
+        "file_hashes": {
+          "planetary-freight-map.png": "c8c558102c4185b2eb61b6a10cd3695e3f834f50b719e8505dba6558de41fcdf",
+          "planetary-freight-shuttle.png": "0096e2c0cbd011b46bed75d04707c4df8c7b3662d488af22f01a08d7174d5531",
+          "planetary-freight-board.png": "7d0ef71c7f4900542887e4854b0f3b557015380acd2b4259e563cb18040e2018"
+        },
+        "assets_verified": 220,
+        "engine": "Godot 4.6.3 OpenGL Compatibility",
+        "tested_on_device": false
+      }
+    }
+  },
+  "files": {
+    "Elite-0.119.0-arm64.apk": {
+      "bytes": 36983844,
+      "sha256": "96422ac9908cb08469e12f0ebe19fdef072cf272468955e4b94841654395f375"
+    },
+    "Elite-0.119.0-source.zip": {
+      "bytes": 14663036,
+      "sha256": "91327493342ffe6965ce23e1146d9cb83c4952e2c1884843610bfa1ba86bd1bf"
+    },
+    "planetary-freight-board.png": {
+      "bytes": 69994,
+      "sha256": "7d0ef71c7f4900542887e4854b0f3b557015380acd2b4259e563cb18040e2018"
+    },
+    "planetary-freight-map.png": {
+      "bytes": 127007,
+      "sha256": "c8c558102c4185b2eb61b6a10cd3695e3f834f50b719e8505dba6558de41fcdf"
+    },
+    "planetary-freight-shuttle.png": {
+      "bytes": 83935,
+      "sha256": "0096e2c0cbd011b46bed75d04707c4df8c7b3662d488af22f01a08d7174d5531"
+    }
+  }
+}
