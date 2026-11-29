@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 62
+const SAVE_SCHEMA := 63
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
 const INTERRUPTED_LABELS := {
@@ -3314,6 +3314,7 @@ func _finish_rescue() -> void:
 	_hyperspace.installed = false
 	mining.cargo_capacity = ship.cargo_capacity()
 	system_id = Catalog.system_of_site(port)
+	freight.activate_planetary(system_id, orbit_time)
 	target = port
 	frame.reset_on_arrival()
 	_dock()
@@ -4999,6 +5000,7 @@ func _finish_jump_arrival(mass: float, requested: int) -> void:
 	var origin := system_id
 	dock_access.clear()
 	system_id = jump_target
+	freight.activate_planetary(system_id, orbit_time)
 	_mining_beam.clear()
 	_tractor_beam.clear()
 	frame.reset_on_arrival()
@@ -5260,6 +5262,18 @@ func _advance_background_clock(delta: float) -> void:
 		_announce("combat_auto_repaired", "Автопочинка восстановила повреждённый модуль.")
 	for unit: RefCounted in _rig_fleet.units:
 		unit.advance(mining, orbit_time)
+	_advance_market_clock(previous)
+
+
+func _advance_market_clock(previous: float) -> void:
+	if freight.has_planetary_routes():
+		# Run departures and deliveries before each supply tick at the same epoch.
+		var tick := (floorf(previous / Economy.SUPPLY_INTERVAL) + 1.0) * Economy.SUPPLY_INTERVAL
+		while tick < orbit_time:
+			freight.advance(market, previous, tick)
+			market.advance(previous, tick, self)
+			previous = tick
+			tick += Economy.SUPPLY_INTERVAL
 	freight.advance(market, previous, orbit_time)
 	market.advance(previous, orbit_time, self)
 
@@ -6191,6 +6205,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_planetary_freight := schema < 63
 	var pre_streamed_surface_ports := schema < 62
 	var pre_flyby := schema < 61
 	var pre_streamed_ports := schema < 60
@@ -6579,8 +6594,11 @@ func restore(state: Dictionary) -> bool:
 		return false
 	if pre_freight:
 		restored_freight.reset(restored_epoch)
-	elif not restored_freight.restore(state.get("freight"), restored_epoch, pre_frontier_freight):
+	elif not restored_freight.restore(state.get("freight"), restored_epoch, pre_frontier_freight,
+			pre_planetary_freight, func(system: int) -> bool: return restored_cartography.discovered(system)):
 		return false
+	if pre_planetary_freight:
+		restored_freight.activate_planetary(restored_system, restored_epoch)
 	for frontier: int in Expedition.FRONTIER_SYSTEMS:
 		var commissioned := restored_expedition.commissioned(frontier)
 		if pre_frontier_freight:

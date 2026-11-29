@@ -31,6 +31,7 @@ func _run() -> void:
 	_test_stock_sensitive_prices()
 	_test_quick_sale()
 	await _test_market_touch()
+	await _test_planetary_freight()
 	print("NPC freight and market integration: %d checks, %d failures" % [_checks, _failures.size()])
 	for failure: String in _failures:
 		printerr(failure)
@@ -320,6 +321,230 @@ func _test_market_touch() -> void:
 			"The freight card reads real cargo, progress and arrival time from the simulation")
 	viewport.queue_free()
 	await process_frame
+
+
+func _test_planetary_freight() -> void:
+	var flight := Flight.new()
+	var system := -1
+	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
+		var reachable := 2 * flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel()
+		if reachable and Catalog.is_extended_system(candidate) and Catalog.ports_for(candidate).size() == 2:
+			system = candidate
+			break
+	if not _expect(system >= 0, "One of the nearby published systems has a paired orbital and planetary berth"):
+		return
+	var ports := Catalog.ports_for(system)
+	var orbital: int = ports[0]
+	var ground: int = ports[1]
+	if not _expect(Catalog.is_streamed_port(orbital) and Catalog.is_streamed_surface_port(ground)
+		and flight.scan_galaxy() and not flight.freight.planetary_active(system)
+		and flight.freight_status(orbital).is_empty(),
+		"Discovering a sector from afar does not begin its physical trading route"):
+		return
+	if not _expect(Fixture.depart(flight) and _paid_freight_jump(flight, system, 0),
+		"An ordinary paid jump reaches the system whose cargo route is about to start"):
+		return
+	var pending := _planetary_row(flight, system)
+	if not _expect(flight.freight.planetary_active(system) and pending.get("id") == "planetary-freighter-%d" % system
+		and pending.origin == orbital and pending.destination == ground and not pending.in_transit
+		and not pending.interstellar and pending.amount == 0 and flight.freight_status(orbital).has(pending)
+		and flight.freight_status(ground).has(pending),
+		"Arrival registers one empty local shuttle with the same manifest at both endpoints"):
+		return
+	var before_routes := flight.freight.snapshot()
+	_expect(flight.freight.activate_planetary(system, flight.orbit_time) and flight.freight.snapshot() == before_routes,
+		"Revisiting the same system cannot start a second route or reset its departure")
+	var historical := _json(flight.snapshot())
+	historical.schema = 62
+	historical.freight.erase("planetary")
+	var migrated := Flight.new()
+	_expect(migrated.restore(historical) and migrated.system_id == system
+		and migrated.freight.planetary_active(system) and _planetary_row(migrated, system).get("amount", -1) == 0
+		and migrated.market.snapshot() == flight.market.snapshot(),
+		"A schema 62 save in the inhabited system starts prospectively without inventing old shipments")
+
+	var outbound := _planetary_transition(flight, system, false)
+	if outbound.is_empty():
+		return
+	_tick(flight, float(outbound.arrival_eta) * 0.40)
+	var moving := _planetary_row(flight, system)
+	var contact := _freight_contact(flight, str(moving.id))
+	if not _expect(moving.in_transit and moving.progress > 0.15 and moving.progress < 0.85
+		and moving.arrival_eta < outbound.arrival_eta and not contact.is_empty()
+		and contact.freight == moving and contact.role == "trader" and contact.position.is_finite()
+		and not flight._blocked(contact.position),
+		"The same loaded transport is a moving, clear in-world contact with live cargo and arrival progress"):
+		return
+	var persisted := _json(flight.snapshot())
+	var resumed := Flight.new()
+	if not _expect(persisted.freight.planetary.has(str(system)) and resumed.restore(persisted)
+		and _planetary_row(resumed, system) == moving and resumed.market.snapshot() == flight.market.snapshot(),
+		"Mid-leg cold load retains location, active cargo, its prior debit and the same timed job"):
+		return
+	_test_planetary_radio(persisted, contact, moving)
+	var invalid := persisted.duplicate(true)
+	invalid.freight.planetary[str(system)].ship.amount = NpcFreight.CAPACITY + 1
+	var intact := resumed.snapshot()
+	_expect(not resumed.restore(invalid) and resumed.snapshot() == intact,
+		"An oversized forged planetary manifest cannot replace the live warehouse ledger")
+	var arrived := _planetary_transition(flight, system, true)
+	var cold_arrival := _planetary_transition(resumed, system, true)
+	if not _expect(not arrived.is_empty() and arrived == cold_arrival
+		and resumed.market.snapshot() == flight.market.snapshot() and resumed.freight.snapshot() == flight.freight.snapshot(),
+		"Reloaded and uninterrupted flights both unload exactly once at the surface market"):
+		return
+	var inbound := _planetary_transition(resumed, system, false)
+	if not _expect(not inbound.is_empty() and inbound.origin == ground and inbound.destination == orbital
+		and inbound.good != outbound.good and inbound.id == outbound.id,
+		"The same physical shuttle loads a distinct standard commodity from the surface for the return leg"):
+		return
+	if _planetary_transition(resumed, system, true).is_empty():
+		return
+	await _test_planetary_exchange(resumed, system, orbital, ground)
+	_test_remote_planetary_freight(resumed, system)
+
+
+func _planetary_transition(flight: Flight, system: int, unloading: bool) -> Dictionary:
+	var phase := _planetary_row(flight, system)
+	if not _expect(not phase.is_empty() and phase.in_transit == unloading,
+		"The shuttle has the expected phase before a scheduled warehouse movement"):
+		return {}
+	var eta := float(phase.arrival_eta if unloading else phase.departure_eta)
+	if eta > 0.08:
+		_tick(flight, eta - 0.08)
+	var previous := _planetary_row(flight, system)
+	var origin: int = previous.origin
+	var destination: int = previous.destination
+	var good: String = previous.good
+	var source := flight.market.stock(origin, good)
+	var sink := flight.market.stock(destination, good)
+	var supply_tick := floori(flight.orbit_time / Economy.SUPPLY_INTERVAL)
+	_tick(flight, float(previous.arrival_eta if unloading else previous.departure_eta) + 0.03)
+	var next := _planetary_row(flight, system)
+	if not _expect(floori(flight.orbit_time / Economy.SUPPLY_INTERVAL) == supply_tick and not next.is_empty()
+		and next.in_transit != unloading and next.id == previous.id,
+		"Isolate one real cargo event from independent market replenishment"):
+		return {}
+	if unloading:
+		if not _expect(next.origin == destination and next.destination == origin and next.last_good == good
+			and next.last_port == destination and next.last_delivered == previous.amount and next.amount == 0
+			and flight.market.stock(origin, good) == source and flight.market.stock(destination, good) == sink + int(previous.amount),
+			"Exactly the loaded commodity reaches the destination, without a second source debit"):
+			return {}
+	elif not _expect(next.origin == origin and next.destination == destination and next.good == good
+		and next.amount > 0 and source - int(next.amount) == flight.market.stock(origin, good)
+		and sink == flight.market.stock(destination, good),
+		"Each actual departure loads from its origin inventory while the destination waits"):
+		return {}
+	return next
+
+
+func _test_planetary_radio(checkpoint: Dictionary, contact: Dictionary, route: Dictionary) -> void:
+	var observer := Flight.new()
+	if not _expect(observer.restore(checkpoint), "Prepare a second observer for the live radio channel"):
+		return
+	observer.position = contact.position + Vector3.UP * 40.0
+	observer.velocity = contact.velocity
+	var port: int = route.destination
+	_expect(observer.comms_action("report", str(contact.id)) and observer.target_name(port) in observer.status_message
+		and Economy.good_name(str(route.good)) in observer.status_message and str(route.amount) in observer.status_message
+		and observer.comms_action("route", str(contact.id)) and observer.target == port,
+		"The freighter's radio replies with actual cargo and sets its real destination")
+
+
+func _test_planetary_exchange(flight: Flight, system: int, orbital: int, ground: int) -> void:
+	if not _expect(flight.select_target(orbital), "Select the real orbital berth serving the planetary freight shuttle"):
+		return
+	flight.set_autopilot(true)
+	if not _expect(_advance_freight_flight(flight, func() -> bool: return flight.docked == orbital, 165.0),
+		"Dock physically at an endpoint to open its actual exchange"):
+		return
+	var service := _planetary_row(flight, system)
+	var duration := float(service.arrival_eta) * 0.4
+	_tick(flight, duration)
+	service = _planetary_row(flight, system)
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1280, 720)
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var scene := OrbitRelay.instantiate()
+	viewport.add_child(scene)
+	scene.set_process(false)
+	scene.set_physics_process(false)
+	scene.flight = flight
+	scene._update_display(0.0)
+	await process_frame
+	_tap(viewport, scene._hud._actions["market"], "Open the real orbital station's exchange")
+	await process_frame
+	_tap(viewport, scene._market._freight_tab, "Read the planetary route on the exchange's supply page")
+	await process_frame
+	var displayed := false
+	for row: Dictionary in scene._market._freight_rows:
+		var endpoints: bool = flight.target_name(orbital) in row.route.text and flight.target_name(ground) in row.route.text
+		if row.panel.is_visible_in_tree() and endpoints:
+			var progress_visible: bool = row.progress.visible == bool(service.in_transit)
+			var progress_matches := absf(row.progress.value - float(service.progress)) <= maxf(row.progress.step * 0.51, 0.001)
+			displayed = progress_visible and progress_matches
+	_expect(displayed, "The exchange card names both actual routes and shows the same activity and progress as the shuttle")
+	viewport.queue_free()
+	await process_frame
+
+
+func _test_remote_planetary_freight(flight: Flight, system: int) -> void:
+	if not _expect(Fixture.depart(flight) and _paid_freight_jump(flight, HOME, Catalog.star_for(system)),
+		"Leave the tested system through an ordinary jump after docking"):
+		return
+	var service := _planetary_row(flight, system)
+	if not _expect(flight.system_id == HOME and not service.is_empty()
+		and flight.freight.planetary_active(system) and _freight_contact(flight, str(service.id)).is_empty(),
+		"The known planetary freight ledger survives leaving its system while its contact is local to its own sky"):
+		return
+	var resume := _json(flight.snapshot())
+	var eta := float(service.arrival_eta if service.in_transit else service.departure_eta)
+	_tick(flight, eta + 0.15)
+	var after := _planetary_row(flight, system)
+	_expect(not after.is_empty() and after.in_transit != service.in_transit
+		and flight.freight.snapshot().planetary[str(system)].ship.step == int(resume.freight.planetary[str(system)].ship.step) + 1,
+		"The remote shuttle continues through a physical event while the pilot is in Home")
+
+
+func _planetary_row(flight: Flight, system: int) -> Dictionary:
+	for row: Dictionary in flight.freight.services(system, flight.orbit_time):
+		if row.get("planetary", false):
+			return row
+	return {}
+
+
+func _freight_contact(flight: Flight, id: String) -> Dictionary:
+	for contact: Dictionary in flight.traffic_contacts():
+		if contact.id == id:
+			return contact
+	return {}
+
+
+func _paid_freight_jump(flight: Flight, destination: int, reference: int) -> bool:
+	if not flight.plan_jump(destination):
+		return false
+	var outward := flight.target_position(reference).direction_to(flight.position)
+	flight.yaw = atan2(-outward.x, -outward.z)
+	flight.pitch = asin(outward.y)
+	flight.change_throttle(0.18)
+	if not _advance_freight_flight(flight, func() -> bool: return flight.jump_status(destination).ok, 24.0):
+		return false
+	var reserve := flight.ship.active_jump_fuel()
+	var fare := flight.jump_tariff(flight.system_id, destination)
+	if not flight.start_jump() or not _advance_freight_flight(flight, func() -> bool: return flight.system_id == destination, 8.0):
+		return false
+	flight.change_throttle(-1.0)
+	return is_equal_approx(flight.ship.active_jump_fuel(), reserve - fare)
+
+
+func _advance_freight_flight(flight: Flight, complete: Callable, seconds: float) -> bool:
+	for _frame in range(ceili(seconds / Fixture.STEP)):
+		if complete.call():
+			return true
+		_tick(flight, Fixture.STEP)
+	return complete.call()
 
 
 func _set_stock(flight: Flight, port: int, good: String, amount: int) -> void:

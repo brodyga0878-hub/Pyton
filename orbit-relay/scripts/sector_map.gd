@@ -453,6 +453,8 @@ func open(sim: RefCounted) -> void:
 	_chart.active_site = planned if targets.has(planned) else int(sim.target)
 	if not targets.has(_chart.active_site):
 		_chart.active_site = targets[0] if not targets.is_empty() else -1
+	_chart.freight_contact = ""
+	_chart.freight_peer = -1
 	show()
 	_select_site(_chart.active_site)
 	if _chart.forecast_visible:
@@ -556,6 +558,8 @@ func _select_site(id: int) -> void:
 		_survey_scroll.scroll_vertical = 0
 	_candidate = id
 	_chart.selected_site = id
+	_chart.freight_contact = ""
+	_chart.freight_peer = -1
 	_chart.orbit = Orbit.orbit_points(id, float(_flight.orbit_time))
 	_chart.orbit_caption = ""
 	if not _chart.orbit.is_empty():
@@ -566,7 +570,6 @@ func _select_site(id: int) -> void:
 			orbital_velocity -= _flight.target_velocity(parent)
 			reference = "Вокруг «%s»" % Sector.site(parent).name
 		_chart.orbit_caption = "%s · %s м/с" % [reference, ("%.1f" % orbital_velocity.length()).replace(".", ",")]
-	_chart.queue_redraw()
 	for key: int in _site_buttons:
 		_site_buttons[key].set_pressed_no_signal(key == id)
 	var entry = Sector.site(id)
@@ -597,6 +600,20 @@ func _select_site(id: int) -> void:
 			prices.append(price)
 		prices.append(Sector.refuel_price(id))
 		_detail.text += "\nРуда %d · кристаллы %d · лёд %d кр.\nТопливо %d кр./ед." % prices
+		if procedural:
+			for route: Dictionary in _flight.freight_status(id):
+				if not route.get("planetary", false):
+					continue
+				var incoming := int(route.destination) == id
+				var peer := int(route.origin) if incoming else int(route.destination)
+				if not _chart.centers.has(peer):
+					continue
+				_chart.freight_contact = str(route.id)
+				_chart.freight_peer = peer
+				var wait := float(route.arrival_eta) if route.in_transit else float(route.departure_eta)
+				_detail.text += "\nШаттл %s «%s» · %s через %s" % ["←" if incoming else "→",
+					Sector.site(peer).name, "прибытие" if route.in_transit else "вылет", _duration_label(ceilf(wait))]
+				break
 	elif entry.kind == "star":
 		_detail.text += "\nСбор в %d–%d м от центра\nСкорость до %d м/с" % [Sector.SCOOP_INNER, Sector.SCOOP_OUTER, Sector.SCOOP_SPEED]
 	elif Sector.is_gas_giant(id):
@@ -616,6 +633,7 @@ func _select_site(id: int) -> void:
 				_detail.text += "\nТолщина атмосферы · %d м" % roundi(float(atmosphere.height))
 				_detail.text += "\nОтн. плотность у поверхности · %s" % ("%.2f" % float(atmosphere.density)).replace(".", ",")
 	_select_button.disabled = here
+	_chart.queue_redraw()
 	if _rendezvous_panel.visible:
 		_refresh_rendezvous()
 	elif _survey_panel.visible:
@@ -1182,6 +1200,8 @@ class SectorChart extends Control:
 	var traffic: Array[Dictionary] = []
 	var order_convoy := ""
 	var order_color := MINT
+	var freight_contact := ""
+	var freight_peer := -1
 
 	func _ready() -> void:
 		clip_contents = true
@@ -1213,7 +1233,7 @@ class SectorChart extends Control:
 			if rendezvous.eta >= 0.0:
 				positions.append(rendezvous.predicted)
 		for contact: Dictionary in traffic:
-			if side or contact.role in ["signal", "worksite"]:
+			if side or contact.role in ["signal", "worksite"] or (not freight_contact.is_empty() and contact.get("id", "") == freight_contact):
 				positions.append(contact.position)
 			if contact.role == "convoy":
 				positions.append(contact.route_start)
@@ -1349,6 +1369,8 @@ class SectorChart extends Control:
 			var swatch := legend.position + Vector2(6, 12)
 			draw_line(swatch, swatch + Vector2(20, 0), ORBIT_COLOR, 1.7, true)
 			draw_string(font, legend.position + Vector2(32, 17), orbit_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MUTED)
+		if centers.has(selected_site) and centers.has(freight_peer):
+			_draw_course(_project(centers[selected_site], plot, bounds), _project(centers[freight_peer], plot, bounds), Color(MINT, 0.48), 1.35)
 		_draw_traffic(font, plot, bounds, ship, label_boxes)
 		for center: Vector3 in centers.values():
 			var point := _project(center, plot, bounds)
@@ -1401,12 +1423,11 @@ class SectorChart extends Control:
 			else:
 				draw_colored_polygon(PackedVector2Array([marker + Vector2(-8, 3), marker + Vector2(-3, -8), marker + Vector2(7, -3), marker + Vector2(6, 7)]), tint)
 			_draw_site_label(font, str(entry.name), marker, label_boxes)
-		if not order_convoy.is_empty():
-			for contact: Dictionary in traffic:
-				if contact.get("id", "") == order_convoy:
-					var point := _project(contact.position, plot, bounds)
-					_draw_site_label(font, str(contact.name), point, label_boxes)
-					break
+		for contact: Dictionary in traffic:
+			var contact_id := str(contact.get("id", ""))
+			if not contact_id.is_empty() and (contact_id == order_convoy or contact_id == freight_contact):
+				var point := _project(contact.position, plot, bounds)
+				_draw_site_label(font, str(contact.name), point, label_boxes)
 		_draw_ship(ship)
 
 	func _draw_orbit(points: PackedVector3Array, plot: Rect2, bounds: Rect2, color: Color, width: float) -> void:
@@ -1516,6 +1537,8 @@ class SectorChart extends Control:
 					draw_arc(point, 13.0, 0.0, TAU, 24, order_color, 1.7, true)
 				else:
 					_draw_course(point, arrival, Color("ffd08191"), 1.3)
+			if not freight_contact.is_empty() and contact.get("id", "") == freight_contact:
+				draw_arc(point, 11.0, 0.0, TAU, 24, MINT, 1.5, true)
 			_draw_contact(point, contact.role)
 			if not visible_roles.has(contact.role):
 				visible_roles.append(contact.role)

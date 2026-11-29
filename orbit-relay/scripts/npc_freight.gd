@@ -12,6 +12,20 @@ const FRONTIER_DEPARTURE := 28.0
 const TRANSIT_SECONDS := 50.0
 const LAYOVER_SECONDS := 16.0
 const LEG_SECONDS := TRANSIT_SECONDS + LAYOVER_SECONDS
+const PLANETARY_TRANSIT_SECONDS := 110.0
+const PLANETARY_LAYOVER_SECONDS := 25.0
+const PLANETARY_LEG_SECONDS := PLANETARY_TRANSIT_SECONDS + PLANETARY_LAYOVER_SECONDS
+const PLANETARY_NAME := "Планетарный грузовой шаттл"
+# Orbital supplies go down on the first leg. Products of the surface port
+# go up on the second, so a route cannot continuously move the same stock back.
+const PLANETARY_GOODS := {
+	"mining": ["robotics", "ore"],
+	"industry": ["alloys", "circuits"],
+	"food": ["ice", "rations"],
+	"research": ["computers", "optics"],
+	"transit": ["power_cells", "hydrogen"],
+	"recycling": ["machinery", "polymers"],
+}
 const LOCAL_TRANSIT_SECONDS := 12.0
 const TRACE_RESIDUAL_SECONDS := 26.0
 const CAPACITY := 8
@@ -34,6 +48,8 @@ var _frontier_epochs: Array[float] = [-1.0, -1.0]
 var _ships: Array[Dictionary] = []
 var _next_ship := -1
 var _next_epoch := INF
+var _planetary: Dictionary[int, Dictionary] = {}
+var _next_planetary_epoch := INF
 
 
 func _init() -> void:
@@ -46,6 +62,8 @@ func reset(epoch := 0.0) -> void:
 	_seed_epoch = epoch
 	_frontier_epochs.fill(-1.0)
 	_ships.clear()
+	_planetary.clear()
+	_next_planetary_epoch = INF
 	for index in range(ROUTES.size()):
 		_ships.append(_empty_ship(index))
 	_refresh_schedule()
@@ -71,8 +89,35 @@ func frontier_active(system: int) -> bool:
 	return slot >= 0 and _frontier_epochs[slot] >= 0.0
 
 
+func activate_planetary(system: int, epoch: float) -> bool:
+	if not _valid_epoch(epoch) or epoch < _seed_epoch:
+		return false
+	if planetary_active(system):
+		return true
+	var route := _planetary_route(system)
+	if route.is_empty():
+		return false
+	var id := _planetary_id(system)
+	var ship := {"id": id, "step": 0, "good": "", "amount": 0, "last_good": "", "last_delivered": 0}
+	_planetary[system] = {"seed_epoch": epoch, "route": route, "ship": ship}
+	_next_planetary_epoch = minf(_next_planetary_epoch, _planetary_event_time(system, 0, epoch))
+	return true
+
+
+func planetary_active(system: int) -> bool:
+	return _planetary.has(system)
+
+
+func has_planetary_routes() -> bool:
+	return not _planetary.is_empty()
+
+
 func advance(market: RefCounted, previous_epoch: float, next_epoch: float) -> void:
-	if next_epoch <= previous_epoch or next_epoch < _next_epoch or not _valid_epoch(previous_epoch) or not _valid_epoch(next_epoch):
+	if next_epoch <= previous_epoch or not _valid_epoch(previous_epoch) or not _valid_epoch(next_epoch):
+		return
+	if next_epoch >= _next_planetary_epoch:
+		_advance_planetary(market, previous_epoch, next_epoch)
+	if next_epoch < _next_epoch:
 		return
 	var roundtrip_slack := _clock_tolerance(previous_epoch)
 	if previous_epoch - _next_epoch > roundtrip_slack:
@@ -84,13 +129,17 @@ func advance(market: RefCounted, previous_epoch: float, next_epoch: float) -> vo
 			# No leg can change stock or cargo until the player trades again.
 			_skip_without_trade(next_epoch)
 			return
-		_trade_event(_next_ship, market)
+		_trade_route(_ships[_next_ship], ROUTES[_next_ship], market)
 		_refresh_schedule()
 
 
 func services(system: int, epoch: float) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	if system < 0 or system >= Catalog.SYSTEM_COUNT or not _valid_epoch(epoch):
+	if system < 0 or not _valid_epoch(epoch):
+		return result
+	if system >= Catalog.SYSTEM_COUNT:
+		if planetary_active(system) and epoch >= float(_planetary[system].seed_epoch):
+			result.append(_planetary_service(system, epoch))
 		return result
 	if system < Catalog.CORE_SYSTEM_COUNT:
 		for slot in range(TRADER_NAMES.size()):
@@ -141,6 +190,8 @@ func status_for(port: int, epoch: float) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if not _valid_epoch(epoch):
 		return result
+	if Catalog.is_procedural_port(port):
+		return services(Catalog.system_of_site(port), epoch)
 	for index in range(_ships.size()):
 		if _active(index) and epoch >= _route_seed(index) and port in ROUTES[index].ports:
 			result.append(_service_for(index, epoch))
@@ -148,11 +199,23 @@ func status_for(port: int, epoch: float) -> Array[Dictionary]:
 
 
 func snapshot() -> Dictionary:
-	return {"seed_epoch": _seed_epoch, "ships": _ships.duplicate(true), "frontier_epochs": _frontier_epochs.duplicate()}
+	var saved := {"seed_epoch": _seed_epoch, "ships": _ships.duplicate(true), "frontier_epochs": _frontier_epochs.duplicate()}
+	if has_planetary_routes():
+		var planetary := {}
+		for system: int in _planetary:
+			var shuttle := _planetary[system]
+			planetary[str(system)] = {"seed_epoch": shuttle.seed_epoch, "ship": shuttle.ship.duplicate()}
+		saved["planetary"] = planetary
+	return saved
 
 
-func restore(raw: Variant, epoch: float, legacy_frontier := false) -> bool:
-	if not _valid_epoch(epoch) or not raw is Dictionary or raw.size() != (2 if legacy_frontier else 3):
+func restore(raw: Variant, epoch: float, legacy_frontier := false,
+		legacy_planetary := false, known_planetary := Callable()) -> bool:
+	var include_planetary: bool = raw is Dictionary and raw.has("planetary")
+	if include_planetary and (legacy_frontier or legacy_planetary):
+		return false
+	var field_count := (2 if legacy_frontier else 3) + int(include_planetary)
+	if not _valid_epoch(epoch) or not raw is Dictionary or raw.size() != field_count:
 		return false
 	var seed: Variant = raw.get("seed_epoch")
 	var records: Variant = raw.get("ships")
@@ -180,7 +243,7 @@ func restore(raw: Variant, epoch: float, legacy_frontier := false) -> bool:
 		var step := _restored_step(index, epoch, route_seed, record)
 		if step < 0:
 			return false
-		if not _valid_ship(index, step, record):
+		if not _valid_ship_record(_id(index), ROUTES[index].goods, step, record):
 			return false
 		restored.append({
 			"id": _id(index), "step": step, "good": str(record.good), "amount": int(record.amount),
@@ -188,10 +251,39 @@ func restore(raw: Variant, epoch: float, legacy_frontier := false) -> bool:
 		})
 	for index in range(restored.size(), ROUTES.size()):
 		restored.append(_empty_ship(index))
+	var encoded_planetary: Variant = raw.get("planetary") if include_planetary else {}
+	if not encoded_planetary is Dictionary or encoded_planetary.size() > Catalog.StreamedGalaxy.PORT_COUNT:
+		return false
+	if not encoded_planetary.is_empty() and not known_planetary.is_valid():
+		return false
+	var restored_planetary: Dictionary[int, Dictionary] = {}
+	for key: Variant in encoded_planetary:
+		if not key is String or not key.is_valid_int() or key != str(int(key)):
+			return false
+		var system := int(key)
+		var route := _planetary_route(system)
+		if route.is_empty() or not known_planetary.call(system):
+			return false
+		var encoded: Variant = encoded_planetary[key]
+		if not encoded is Dictionary or encoded.size() != 2:
+			return false
+		var route_seed: Variant = encoded.get("seed_epoch")
+		if not _valid_epoch(route_seed) or route_seed < seed or route_seed > epoch:
+			return false
+		var record: Variant = encoded.get("ship")
+		var step := _restored_step(system, epoch, float(route_seed), record, true)
+		if step < 0 or not _valid_ship_record(_planetary_id(system), route.goods, step, record):
+			return false
+		restored_planetary[system] = {"seed_epoch": float(route_seed), "route": route, "ship": {
+			"id": _planetary_id(system), "step": step, "good": str(record.good), "amount": int(record.amount),
+			"last_good": str(record.last_good), "last_delivered": int(record.last_delivered),
+		}}
 	_seed_epoch = float(seed)
 	_frontier_epochs = frontier_epochs
 	_ships = restored
+	_planetary = restored_planetary
 	_refresh_schedule()
+	_refresh_planetary_schedule()
 	return true
 
 
@@ -231,6 +323,34 @@ func _service_for(index: int, epoch: float) -> Dictionary:
 	return service
 
 
+func _planetary_service(system: int, epoch: float) -> Dictionary:
+	var shuttle := _planetary[system]
+	var ship: Dictionary = shuttle.ship
+	var route: Dictionary = shuttle.route
+	var step: int = ship.step
+	var leg := _leg_index(step)
+	var direction := leg % 2
+	var origin: int = route.ports[direction]
+	var destination: int = route.ports[1 - direction]
+	var in_transit := step % 2 == 1
+	var remaining := maxf(0.0, _planetary_event_time(system, step, shuttle.seed_epoch) - epoch)
+	var seconds := clampf(PLANETARY_TRANSIT_SECONDS - remaining, 0.0, PLANETARY_TRANSIT_SECONDS) if in_transit else 0.0
+	var fraction := seconds / PLANETARY_TRANSIT_SECONDS
+	return {
+		"id": ship.id, "name": PLANETARY_NAME, "system": system, "slot": 0,
+		"origin": origin, "destination": destination, "in_transit": in_transit,
+		"progress": smoothstep(0.0, 1.0, fraction),
+		"speed_fraction": 6.0 * fraction * (1.0 - fraction) / PLANETARY_TRANSIT_SECONDS,
+		"departure_eta": 0.0 if in_transit else remaining,
+		"arrival_eta": remaining if in_transit else remaining + PLANETARY_TRANSIT_SECONDS,
+		"good": ship.good if ship.amount > 0 else route.goods[direction], "amount": ship.amount,
+		"last_port": origin if leg > 0 else -1, "last_good": ship.last_good, "last_delivered": ship.last_delivered,
+		"interstellar": false, "planetary": true, "visual_phase": "transit" if in_transit else "waiting",
+		"local_port": -1 if in_transit else origin, "local_progress": 0.0, "local_speed_fraction": 0.0,
+		"elapsed_seconds": seconds, "transit_seconds": PLANETARY_TRANSIT_SECONDS, "layover_seconds": PLANETARY_LAYOVER_SECONDS,
+	}
+
+
 static func _place_shuttle(service: Dictionary, seconds: float) -> void:
 	if not service.in_transit:
 		return
@@ -250,9 +370,7 @@ static func _place_shuttle(service: Dictionary, seconds: float) -> void:
 	service.local_speed_fraction = -speed if arriving else speed
 
 
-func _trade_event(index: int, market: RefCounted) -> void:
-	var ship := _ships[index]
-	var route: Dictionary = ROUTES[index]
+static func _trade_route(ship: Dictionary, route: Dictionary, market: RefCounted) -> void:
 	var step: int = ship.step
 	var direction := _leg_index(step) % 2
 	var origin: int = route.ports[direction]
@@ -279,18 +397,20 @@ func _trade_event(index: int, market: RefCounted) -> void:
 
 func _can_trade(market: RefCounted) -> bool:
 	for index in range(_ships.size()):
-		if not _active(index):
-			continue
-		var ship := _ships[index]
-		var route: Dictionary = ROUTES[index]
-		for direction in range(2):
-			var origin: int = route.ports[direction]
-			var destination: int = route.ports[1 - direction]
-			if ship.amount > 0:
-				if _free_space(market, destination, ship.good) > 0:
-					return true
-			elif _pickup_size(market, origin, destination, route.goods[direction]) > 0:
+		if _active(index) and _route_can_trade(_ships[index], ROUTES[index], market):
+			return true
+	return false
+
+
+static func _route_can_trade(ship: Dictionary, route: Dictionary, market: RefCounted) -> bool:
+	for direction in range(2):
+		var origin: int = route.ports[direction]
+		var destination: int = route.ports[1 - direction]
+		if ship.amount > 0:
+			if _free_space(market, destination, ship.good) > 0:
 				return true
+		elif _pickup_size(market, origin, destination, route.goods[direction]) > 0:
+			return true
 	return false
 
 
@@ -298,15 +418,49 @@ func _skip_without_trade(epoch: float) -> void:
 	for index in range(_ships.size()):
 		if not _active(index):
 			continue
-		var ship := _ships[index]
 		var step := _steps_through(index, epoch, _route_seed(index))
-		if step <= int(ship.step):
-			continue
-		if _leg_index(step) > _leg_index(ship.step):
-			ship.last_good = ship.good
-			ship.last_delivered = 0
-		ship.step = step
+		_skip_ship_without_trade(_ships[index], step)
 	_refresh_schedule()
+
+
+static func _skip_ship_without_trade(ship: Dictionary, step: int) -> void:
+	if step <= int(ship.step):
+		return
+	if _leg_index(step) > _leg_index(ship.step):
+		ship.last_good = ship.good
+		ship.last_delivered = 0
+	ship.step = step
+
+
+func _advance_planetary(market: RefCounted, previous_epoch: float, next_epoch: float) -> void:
+	var roundtrip_slack := _clock_tolerance(previous_epoch)
+	var long_advance := next_epoch - previous_epoch >= PLANETARY_LEG_SECONDS * 4.0
+	_next_planetary_epoch = INF
+	for system: int in _planetary:
+		var shuttle := _planetary[system]
+		var seed: float = shuttle.seed_epoch
+		var ship: Dictionary = shuttle.ship
+		var route: Dictionary = shuttle.route
+		var due := _planetary_event_time(system, ship.step, seed)
+		if previous_epoch - due > roundtrip_slack:
+			_skip_ship_without_trade(ship, _planetary_steps_through(system, previous_epoch - roundtrip_slack, seed))
+			due = _planetary_event_time(system, ship.step, seed)
+		while due <= next_epoch:
+			if long_advance and not _route_can_trade(ship, route, market):
+				_skip_ship_without_trade(ship, _planetary_steps_through(system, next_epoch, seed))
+				due = _planetary_event_time(system, ship.step, seed)
+				break
+			_trade_route(ship, route, market)
+			due = _planetary_event_time(system, ship.step, seed)
+		_next_planetary_epoch = minf(_next_planetary_epoch, due)
+
+
+func _refresh_planetary_schedule() -> void:
+	_next_planetary_epoch = INF
+	for system: int in _planetary:
+		var shuttle := _planetary[system]
+		var due := _planetary_event_time(system, shuttle.ship.step, shuttle.seed_epoch)
+		_next_planetary_epoch = minf(_next_planetary_epoch, due)
 
 
 func _refresh_schedule() -> void:
@@ -330,16 +484,23 @@ func _route_seed(index: int) -> float:
 
 
 static func _steps_through(index: int, epoch: float, seed: float) -> int:
-	var first := _event_time(index, 0, seed)
+	return _scheduled_steps_through(epoch, _event_time(index, 0, seed), LEG_SECONDS, TRANSIT_SECONDS)
+
+
+static func _planetary_steps_through(system: int, epoch: float, seed: float) -> int:
+	return _scheduled_steps_through(epoch, _planetary_event_time(system, 0, seed), PLANETARY_LEG_SECONDS, PLANETARY_TRANSIT_SECONDS)
+
+
+static func _scheduled_steps_through(epoch: float, first: float, period: float, transit: float) -> int:
 	if epoch < first:
 		return 0
-	var departure_step := floori((epoch - first) / LEG_SECONDS) * 2
+	var leg := floori((epoch - first) / period)
 	# Verify the estimated boundary against the same timestamp used by advance().
-	if _event_time(index, departure_step, seed) > epoch:
-		departure_step -= 2
-	elif _event_time(index, departure_step + 2, seed) <= epoch:
-		departure_step += 2
-	return departure_step + (2 if _event_time(index, departure_step + 1, seed) <= epoch else 1)
+	if first + leg * period > epoch:
+		leg -= 1
+	elif first + (leg + 1) * period <= epoch:
+		leg += 1
+	return leg * 2 + (2 if first + leg * period + transit <= epoch else 1)
 
 
 static func _event_time(index: int, step: int, seed: float) -> float:
@@ -347,16 +508,38 @@ static func _event_time(index: int, step: int, seed: float) -> float:
 	return seed + first + _leg_index(step) * LEG_SECONDS + (TRANSIT_SECONDS if step % 2 == 1 else 0.0)
 
 
-static func _restored_step(index: int, epoch: float, seed: float, record: Variant) -> int:
+static func _planetary_event_time(system: int, step: int, seed: float) -> float:
+	var first := 24.0 + float(system % 16)
+	return seed + first + _leg_index(step) * PLANETARY_LEG_SECONDS + (PLANETARY_TRANSIT_SECONDS if step % 2 == 1 else 0.0)
+
+
+static func _planetary_route(system: int) -> Dictionary:
+	if not Catalog.is_extended_system(system):
+		return {}
+	var ports := Catalog.ports_for(system)
+	if ports.size() != 2 or not Catalog.is_streamed_port(ports[0]) or not Catalog.is_streamed_surface_port(ports[1]):
+		return {}
+	var goods: Array = PLANETARY_GOODS.get(Catalog.site(ports[1]).specialty, [])
+	return {} if goods.is_empty() else {"ports": ports, "goods": goods}
+
+
+static func _planetary_id(system: int) -> String:
+	return "planetary-freighter-%d" % system
+
+
+static func _restored_step(index: int, epoch: float, seed: float, record: Variant, planetary := false) -> int:
 	var saved: Variant = record.get("step") if record is Dictionary else null
 	if not (saved is int or saved is float):
 		return -1
-	var expected := _steps_through(index, epoch, seed) if seed >= 0.0 else 0
+	var expected := 0
+	if seed >= 0.0:
+		expected = _planetary_steps_through(index, epoch, seed) if planetary else _steps_through(index, epoch, seed)
 	if saved == expected:
 		return expected
 	if seed < 0.0 or saved < 0 or (saved != expected - 1 and saved != expected + 1):
 		return -1
-	var boundary := _event_time(index, mini(int(saved), expected), seed)
+	var step := mini(int(saved), expected)
+	var boundary := _planetary_event_time(index, step, seed) if planetary else _event_time(index, step, seed)
 	# The stock update follows the event that actually ran, even if JSON rounded the clock.
 	return int(saved) if absf(epoch - boundary) <= _clock_tolerance(epoch) else -1
 
@@ -396,8 +579,8 @@ static func _valid_count(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and value >= 0 and value <= CAPACITY and value == floorf(float(value))
 
 
-static func _valid_ship(index: int, step: int, raw: Variant) -> bool:
-	if not raw is Dictionary or raw.size() != SHIP_FIELDS.size() or raw.get("id") != _id(index):
+static func _valid_ship_record(id: String, goods: Array, step: int, raw: Variant) -> bool:
+	if not raw is Dictionary or raw.size() != SHIP_FIELDS.size() or raw.get("id") != id:
 		return false
 	if not (raw.get("step") is int or raw.get("step") is float) or raw.step != step:
 		return false
@@ -405,7 +588,6 @@ static func _valid_ship(index: int, step: int, raw: Variant) -> bool:
 		return false
 	if not raw.get("good") is String or not raw.get("last_good") is String:
 		return false
-	var goods: Array = ROUTES[index].goods
 	if (raw.amount == 0) != raw.good.is_empty() or (not raw.good.is_empty() and raw.good not in goods):
 		return false
 	if (raw.last_good.is_empty() and raw.last_delivered > 0) or (not raw.last_good.is_empty() and raw.last_good not in goods):

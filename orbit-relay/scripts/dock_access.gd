@@ -114,6 +114,9 @@ func restore(raw: Variant, now: float, port_limit := Catalog.SITE_ID_LIMIT) -> b
 static func _departure_and_arrival_wait(site: int, traffic: Array[Dictionary]) -> float:
 	var wait := HEADING_SECONDS
 	for contact in traffic:
+		# Planetary shuttles transfer cargo outside the shared hatch corridor.
+		if contact.get("planetary", false):
+			continue
 		if contact.get("in_transit", false):
 			var eta: Variant = contact.get("arrival_eta")
 			if contact.get("destination", -1) == site and _number_in_range(eta, 0.0, TRAFFIC_LOOKAHEAD):

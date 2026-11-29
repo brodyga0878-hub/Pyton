@@ -4,6 +4,7 @@ extends RefCounted
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
 const Freight = preload("res://scripts/npc_freight.gd")
+const ProceduralLane := preload("res://scripts/procedural_freight_lane.gd")
 const CONVOY_NAMES := ["Конвой Маяков", "Конвой Лиги"]
 const TRADE_PERIOD := 106.0
 const PATROL_PERIOD := 54.0
@@ -26,7 +27,7 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 				result.append(contact)
 		else:
 			has_local_service = true
-			result.append(_freighter_contact(sim, service))
+			result.append(_planetary_contact(sim, service) if service.get("planetary", false) else _freighter_contact(sim, service))
 	if not has_local_service and ports.size() == 1:
 		# The original colony loiterer remains separate from visiting interstellar
 		# freighters, including when they disappear from the local frame to jump.
@@ -51,6 +52,15 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 	for convoy: Dictionary in sim.factions.active_convoys(sim.system_id):
 		result.append(_convoy_contact(sim, first, convoy))
 	return result
+
+
+static func _planetary_contact(sim: RefCounted, service: Dictionary) -> Dictionary:
+	var sample := ProceduralLane.sample(service, float(sim.orbit_time))
+	return {
+		"id": str(service.id), "name": str(service.name), "role": "trader",
+		"position": sample.position, "velocity": sample.velocity, "forward": sample.forward, "hull": 100.0,
+		"freight": service.duplicate(true),
+	}
 
 
 static func _freighter_contact(sim: RefCounted, service: Dictionary) -> Dictionary:

@@ -127,6 +127,12 @@ func _test_freight_wait() -> void:
 		and is_equal_approx(arrivals[0].arrival_eta, 4.0) and arrival.dock_clearance_action()
 		and is_equal_approx(arrival.dock_access_status(ALTERNATE_PORT).wait, 4.0 + Access.TRAFFIC_BUFFER + Access.OPENING_SECONDS),
 		"An actual arriving freighter also keeps the hatch reserved until its berth clears")
+	var exterior: Dictionary = arrivals[0].duplicate()
+	exterior["planetary"] = true
+	var access := Access.new()
+	_expect(access.request(ALTERNATE_PORT, arrival.orbit_time, [exterior])
+		and is_equal_approx(access.status(ALTERNATE_PORT, arrival.orbit_time).wait, normal),
+		"A shuttle transferring cargo outside the hatch does not reserve the player's passage")
 
 
 func _test_expiry_and_retarget() -> void:

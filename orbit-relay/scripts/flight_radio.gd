@@ -2,6 +2,7 @@ extends RefCounted
 ## Radio responses use actual local contacts and the authority with an open case.
 
 const Law := preload("res://scripts/law_network.gd")
+const Economy := preload("res://scripts/port_economy.gd")
 const EMERGENCY_FUEL := 6.0
 const TRANSFER_RANGE := 260.0
 
@@ -26,7 +27,7 @@ static func status(sim: RefCounted, network: RefCounted, id: String, receipt: St
 	elif not id.is_empty():
 		detail = "Выбранный контакт вне зоны связи."
 	var radio: bool = not selected.is_empty() and sim.jump_seconds_left <= 0.0
-	var port := _route_port(sim)
+	var port := _route_port(sim, selected)
 	commands.append(_command("report", "Запросить данные", radio, "Выберите корабль в пределах 1,8 км."))
 	commands.append(_command("route", "Маршрут к порту", radio and not selected.get("hostile", false) and port >= 0,
 		"Нужны дружественный корабль в зоне связи и действующий порт."))
@@ -89,10 +90,14 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 			var contact := _contact(sim, id)
 			var motion: Vector3 = contact.velocity
 			var reply := "Принимаю только опознавательные запросы." if contact.get("hostile", false) else "Могу передать координаты порта."
+			var shipment: Dictionary = contact.get("freight", {})
+			if shipment.get("planetary", false):
+				var cargo := "%s · %d ед." % [Economy.good_name(shipment.good), shipment.amount] if shipment.amount > 0 else "Трюм пуст."
+				reply = "Пункт назначения «%s». %s" % [sim.target_name(int(shipment.destination)), cargo]
 			return _response("comms_report", "«%s». Скорость %.0f м/с, корпус %.0f%%. %s" % [
 				contact.name, motion.length(), float(contact.get("hull", 100.0)), reply])
 		"route":
-			var port := _route_port(sim)
+			var port := _route_port(sim, _contact(sim, id))
 			return _response("comms_route", "В навигацию передан курс на «%s»." % sim.target_name(port)) if sim.select_target(port) else {}
 		"distress":
 			var helper := _responder(sim)
@@ -111,7 +116,12 @@ static func _contact(sim: RefCounted, id: String) -> Dictionary:
 	return {}
 
 
-static func _route_port(sim: RefCounted) -> int:
+static func _route_port(sim: RefCounted, contact: Dictionary) -> int:
+	var shipment: Dictionary = contact.get("freight", {})
+	if shipment.get("planetary", false):
+		var destination := int(shipment.destination)
+		if destination not in [sim.docked, sim.landed_site] and destination in sim.local_ports():
+			return destination
 	var best := -1
 	var minimum := INF
 	for candidate: int in sim.local_ports():
