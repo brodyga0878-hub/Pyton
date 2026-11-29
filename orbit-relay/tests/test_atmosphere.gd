@@ -21,6 +21,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_profiles_and_vacuum()
+	_test_thermal_classes_and_bands()
 	_test_grazing_entry()
 	_test_forecast()
 	_test_time_and_landing()
@@ -87,6 +88,57 @@ func _test_grazing_entry() -> void:
 	_tick(warm, 16.0)
 	_expect(warm.entry_heat < 1.0 and warm.entry_heat < retreat_heat and warm.velocity.length() > retreat_speed - 1.2,
 		"After leaving the air the ship cools, and its surviving momentum is no longer aerodynamically braked")
+
+
+func _test_thermal_classes_and_bands() -> void:
+	for site: int in Atmosphere.PROFILES:
+		_expect(Atmosphere.safe_entry_speed(site) == 38.0 and Atmosphere.thermal_profile(site).id == "legacy"
+			and Atmosphere.heat_target(52.0, 0.8, site) == Atmosphere.heat_target(52.0, 0.8),
+			"Every preexisting authored atmosphere keeps its exact heat and speed balance")
+	var streamed_giant := Catalog.FIRST_STREAMED_GAS_GIANT_SITE
+	var typed_sites: Array[int] = [streamed_giant]
+	for offset: int in [2, 3, 5, 8, 13, 19, 21, 27]:
+		typed_sites.append(Catalog.STREAMED_SITE_LIMIT + offset)
+	var classes := {}
+	for site: int in typed_sites:
+		var thermal := Atmosphere.thermal_profile(site)
+		classes[thermal.id] = true
+		var density := float(Atmosphere.profile(site).density)
+		for shield: float in [1.0, 0.52]:
+			var limit := Atmosphere.safe_entry_speed(site, shield)
+			_expect(limit > 0.0 and limit <= 38.0
+				and Atmosphere.heat_target(limit, density, site) * shield <= Atmosphere.HEAT_SAFE_TARGET + 0.00001,
+				"Class-specific conservative entry speed respects its equilibrium heat target: %s" % thermal.id)
+			var band := Atmosphere.entry_band(site, 96.0, shield)
+			var height := float(Atmosphere.profile(site).height)
+			var altitude := minf(height, float(band.minimum_altitude) + 0.01)
+			var depth := clampf((height - altitude) / height, 0.0, 1.0)
+			_expect(band.available and band.reference == "nominal_radius" and band.policy == "equilibrium_heat_only"
+				and band.minimum_altitude >= 0.0 and band.minimum_altitude <= height
+				and Atmosphere.heat_target(96.0, density * depth * depth, site) * shield <= 65.00001,
+				"The analytic safe thermal band agrees with the sampled density/heat law")
+			if band.minimum_altitude > 0.02:
+				depth = (height - float(band.minimum_altitude) + 0.01) / height
+				_expect(Atmosphere.heat_target(96.0, density * depth * depth, site) * shield > 65.0,
+					"Immediately below the band the equilibrium target exceeds the safe limit")
+		_expect(Atmosphere.entry_band(site, 96.0, 0.52).minimum_altitude < Atmosphere.entry_band(site, 96.0).minimum_altitude
+			and Atmosphere.safe_entry_speed(site, 0.52) >= Atmosphere.safe_entry_speed(site),
+			"An installed shield expands the thermal band without changing atmosphere or drag")
+	_expect(classes.size() == 7 and Atmosphere.heat_target(44.0, 0.5, typed_sites[1]) > Atmosphere.heat_target(44.0, 0.5, typed_sites[2]),
+		"Dense, temperate, thin, cold satellite, hydrogen, ice and streamed classes have explicit heat policies")
+	for site: int in [Catalog.FIRST_STREAMED_MOON_SITE, Catalog.FIRST_STREAMED_GAS_MOON_SITE,
+		Catalog.STREAMED_SITE_LIMIT + 1, Catalog.STREAMED_SITE_LIMIT + 4]:
+		_expect(Atmosphere.profile(site).is_empty() and Atmosphere.thermal_profile(site).id == "vacuum"
+			and Atmosphere.safe_entry_speed(site) == 0.0 and not Atmosphere.entry_band(site, 96.0).available
+			and Atmosphere.heat_target(96.0, 1.0, site) == 0.0,
+			"Airless streamed moons, Mercury and the Moon never acquire invented gas or thermal safe bands")
+	for bad: float in [NAN, INF, -1.0]:
+		_expect(not Atmosphere.entry_band(streamed_giant, bad).available,
+			"Invalid entry speed cannot produce a safe-band claim")
+	_expect(Atmosphere.safe_entry_speed(streamed_giant, NAN) == 0.0
+		and Atmosphere.safe_entry_speed(streamed_giant, 1.0, NAN) == 0.0
+		and Atmosphere.safe_entry_speed(streamed_giant, 1.0, -2.0) == 0.0,
+		"Invalid shield/density inputs cannot produce a safe speed")
 
 
 func _test_forecast() -> void:

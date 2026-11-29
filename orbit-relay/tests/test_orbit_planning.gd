@@ -5,6 +5,7 @@ const Fixture = preload("res://tests/flight_fixture.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Ephemeris := preload("res://scripts/orbit_ephemeris.gd")
+const Navigation := preload("res://scripts/orbital_navigation.gd")
 const Terrain := preload("res://scripts/surface_terrain.gd")
 const OrbitRelay := preload("res://main.tscn")
 const STEP := 1.0 / 60.0
@@ -22,6 +23,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_advisory_forecast()
 	_test_moving_impact()
+	_test_moving_closest_approach()
 	_test_maneuver()
 	_test_maneuver_guards()
 	_test_cancellation()
@@ -98,6 +100,36 @@ func _test_moving_impact() -> void:
 	_expect(flight.ship.hull < 100.0 and absf(flight.orbit_time - epoch - forecast.seconds) < 2.1
 		and flight.position.distance_to(points[-1]) < 30.0,
 		"The actual ballistic approach hits near the forecast's conservative impact time and location")
+
+
+func _test_moving_closest_approach() -> void:
+	var flight := Flight.new()
+	Fixture.launch(flight)
+	flight.set_flight_assist(false)
+	const MOON := 6
+	const EXPECTED_PASS := 28.0
+	const DURATION := 48.0
+	var start := flight.orbit_time
+	var future := Ephemeris.sample(MOON, start + EXPECTED_PASS)
+	flight.position = Vector3(future.position) - Vector3(future.velocity) * EXPECTED_PASS + Vector3(0, 560, 120)
+	flight.velocity = Vector3(future.velocity) + Vector3.DOWN * 20.0
+	var before := flight.snapshot()
+	var predicted := Navigation.forecast(flight, DURATION, MOON)
+	if not _expect(predicted.impact < 0 and predicted.closest_seconds > 22.0 and predicted.closest_seconds < 33.0
+		and predicted.closest_distance > 80.0 and predicted.closest_distance < 160.0 and flight.snapshot() == before,
+		"Predict a miss distance and arrival time around a moving moon without changing the flight"):
+		return
+	var closest := INF
+	var closest_time := -1.0
+	for _frame in range(roundi(DURATION / 0.1)):
+		_tick(flight, 0.1)
+		var distance := flight.position.distance_to(flight.target_position(MOON))
+		if distance < closest:
+			closest = distance
+			closest_time = flight.orbit_time - start
+	_expect(absf(closest - float(predicted.closest_distance)) <= 2.0
+		and absf(closest_time - float(predicted.closest_seconds)) < 0.5 and flight.ship.hull == 100.0,
+		"The actual coast matches the predicted minimum within 2 m and half a second")
 
 
 func _test_maneuver() -> void:

@@ -57,6 +57,7 @@ func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var archive := _column(340.0, 0.68)
 	var feeds := _row(archive)
+	feeds.add_theme_constant_override("separation", 5)
 	_feed_button(feeds, "", "Местные")
 	for id: String in Periodicals.FEEDS:
 		_feed_button(feeds, id, Periodicals.FEEDS[id].label)
@@ -116,6 +117,11 @@ func _feed_button(parent: Container, id: String, caption: String) -> void:
 	var button := _button(parent, caption)
 	button.custom_minimum_size.y = 42.0
 	button.add_theme_font_size_override("font_size", 14)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var style := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		style.content_margin_left = 6.0
+		style.content_margin_right = 6.0
+		button.add_theme_stylebox_override(state, style)
 	button.toggle_mode = true
 	button.pressed.connect(_select_feed.bind(id))
 	_feed_buttons[id] = button

@@ -5,6 +5,7 @@ const Fixture = preload("res://tests/flight_fixture.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Terrain := preload("res://scripts/surface_terrain.gd")
+const Atmosphere := preload("res://scripts/atmosphere.gd")
 const SessionIO := preload("res://scripts/session_io.gd")
 const OrbitRelay := preload("res://main.tscn")
 const PLANET := Catalog.TERRACE_ID
@@ -23,6 +24,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_purchase()
 	_test_entry_pass()
+	_test_differentiated_entry()
 	_test_other_damage()
 	_test_migration()
 	await _test_touch_purchase()
@@ -112,6 +114,36 @@ func _test_other_damage() -> void:
 		_tick(flight, 0.25)
 	_expect(ordinary.ship.hull < 100.0 and is_equal_approx(protected.ship.hull, ordinary.ship.hull)
 		and protected.entry_heat == 0.0, "A collision still applies identical damage with the shield installed")
+
+
+func _test_differentiated_entry() -> void:
+	var ordinary := _ship(false)
+	var protected := _ship(true)
+	var giant := Catalog.STREAMED_SITE_LIMIT + 8
+	for flight: Flight in [ordinary, protected]:
+		flight.start_solar_voyage()
+		flight.select_target(giant)
+		flight.set_flight_assist(false)
+		var edge := Vector3.BACK * (float(Catalog.site(giant).radius) + float(Atmosphere.profile(giant).height) * 0.45)
+		flight.position = flight.target_position(giant) + edge
+		flight.velocity = Atmosphere.air_drift(giant, edge, flight.target_velocity(giant)) + Vector3.UP * 58.0
+	var before := ordinary.atmosphere_status()
+	var factor := protected.ship.entry_heat_factor()
+	_expect(before.site == giant and before.inside and Atmosphere.thermal_profile(giant).id == "hydrogen_giant"
+		and is_equal_approx(float(before.safe_speed), Atmosphere.safe_entry_speed(giant))
+		and protected.atmosphere_status().safe_speed >= before.safe_speed,
+		"Live entry instruments use the differentiated giant policy and the actual installed shield")
+	_expect(is_equal_approx(ordinary._entry_heat_target(before), Atmosphere.heat_target(before.relative_speed, before.density, giant))
+		and is_equal_approx(protected._entry_heat_target(before), ordinary._entry_heat_target(before) * factor),
+		"The live heat channel uses the body's heat-transfer coefficient before applying shielding")
+	for _frame in range(21):
+		_tick(ordinary)
+		_tick(protected)
+	_expect(ordinary.entry_heat > 15.0 and protected.entry_heat > 0.0
+		and is_equal_approx(protected.entry_heat, ordinary.entry_heat * factor)
+		and protected.position.distance_to(ordinary.position) < 0.004
+		and protected.velocity.distance_to(ordinary.velocity) < 0.004,
+		"A real giant crossing produces differentiated heat while shielded/unshielded trajectories retain identical drag")
 
 
 func _test_migration() -> void:

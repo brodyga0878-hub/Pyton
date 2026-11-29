@@ -6,10 +6,12 @@ const SectorNews := preload("res://scripts/sector_news.gd")
 const TERM_DAYS := 7
 const ARCHIVE_LIMIT := 12
 const MAX_EVENT_ARTICLES := 8
+const SCIENCE := "science"
 const FEEDS := {
 	"navigation": {"name": "Вахтенный журнал", "label": "Вахта", "days": 1, "hour": 0, "price": 24, "topic": "story_"},
 	"frontier": {"name": "Рубежный вестник", "label": "Рубежи", "days": 2, "hour": 12, "price": 32, "topic": "expedition_"},
 	"dispatch": {"name": "Сводка патрулей", "label": "Патрули", "days": 7, "hour": 18, "price": 42, "topic": "war_"},
+	SCIENCE: {"name": "Обсерватория", "label": "Наука", "days": 1, "hour": 6, "price": 28, "topic": "survey_"},
 }
 const EDITORIALS := {
 	"navigation": [
@@ -26,6 +28,11 @@ const EDITORIALS := {
 		["Гражданский груз в спорном секторе", "Рейс в действующий порт иногда проходит через район перехвата конвоя. Проверяйте обстановку в журнале перед ручным заходом."],
 		["Смена контроля и портовые правила", "После смены власти проверяйте правила ввоза до стыковки. В торговом досье видны действующие квоты и товары, которые могут изъять."],
 		["Дорога назад после боя", "Действующий боевой контакт мешает зарядить прыжковый привод. Сначала выйдите из зоны боя, затем погасите скорость в безопасной точке."],
+	],
+	SCIENCE: [
+		["Следующий проход над луной", "Сверяйте прогноз сближения в кадре спутника. Время и минимальная дистанция учитывают его движение за время пролёта."],
+		["Тепловой коридор", "Сравните скорость входа с безопасной оценкой в приборе. У плотных атмосфер одна и та же скорость может давать разный нагрев."],
+		["Парные спутники", "Лёд и породы около одного гиганта дают разные ресурсы. Перед посадкой проверьте досье конкретного спутника и его скорость относительно корабля."],
 	],
 }
 
@@ -100,7 +107,7 @@ func snapshot() -> Dictionary:
 	return _paid_until.duplicate()
 
 
-func restore(raw: Variant, epoch: float) -> bool:
+func restore(raw: Variant, epoch: float, allow_science := true) -> bool:
 	if not raw is Dictionary or raw.size() > FEEDS.size():
 		return false
 	var restored: Dictionary[String, float] = {}
@@ -108,6 +115,8 @@ func restore(raw: Variant, epoch: float) -> bool:
 	for key: Variant in raw:
 		var value: Variant = raw[key]
 		if not key is String or not FEEDS.has(key) or not (value is int or value is float):
+			return false
+		if key == SCIENCE and not allow_science:
 			return false
 		if not is_finite(float(value)) or float(value) < TERM_DAYS * Calendar.SECONDS_PER_DAY or float(value) > cap:
 			return false

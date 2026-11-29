@@ -34,6 +34,7 @@ const BOTTOM_CONTROL := Rect2(-274, -74, 548, 48)
 const BOTTOM_CONTROL_MIN_WIDTH := 1280.0
 const BOTTOM_CONTROL_RISE := 54.0
 const WEAPON_SHORTCUTS := ["combat_computer", "camera_turret_top", "camera_turret_bottom"]
+const APPROACH_ACTIONS := ["target", "autopilot", "dock_clearance", "dock_sync", "gear", "dock"]
 const FLIGHT_MODE_ROW := Rect2(26, -224, 350, 46)
 const TRANSLATION_ROW := Rect2(26, -279, 296, 46)
 const ACTION_COLUMN := Rect2(-340, -215, 314, 189)
@@ -205,6 +206,8 @@ var _convoy_blocked := false
 var _rendezvous_finish_blocked := true
 var _dock_sync_blocked := true
 var _dock_clearance_blocked := true
+var _approach_context := false
+var _approach_dock_blocked := false
 var _gear_blocked := true
 var _frame_blocked := true
 var _autopilot_blocked := false
@@ -395,6 +398,8 @@ func build() -> void:
 	center.add_child(commands)
 	_button(commands, "target", "Цель")
 	_button(commands, "autopilot", "Авто")
+	_button(commands, "dock_clearance", "Запросить допуск")
+	_actions["dock_clearance"].hide()
 	_button(commands, "dock_sync", "Крен дока")
 	_actions["dock_sync"].tooltip_text = "Следовать вращению кольца по крену (F5). Курс, сдвиг и тяга остаются под вашим управлением."
 	_actions["dock_sync"].hide()
@@ -817,11 +822,6 @@ func _build_docking_instrument() -> void:
 	_docking_access = _label(readout, 16, AMBER)
 	for label in [_docking_status, _docking_position, _docking_motion, _docking_roll, _docking_ready, _docking_access]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_button(readout, "dock_clearance", "Запросить допуск")
-	var request: Button = _actions["dock_clearance"]
-	request.tooltip_text = "Запросить разрешение на вход в выбранный док (F6)"
-	request.custom_minimum_size.y = 48.0
-	request.hide()
 	_docking_panel.hide()
 
 func _sync_docking(status: Dictionary, automatic: bool) -> void:
@@ -938,6 +938,34 @@ func _sync_gear(gear: Dictionary, shown: bool) -> void:
 	button.add_theme_color_override("font_color", CYAN if gear.locked else AMBER)
 	var hint := "Убрать шасси (Y)" if gear.deployed else "Выпустить шасси (Y)"
 	button.tooltip_text = "%s\n%s" % [gear.text, gear.reason if _gear_blocked else hint]
+
+func _sync_approach_commands(status: Dictionary, gear: Dictionary, automatic: bool, ground: bool) -> void:
+	var active := _input_enabled and not status.is_empty()
+	if active != _approach_context:
+		for index: int in _touch_owner.keys():
+			if _touch_owner[index] in APPROACH_ACTIONS:
+				_touch_end(index, Vector2.ZERO, true)
+	_approach_context = active
+	_approach_dock_blocked = active and not bool(status.get("ok", false))
+	if not active:
+		return
+	_actions["target"].hide()
+	_actions["dock"].visible = not automatic
+	_actions["dock"].tooltip_text = str(status.reason)
+	var roll_sync: Button = _actions["dock_sync"]
+	roll_sync.visible = roll_sync.visible and not _dock_sync_blocked
+	var landing_gear: Button = _actions["gear"]
+	landing_gear.visible = ground and not automatic and not bool(gear.locked)
+	if landing_gear.visible:
+		landing_gear.text = "Выпуск · %d%%" % floori(float(gear.progress) * 100.0) if gear.deployed else "Выпустить шасси"
+		if gear.deployed:
+			landing_gear.tooltip_text = "Дождитесь фиксации шасси."
+			_gear_blocked = true
+	var available := int(_actions["dock_clearance"].visible) + int(roll_sync.visible) + int(landing_gear.visible and not _gear_blocked)
+	var autopilot: Button = _actions["autopilot"]
+	autopilot.visible = automatic or (_approach_dock_blocked and available < 2)
+	if automatic:
+		autopilot.text = "Остановить авто"
 
 func _build_flight_modes() -> void:
 	_flight_modes = HBoxContainer.new()
@@ -1134,14 +1162,17 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	_actions["sell_ore"].visible = sale_quote > 0
 	var dock_approach: bool = not parked and not _jumping and not approach_active \
 		and not sim.patrol_course and not sim.project_course and not sim.convoy_course
-	var manual_approach: bool = dock_approach and not sim.autopilot
 	var surface: Dictionary = sim.surface_status() if not parked and Sector.is_mine_site(sim.target) else {}
 	var gear: Dictionary = sim.gear_status()
 	var docking: Dictionary = sim.docking_guidance() if dock_approach and Sector.is_port(sim.target) else {}
+	var docking_near := bool(docking.get("near", false))
+	var surface_approach: bool = dock_approach and not sim.scooping and surface.get("guide", false)
 	_sync_docking(docking, sim.autopilot)
-	_sync_surface_guidance(surface if manual_approach and not sim.scooping else {}, gear)
-	var ground_approach := bool(docking.get("ground", false)) and bool(docking.get("near", false))
+	_sync_surface_guidance(surface if surface_approach else {}, gear)
+	var ground_approach := docking_near and bool(docking.get("ground", false))
 	_sync_gear(gear, not parked and not _jumping and (ground_approach or surface.get("near", false) or gear.progress > 0.0 or gear.deployed))
+	var final_approach := docking if docking_near else surface if surface_approach else {}
+	_sync_approach_commands(final_approach, gear, sim.autopilot, ground_approach or surface_approach)
 	_sync_escape(escape)
 	_sync_bottom_controls()
 	_place_shortcuts()
@@ -1166,6 +1197,8 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 			_guidance.text = str(patrol.get("reason", ""))
 	else:
 		_sync_flight(sim, scoop_status, itinerary, patrol, fire, convoy, rendezvous, entry_site, surface, frame, jump, speed_hold)
+		if _approach_context and not sim.autopilot:
+			_guidance.text = str(final_approach.reason)
 	_sync_passengers(sim)
 	_sync_thermal(stellar, entry, stellar_scoop, show_entry)
 	_sync_compact_status(sim, show_progress)
@@ -1202,7 +1235,7 @@ func _sync_compact_status(sim: RefCounted, show_progress: bool) -> void:
 		_compact_alert.text = ""
 	_compact_alert.visible = not _compact_alert.text.is_empty()
 	var warning := _guidance.get_theme_color("font_color") in [AMBER, ALERT]
-	_guidance.visible = not _guidance.text.is_empty() and (warning or show_progress)
+	_guidance.visible = not _guidance.text.is_empty() and (warning or show_progress or _approach_context)
 	var lift := BOTTOM_CONTROL_RISE if _bottom_controls.visible else 0.0
 	_commands_panel.offset_top = (-143.0 if _guidance.visible else -85.0) - lift
 	_notice_panel.offset_top = _commands_panel.offset_top - 56.0
@@ -2116,7 +2149,7 @@ func _sync_ordnance(missile: Dictionary, decoy: Dictionary, pulse: Dictionary) -
 func _refresh_disabled_actions() -> void:
 	for action: String in _actions:
 		var button: Button = _actions[action]
-		var blocked := (action == "dock" and (_lift_blocked or _departure_blocked)) or (action == "mine" and _mining_blocked)
+		var blocked := (action == "dock" and (_lift_blocked or _departure_blocked or _approach_dock_blocked)) or (action == "mine" and _mining_blocked)
 		blocked = blocked or (action == "scoop" and _scoop_blocked) or (action == "time" and _time_blocked)
 		blocked = blocked or (action == "patrol" and _patrol_blocked) or (action == "convoy" and _convoy_blocked)
 		blocked = blocked or (action == "ecm" and (_ecm_blocked or _time_paused))
@@ -2434,7 +2467,7 @@ func _scanner_row_at(point: Vector2) -> String:
 	return _scanner_ids[index] if index >= 0 and index < _scanner_ids.size() else ""
 
 func _navigation_marker_at(point: Vector2) -> int:
-	return -1 if _world_marker_blocked(point) else _marks.navigation_at(point)
+	return -1 if _approach_context or _world_marker_blocked(point) else _marks.navigation_at(point)
 
 func _combat_marker_at(point: Vector2) -> String:
 	return "" if _world_marker_blocked(point) else _marks.combat_pick_at(point)

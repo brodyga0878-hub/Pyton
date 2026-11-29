@@ -20,6 +20,7 @@ func _run() -> void:
 	_test_module_repair()
 	_test_drive_maintenance()
 	_test_npc_tactics()
+	_test_close_pass()
 	_test_turret_fire()
 	_test_missile_defence()
 	_test_ambient_reacquisition()
@@ -100,18 +101,100 @@ func _test_npc_tactics() -> void:
 	var cold := Flight.new()
 	_expect(cold.restore(_round_trip(pursuer)) and cold.patrol.snapshot().tactics == pursuer.patrol.snapshot().tactics
 		and cold.patrol.contacts(cold)[0].position.is_equal_approx(first.position), "Restore the same moving tactical position and velocity")
+	var previous := _round_trip(pursuer)
+	previous.schema = 70
+	_expect(cold.restore(previous) and cold.patrol.contacts(cold)[0].tactic == "pursuit"
+		and cold.patrol.contacts(cold)[0].position.is_equal_approx(first.position),
+		"An existing schema-70 advanced patrol remains playable with its saved position")
 	var old := pursuer.patrol.snapshot()
 	old.erase("tactics")
 	var legacy := Patrol.new()
 	_expect(legacy.restore(old, true) and legacy.contacts(pursuer)[0].variant == Patrol.CLASSIC,
 		"An already active legacy encounter keeps its classic profile")
-	pursuer.patrol.missile_hit(pursuer, first.id, 64.0)
-	var earlier_distance: float = pursuer.position.distance_to(pursuer.patrol.contacts(pursuer)[0].position)
-	for _frame in range(120):
-		pursuer.update(Fixture.STEP, Vector2.ZERO, 0.0, false, false)
-	var avoiding := pursuer.patrol.contacts(pursuer)[0]
-	_expect(avoiding.tactic == "evade" and pursuer.position.distance_to(avoiding.position) > earlier_distance,
-		"The damaged pursuer moves away in evasion instead of continuing its pursuit route")
+	_test_wounded_patrol(pursuer, str(first.id))
+
+
+func _test_wounded_patrol(pilot: Flight, id: String) -> void:
+	if not _expect(pilot.select_combat_contact(id), "Lock the actual pursuer through the combat system"):
+		return
+	for _shot in range(3):
+		_aim(pilot, pilot.patrol.contacts(pilot)[0].position)
+		if not pilot.fire_action():
+			_expect(false, "Three aimed lasers can wound the pursuer through ordinary combat")
+			return
+		if pilot.patrol.enemy_hull > Patrol.WOUNDED_HULL:
+			_until(pilot, func() -> bool: return pilot.combat.fire_denial(pilot.orbit_time).is_empty(), 1.0)
+	var gap := pilot.position.distance_to(pilot.patrol.contacts(pilot)[0].position)
+	var clock := pilot.patrol.combat_clock()
+	clock.attack = 0.0
+	pilot.patrol.restore_combat_clock(clock)
+	_tick(pilot)
+	var escaping := pilot.patrol.contacts(pilot)[0]
+	if not _expect(escaping.tactic == Patrol.BREAKAWAY and not escaping.missile_defence
+		and escaping.hull == 28.0 and pilot.ship.hull == 100.0
+		and Vector3(escaping.forward).is_equal_approx(pilot.patrol._tactical_velocity.normalized())
+		and pilot.patrol.combat_clock().attack > 0.0,
+		"A wounded pursuer turns away and withholds a due shot even without an incoming missile"):
+		return
+	var cold := Flight.new()
+	var state := _round_trip(pilot)
+	if not _expect(cold.restore(state) and cold.patrol.snapshot() == pilot.patrol.snapshot()
+		and cold.patrol.combat_clock() == pilot.patrol.combat_clock(), "Cold load preserves withdrawal and laser delay"):
+		return
+	var older := state.duplicate(true)
+	older.schema = 70
+	var old_variant := Patrol.new()
+	var impossible: Dictionary = state.patrol.duplicate(true)
+	impossible.enemy_hull = 90.0
+	_expect(not old_variant.restore(state.patrol, false, false) and not old_variant.restore(impossible)
+		and not Flight.new().restore(older), "Old schemas and unwounded records cannot claim new withdrawal states")
+	_tick(pilot)
+	_tick(cold)
+	_expect(cold.patrol.contacts(cold)[0].position.is_equal_approx(pilot.patrol.contacts(pilot)[0].position),
+		"The saved withdrawal continues deterministically")
+	if not _expect(_until(cold, func() -> bool: return cold.patrol_status().tactic == Patrol.STAND_OFF, 8.0),
+		"The damaged pursuer reaches its safe range and turns back"):
+		return
+	var holding := cold.patrol.contacts(cold)[0]
+	var distance := cold.position.distance_to(holding.position)
+	_expect(distance >= Patrol.BREAKAWAY_CLEARANCE - 2.0 and distance > gap
+		and Vector3(holding.forward).dot(Vector3(holding.position).direction_to(cold.position)) > 0.98,
+		"The wounded opponent turns toward the pilot only after opening a meaningful gap")
+	_expect(_until(cold, func() -> bool: return cold.ship.hull < 100.0, 3.0)
+		and cold.patrol.contacts(cold)[0].tactic == Patrol.STAND_OFF
+		and cold.combat_beams().any(func(beam: Dictionary) -> bool: return bool(beam.hostile)),
+		"The opponent resumes real counterfire from stand-off range")
+
+
+func _test_close_pass() -> void:
+	var shielded := _local_patrol(Catalog.FRINGE_ARRIVAL_PORT, false, true)
+	var bare := _local_patrol(Catalog.FRINGE_ARRIVAL_PORT)
+	if not _expect(shielded != null and bare != null, "Compare two ordinary skirmisher encounters with and without a purchased shield"):
+		return
+	var passing := shielded.patrol.contacts(shielded)[0]
+	var strafing := bare.patrol.contacts(bare)[0]
+	if not _expect(passing.tactic == Patrol.CLOSE_PASS and strafing.tactic == "strafe"
+		and Vector3(passing.position).distance_to(strafing.position) > 3.0
+		and Vector3(passing.velocity).distance_to(strafing.velocity) > 5.0,
+		"Only the ship with an active shield draws the distinct close pass and actual new trajectory"):
+		return
+	var strength := shielded.combat.shield
+	var hit := _until(shielded, func() -> bool: return shielded.combat.shield < strength, 5.0)
+	var close_beam := func(beam: Dictionary) -> bool:
+		return bool(beam.hostile) and Vector3(beam.from).distance_to(shielded.position) <= Patrol.CLOSE_PASS_RANGE + 0.1
+	if not _expect(hit
+		and shielded.ship.hull == 100.0 and shielded.patrol_status().tactic == Patrol.CLOSE_PASS
+		and is_equal_approx(strength - shielded.combat.shield, 5.0 + shielded.system_id + Patrol.CLOSE_PASS_DAMAGE)
+		and shielded.combat_beams().any(close_beam), "The skirmisher closes into its short attack band and its first shot drains the fitted shield"):
+		return
+	var cold := Flight.new()
+	if not _expect(cold.restore(_round_trip(shielded)) and cold.patrol_status().tactic == Patrol.CLOSE_PASS
+		and cold.combat.shield == shielded.combat.shield and cold.patrol.combat_clock() == shielded.patrol.combat_clock(),
+		"Reload keeps the real shield damage and the ongoing pass"):
+		return
+	_expect(_until(cold, func() -> bool: return cold.combat.shield <= 0.0, 14.0)
+		and _until(cold, func() -> bool: return cold.patrol_status().tactic == "strafe", 0.25),
+		"The skirmisher returns to its standard flight pattern once the shield collapses")
 
 
 func _test_missile_defence() -> void:
@@ -231,13 +314,17 @@ func _test_ambient_reacquisition() -> void:
 		"An undestroyed raider resumes counterfire after the projectile resolves")
 
 
-func _local_patrol(port: int, with_missile := false) -> Flight:
+func _local_patrol(port: int, with_missile := false, with_shield := false) -> Flight:
 	var flight := Flight.new()
 	flight.system_id = Catalog.system_of_site(port)
 	flight.target = port
 	flight.docked = port
 	if with_missile and not _fit_test_missile(flight):
 		return null
+	if with_shield:
+		flight.credits += Combat.SHIELD_COST
+		if not flight.service_action("combat_shield"):
+			return null
 	if not flight.patrol_action() or not Fixture.launch(flight):
 		return null
 	flight.position = flight.patrol.signal_position(flight) + Vector3.BACK * 108.0

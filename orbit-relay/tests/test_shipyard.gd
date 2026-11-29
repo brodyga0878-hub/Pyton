@@ -27,6 +27,7 @@ func _run() -> void:
 	_test_rotating_stock()
 	_test_featured_hulls()
 	_test_specialty_hulls()
+	_test_scout_hull()
 	_test_hull_ratings()
 	_test_upgrade_and_travel()
 	_test_flight_characteristics()
@@ -90,7 +91,7 @@ func _test_rotating_stock() -> void:
 	flight.credits = 7000
 	var survey := ShipSystems.SURVEY_HULL
 	var tug := ShipSystems.UTILITY_HULL
-	_expect(ShipSystems.hull_ids().size() == 9 and not flight.shipyard_swap(survey)
+	_expect(ShipSystems.hull_ids().size() == 10 and not flight.shipyard_swap(survey)
 		and not flight.shipyard_swap(tug) and flight.credits == 7000,
 		"The wider hull catalogue does not let a pilot buy what this shift has not listed")
 	flight.update(Flight.SHIPYARD_STOCK_SECONDS * 2.0, Vector2.ZERO, 0.0, false, false)
@@ -151,6 +152,110 @@ func _test_specialty_hulls() -> void:
 			_tick(cold)
 		_expect(cold.docked == berth and cold.ship.hull == 100.0 and cold.shipyard_storage().size() == 1,
 			"%s can return through a normal physical docking approach" % hull)
+
+
+func _test_scout_hull() -> void:
+	var id := ShipSystems.SCOUT_HULL
+	var pilot := _at_port(0)
+	if not _expect(pilot != null, "Prepare the scout's actual licensed home dock"):
+		return
+	pilot.credits = 16000
+	var profile := ShipSystems.profile(id)
+	_expect(profile.price == 3420 and profile.cargo == 8 and profile.expanded_cargo == 14
+		and profile.crew_required == 0 and profile.missile_rails == 4,
+		"The solo scout has a real price, small hold and supported four-rail rack")
+	_expect(not pilot.shipyard_offer(id).available and not pilot.shipyard_action("purchase", id),
+		"The scout cannot be ordered before its announced shift")
+	pilot.update(7.0 * Flight.SHIPYARD_STOCK_SECONDS, Vector2.ZERO, 0.0, false, false)
+	var quote := pilot.shipyard_offer(id)
+	if not _expect(quote.purchase_ok and pilot.shipyard_offers()[1].id == id,
+		"The home yard actually stocks the scout on shift seven"):
+		return
+	_expect(pilot.mining.insert_cargo("ore", 9) and not pilot.shipyard_action("purchase", id),
+		"Nine units cannot be lost while switching to an eight-unit hold")
+	pilot.mining.remove_cargo("ore", 1)
+	_expect(pilot.service_action("range_drive") and pilot.service_action("fuel_pump")
+		and pilot.service_action("combat_launcher") and pilot.service_action("combat_missile_dart"),
+		"Normal dock inventory fits the scout's transferable drive, pump and launcher")
+	pilot.ship.apply_damage(16.0)
+	var credits := pilot.credits
+	var starter := pilot.ship.snapshot()
+	if not _expect(pilot.shipyard_action("purchase", id) and pilot.credits == credits - int(profile.price)
+		and pilot.ship.hull_id == id and pilot.ship.hull == 100.0 and pilot.shipyard_storage().size() == 1,
+		"The ordinary full-price purchase keeps the former hull in its real berth"):
+		return
+	_expect(pilot.ship.range_drive and pilot.ship.fuel_pump and pilot.ship.autopilot_fitted and pilot.ship.hydrogen_scoop
+		and pilot.ship.fuel == starter.fuel and pilot.ship.jump_fuel == starter.jump_fuel
+		and pilot.combat.ordnance.slots.size() == 4 and pilot.combat.ordnance.loaded_count() == 1
+		and pilot.mining.ore_hold == 8 and pilot.mining.cargo_capacity == 8,
+		"Installed equipment, missile, fuel and accepted cargo remain physically present")
+	var heavier := ShipSystems.new()
+	heavier.swap_hull(ShipSystems.EXPLORER_HULL)
+	heavier.range_drive = true
+	heavier.select_drive(ShipSystems.DRIVE_RANGE)
+	_expect(pilot.ship.speed_factor() > heavier.speed_factor() and pilot.ship.dry_mass() < heavier.dry_mass()
+		and pilot.ship.jump_tariff(100, 0) < heavier.jump_tariff(100, 0),
+		"The scout's speed and unloaded range beat the existing long-range hull at the cost of cargo")
+	var scout_fuel := pilot.ship.fuel
+	var other_fuel := heavier.fuel
+	pilot.ship.burn(1.0, 1.0, false)
+	heavier.burn(1.0, 1.0, false)
+	_expect(scout_fuel - pilot.ship.fuel < other_fuel - heavier.fuel, "Measured reaction burn is lower on the scout")
+	_test_scout_route_after_swap(pilot)
+	_expect(pilot.service_action("cargo") and pilot.mining.cargo_capacity == 14
+		and pilot.mining.insert_cargo("ore", 6) and not pilot.mining.insert_cargo("ore", 1),
+		"The actual cargo module expands this hull to fourteen units and enforces that limit")
+	var path := "user://scout-yard-test.json"
+	var cold := Flight.new()
+	if not _expect(SessionIO.save_state(pilot.snapshot(), path) == OK and cold.restore(SessionIO.load_state(path))
+		and cold.ship.hull_id == id and cold.ship.fuel_pump and cold.ship.range_drive
+		and cold.mining.cargo_capacity == 14 and cold.mining.ore_hold == 14 and cold.shipyard_storage().size() == 1,
+		"A real disk restart retains the new hull, installed inventory, cargo and parked starter"):
+		return
+	if _expect(Fixture.depart(cold) and cold.select_target(0), "The solo scout leaves its actual rotating dock without hiring crew"):
+		cold.set_autopilot(true)
+		for _frame in range(90 * 60):
+			if cold.docked == 0 or not cold.autopilot:
+				break
+			_tick(cold)
+		_expect(cold.docked == 0 and cold.ship.hull == 100.0, "The purchased scout safely completes a physical return and docking")
+	for saved_path: String in [path, path + ".previous"]:
+		if FileAccess.file_exists(saved_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(saved_path))
+
+
+func _test_scout_route_after_swap(pilot: Flight) -> void:
+	if not _expect(pilot.mining.remove_cargo("ore", 8) and pilot.service_action("tank")
+		and pilot.service_action("jump_refuel"), "Prepare the scout's real upgraded jump tank without cargo"):
+		return
+	var goal := -1
+	for system in range(Catalog.AUTHORED_SYSTEM_COUNT, Catalog.SYSTEM_COUNT):
+		var base := Catalog.jump_cost(Catalog.HOME_SYSTEM, system)
+		if ShipSystems.minimum_jump_tariff(base) <= 150 or pilot.jump_tariff(Catalog.HOME_SYSTEM, system) > 150:
+			continue
+		pilot.cartography.mark_discovered(system, pilot.orbit_time)
+		if pilot.plan_route(system) and pilot.planned_route().path.size() == 2:
+			goal = system
+			break
+	if not _expect(goal >= 0, "Plan a real scout-only direct leg beyond the old hull validation bound"):
+		pilot.mining.insert_cargo("ore", 8)
+		return
+	var checkpoint := pilot.snapshot()
+	var old_schema := checkpoint.duplicate(true)
+	old_schema.schema = 70
+	_expect(not Flight.new().restore(old_schema), "An older schema cannot claim the newly introduced active scout")
+	var old_hull := str(pilot.shipyard_storage()[0].id)
+	if not _expect(pilot.shipyard_action("switch", old_hull) and pilot.ship.hull_id == COURIER
+		and pilot.planned_route().goal == goal, "Changing to the parked starter preserves the pilot's selected distant itinerary"):
+		return
+	var cold := Flight.new()
+	_expect(cold.restore(JSON.parse_string(JSON.stringify(pilot.snapshot()))) and cold.ship.hull_id == COURIER
+		and cold.planned_route().goal == goal, "A legitimate scout itinerary survives a cold restart after switching to an older hull")
+	old_schema = pilot.snapshot()
+	old_schema.schema = 70
+	_expect(not Flight.new().restore(old_schema), "An older schema cannot hide the new scout inside hangar storage")
+	var scout_slot := str(pilot.shipyard_storage()[0].id)
+	_expect(pilot.shipyard_action("switch", scout_slot) and pilot.ship.hull_id == ShipSystems.SCOUT_HULL
+		and pilot.cancel_route() and pilot.mining.insert_cargo("ore", 8), "Switch back to the owned scout and recover the original accepted cargo")
 
 
 func _test_hull_ratings() -> void:

@@ -11,6 +11,7 @@ var _surface_paint: ShaderMaterial
 var _last_field_direction := Vector3.ZERO
 var _site_id: int
 var _kind: String
+var _icy := false
 var _radius: float
 var _face_z: float
 var _seed: int
@@ -29,6 +30,7 @@ func build(site: Dictionary, site_id: int) -> void:
 	_site_id = site_id
 	position = site.center
 	_kind = site.kind
+	_icy = str(site.get("resource", "")) == "ice" or _kind == "comet"
 	_radius = site.radius
 	_face_z = site.pad_offset - 4.0
 	_surface_color = site.surface_color
@@ -126,6 +128,8 @@ uniform int profile = 1;
 // Linear packed data: neutral-centered tone, height, roughness. No sRGB decode.
 uniform sampler2D surface_detail : filter_linear_mipmap, repeat_enable;
 uniform vec3 detail_offset = vec3(0.0);
+uniform float detail_near = 20.0;
+uniform float detail_far = 160.0;
 varying vec3 rock;
 varying vec3 rock_normal;
 void vertex() {
@@ -172,30 +176,38 @@ void fragment() {
 	vec3 stone = mix(rock_color.rgb, seam_color.rgb, broad) * (0.86 + basin * 0.19);
 	float roughness = mix(0.90, 0.71, ice_fraction);
 	float sheen = 0.5;
+	float occlusion = 1.0;
 	if (profile > 0) {
 		// Stable model-local projection has no spherical UV seam or world-space crawl.
 		vec3 weights = abs(local_normal);
 		weights *= weights;
 		weights *= weights;
 		weights /= max(weights.x + weights.y + weights.z, 0.00001);
+		// Continuous material LOD: model-local grains remain fixed while distance
+		// and pixel footprint gently remove unresolved colour, relief and gloss.
+		float detail_visibility = (1.0 - smoothstep(detail_near, detail_far, length(VERTEX)))
+			* (1.0 - smoothstep(0.16, 0.95, length(fwidth(p * 0.11))));
 		vec3 detail = triplanar_data(p * 0.11 + detail_offset, weights);
 		float grains = detail.r;
 		float fault = detail.g;
 		float layer_breaks = smoothstep(0.30, 0.77, grains * 0.57 + fault * 0.43);
 		layer_breaks *= mix(0.48, 1.0, exposed);
-		float lamina = strata_mask(bedding * 1.27, fault * 12.0 + grains * 1.4 + sediment * 0.73, 0.09) * layer_breaks;
-		float crevice = 1.0 - smoothstep(0.36, 0.51, fault);
+		float lamina = strata_mask(bedding * 1.27, fault * 12.0 + grains * 1.4 + sediment * 0.73, 0.09) * layer_breaks * detail_visibility;
+		float crevice = (1.0 - smoothstep(0.36, 0.51, fault)) * detail_visibility;
 		float mineral = smoothstep(0.43, 0.67, grains + fault * 0.08 + basin * 0.08);
 		float frost = ice_fraction * smoothstep(0.48, 0.71, grains + (1.0 - exposed) * 0.07) * crevice;
-		float relief = (fault - 0.5) * (0.19 + exposed * 0.11) + lamina * bands_strength * 0.047;
-		stone *= 1.0 + (grains - 0.5) * 0.77 - crevice * (0.09 + exposed * 0.08);
-		stone = mix(stone, stone * vec3(0.71, 0.75, 0.82), mineral * terrain_regions);
+		float relief = (fault - 0.5) * (0.19 + exposed * 0.11) * detail_visibility + lamina * bands_strength * 0.047;
+		stone *= 1.0 + (grains - 0.5) * 0.77 * detail_visibility - crevice * (0.09 + exposed * 0.08);
+		stone = mix(stone, stone * vec3(0.71, 0.75, 0.82), mineral * terrain_regions * detail_visibility);
 		stone = mix(stone, seam_color.rgb * 1.06, lamina * bands_strength * 0.24);
 		stone = mix(stone, seam_color.rgb * vec3(0.96, 1.07, 1.12), frost * 0.70);
-		roughness = mix(roughness, detail.b, 0.55) + crevice * 0.09 - frost * 0.26;
+		// Blue depth in real icy fissures contrasts with matte frost on the plates.
+		stone = mix(stone, rock_color.rgb * vec3(0.76, 0.93, 1.10), crevice * ice_fraction * 0.34);
+		roughness = mix(roughness, detail.b, 0.55 * detail_visibility) + crevice * 0.09 - frost * 0.21;
+		occlusion = 1.0 - crevice * 0.13;
 		sheen = mix(0.35, 0.49 + frost * 0.15, ice_fraction);
 		if (profile == 2) {
-			float resolution = 1.0 - smoothstep(0.17, 0.89, length(fwidth(p * 0.73)));
+			float resolution = detail_visibility * (1.0 - smoothstep(0.17, 0.89, length(fwidth(p * 0.73))));
 			vec3 fine = triplanar_data(p * 0.73 + detail_offset.zxy + vec3(0.19, 0.37, 0.61), weights);
 			stone *= 1.0 + resolution * (fine.r - 0.5) * 0.38;
 			relief += resolution * (fine.g - 0.5) * mix(0.066, 0.041, frost);
@@ -207,6 +219,7 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = sheen;
 	ROUGHNESS = clamp(roughness, mix(0.55, 0.30, ice_fraction), 0.98);
+	AO = occlusion;
 }
 """
 	var material := ShaderMaterial.new()
@@ -215,9 +228,11 @@ void fragment() {
 	material.set_shader_parameter("seam_color", _surface_color.lerp(_accent, 0.40 if _kind != "moon" else 0.28))
 	material.set_shader_parameter("bands_strength", 0.42 if _kind == "moon" else 1.0)
 	material.set_shader_parameter("terrain_regions", 0.79 if _kind == "planet" else 0.31)
-	material.set_shader_parameter("ice_fraction", 1.0 if _kind == "moon" or _kind == "comet" else 0.0)
-	material.set_shader_parameter("surface_detail", load("res://assets/materials/rock_ice.png" if _kind == "moon" or _kind == "comet" else "res://assets/materials/rock_basalt.png"))
+	material.set_shader_parameter("ice_fraction", 1.0 if _icy else 0.0)
+	material.set_shader_parameter("surface_detail", load("res://assets/materials/rock_ice.png" if _icy else "res://assets/materials/rock_basalt.png"))
 	material.set_shader_parameter("detail_offset", Vector3(fposmod(_seed * 0.137, 1.0), fposmod(_seed * 0.319, 1.0), fposmod(_seed * 0.571, 1.0)))
+	material.set_shader_parameter("detail_near", clampf(_radius * 0.22, 14.0, 42.0))
+	material.set_shader_parameter("detail_far", clampf(_radius * 1.60, 96.0, 420.0))
 	return material
 
 

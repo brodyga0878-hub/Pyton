@@ -96,7 +96,7 @@ static func orbit_band(focus_id: int, center: Vector3, primary_center: Vector3, 
 static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dictionary:
 	var result := {
 		"points": PackedVector3Array(), "relative_points": PackedVector3Array(), "focus_id": -1,
-		"seconds": 0.0, "impact": -1,
+		"seconds": 0.0, "impact": -1, "closest_distance": -1.0, "closest_seconds": -1.0,
 	}
 	var system: int = sim.system_id
 	var epoch: float = sim.orbit_time
@@ -108,7 +108,8 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 		return result
 
 	var ids: Array = sim.local_targets()
-	var relative := focus_id in ids
+	var focus_index := ids.find(focus_id)
+	var relative := focus_index >= 0
 	var focus_start := Vector3.ZERO
 	var relative_points := PackedVector3Array()
 	if relative:
@@ -116,6 +117,8 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 		relative_points.append(position)
 	var blockers := _blockers(sim, ids)
 	var previous_centers := _centers_at(blockers, epoch)
+	var closest_squared := position.distance_squared_to(focus_start) if relative else INF
+	var closest_time := 0.0
 	var duration := minf(horizon, MAX_FORECAST_SECONDS)
 	var steps := ceili(duration / FORECAST_STEP)
 	var sample_every := ceili(float(steps) / (MAX_POINTS - 1))
@@ -133,6 +136,18 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 		var next := position + velocity * delta
 		velocity += Dynamics.acceleration_at_epoch(system, next, epoch + time) * half_step
 		var contact := _swept_contact(blockers, previous_centers, future_centers, position, next, epoch + time - delta, delta)
+		if relative:
+			# Find the minimum within this integration step in the moving body's frame.
+			# The displayed polyline is sampled more sparsely than these calculations.
+			var fraction: float = contact.fraction if contact.id >= 0 else 1.0
+			var offset := position - previous_centers[focus_index]
+			var relative_motion := (next - position - (future_centers[focus_index] - previous_centers[focus_index])) * fraction
+			var speed_squared := relative_motion.length_squared()
+			var along := clampf(-offset.dot(relative_motion) / speed_squared, 0.0, 1.0) if speed_squared > 0.0 else 0.0
+			var separation := (offset + relative_motion * along).length_squared()
+			if separation < closest_squared:
+				closest_squared = separation
+				closest_time = time - delta + fraction * along * delta
 		if contact.id >= 0:
 			var impact_position := position.lerp(next, contact.fraction)
 			var impact_time: float = time - delta + contact.fraction * delta
@@ -155,6 +170,9 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 	result.points = points
 	result.relative_points = relative_points
 	result.focus_id = focus_id if relative else -1
+	if relative:
+		result.closest_distance = sqrt(closest_squared)
+		result.closest_seconds = closest_time
 	if result.impact < 0:
 		result.seconds = duration
 	return result

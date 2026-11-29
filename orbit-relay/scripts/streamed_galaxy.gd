@@ -28,6 +28,18 @@ const FIRST_GAS_GIANT_ORDINAL := 37
 const GAS_GIANT_COUNT := (SYSTEMS - FIRST_GAS_GIANT_ORDINAL + GAS_GIANT_STRIDE - 1) / GAS_GIANT_STRIDE
 const GAS_MOON_STRIDE := GAS_GIANT_STRIDE * 4
 const GAS_MOON_COUNT := (GAS_GIANT_COUNT + 3) / 4
+# Fixed safe families retain persistent addresses; no galaxy-wide scan runs at startup.
+const ROCKY_MOON_ORDINALS := [
+	920101, 8029861, 16060069, 24090277, 32120485, 40150693, 48180901, 56211109,
+	64241317, 72271525, 80301733, 88331941, 96362149, 104392357, 112422565, 120452773,
+	128482981, 136513189, 144543397, 152573605, 160603813, 168634021, 176664229, 184694437,
+	192724645, 200754853, 208785061, 216815269, 224845477, 232875685, 240905893, 248936101,
+	256966309, 264996133, 273026341, 281056549, 289086757, 297116965, 305147173, 313177381,
+	321207589, 329237797, 337268005, 345298213, 353328421, 361358629, 369388837, 377419045,
+	385449253, 393479461, 401509669, 409539877, 417570085, 425600293, 433630501, 441660709,
+	449690917, 457721125, 465751333, 473781541, 481811749, 489841957, 497872165, 505902373,
+]
+const ROCKY_MOON_COUNT := 64
 const COMPANION_STRIDE := 24
 const FIRST_COMPANION_ORDINAL := 2
 const COMPANION_COUNT := (SYSTEMS + COMPANION_STRIDE - FIRST_COMPANION_ORDINAL - 1) / COMPANION_STRIDE
@@ -133,6 +145,14 @@ static func gas_moon_ordinal(index: int) -> int:
 	return FIRST_GAS_GIANT_ORDINAL + index * GAS_MOON_STRIDE if index >= 0 and index < GAS_MOON_COUNT else -1
 
 
+static func rocky_moon_index(ordinal: int) -> int:
+	return ROCKY_MOON_ORDINALS.find(ordinal)
+
+
+static func rocky_moon_ordinal(index: int) -> int:
+	return ROCKY_MOON_ORDINALS[index] if index >= 0 and index < ROCKY_MOON_COUNT else -1
+
+
 static func companion_index(ordinal: int) -> int:
 	# This bank uses ordinals 2, 26, 50, …, separate from the moon bank.
 	if ordinal < FIRST_COMPANION_ORDINAL or ordinal >= SYSTEMS or ordinal % COMPANION_STRIDE != FIRST_COMPANION_ORDINAL:
@@ -170,7 +190,7 @@ static func port_ordinal(index: int) -> int:
 
 
 static func build_system(ordinal: int, first_site: int, moon_site := -1, companion_site := -1,
-		port_site := -1, surface_port_site := -1, gas_giant_site := -1, gas_moon_site := -1) -> Dictionary:
+		port_site := -1, surface_port_site := -1, gas_giant_site := -1, gas_moon_site := -1, rocky_moon_site := -1) -> Dictionary:
 	var coordinates := address(ordinal)
 	var sector := Vector2i(coordinates.x, coordinates.y)
 	var seed := _seed(ordinal)
@@ -191,6 +211,8 @@ static func build_system(ordinal: int, first_site: int, moon_site := -1, compani
 		ProceduralSystems._append_streamed_gas_giant(systems, sites, gas_giant_site)
 		if gas_moon_site >= 0 and gas_moon_index(ordinal) >= 0:
 			ProceduralSystems._append_streamed_gas_moon(systems, sites, gas_moon_site)
+	if rocky_moon_site >= 0 and gas_moon_site >= 0 and rocky_moon_index(ordinal) >= 0:
+		ProceduralSystems._append_streamed_rocky_moon(systems, sites, rocky_moon_site)
 	var system := systems[0]
 	if ordinal == 0:
 		var accent := Color("#b4d7ff")

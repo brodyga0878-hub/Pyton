@@ -9,6 +9,7 @@ const Session := preload("res://scripts/session_io.gd")
 const NAV := "navigation"
 const FRONTIER := "frontier"
 const DISPATCH := "dispatch"
+const SCIENCE := "science"
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -20,6 +21,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_publication()
+	_test_science_edition()
 	_test_calendar_wait()
 	await _test_touch()
 	for failure: String in _failures:
@@ -34,8 +36,8 @@ func _test_publication() -> void:
 	flight.credits = 180
 	var offers := flight.news_publications()
 	var budget := flight.credits
-	_expect(offers.size() == 3 and offers[0].days == 1 and offers[1].days == 2 and offers[2].days == 7
-		and offers[0].next < offers[1].next and offers[1].next < offers[2].next,
+	_expect(offers.size() == 4 and offers[0].days == 1 and offers[1].days == 2 and offers[2].days == 7
+		and offers[0].next < offers[3].next and offers[3].next < offers[1].next and offers[1].next < offers[2].next,
 		"Each editor has a distinct recurring date and price")
 	_expect(flight.news_publication_archive(NAV).is_empty() and flight.news_publication_issue(NAV, 0.0).is_empty(),
 		"An unsubscribed publication keeps both archive and direct issues locked")
@@ -78,6 +80,33 @@ func _test_publication() -> void:
 		"Expiry unlocks a new purchase and temporarily closes each archived issue")
 
 
+func _test_science_edition() -> void:
+	var flight := Flight.new()
+	flight.credits = 90
+	var publication: Dictionary = flight.news_publications().back()
+	var release := float(publication.next)
+	flight._advance_background_clock(release - 80.0)
+	if not _expect(flight.subscribe_news(SCIENCE) and flight.credits == 62 and flight.survey_action(flight.docked),
+		"The science desk charges once and accepts the pilot's real atlas observation"):
+		return
+	var report_id := "survey-%d" % Catalog.HOME_SYSTEM
+	_expect(flight.news_article(report_id).is_empty() and flight.news_publication_issue(SCIENCE, release).is_empty(),
+		"Observation and scheduled issue have independent release times")
+	if not _expect(flight.wait_on_calendar(release), "Set a safe wait up to the science issue"):
+		return
+	_tick(flight, 1.0)
+	var issue := flight.news_publication_issue(SCIENCE, release)
+	_expect(flight.orbit_time == release and flight.time_scale == 1 and issue.get("articles", []).size() == 2
+		and issue.articles[1].id == report_id and issue.articles[1].text.contains(flight.target_name(flight.docked)),
+		"The dated issue contains the actual local observation after it becomes public")
+	var saved := flight.snapshot()
+	var cold := Flight.new()
+	_expect(cold.restore(saved) and cold.news_publication_issue(SCIENCE, release) == issue,
+		"The paid science feed and its issue survive a cold save")
+	saved.schema = 70
+	_expect(not cold.restore(saved), "A legacy schema cannot introduce the new science entitlement and article")
+
+
 func _test_calendar_wait() -> void:
 	var flight := Flight.new()
 	var first := Calendar.next_midnight(flight.orbit_time)
@@ -87,7 +116,7 @@ func _test_calendar_wait() -> void:
 	_expect(Calendar.next_midnight(midnight - 1.0) == midnight and Calendar.date(midnight) == "29.02.2480",
 		"UTC civil calendar includes its own actual leap day")
 	_expect(not flight.wait_on_calendar(flight.orbit_time) and flight.wait_on_calendar(first)
-		and flight.time_scale == 256 and float(flight.clock_status().wait_until) == first,
+		and flight.time_scale == 1024 and float(flight.clock_status().wait_until) == first,
 		"A future date arms the bounded fast advance")
 	_tick(flight, 1.0)
 	_expect(flight.orbit_time == first and flight.time_scale == 1 and flight.status_event == "calendar_wait_finished"
@@ -133,11 +162,17 @@ func _test_touch() -> void:
 	_expect(not page._subscription.visible and page._article_title.text == "Скорость в кадре цели"
 		and Session.load_state().periodicals.has(NAV), "A real touch buys the feed, displays an issue and saves its expiry")
 	var model := viewport.get_visible_rect().grow(0.5)
+	_tap(viewport, page._feed_buttons[SCIENCE])
+	await process_frame
+	_expect(model.encloses(page._feed_buttons[SCIENCE].get_global_rect()) and page._subscription.visible
+		and page._archive_title.text == "Обсерватория", "The fifth touch tab fits and opens its own subscription")
+	_tap(viewport, page._feed_buttons[NAV])
+	await process_frame
 	_expect(model.encloses(page._wait.get_global_rect()) and model.encloses(page._issue_buttons[0].get_global_rect()),
 		"Issue and wait controls fit a short landscape viewport")
 	_tap(viewport, page._wait)
 	await process_frame
-	_expect(not game._journal.is_open() and game.flight.time_scale == 256,
+	_expect(not game._journal.is_open() and game.flight.time_scale == 1024,
 		"Waiting for a scheduled edition closes the journal and resumes the simulation")
 	viewport.queue_free()
 	await create_timer(0.15).timeout

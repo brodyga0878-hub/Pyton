@@ -998,6 +998,10 @@ func _refresh_trajectory() -> void:
 		_forecast_summary.text = "Прогноз без тяги · %s" % duration
 		if _chart.forecast_impact >= 0:
 			_forecast_summary.text += "\nСтолкновение с объектом «%s»" % Sector.site(_chart.forecast_impact).name
+		if moving_reference and float(forecast.closest_seconds) > 0.01 and _chart.forecast_impact != _orbit_focus:
+			var distance := _distance_label(float(forecast.closest_distance)).replace(".", ",")
+			var time := _duration_label(float(forecast.closest_seconds))
+			_forecast_summary.text += "\nБлиже всего к центру · %s через %s" % [distance, time]
 	var approach_min := float(status.approach_min)
 	var approach_max := float(status.approach_max)
 	_orbit_window.visible = not stellar and approach_min >= 0.0 and approach_max > approach_min and is_finite(approach_max)

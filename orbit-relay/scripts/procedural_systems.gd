@@ -355,6 +355,34 @@ static func _append_streamed_gas_moon(systems: Array[Dictionary], sites: Array[D
 	systems[0] = system
 
 
+static func _append_streamed_rocky_moon(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
+	var system := systems[0].duplicate()
+	var giant := sites[4]
+	var icy := sites[5]
+	var seed: int = system.seed
+	var radius := lerpf(16.0, 22.0, _sample(seed, 161))
+	# These fixed families were checked against the complete inner orbital
+	# envelopes. Two circular lunar bands remain disjoint at every phase.
+	var distance := Vector3(icy.center).distance_to(giant.center) + float(icy.gate_offset) + 78.0 + 24.0
+	var ray := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 162)).rotated(Vector3.RIGHT, -0.31)
+	sites.append({
+		"name": "%s II-б" % system.name, "kind": "moon",
+		"center": Vector3(giant.center) + ray * distance, "orbit_parent": int(system.gas_giant),
+		"orbital_elements": Vector3(0.0, 360.0 * _sample(seed, 163), lerpf(-38.0, -18.0, _sample(seed, 164))),
+		"radius": radius, "pad_offset": radius, "gate_offset": radius + 56.0,
+		"seed": seed ^ 0x53BA17, "surface_color": Color("#87796a"),
+		"accent": MINERAL_COLORS[0], "resource": "ore", "reserve": 84 + floori(_sample(seed, 165) * 9.0) * 12,
+		"drill_seconds": lerpf(8.0, 14.0, _sample(seed, 166)),
+	})
+	system.rocky_gas_moon = id
+	for key: String in ["targets", "mines", "survey_sites"]:
+		system[key] = system[key] + [id]
+		system[key].make_read_only()
+	system.description += " Рядом с ледяной луной по отдельной внешней орбите обращается небольшой каменистый спутник."
+	system.make_read_only()
+	systems[0] = system
+
+
 static func _append_streamed_companion(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
 	var system := systems[0].duplicate()
 	var primary: Vector3 = sites[0].center

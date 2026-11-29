@@ -11,7 +11,23 @@ const DRAG_COEFFICIENT := 0.004
 const HEAT_REFERENCE_SPEED := 44.0
 const HEAT_SCALE := 85.0
 const MAX_HEAT_TARGET := 210.0
+const HEAT_SAFE_TARGET := 65.0
 const GAS_ROTATION := 0.005
+# Gameplay heat-transfer classes, not measured atmospheric compositions or SI
+# temperatures. Old authored and procedural profiles retain factor 1 exactly.
+const THERMAL_CLASSES := {
+	"venus": {"id": "dense_terrestrial", "heat_factor": 1.35, "differentiated": true},
+	"earth": {"id": "temperate_terrestrial", "heat_factor": 1.0, "differentiated": true},
+	"mars": {"id": "thin_terrestrial", "heat_factor": 0.72, "differentiated": true},
+	"titan": {"id": "cold_satellite", "heat_factor": 0.85, "differentiated": true},
+	"jupiter": {"id": "hydrogen_giant", "heat_factor": 1.2, "differentiated": true},
+	"saturn": {"id": "hydrogen_giant", "heat_factor": 1.2, "differentiated": true},
+	"uranus": {"id": "ice_giant", "heat_factor": 0.95, "differentiated": true},
+	"neptune": {"id": "ice_giant", "heat_factor": 0.95, "differentiated": true},
+}
+const LEGACY_THERMAL := {"id": "legacy", "heat_factor": 1.0, "differentiated": false}
+const STREAMED_GIANT_THERMAL := {"id": "streamed_hydrogen_giant", "heat_factor": 1.2, "differentiated": true}
+const VACUUM_THERMAL := {"id": "vacuum", "heat_factor": 0.0, "differentiated": false}
 const PROFILES := {
 	Catalog.GAS_GIANT_ID: {"height": 100.0, "density": 1.75, "color": Color("#edb37e")},
 	Catalog.TERRACE_ID: {"height": 46.0, "density": 1.0, "color": Color("#87bdff")},
@@ -84,11 +100,61 @@ static func air_drift(site: int, radial: Vector3, orbital: Vector3) -> Vector3:
 	return orbital + rotation
 
 
-static func heat_target(relative_speed: float, density: float) -> float:
+static func thermal_profile(site: int) -> Dictionary:
+	if profile(site).is_empty():
+		return VACUUM_THERMAL
+	if Catalog.is_streamed_gas_giant(site):
+		return STREAMED_GIANT_THERMAL
+	var body := str(Catalog.site(site).get("astronomical_body", ""))
+	return THERMAL_CLASSES.get(body, LEGACY_THERMAL)
+
+
+static func heat_target(relative_speed: float, density: float, site := -1) -> float:
 	if relative_speed <= 0.0 or density <= 0.0 or not is_finite(relative_speed) or not is_finite(density):
 		return 0.0
 	var ratio := relative_speed / HEAT_REFERENCE_SPEED
-	return minf(MAX_HEAT_TARGET, HEAT_SCALE * density * ratio * ratio * ratio)
+	var factor := float(thermal_profile(site).heat_factor) if site >= 0 else 1.0
+	if factor <= 0.0:
+		return 0.0
+	return minf(MAX_HEAT_TARGET, HEAT_SCALE * density * ratio * ratio * ratio * factor)
+
+
+static func safe_entry_speed(site: int, shield_factor := 1.0, density := -1.0) -> float:
+	var layer := profile(site)
+	if layer.is_empty() or not is_finite(shield_factor) or shield_factor <= 0.0 or not is_finite(density):
+		return 0.0
+	var thermal := thermal_profile(site)
+	if not thermal.differentiated:
+		return SAFE_ENTRY_SPEED
+	var local_density := float(layer.density) if density == -1.0 else density
+	if local_density < 0.0:
+		return 0.0
+	if local_density == 0.0 or MAX_HEAT_TARGET * shield_factor <= HEAT_SAFE_TARGET:
+		return SAFE_ENTRY_SPEED
+	var divisor := HEAT_SCALE * local_density * float(thermal.heat_factor) * shield_factor
+	return minf(SAFE_ENTRY_SPEED, HEAT_REFERENCE_SPEED * pow(HEAT_SAFE_TARGET / divisor, 1.0 / 3.0))
+
+
+static func entry_band(site: int, relative_speed: float, shield_factor := 1.0) -> Dictionary:
+	# This solves only the equilibrium-heat envelope above the NOMINAL sphere.
+	# It is not terrain clearance, a landing permit or a guarantee for a hot hull.
+	var unavailable := {"available": false, "minimum_altitude": 0.0, "maximum_altitude": 0.0, "heat_limit": HEAT_SAFE_TARGET}
+	var layer := profile(site)
+	if layer.is_empty() or not is_finite(relative_speed) or relative_speed < 0.0 \
+			or not is_finite(shield_factor) or shield_factor <= 0.0:
+		return unavailable
+	var height := float(layer.get("height", 0.0))
+	var density := float(layer.get("density", 0.0))
+	if not is_finite(height) or height <= 0.0 or not is_finite(density) or density <= 0.0:
+		return unavailable
+	var depth := 1.0
+	if relative_speed > 0.0 and MAX_HEAT_TARGET * shield_factor > HEAT_SAFE_TARGET:
+		var ratio := relative_speed / HEAT_REFERENCE_SPEED
+		var surface_heat := HEAT_SCALE * density * ratio * ratio * ratio * float(thermal_profile(site).heat_factor) * shield_factor
+		if surface_heat > HEAT_SAFE_TARGET:
+			depth = sqrt(HEAT_SAFE_TARGET / surface_heat)
+	return {"available": true, "minimum_altitude": height * (1.0 - depth), "maximum_altitude": height,
+		"heat_limit": HEAT_SAFE_TARGET, "reference": "nominal_radius", "policy": "equilibrium_heat_only"}
 
 
 static func _depth(altitude: float, height: float) -> float:

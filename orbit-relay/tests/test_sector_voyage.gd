@@ -248,12 +248,20 @@ func _test_streamed_giant_voyage() -> void:
 	var expected_giant := Catalog.FIRST_STREAMED_GAS_GIANT_SITE + (ordinal - 37) / 96
 	@warning_ignore("integer_division")
 	var ice_moon := Catalog.FIRST_STREAMED_GAS_MOON_SITE + (ordinal - 37) / 384
+	var expected_targets := [primary, primary + 1, primary + 2, moon, giant, ice_moon]
+	var rocky := int(Catalog.system(destination).get("rocky_gas_moon", -1))
+	if rocky >= 0:
+		if not _expect(Catalog.is_streamed_rocky_moon(rocky) and Catalog.system_of_site(rocky) == destination
+			and Orbit.orbit_parent(rocky) == giant and Catalog.site(rocky).resource == "ore",
+			"The additional rocky satellite has its own stable address and the same actual giant parent"):
+			return
+		expected_targets.append(rocky)
 	if not _expect(ordinal % 96 == 37 and giant == expected_giant and Catalog.is_streamed_gas_giant(giant)
 		and Catalog.is_gas_giant(giant) and not Catalog.is_mine_site(giant) and Catalog.system_of_site(giant) == destination
 		and Catalog.is_streamed_gas_moon(ice_moon) and Catalog.system_of_site(ice_moon) == destination
 		and flight.target == primary and primary == primary_slot and Catalog.gas_giants_for(destination) == [giant]
 		and flight.local_ports().is_empty()
-		and flight.local_targets() == [primary, primary + 1, primary + 2, moon, giant, ice_moon],
+		and flight.local_targets() == expected_targets,
 		"The ice satellite appends a new address without moving the existing moon, giant or jump gate"):
 		return
 	_test_added_body_migration(flight, primary, giant, 64)

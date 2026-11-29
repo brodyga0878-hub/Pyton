@@ -202,10 +202,16 @@ void fragment() {
 	float rayleigh = 0.72 + 0.28 * view_sun * view_sun;
 	float forward_glow = pow(max(0.0, view_sun), 5.0) * haze_fraction;
 	vec3 sky_light = air_color.rgb * (0.13 + light * 0.87) * rayleigh;
+	vec3 midpoint = origin + ray * (start + finish) * 0.5;
+	float horizon_air = 1.0 - smoothstep(0.08, 0.72, abs(dot(midpoint / max(length(midpoint), 0.001), ray)));
+	float resolved_rim = profile > 0 ? horizon_air : 0.0;
+	sky_light *= 1.0 + resolved_rim * 0.15;
 	vec3 warm_haze = vec3(0.94, 0.55, 0.31) * (0.68 + 0.32 * forward_glow);
 	ALBEDO = mix(sky_light, warm_haze, twilight_fraction * (0.39 + 0.21 * forward_glow))
 		+ air_color.rgb * forward_glow * 0.24;
-	ALPHA = min(0.43, (1.0 - transmittance) * (0.10 + light * 0.90 + forward_glow * 0.15));
+	float limb_coverage = profile > 0 ? smoothstep(0.0, max(fwidth(discriminant) * 1.3, 0.001), discriminant) : 1.0;
+	ALPHA = min(0.43, (1.0 - transmittance) * (0.10 + light * 0.90 + forward_glow * 0.15)
+		* (1.0 + resolved_rim * 0.10)) * limb_coverage;
 }
 """
 	return _air_shader

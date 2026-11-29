@@ -23,6 +23,16 @@ const SAVE_FIELDS := ["phase", "origin", "enemy_hull", "encounter_time", "comple
 const CLASSIC := "classic"
 const PURSUER := "pursuer"
 const SKIRMISHER := "skirmisher"
+const BREAKAWAY := "breakaway"
+const STAND_OFF := "stand_off"
+const CLOSE_PASS := "close_pass"
+const WOUNDED_HULL := 40.0
+const BREAKAWAY_CLEARANCE := 166.0
+const STAND_OFF_MINIMUM := 108.0
+const STAND_OFF_DISTANCE := 188.0
+const CLOSE_PASS_APPROACH := 152.0
+const CLOSE_PASS_RANGE := 128.0
+const CLOSE_PASS_DAMAGE := 3.0
 const LOADOUTS := {
 	CLASSIC: {"name": "Рейдер «Шип»", "weapon": "Импульсный лазер", "rate": 0.72, "cadence": ENEMY_DELAY,
 		"orbit": Vector3(34.0, 14.0, 35.0), "speed": 0.0, "damage": 0.0, "hardened": false},
@@ -133,7 +143,8 @@ func contacts(sim: RefCounted) -> Array[Dictionary]:
 	var at := _enemy_position(sim)
 	var profile: Dictionary = LOADOUTS[_variant]
 	var defending := not _threatening_missile(sim, at).is_empty()
-	var facing := _tactical_velocity.normalized() if defending and _tactical_velocity.length_squared() > 1.0 else at.direction_to(sim.position)
+	var manoeuvring := defending or _mode == BREAKAWAY
+	var facing := _tactical_velocity.normalized() if manoeuvring and _tactical_velocity.length_squared() > 1.0 else at.direction_to(sim.position)
 	return [{
 		"id": "raider-%d" % origin, "name": profile.name, "role": "raider",
 		"position": at, "velocity": _enemy_velocity(sim), "hull": enemy_hull,
@@ -163,23 +174,31 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 	if distance > RETREAT_RANGE or sim.ship.hull <= 1.0:
 		return _retreat()
 	_encounter_time += delta
-	var breaking := _advance_tactics(sim, delta)
+	var holding_fire := _advance_tactics(sim, delta)
 	_attack_delay -= delta
 	var profile: Dictionary = LOADOUTS[_variant]
-	if breaking:
+	if holding_fire:
 		_attack_delay = maxf(_attack_delay, float(profile.reacquire))
 		return {}
 	if _attack_delay > 0.0:
 		return {}
 	var source := _enemy_position(sim)
-	if source.distance_to(sim.position) > BEAM_RANGE or not sim.combat_line_clear(source, sim.position):
+	var reach := CLOSE_PASS_RANGE if _mode == CLOSE_PASS else BEAM_RANGE
+	if source.distance_squared_to(sim.position) > reach * reach or not sim.combat_line_clear(source, sim.position):
 		_attack_delay = 0.25
 		return {}
 	_attack_delay = float(profile.cadence)
 	_enemy_flash = BEAM_DURATION
 	_enemy_beam = {"from": source, "to": sim.position, "hostile": true}
-	return {"event": "patrol_enemy_hit", "message": "Импульс рейдера повредил корпус.",
-		"damage": 6.0 + sim.system_id + float(profile.damage), "source": source, "hardened": profile.hardened}
+	var damage := 6.0 + float(sim.system_id) + float(profile.damage)
+	var message := "Импульс рейдера повредил корпус."
+	if _mode == CLOSE_PASS:
+		damage += CLOSE_PASS_DAMAGE
+		message = "Рейдер атаковал в ближнем проходе."
+	elif _mode == STAND_OFF:
+		message = "Рейдер развернулся и ответил огнём."
+	return {"event": "patrol_enemy_hit", "message": message,
+		"damage": damage, "source": source, "hardened": profile.hardened}
 
 
 func fire_status(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
@@ -260,7 +279,7 @@ func restore_combat_clock(value: Variant) -> bool:
 	return true
 
 
-func restore(value: Variant, legacy := false) -> bool:
+func restore(value: Variant, legacy := false, allow_extended_modes := true) -> bool:
 	if not value is Dictionary or value.size() != SAVE_FIELDS.size() + (0 if legacy else 1) or not value.has_all(SAVE_FIELDS):
 		return false
 	if not _integer(value.phase, IDLE, COMPLETE) or not _integer(value.origin, -1, Catalog.DESTINATION_COUNT - 1):
@@ -289,10 +308,17 @@ func restore(value: Variant, legacy := false) -> bool:
 		var tactics: Variant = value.get("tactics")
 		if not tactics is Dictionary or tactics.size() != TACTICS_FIELDS.size() or not tactics.has_all(TACTICS_FIELDS):
 			return false
-		if not tactics.variant is String or not LOADOUTS.has(tactics.variant) or tactics.mode not in ["orbit", "pursuit", "strafe", "evade"]:
+		if not tactics.variant is String or not LOADOUTS.has(tactics.variant) or not tactics.mode is String:
 			return false
 		restored_variant = tactics.variant
 		restored_mode = tactics.mode
+		if restored_mode not in ["orbit", "pursuit", "strafe", "evade"]:
+			if not allow_extended_modes or restored_mode not in [BREAKAWAY, STAND_OFF, CLOSE_PASS]:
+				return false
+			if restored_mode == CLOSE_PASS and restored_variant != SKIRMISHER:
+				return false
+			if restored_mode in [BREAKAWAY, STAND_OFF] and restored_hull > WOUNDED_HULL:
+				return false
 		restored_offset = _read_vector(tactics.offset, MAX_TACTICAL_OFFSET)
 		restored_velocity = _read_vector(tactics.velocity, MAX_TACTICAL_SPEED)
 		if not restored_offset.is_finite() or not restored_velocity.is_finite():
@@ -367,8 +393,8 @@ func _advance_tactics(sim: RefCounted, delta: float) -> bool:
 	var profile: Dictionary = LOADOUTS[_variant]
 	var anchor := _signal_pose(sim)
 	var offset: Vector3 = sim.position - anchor.position
-	var toward := offset.normalized()
-	var flank := toward.cross(Vector3.UP).normalized()
+	var toward := offset.normalized() if not offset.is_zero_approx() else Vector3.BACK
+	var flank := toward.cross(Vector3.UP if absf(toward.y) < 0.95 else Vector3.RIGHT).normalized()
 	var destination := Vector3.ZERO
 	var incoming: Dictionary = {}
 	if not sim.combat.ordnance.missile.is_empty():
@@ -378,20 +404,28 @@ func _advance_tactics(sim: RefCounted, delta: float) -> bool:
 		var heading: Vector3 = Vector3(incoming.velocity).normalized()
 		var slip := heading.cross(Vector3.UP if absf(heading.y) < 0.95 else Vector3.RIGHT).normalized()
 		destination = heading * float(profile.break_depth) + slip * float(profile.break_side)
-	elif enemy_hull <= 40.0:
-		_mode = "evade"
-		destination = -toward * 125.0 + flank * (36.0 * sin(_encounter_time * 0.85))
+	elif enemy_hull <= WOUNDED_HULL:
+		var gap := _enemy_position(sim).distance_to(sim.position)
+		if gap >= BREAKAWAY_CLEARANCE or (_mode == STAND_OFF and gap >= STAND_OFF_MINIMUM):
+			_mode = STAND_OFF
+			destination = (offset - toward * STAND_OFF_DISTANCE + flank * (26.0 * sin(_encounter_time * 0.64))).limit_length(152.0)
+		else:
+			_mode = BREAKAWAY
+			destination = -toward * 138.0 + flank * (36.0 * sin(_encounter_time * 0.85))
 	elif _variant == PURSUER:
 		_mode = "pursuit"
 		var drift: Vector3 = sim.velocity - anchor.velocity
 		destination = (offset * 0.58 + drift.limit_length(85.0) * 0.6).limit_length(125.0)
+	elif offset.length_squared() <= CLOSE_PASS_APPROACH * CLOSE_PASS_APPROACH and sim.combat.shield > 0.0:
+		_mode = CLOSE_PASS
+		destination = (offset - toward * 53.0 + flank * (69.0 * sin(_encounter_time * 0.92)) - Vector3.UP * 10.0).limit_length(144.0)
 	else:
 		_mode = "strafe"
 		destination = toward * 42.0 + flank * (77.0 * sin(_encounter_time * 0.72))
 	var before := _tactical_offset
 	_tactical_offset = _tactical_offset.move_toward(destination, float(profile.speed) * delta)
 	_tactical_velocity = (_tactical_offset - before) / delta
-	return not incoming.is_empty()
+	return not incoming.is_empty() or _mode == BREAKAWAY
 
 
 static func _read_vector(raw: Variant, limit: float) -> Vector3:

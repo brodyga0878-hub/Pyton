@@ -66,7 +66,8 @@ const FIRST_STREAMED_GAS_GIANT_SITE := FIRST_STREAMED_SURFACE_PORT_SITE + Stream
 const FIRST_STREAMED_GAS_MOON_SITE := FIRST_STREAMED_GAS_GIANT_SITE + StreamedGalaxy.GAS_GIANT_COUNT
 const LUNAR_OUTPOST_PORT := FIRST_STREAMED_GAS_MOON_SITE + StreamedGalaxy.GAS_MOON_COUNT
 const LUNAR_OUTPOST_SYSTEM := 921125
-const SITE_ID_LIMIT := LUNAR_OUTPOST_PORT + 1
+const FIRST_STREAMED_ROCKY_MOON_SITE := LUNAR_OUTPOST_PORT + 1
+const SITE_ID_LIMIT := FIRST_STREAMED_ROCKY_MOON_SITE + StreamedGalaxy.ROCKY_MOON_COUNT
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -226,6 +227,8 @@ static var _astronomical_index := _index_astronomical_systems()
 static func site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if is_streamed_rocky_moon(id):
+		return _streamed_for(system_of_site(id)).sites.back()
 	if id == LUNAR_OUTPOST_PORT:
 		return _streamed_for(LUNAR_OUTPOST_SYSTEM).sites[StreamedGalaxy.SITES_PER_SYSTEM + 3]
 	if is_flyby(id):
@@ -309,6 +312,10 @@ static func is_streamed_gas_giant(id: int) -> bool:
 
 static func is_streamed_gas_moon(id: int) -> bool:
 	return id >= FIRST_STREAMED_GAS_MOON_SITE and id < LUNAR_OUTPOST_PORT
+
+
+static func is_streamed_rocky_moon(id: int) -> bool:
+	return id >= FIRST_STREAMED_ROCKY_MOON_SITE and id < SITE_ID_LIMIT
 
 
 static func is_procedural_port(id: int) -> bool:
@@ -416,9 +423,20 @@ static func _streamed_for(id: int) -> Dictionary:
 		var gas_giant_site := FIRST_STREAMED_GAS_GIANT_SITE + gas_giant_index if gas_giant_index >= 0 else -1
 		var gas_moon_index := StreamedGalaxy.gas_moon_index(ordinal)
 		var gas_moon_site := FIRST_STREAMED_GAS_MOON_SITE + gas_moon_index if gas_moon_index >= 0 else -1
-		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site, surface_port_site, gas_giant_site, gas_moon_site)
+		var rocky_index := StreamedGalaxy.rocky_moon_index(ordinal)
+		var rocky_site := FIRST_STREAMED_ROCKY_MOON_SITE + rocky_index if rocky_index >= 0 else -1
+		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site, surface_port_site, gas_giant_site, gas_moon_site, rocky_site if id != LUNAR_OUTPOST_SYSTEM else -1)
 		if id == LUNAR_OUTPOST_SYSTEM:
 			_append_lunar_outpost(entry)
+			if rocky_site >= 0:
+				var systems: Array[Dictionary] = [entry.system]
+				var sites: Array[Dictionary] = []
+				sites.assign(entry.sites)
+				ProceduralSystems._append_streamed_rocky_moon(systems, sites, rocky_site)
+				sites.back().make_read_only()
+				sites.make_read_only()
+				entry.system = systems[0]
+				entry.sites = sites
 	_streamed[id] = entry
 	return entry
 
@@ -576,6 +594,8 @@ static func _index_generated_systems() -> Dictionary:
 static func system_of_site(id: int) -> int:
 	if not is_site_id(id):
 		return -1
+	if is_streamed_rocky_moon(id):
+		return SYSTEM_COUNT + StreamedGalaxy.rocky_moon_ordinal(id - FIRST_STREAMED_ROCKY_MOON_SITE)
 	if id == LUNAR_OUTPOST_PORT:
 		return LUNAR_OUTPOST_SYSTEM
 	if is_flyby(id):

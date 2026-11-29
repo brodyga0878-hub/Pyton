@@ -3,7 +3,7 @@ extends SceneTree
 const Flight := preload("res://scripts/flight_sim.gd")
 const Session := preload("res://scripts/session_io.gd")
 const Main := preload("res://main.tscn")
-const FAST_RATES := [4, 16, 64, 256]
+const FAST_RATES := [4, 16, 64, 256, 1024]
 const STEP := 1.0 / 60.0
 
 var _checks := 0
@@ -28,16 +28,16 @@ func _run() -> void:
 func _test_settled_rates() -> void:
 	var fast := Flight.new()
 	var normal := Flight.new()
-	if not _expect(int(fast.time_status().max_rate) == 256 and _select_fast(fast),
-		"The pilot can select four increasing rates while stationary"):
+	if not _expect(int(fast.time_status().max_rate) == 1024 and _select_fast(fast),
+		"The pilot can select five increasing rates while stationary"):
 		return
-	_tick(fast, 0.75)
+	_tick(fast, 0.1875)
 	for _interval in range(48):
 		_tick(normal, 4.0)
 	_expect(fast.orbit_time == 192.0 and fast.orbit_time == normal.orbit_time
 		and fast.freight.snapshot() == normal.freight.snapshot() and fast.market.snapshot() == normal.market.snapshot()
 		and fast.credits == normal.credits and fast.position.is_equal_approx(normal.position),
-		"A 256× wait matches ordinary motion, credits and freight at the same world epoch")
+		"A 1024× wait matches ordinary motion, credits and freight at the same world epoch")
 	_expect(fast.cycle_time_scale() and fast.time_scale == 1, "The next touch-based rate returns the docked ship to 1×")
 
 
@@ -78,7 +78,7 @@ func _test_takeoff_and_cold_load() -> void:
 	air.velocity = Vector3.ZERO
 	_expect(air.time_status().allowed and air.time_status().max_rate == 64
 		and air.cycle_time_scale() and air.cycle_time_scale() and air.cycle_time_scale() and air.time_scale == 64,
-		"An unobstructed coast can accelerate to 64× while 256× stays reserved for stops")
+		"An unobstructed coast can accelerate to 64× while the highest rates stay reserved for stops")
 	var coast_start := air.orbit_time
 	air.update(0.25, Vector2.ZERO, 0.0, false, false)
 	_expect(is_equal_approx(air.orbit_time, coast_start + 16.0), "Fast coasting advances the physical and mission clock")
@@ -100,7 +100,7 @@ func _test_time_button() -> void:
 	await process_frame
 	var button: Button = game._hud._actions["time"]
 	if _expect(button.is_visible_in_tree() and not button.disabled, "The live docked HUD exposes the rate button"):
-		for expected: int in [4, 16, 64, 256, 1]:
+		for expected: int in [4, 16, 64, 256, 1024, 1]:
 			var point := button.get_global_rect().get_center()
 			for pressed in [true, false]:
 				var touch := InputEventScreenTouch.new()

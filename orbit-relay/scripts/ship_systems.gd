@@ -63,6 +63,7 @@ const HAULER_HULL := "hauler"
 const EXPLORER_HULL := "horizon"
 const MINER_HULL := "quartz"
 const ESCORT_HULL := "bastion"
+const SCOUT_HULL := "lumen"
 const MAX_CARGO_CAPACITY := 80
 const TRADE_IN_PERCENT := 68
 const HULLS := {
@@ -126,6 +127,13 @@ const HULLS := {
 		"model": "specialist", "model_name": "BastionHull", "paint": Color("#844a51"), "wide_camera": true,
 		"chase": Vector3(0.0, 3.6, 11.6),
 		"body": Vector3(1.01, 0.43, 1.94), "engines": Vector3(1.65, 0.16, 1.58), "pod": Vector2(0.38, 0.27)},
+	SCOUT_HULL: {"id": SCOUT_HULL, "name": "Разведчик «Луч»",
+		"description": "Быстрый одиночный разведчик с малой массой и экономичными двигателями. Дальний перелёт оплачивается высоким ценником и самым маленьким трюмом.",
+		"price": 3420, "cargo": 8, "expanded_cargo": 14, "dry_mass": 28.0, "roll_rate": 2.45,
+		"thrust_positive": Vector3(1080.0, 1110.0, 1300.0), "thrust_negative": Vector3(1030.0, 980.0, 1530.0),
+		"crew_required": 0, "missile_rails": 4, "speed_factor": 1.18, "accel_factor": 1.14, "burn_factor": 0.78,
+		"model": "specialist", "model_name": "LumenHull", "paint": Color("#878dc4"),
+		"body": Vector3(0.42, 0.30, 2.35), "engines": Vector3(1.15, -0.02, 1.65), "pod": Vector2(0.20, 0.18)},
 }
 const LEGACY_SAVE_FIELDS := ["fuel", "tank_upgraded", "eco_upgraded"]
 const PRE_SHIELD_SAVE_FIELDS := ["fuel", "tank_upgraded", "eco_upgraded", "hull", "cargo_upgraded"]
@@ -269,10 +277,11 @@ func _jump_mass_multiplier(payload: int, jump_reserve: float, waste: int) -> flo
 	return 1.0 + (relative_mass - 1.0) * STANDARD_MASS_SENSITIVITY
 
 
-static func minimum_jump_tariff(base: int) -> int:
+static func minimum_jump_tariff(base: int, hull_id := STARTER_HULL) -> int:
 	# A saved itinerary can outlive a hull or load change. This lower bound
 	# rejects impossible legs while allowing a previously valid route to remain selected.
-	var lightest_mass := COURIER_DRY_MASS - SCOOP_MASS - AUTOPILOT_MASS
+	var lightest_mass := float(HULLS[SCOUT_HULL].dry_mass) if hull_id == SCOUT_HULL else COURIER_DRY_MASS
+	lightest_mass -= SCOOP_MASS + AUTOPILOT_MASS
 	var relative_mass := lightest_mass / REFERENCE_MASS
 	return ceili(float(base) * MILITARY_TARIFF_FACTOR * (1.0 + (relative_mass - 1.0) * MILITARY_MASS_SENSITIVITY) - TARIFF_TOLERANCE)
 

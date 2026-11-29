@@ -1301,12 +1301,21 @@ uniform vec2 panel_repeat = vec2(2.0, 2.0);
 uniform float rough_center = 0.52;
 uniform float bump_depth = 0.003;
 uniform bool brushed = false;
+uniform float structure_strength = 1.0;
+uniform vec4 service_color : source_color = vec4(0.77, 0.61, 0.34, 1.0);
 
 // The covered fraction of a pixel, even when a joint is thinner than one pixel.
 float joint_coverage(float distance, float radius, float pixel) {
 	float half_pixel = max(pixel * 0.5, 0.0001);
 	return clamp((radius - distance + half_pixel) / (2.0 * half_pixel), 0.0, 1.0)
 		- clamp((-radius - distance + half_pixel) / (2.0 * half_pixel), 0.0, 1.0);
+}
+
+float panel_rectangle(vec2 point, vec2 low, vec2 high, vec2 pixel) {
+	vec2 aa = max(pixel * 0.65, vec2(0.0001));
+	vec2 coverage = smoothstep(low - aa, low + aa, point)
+		* (1.0 - smoothstep(high - aa, high + aa, point));
+	return coverage.x * coverage.y;
 }
 
 void fragment() {
@@ -1324,7 +1333,17 @@ void fragment() {
 		float fade = 1.0 - smoothstep(0.10, 0.55, projected);
 		float seam = max(joint_coverage(edge.x, 0.020, pixel.x), joint_coverage(edge.y, 0.020, pixel.y)) * fade;
 		float bevel = joint_coverage(spacing - 0.040, 0.014, projected) * fade;
-		float variation = sin(dot(floor(cell), vec2(7.1, 5.3))) * 0.069 * fade;
+		float panel_id = sin(dot(floor(cell), vec2(7.1, 5.3)));
+		float variation = panel_id * 0.069 * fade;
+		// Sparse inspection covers give large station panels a readable scale.
+		// Analytic pixel coverage fades their borders instead of sparkling at range.
+		float service = step(0.65, panel_id) * fade * structure_strength;
+		float access = panel_rectangle(panel, vec2(0.23, 0.25), vec2(0.77, 0.75), pixel) * service;
+		float access_inside = panel_rectangle(panel, vec2(0.25, 0.28), vec2(0.75, 0.72), pixel) * service;
+		float access_rim = max(0.0, access - access_inside);
+		float handle = panel_rectangle(panel, vec2(0.64, 0.40), vec2(0.70, 0.60), pixel) * service;
+		float warning = panel_rectangle(panel, vec2(0.31, 0.32), vec2(0.59, 0.37), pixel) * service;
+		float vent = 0.0;
 		float seat = 0.0;
 		float head = 0.0;
 		if (finish_quality > 1) {
@@ -1336,11 +1355,19 @@ void fragment() {
 			head = joint_coverage(fastener, 0.021, projected) * seat;
 			// The slot is faded with the head so it cannot become a flashing pixel.
 			head *= 1.0 - joint_coverage(offset.y - offset.x * 0.34, 0.004, projected) * 0.56;
+			float resolved_vent = 1.0 - smoothstep(0.018, 0.070, projected);
+			float slots = 0.5 + 0.5 * sin(panel.y * 118.0);
+			vent = panel_rectangle(panel, vec2(0.31, 0.44), vec2(0.52, 0.66), pixel)
+				* smoothstep(0.42, 0.70, slots) * service * resolved_vent;
 		}
 		surface *= 1.0 + variation + bevel * 0.12;
-		occlusion = 1.0 - seam * 0.38 - seat * 0.24 + head * 0.18;
+		occlusion = 1.0 - seam * 0.38 - seat * 0.24 + head * 0.18 - access_inside * 0.08 - vent * 0.18;
 		surface *= 1.0 - seam * 0.27 - seat * 0.25;
+		surface *= 1.0 - access_inside * 0.11 - handle * 0.26 - vent * 0.20;
+		surface += paint.rgb * access_rim * 0.13;
+		surface = mix(surface, service_color.rgb, warning * 0.66);
 		micro_roughness += seam * 0.17 - bevel * 0.08;
+		micro_roughness += access_inside * 0.035 - access_rim * 0.055 + vent * 0.07;
 		// The economy profile never enters this branch or samples a map.
 		vec2 detail_uv = UV * panel_repeat;
 		vec3 detail = texture(panel_data, detail_uv).rgb;
@@ -1365,6 +1392,7 @@ void fragment() {
 			// Surface-gradient bump also works on the custom hull, which has
 			// UVs and normals but no tangent stream. One filtered sample only.
 			float height = (detail.g - 0.5) * (1.0 - unresolved * 0.75) + bevel * 0.044 - seam * 0.09 - seat * 0.045;
+			height += access_rim * 0.018 - access_inside * 0.045 - handle * 0.025 - vent * 0.033;
 			vec3 n = normalize(NORMAL);
 			vec3 sx = dFdx(VERTEX);
 			vec3 sy = dFdy(VERTEX);
@@ -1395,6 +1423,8 @@ void fragment() {
 	finish.set_shader_parameter("rough", roughness)
 	finish.set_shader_parameter("base_specular", specular)
 	finish.set_shader_parameter("seams", seams)
+	finish.set_shader_parameter("structure_strength", 0.68 if ship else 1.0)
+	finish.set_shader_parameter("service_color", color.lerp(Color("d8b273"), 0.72))
 	if _paint_panel_data == null:
 		_paint_panel_data = load("res://assets/materials/metal_paint.png") as Texture2D
 	if _brushed_panel_data == null:
