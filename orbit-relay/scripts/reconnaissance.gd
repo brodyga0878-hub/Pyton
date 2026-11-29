@@ -11,41 +11,64 @@ const MAX_DISTANCE := 340.0
 const MAX_SPEED := 40.0
 const MAX_ANGLE := 18.0
 const VELAR_PORT := 10
+const LUNAR_PORT := 1
+const LUNAR_SYSTEM := 921125
+const LUNAR_TARGET := Catalog.FIRST_STREAMED_GAS_MOON_SITE + 2396
+const LUNAR_WINDOW := 1200.0
 const ORDERS := {
 	0: {"target": VELAR_PORT, "reward": 230},
 	VELAR_PORT: {"target": 1, "reward": 265},
+	LUNAR_PORT: {"target": LUNAR_TARGET, "reward": 620, "window": LUNAR_WINDOW},
 }
 
 var fitted := false
 var _issuer := -1
 var _started := 0.0
 var _photo := {}
+var _surface_at := -1.0
 var _completed: Array[int] = []
 
 
 func deadline() -> float:
-	return _started + WINDOW if _issuer >= 0 else INF
+	return _started + _order_window(_issuer) if _issuer >= 0 else INF
 
 
 func status(sim: RefCounted) -> Dictionary:
 	var at: int = sim.docked
 	var active := _issuer >= 0
-	var offer: Dictionary = ORDERS.get(_issuer if active else at, {})
+	var issuer := _issuer if active else at
+	var offer: Dictionary = ORDERS.get(issuer, {})
 	var target := int(offer.get("target", -1))
+	var lunar := issuer == LUNAR_PORT
+	var target_system := Catalog.system_of_site(target)
+	var target_known: bool = target >= 0 and sim.system_known(target_system)
+	var window := _order_window(issuer)
 	var exposure := _measure(sim, target) if active else {"ok": false, "reason": "Сначала возьмите заказ."}
 	var at_port: bool = sim.station_services_available()
 	var score := int(_photo.get("score", 0))
+	var surface_done := lunar and _surface_at >= 0.0
+	var survey_reason := _survey_reason(sim, target) if lunar else "Для этого заказа обследование поверхности не требуется."
+	var can_survey := lunar and survey_reason.is_empty()
+	var can_report: bool = at_port and active and at == _issuer and score >= MIN_SCORE
+	can_report = can_report and (not lunar or surface_done) and sim.orbit_time < deadline()
+	var accept_hint := ""
+	if lunar and not target_known:
+		accept_hint = "Откройте «Галактика → Радиоскан» рядом с Гелионом, чтобы найти систему «%s»." % Catalog.system(LUNAR_SYSTEM).name
 	return {
 		"fitted": fitted, "cost": CAMERA_PRICE, "active": active, "issuer": _issuer,
 		"issuer_name": str(Catalog.site(_issuer).get("name", "")), "target": target,
 		"target_name": str(Catalog.site(target).get("name", "")), "available": not offer.is_empty(),
 		"completed": at in _completed, "score": score, "minimum_score": MIN_SCORE,
+		"lunar": lunar, "target_known": target_known,
+		"target_system_name": str(Catalog.system(target_system).get("name", "")), "window": window,
+		"can_survey": can_survey, "surface_done": surface_done, "accept_hint": accept_hint,
+		"survey_hint": "Можно записать обследование с поверхности." if can_survey else survey_reason,
 		"remaining": maxf(0.0, deadline() - sim.orbit_time) if active else 0.0,
 		"reward": int(offer.get("reward", 0)) + maxi(0, score - MIN_SCORE) * 2,
 		"can_buy": at_port and not fitted and sim.credits >= CAMERA_PRICE,
-		"can_accept": at_port and fitted and not active and ORDERS.has(at) and at not in _completed,
+		"can_accept": at_port and fitted and not active and ORDERS.has(at) and at not in _completed and (not lunar or target_known),
 		"can_photo": exposure.ok, "photo_hint": exposure.reason,
-		"can_plot": active, "can_report": at_port and active and at == _issuer and score >= MIN_SCORE,
+		"can_plot": active, "can_report": can_report,
 		"can_cancel": at_port and active and at == _issuer,
 	}
 
@@ -61,7 +84,11 @@ func action(sim: RefCounted, command: String) -> Dictionary:
 			if state.can_accept:
 				_issuer = sim.docked
 				_started = sim.orbit_time
-				return _result("recon_accepted", "Заказ принят. Сделайте снимок цели и вернитесь в порт выдачи.")
+				_photo.clear()
+				_surface_at = -1.0
+				return _result("recon_accepted", "Заказ принят. Сделайте орбитальный снимок луны, сядьте и запишите обследование, затем вернитесь в порт выдачи." if state.lunar else "Заказ принят. Сделайте снимок цели и вернитесь в порт выдачи.")
+			if not str(state.accept_hint).is_empty():
+				return _result("recon_denied", str(state.accept_hint))
 		"photo":
 			var exposure := _measure(sim, int(state.target))
 			if not exposure.ok:
@@ -71,6 +98,14 @@ func action(sim: RefCounted, command: String) -> Dictionary:
 				_photo = {"at": sim.orbit_time, "distance": exposure.distance, "angle": exposure.angle,
 					"speed": exposure.speed, "score": score}
 			return _result("recon_captured", "Снимок сделан. Качество %d из 100. Лучший результат %d." % [score, maxi(score, int(state.score))])
+		"survey":
+			if not state.can_survey:
+				return _result("recon_denied", str(state.survey_hint))
+			var known: bool = sim.body_dossier(int(state.target)).get("known", false)
+			if not known and not sim.survey_action(int(state.target)):
+				return _result("recon_denied", "Не удалось записать обследование луны. Проверьте посадку и повторите попытку.")
+			_surface_at = float(sim.orbit_time)
+			return _result("recon_surface_recorded", "Снимок и обследование луны готовы. Вернитесь в «Тихий порт».")
 		"report":
 			if state.can_report and sim.credits <= 1000000000 - int(state.reward):
 				_completed.append(_issuer)
@@ -94,16 +129,26 @@ func advance(epoch: float) -> Dictionary:
 func course() -> int:
 	if not ORDERS.has(_issuer):
 		return -1
-	return _issuer if int(_photo.get("score", 0)) >= MIN_SCORE else int(ORDERS[_issuer].target)
+	var ready := int(_photo.get("score", 0)) >= MIN_SCORE and (_issuer != LUNAR_PORT or _surface_at >= 0.0)
+	return _issuer if ready else int(ORDERS[_issuer].target)
 
 
 func snapshot() -> Dictionary:
-	return {"fitted": fitted, "issuer": _issuer, "started": _started,
+	var saved := {"fitted": fitted, "issuer": _issuer, "started": _started,
 		"photo": _photo.duplicate(), "completed": _completed.duplicate()}
+	if _surface_at >= 0.0:
+		saved["surface_at"] = _surface_at
+	return saved
 
 
-func restore(raw: Variant, epoch: float) -> bool:
-	if not raw is Dictionary or raw.size() != 5 or not raw.get("fitted") is bool:
+func restore(raw: Variant, epoch: float, legacy := false) -> bool:
+	if not is_finite(epoch) or epoch < 0.0:
+		return false
+	if not raw is Dictionary or not raw.get("fitted") is bool:
+		return false
+	if legacy and raw.size() != 5:
+		return false
+	if raw.size() != 5 and (raw.size() != 6 or not raw.has("surface_at")):
 		return false
 	if not _number(raw.get("issuer"), -1, Catalog.DESTINATION_COUNT - 1) or floorf(raw.issuer) != raw.issuer:
 		return false
@@ -111,16 +156,27 @@ func restore(raw: Variant, epoch: float) -> bool:
 		return false
 	var issuer := int(raw.issuer)
 	var started := float(raw.started)
-	if issuer == -1:
-		if started != 0.0 or not raw.photo.is_empty():
+	var surface_at := -1.0
+	if raw.has("surface_at"):
+		if legacy or not _number(raw.surface_at, 0.0, epoch):
 			return false
-	elif not ORDERS.has(issuer) or not raw.fitted or epoch >= started + WINDOW or not _valid_photo(raw.photo, started, epoch):
+		surface_at = float(raw.surface_at)
+	if legacy and issuer == LUNAR_PORT:
+		return false
+	if issuer == -1:
+		if started != 0.0 or not raw.photo.is_empty() or surface_at >= 0.0:
+			return false
+	elif not ORDERS.has(issuer) or not raw.fitted or epoch >= started + _order_window(issuer) or not _valid_photo(raw.photo, started, epoch):
+		return false
+	if surface_at >= 0.0 and (issuer != LUNAR_PORT or raw.photo.is_empty() or int(raw.photo.get("score", 0)) < MIN_SCORE or surface_at < float(raw.photo.get("at", INF))):
 		return false
 	var completed: Array[int] = []
 	for entry: Variant in raw.completed:
 		if not _number(entry, 0, Catalog.DESTINATION_COUNT - 1) or floorf(entry) != entry:
 			return false
 		if not ORDERS.has(int(entry)) or int(entry) == issuer or (not completed.is_empty() and int(entry) <= completed[-1]):
+			return false
+		if legacy and int(entry) == LUNAR_PORT:
 			return false
 		completed.append(int(entry))
 	if not completed.is_empty() and not raw.fitted:
@@ -129,6 +185,7 @@ func restore(raw: Variant, epoch: float) -> bool:
 	_issuer = issuer
 	_started = started
 	_photo = raw.photo.duplicate()
+	_surface_at = surface_at
 	_completed = completed
 	return true
 
@@ -138,6 +195,8 @@ func _measure(sim: RefCounted, target: int) -> Dictionary:
 		return {"ok": false, "reason": "Нет камеры или активного задания."}
 	if sim.orbit_time >= deadline():
 		return {"ok": false, "reason": "Срок съёмки истёк."}
+	if _issuer == LUNAR_PORT and _surface_at >= 0.0:
+		return {"ok": false, "reason": "Материалы готовы. Вернитесь в «Тихий порт» для отчёта."}
 	if sim.docked >= 0 or sim.landed or sim.jump_seconds_left > 0.0:
 		return {"ok": false, "reason": "Съёмка доступна после выхода из дока, взлёта или завершения прыжка."}
 	if Catalog.system_of_site(target) != sim.system_id:
@@ -165,6 +224,31 @@ func _clear_order() -> void:
 	_issuer = -1
 	_started = 0.0
 	_photo.clear()
+	_surface_at = -1.0
+
+
+func surface_evidence() -> Dictionary:
+	return {"target": LUNAR_TARGET, "epoch": _surface_at} if _issuer == LUNAR_PORT and _surface_at >= 0.0 else {}
+
+
+func _survey_reason(sim: RefCounted, target: int) -> String:
+	if _issuer != LUNAR_PORT or not fitted:
+		return "Сначала возьмите лунный заказ с установленной камерой."
+	if sim.orbit_time >= deadline():
+		return "Срок задания истёк."
+	if _surface_at >= 0.0:
+		return "Обследование записано. Вернитесь в «Тихий порт»."
+	if int(_photo.get("score", 0)) < MIN_SCORE:
+		return "Сначала сделайте орбитальный снимок луны качеством не ниже %d." % MIN_SCORE
+	if sim.system_id != LUNAR_SYSTEM or sim.docked >= 0 or not sim.landed or sim.landed_site != target or sim.jump_seconds_left > 0.0:
+		return "Сядьте на нужную луну, затем запишите обследование."
+	if sim.orbit_time < float(_photo.get("at", INF)):
+		return "Обследование должно следовать за орбитальным снимком."
+	return ""
+
+
+static func _order_window(issuer: int) -> float:
+	return float(ORDERS.get(issuer, {}).get("window", WINDOW))
 
 
 static func _valid_photo(photo: Dictionary, start: float, epoch: float) -> bool:

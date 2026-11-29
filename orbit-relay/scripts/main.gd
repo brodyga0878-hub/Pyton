@@ -719,7 +719,7 @@ func _deliver_notice() -> void:
 		"expedition_accepted", "expedition_survey", "expedition_report", "expedition_supply", "expedition_complete", "expedition_course",
 		"missing_accepted", "missing_clue", "missing_evidence", "missing_boarded", "missing_paid", "missing_expired",
 		"missing_disembarked", "missing_course",
-		"recon_camera_installed", "recon_accepted", "recon_captured", "recon_paid", "recon_expired", "recon_cancelled", "recon_course",
+		"recon_camera_installed", "recon_accepted", "recon_captured", "recon_surface_recorded", "recon_paid", "recon_expired", "recon_cancelled", "recon_course",
 		"operation_equipment", "operation_progress", "operation_paid", "operation_expired", "operation_hit", "operation_intercepted", "operation_course",
 		"law_challenge", "law_pursuit", "law_interdiction", "law_arrest", "law_answer", "law_paid", "law_contest",
 		"law_bribe", "law_release", "law_departure_denied", "comms_route", "comms_distress",

@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 66
+const SAVE_SCHEMA := 67
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -2277,7 +2277,7 @@ func search_action(action: String) -> bool:
 func recon_status() -> Dictionary:
 	var status := _reconnaissance.status(self)
 	var site := _reconnaissance.course()
-	status.can_plot = site >= 0 and site != docked and jump_seconds_left <= 0.0 and not _departure_requested
+	status.can_plot = site >= 0 and site != docked and site != landed_site and jump_seconds_left <= 0.0 and not _departure_requested
 	return status
 
 
@@ -6572,8 +6572,17 @@ func restore(state: Dictionary) -> bool:
 	if schema >= 51 and not restored_operations.restore(state.get("operations"), restored_epoch):
 		return false
 	var restored_reconnaissance := Reconnaissance.new()
-	if int(state.schema) >= 50 and not restored_reconnaissance.restore(state.get("reconnaissance"), restored_epoch):
-		return false
+	if schema >= 50:
+		if not restored_reconnaissance.restore(state.get("reconnaissance"), restored_epoch, schema < 67):
+			return false
+		var recon_system := Catalog.system_of_site(restored_reconnaissance.course())
+		if Catalog.is_generated_system(recon_system) and not restored_cartography.discovered(recon_system):
+			return false
+		var evidence := restored_reconnaissance.surface_evidence()
+		if not evidence.is_empty():
+			var observed := restored_cartography.observation_time(int(evidence.target))
+			if observed < 0.0 or observed > float(evidence.epoch):
+				return false
 	var restored_missing := MissingPerson.new()
 	if schema >= 50:
 		if not restored_missing.restore(state.get("missing_person"), restored_epoch, int(state.deliveries) >= 1):

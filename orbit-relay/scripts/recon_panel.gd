@@ -46,6 +46,7 @@ func build() -> void:
 	_button(controls, "accept", "Взять заказ")
 	_button(controls, "follow", "Построить курс")
 	_button(controls, "photo", "Сделать снимок")
+	_button(controls, "survey", "Измерения")
 	_button(controls, "report", "Сдать материалы")
 	_button(controls, "cancel", "Отменить заказ")
 	get_viewport().size_changed.connect(_update_insets)
@@ -75,23 +76,31 @@ func refresh(message := "") -> void:
 	if not is_open():
 		return
 	var info: Dictionary = _sim.recon_status()
+	var lunar := bool(info.get("lunar", false))
+	var surface_done := bool(info.get("surface_done", false))
+	var photo_ready: bool = info.score >= info.minimum_score
+	var at_surface: bool = lunar and int(info.target) >= 0 and _sim.landed_site == info.target
 	_buttons.buy.visible = not info.fitted
 	_buttons.buy.disabled = not info.can_buy
 	_buttons.buy.text = "Камера · %d кр." % int(info.cost)
 	_buttons.accept.visible = not info.active and info.available and not info.completed
 	_buttons.accept.disabled = not info.can_accept
-	_buttons.follow.visible = info.active and info.can_plot
-	_buttons.photo.visible = info.active and _sim.docked < 0
+	_buttons.follow.visible = info.active and info.can_plot and not (at_surface and not surface_done)
+	_buttons.follow.text = "К порту выдачи" if lunar and surface_done else "Построить курс"
+	_buttons.photo.visible = info.active and _sim.docked < 0 and (not lunar or (not _sim.landed and not surface_done))
 	_buttons.photo.disabled = not info.can_photo
+	_buttons.survey.visible = lunar and info.active and photo_ready and at_surface and not surface_done
+	_buttons.survey.disabled = not bool(info.get("can_survey", false))
 	_buttons.report.visible = info.can_cancel
 	_buttons.report.disabled = not info.can_report
 	_buttons.cancel.visible = info.can_cancel
 	_hint.text = info.photo_hint if info.active else "Камеру можно установить в порту."
-	if info.active:
-		var seconds := ceili(float(info.remaining))
+	if lunar:
+		_refresh_lunar(info, photo_ready)
+	elif info.active:
 		_title.text = "Съёмка «%s»" % info.target_name
-		_detail.text = "Сдача в порту «%s» · осталось %d мин %02d с\nЛучший снимок %d из 100 · минимум %d · награда %d кр." % [
-			info.issuer_name, floori(seconds / 60.0), seconds % 60, info.score, info.minimum_score, info.reward,
+		_detail.text = "Сдача в порту «%s» · осталось %s\nЛучший снимок %d из 100 · минимум %d · награда %d кр." % [
+			info.issuer_name, _time_label(float(info.remaining)), info.score, info.minimum_score, info.reward,
 		]
 		if info.can_report:
 			_hint.text = "Материалы готовы к сдаче."
@@ -100,9 +109,51 @@ func refresh(message := "") -> void:
 		_detail.text = "Основная награда %d кр. Премия зависит от качества снимка." % info.reward
 	else:
 		_title.text = "Бортовая камера установлена" if info.fitted else "Бортовая камера не установлена"
-		_detail.text = "Заказы на съёмку выдают на Маяке-7 и в порту «Створ»."
+		_detail.text = "Заказы выдают на Маяке-7, в портах «Створ» и «Тихий порт»."
 	if not message.is_empty():
 		_result.text = message
+
+
+func _refresh_lunar(info: Dictionary, photo_ready: bool) -> void:
+	_title.text = "Обследование «%s»" % info.target_name
+	var radio_hint := str(info.accept_hint)
+	if not info.active:
+		if info.completed:
+			_title.text = "Обследование завершено"
+			_detail.text = "Снимок и наземные измерения сданы."
+			_hint.text = ""
+			return
+		_detail.text = "Система «%s» · %s с принятия заказа\nНаграда %d кр. · премия за качество снимка" % [
+			info.target_system_name, _time_label(float(info.window)), info.reward,
+		]
+		_hint.text = "%sСфотографируйте луну в полёте. Нужна оценка от %d. Затем сядьте и проведите измерения. Верните материалы в порт выдачи." % [
+			"" if info.target_known else radio_hint + "\n", info.minimum_score,
+		]
+		if not info.fitted:
+			_hint.text += "\nДля заказа установите камеру."
+		return
+	var measured: String = "выполнены" if info.surface_done else "ожидаются"
+	_detail.text = "Система «%s» · сдача в порту «%s»\nОсталось %s · награда %d кр.\nЛучший снимок %d из 100 · минимум %d · измерения %s" % [
+		info.target_system_name, info.issuer_name, _time_label(float(info.remaining)), info.reward,
+		info.score, info.minimum_score, measured,
+	]
+	if info.can_report:
+		_hint.text = "Снимок и измерения готовы к сдаче."
+	elif not info.target_known:
+		_hint.text = radio_hint
+	elif info.surface_done:
+		_hint.text = "Вернитесь в порт выдачи. При необходимости соберите водород у газового гиганта и пополните прыжковый бак через «Топливо»."
+	elif info.can_survey:
+		_hint.text = "Нажмите «Измерения», чтобы записать данные с поверхности луны."
+	elif photo_ready:
+		_hint.text = "Снимок принят. %s" % info.survey_hint
+	else:
+		_hint.text = "Сделайте снимок луны до посадки.\n%s" % info.photo_hint
+
+
+static func _time_label(seconds: float) -> String:
+	var total := ceili(seconds)
+	return "%d мин %02d с" % [floori(total / 60.0), total % 60]
 
 
 func _label(parent: Control, caption: String, size: int, color: Color) -> Label:
