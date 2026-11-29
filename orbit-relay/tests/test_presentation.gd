@@ -6,6 +6,7 @@ const OrbitRelay := preload("res://main.tscn")
 const Flight := preload("res://scripts/flight_sim.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Patrol := preload("res://scripts/patrol_encounter.gd")
+const FlightCamera := preload("res://scripts/flight_camera.gd")
 const Settings := preload("res://scripts/display_settings.gd")
 const SessionIO := preload("res://scripts/session_io.gd")
 const DEFAULTS := {
@@ -33,6 +34,7 @@ func _run() -> void:
 	await _test_pilot_axes_scene()
 	await _test_journal_scene()
 	await _test_compact_flight()
+	await _test_bottom_controls()
 	print("Presentation integration: %d checks, %d failures" % [_checks, _failures.size()])
 	for failure: String in _failures:
 		printerr(failure)
@@ -489,6 +491,96 @@ func _open_game() -> Node:
 	game.set_physics_process(false)
 	game._update_display(0.0)
 	return game
+
+
+func _test_bottom_controls() -> void:
+	_viewport.size = Vector2i(1280, 720)
+	var game := _open_game()
+	game.flight = Flight.new()
+	game.presentation.restore(DEFAULTS)
+	game._apply_presentation()
+	game._update_display(0.0)
+	await process_frame
+	var hud: CanvasLayer = game._hud
+	var upper: Button = hud._actions["camera_turret_top"]
+	var lower: Button = hud._actions["camera_turret_bottom"]
+	_expect(not hud._bottom_controls.visible and not upper.is_visible_in_tree() and not lower.is_visible_in_tree(),
+		"Docked flight keeps the bottom combat shortcuts out of the departure controls")
+	Fixture.launch(game.flight)
+	game.flight.position = Vector3(0, 80, 320)
+	game._update_display(0.0)
+	await process_frame
+	_expect(hud._bottom_controls.visible and upper.get_parent() == hud._bottom_controls
+		and hud._actions["navigation_toggle"].get_parent() == hud._bottom_controls,
+		"Wide flight puts real targets, camera selection and combat shortcuts in the bottom row")
+	_check_layout(hud, false, "1280×720 bottom row")
+	var steering: Rect2 = hud._steer.get_global_rect()
+	_touch(20, steering.get_center() + Vector2(28, -9), true)
+	_expect(hud.move_input().length() > 0.1, "The ordinary helm still captures a held finger")
+	_tap(upper, "Select the upper turret from the real bottom row")
+	game._update_display(1.0)
+	await process_frame
+	_expect(game._camera_mode == FlightCamera.Mode.TURRET_TOP and upper.button_pressed and not lower.button_pressed
+		and not hud._steer.visible and hud.move_input().is_zero_approx() and not hud._touch_owner.has(20),
+		"Entering the turret selects its tab and releases the captured helm")
+	var aim_point := Vector2(640, 340)
+	var fire: Button = hud._actions["fire"]
+	var fire_point := fire.get_global_rect().get_center()
+	var heading: Basis = game.flight.attitude()
+	var before: Transform3D = game._view._camera_director.turret_local_pose(FlightCamera.Mode.TURRET_TOP)
+	_touch(21, aim_point, true)
+	_touch(22, fire_point, true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 21
+	drag.position = aim_point + Vector2(35, -31)
+	drag.relative = drag.position - aim_point
+	_viewport.push_input(drag, true)
+	var after: Transform3D = game._view._camera_director.turret_local_pose(FlightCamera.Mode.TURRET_TOP)
+	_expect(hud._touch_owner.get(21) == "turret_drag" and hud.fire_held() and after.basis != before.basis
+		and game.flight.attitude() == heading and hud.move_input().is_zero_approx() and hud.roll_input() == 0.0,
+		"Separate indexed fingers aim and hold fire without steering the ship")
+	_tap(lower, "Switch mounts while the old aim and fire fingers are still down")
+	game._update_display(1.0)
+	await process_frame
+	var lower_before: Transform3D = game._view._camera_director.turret_local_pose(FlightCamera.Mode.TURRET_BOTTOM)
+	_viewport.push_input(drag, true)
+	_expect(lower.button_pressed and not upper.button_pressed and not hud.fire_held() and not hud._touch_owner.has(21)
+		and game._view._camera_director.turret_local_pose(FlightCamera.Mode.TURRET_BOTTOM) == lower_before,
+		"Changing mount drops old aim and fire fingers before they can act on the lower mount")
+	_tap(hud._actions["camera"], "The real camera button returns from gunnery to normal flight")
+	game._update_display(1.0)
+	await process_frame
+	_expect(not FlightCamera.is_turret(game._camera_mode) and hud._steer.visible, "The ordinary camera restores the helm")
+	_viewport.size = Vector2i(1600, 720)
+	hud.set_touch_preferences(1, true)
+	game._update_display(0.0)
+	await process_frame
+	_check_layout(hud, true, "1600×720 mirrored bottom row")
+	_viewport.size = Vector2i(854, 480)
+	game._update_display(0.0)
+	await process_frame
+	_tap(hud._actions["navigation_toggle"], "Open Targets at compact landscape width")
+	await process_frame
+	var visible := _viewport.get_visible_rect()
+	_expect(not hud._bottom_controls.visible and upper.get_parent() == hud._navigation_weapons
+		and upper.is_visible_in_tree() and lower.is_visible_in_tree() and visible.encloses(lower.get_global_rect()),
+		"The narrow layout keeps both turret actions reachable inside Targets")
+	_tap(hud._actions["combat_computer"], "Open the combat computer from the narrow Targets layout")
+	_expect(game._combat_computer.visible and not hud._input_enabled and not hud._bottom_controls.visible,
+		"The computer takes over input without leaving live HUD actions below it")
+	_press_escape()
+	_viewport.size = Vector2i(720, 1280)
+	game._update_display(0.0)
+	await process_frame
+	_tap(hud._actions["navigation_toggle"], "Open Targets after rotating to a tall viewport")
+	await process_frame
+	_expect(not hud._bottom_controls.visible and lower.is_visible_in_tree()
+		and _viewport.get_visible_rect().encloses(lower.get_global_rect()),
+		"A tall viewport keeps weapon selection on the existing safe drawer")
+	game._audio.set_level(0)
+	await create_timer(AudioServer.get_time_to_next_mix() + 0.025).timeout
+	game.queue_free()
+	await process_frame
 
 
 func _with_remote_dock(active: Dictionary) -> Flight:

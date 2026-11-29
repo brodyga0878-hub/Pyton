@@ -22,6 +22,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_camera_geometry()
+	_test_turret_geometry()
 	_test_telemetry_equipment()
 	_viewport = SubViewport.new()
 	_viewport.size = TEST_SIZE
@@ -82,6 +83,74 @@ func _test_camera_geometry() -> void:
 		"Looking down from above keeps the camera away from the vertical pole")
 	camera.drag_orbit(Vector2(0.0, -4000.0))
 	_expect(is_equal_approx(camera.orbit_offset(11.0).y, -upper.y), "The orbit also reaches a clamped underside view")
+
+
+func _test_turret_geometry() -> void:
+	_expect(Camera.Mode.ORBIT == 5 and Camera.Mode.TURRET_TOP == 6 and Camera.Mode.TURRET_BOTTOM == 7
+		and Camera.MODE_KEYS.size() == Camera.FIELD_OF_VIEW.size()
+		and Camera.is_turret(6) and Camera.is_turret(7) and not Camera.is_turret(5) and not Camera.is_turret(-1),
+		"Two turret modes append to the stable six existing camera indices")
+	var camera := Camera.new()
+	var ship := Transform3D(Basis.from_euler(Vector3(0.31, -0.67, 0.42)), Vector3(45, 21, -92))
+	var exterior := ship * Transform3D(Basis.IDENTITY, Vector3(0, 4, 21))
+	camera.sample(ship, exterior, 0.0)
+	camera.select(Camera.Mode.TURRET_TOP)
+	_expect(camera.sample(ship, exterior, 0.0).is_equal_approx(exterior) and camera.transitioning()
+		and not camera.shows_forward_aim(), "An upper-turret entry starts continuously and immediately removes the ship's forward sight")
+	var halfway := camera.sample(ship, exterior, TRANSITION * 0.5)
+	_expect(not halfway.is_equal_approx(exterior) and camera.transitioning(), "The mounted viewpoint uses the actual smooth camera transition")
+	var top := ship.affine_inverse() * camera.sample(ship, exterior, TRANSITION * 0.5)
+	_expect(top.origin.distance_to(Camera.TOP_TURRET_MOUNT) < POSITION_PRECISION
+		and top.basis.is_equal_approx(Basis.IDENTITY) and not camera.shows_hull() and not camera.shows_forward_aim(),
+		"Upper fore mount starts facing the bow from above the hull, without showing obstructing hull geometry")
+	camera.drag_turret(Vector2(70, -40), Camera.Mode.TURRET_TOP)
+	var aimed := camera.turret_local_pose(Camera.Mode.TURRET_TOP)
+	var direction := -aimed.basis.z
+	_expect(aimed.origin.is_equal_approx(top.origin) and direction.x > 0.1 and direction.y > 0.1
+		and is_equal_approx(aimed.basis.determinant(), 1.0), "Dragging the upper sight changes independent right/up aim at a fixed mount")
+	camera.drag_turret(Vector2(INF, NAN), Camera.Mode.TURRET_TOP)
+	camera.drag_turret(Vector2(30, 30), Camera.Mode.EXTERIOR)
+	_expect(camera.turret_local_pose(Camera.Mode.TURRET_TOP).is_equal_approx(aimed),
+		"Nonfinite input and a non-turret mode leave the last finite aim untouched")
+	camera.reset_turret(Camera.Mode.TURRET_TOP)
+	camera.drag_turret(Vector2(1000000, 0), Camera.Mode.TURRET_TOP)
+	var yaw_limit := camera.turret_local_pose(Camera.Mode.TURRET_TOP)
+	direction = -yaw_limit.basis.z
+	_expect(direction.x > 0.86 and is_equal_approx(direction.z, 0.5),
+		"The upper gun stops at its physical 120-degree side arc instead of wrapping into a full rotation")
+	camera.drag_turret(Vector2(1000000, 0), Camera.Mode.TURRET_TOP)
+	_expect(camera.turret_local_pose(Camera.Mode.TURRET_TOP).is_equal_approx(yaw_limit), "Further yaw drag cannot pass the mechanical stop")
+	camera.drag_turret(Vector2(0, -1000000), Camera.Mode.TURRET_TOP)
+	var upper_limit := camera.turret_local_pose(Camera.Mode.TURRET_TOP)
+	_expect((-upper_limit.basis.z).y > 0.96 and (-upper_limit.basis.z).y < 0.97,
+		"Upper elevation is capped at 75 degrees away from the pole")
+	camera.drag_turret(Vector2(0, 2000000), Camera.Mode.TURRET_TOP)
+	_expect(is_zero_approx((-camera.turret_local_pose(Camera.Mode.TURRET_TOP).basis.z).y),
+		"The upper mount cannot depress its barrel through the hull")
+	var retained_upper := camera.turret_local_pose(Camera.Mode.TURRET_TOP)
+	camera.select(Camera.Mode.TURRET_BOTTOM)
+	var bottom := ship.affine_inverse() * camera.sample(ship, exterior, TRANSITION, true)
+	_expect(bottom.origin.distance_to(Camera.WIDE_BOTTOM_TURRET_MOUNT) < POSITION_PRECISION
+		and (-bottom.basis.z).dot(Vector3.BACK) > 0.9999 and not camera.shows_forward_aim() and not camera.shows_hull(),
+		"The wider ship's ventral aft mount starts looking backwards to cover rear contacts")
+	camera.drag_turret(Vector2(-80, 60), Camera.Mode.TURRET_BOTTOM)
+	var lower_aim := camera.turret_local_pose(Camera.Mode.TURRET_BOTTOM)
+	_expect((-lower_aim.basis.z).y < -0.1 and lower_aim.origin == Camera.BOTTOM_TURRET_MOUNT
+		and camera.turret_local_pose(Camera.Mode.TURRET_TOP).is_equal_approx(retained_upper),
+		"The lower sight depresses independently without changing the upper gun or its origin")
+	camera.drag_turret(Vector2(0, 1000000), Camera.Mode.TURRET_BOTTOM)
+	_expect((-camera.turret_local_pose(Camera.Mode.TURRET_BOTTOM).basis.z).y < -0.96,
+		"The ventral gun reaches the matching downward elevation stop")
+	camera.drag_turret(Vector2(0, -2000000), Camera.Mode.TURRET_BOTTOM)
+	_expect(is_zero_approx((-camera.turret_local_pose(Camera.Mode.TURRET_BOTTOM).basis.z).y),
+		"The lower mount cannot elevate its barrel through the hull")
+	camera.select(Camera.Mode.TURRET_TOP)
+	var reset := camera.turret_local_pose(Camera.Mode.TURRET_TOP, true)
+	_expect(reset.origin == Camera.WIDE_TOP_TURRET_MOUNT and reset.basis.is_equal_approx(Basis.IDENTITY),
+		"Re-entering the upper mount resets its aim and uses the wide hull's separate upper position")
+	var moved := Transform3D(Basis.from_euler(Vector3(-0.42, 2.3, -0.71)), Vector3(-18, 68, 111))
+	var carried := camera.sample(moved, exterior, TRANSITION, true)
+	_expect(carried.is_equal_approx(moved * reset), "The independent turret frame still follows the current ship's complete translated and rolled pose")
 
 
 func _test_real_views() -> void:
@@ -159,6 +228,7 @@ func _test_real_views() -> void:
 	_press_camera_shortcut()
 	game._update_display(TRANSITION)
 	await _test_live_orbit(game, flight)
+	_test_live_turrets(game, flight)
 	_test_unfitted_camera(game)
 	await _test_telemetry_camera(game)
 	game._audio.set_level(0)
@@ -234,6 +304,59 @@ func _test_live_orbit(game: Node, flight: Flight) -> void:
 		"Android Back exits orbit into the same previous view")
 	_press_camera_shortcut()
 	game._update_display(TRANSITION)
+
+
+func _test_live_turrets(game: Node, flight: Flight) -> void:
+	var view: Node3D = game._view
+	var before := flight.snapshot()
+	var start: Transform3D = view.camera.transform
+	_expect(view.select_camera_mode(Camera.Mode.TURRET_TOP) and not view.turret_ready(),
+		"A selected turret cannot fire before the actual camera has entered it")
+	view.sync(flight, 0.0)
+	_expect(view.camera.transform.is_equal_approx(start) and not view.turret_ready(),
+		"The real view retains its prior rendered pose at the beginning of the turret transition")
+	view.sync(flight, TRANSITION * 0.5)
+	_expect(not view.turret_ready(), "The fire readiness gate stays closed halfway through a mounted camera transition")
+	view.sync(flight, TRANSITION * 0.5)
+	_expect(view.turret_ready() and not view.shows_forward_aim() and not view._ship.visible,
+		"Only the completed active turret view becomes ready, with the front sight and nearby hull hidden")
+	var actual := Transform3D(flight.attitude(), flight.position)
+	var current := Transform3D(Basis.from_euler(Vector3(-0.2, 1.1, 0.6)), flight.position + Vector3(17, -4, 9))
+	var muzzle: Transform3D = view.turret_weapon_pose(current)
+	_expect(muzzle.origin.distance_to(current * Camera.TOP_TURRET_MOUNT) < POSITION_PRECISION
+		and muzzle.basis.is_equal_approx(current.basis), "The weapon getter uses its supplied current physics transform rather than the old rendered ship pose")
+	view.drag_turret_camera(Vector2(80, -50))
+	var dragged: Transform3D = view.turret_weapon_pose(current)
+	_expect(dragged.origin.is_equal_approx(muzzle.origin) and not dragged.basis.is_equal_approx(muzzle.basis)
+		and view.turret_ready() and flight.snapshot() == before,
+		"A drag changes the live firing direction before another view sync without steering the ship or moving the mount")
+	view.sync(flight, 0.0)
+	_expect(view.camera.transform.is_equal_approx(view.turret_weapon_pose(actual)),
+		"After rendering, the actual turret camera and its live beam origin/direction coincide")
+	_expect(view.select_camera_mode(Camera.Mode.TURRET_BOTTOM) and not view.turret_ready(),
+		"Changing between two guns closes readiness for the new transition")
+	view.sync(flight, TRANSITION)
+	var lower: Transform3D = view.turret_weapon_pose(actual)
+	_expect(view.turret_ready() and (actual.affine_inverse() * lower).origin.distance_to(Camera.BOTTOM_TURRET_MOUNT) < POSITION_PRECISION
+		and (-lower.basis.z).dot(actual.basis * Vector3.BACK) > 0.9999,
+		"The actual second mount has a distinct underside muzzle and an aft firing direction")
+	view.drag_turret_camera(Vector2(40, 50))
+	_expect(not view.turret_weapon_pose(actual).basis.is_equal_approx(lower.basis),
+		"The lower gun also updates its firing pose immediately from its own drag input")
+	view.select_camera_mode(Camera.Mode.TURRET_TOP)
+	_expect(view.turret_weapon_pose(actual).basis.is_equal_approx(actual.basis),
+		"Re-entering a real mounted view discards its previous drag angle")
+	view.sync(flight, TRANSITION)
+	view.sync(Flight.new(), TRANSITION)
+	var parked_aim: Transform3D = view.turret_weapon_pose(actual)
+	view.drag_turret_camera(Vector2(100, -100))
+	_expect(not view.turret_ready() and view._camera_director.mode == Camera.Mode.EXTERIOR
+		and view.turret_weapon_pose(actual).is_equal_approx(parked_aim),
+		"A forced parked exterior disables turret fire and ignores turret dragging")
+	view.select_camera_mode(Camera.Mode.EXTERIOR)
+	view.sync(flight, TRANSITION)
+	_expect(not view.turret_ready() and view.shows_forward_aim() and flight.snapshot() == before,
+		"Leaving the mounts restores the original exterior and preserves the flight state")
 
 
 func _test_unfitted_camera(game: Node) -> void:

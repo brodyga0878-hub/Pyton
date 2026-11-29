@@ -5,6 +5,7 @@ signal frame_requested()
 signal navigation_requested(site: int, from_view: bool)
 signal combat_target_requested(id: String)
 signal orbit_dragged(relative: Vector2)
+signal turret_dragged(relative: Vector2)
 
 const MiningRig := preload("res://scripts/mining_rig.gd")
 const Sector := preload("res://scripts/sector_catalog.gd")
@@ -29,6 +30,10 @@ const HUD_GAP := 8.0
 const COURSE_PAD := Rect2(26, -170, 172, 144)
 const ROLL_PAD := Rect2(210, -108, 112, 82)
 const CAMERA_CONTROL := Rect2(202, -171, 180, 52)
+const BOTTOM_CONTROL := Rect2(-274, -74, 548, 48)
+const BOTTOM_CONTROL_MIN_WIDTH := 1280.0
+const BOTTOM_CONTROL_RISE := 54.0
+const WEAPON_SHORTCUTS := ["combat_computer", "camera_turret_top", "camera_turret_bottom"]
 const FLIGHT_MODE_ROW := Rect2(26, -224, 350, 46)
 const TRANSLATION_ROW := Rect2(26, -279, 296, 46)
 const ACTION_COLUMN := Rect2(-340, -215, 314, 189)
@@ -54,6 +59,7 @@ var _steer: SteeringPad
 var _bank: SteeringPad
 var _flight_modes: HBoxContainer
 var _camera_controls: HBoxContainer
+var _bottom_controls: HBoxContainer
 var _camera_instrument: Label
 var _translation_controls: HBoxContainer
 var _course_card: PanelContainer
@@ -147,6 +153,7 @@ var _combat_tools: HBoxContainer
 var _navigation_drawer: PanelContainer
 var _navigation_switches: HBoxContainer
 var _navigation_cameras: HBoxContainer
+var _navigation_weapons: HBoxContainer
 var _navigation_hint: Label
 var _navigation_title: Label
 var _navigation_list: ItemList
@@ -174,6 +181,8 @@ var _steer_finger := -1
 var _bank_finger := -1
 var _orbit_control := false
 var _mouse_orbit := false
+var _turret_control := false
+var _mouse_turret := false
 var _boost := false
 var _brake := false
 var _mouse_held: Dictionary[String, bool] = {}
@@ -508,17 +517,19 @@ func build() -> void:
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice_panel.hide()
 	_build_compact_flight()
+	_build_bottom_controls()
 	_build_navigation_drawer()
 	_build_rescue_panel()
 	_navigation_blockers.assign([
 		_course_card, _shortcuts, _instruments, _steer, _bank, _camera_controls,
 		_flight_modes, _translation_controls, _commands_panel, _right_panel, _notice_panel,
 		_docking_panel, _surface_panel, _navigation_drawer, _rescue_panel,
-		_menu_trigger, _quick_menu.get_parent(), _compact_card,
+		_menu_trigger, _quick_menu.get_parent(), _compact_card, _bottom_controls,
 	])
 	get_viewport().size_changed.connect(_update_safe_area)
 	_course_card.resized.connect(_place_shortcuts)
 	_safe.resized.connect(_place_shortcuts)
+	_safe.resized.connect(_sync_bottom_controls)
 	_update_safe_area()
 	_place_shortcuts()
 	_apply_touch_layout()
@@ -586,6 +597,49 @@ func _build_compact_flight() -> void:
 	_compact_alert.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_compact_card.hide()
 
+func _build_bottom_controls() -> void:
+	_bottom_controls = HBoxContainer.new()
+	_bottom_controls.add_theme_constant_override("separation", 5)
+	_pin(_bottom_controls, _safe, Vector2(0.5, 1), BOTTOM_CONTROL)
+	_button(_bottom_controls, "combat_computer", Text.text("COMBAT_COMPUTER_SHORTCUT"))
+	_button(_bottom_controls, "camera_turret_top", Text.text("CAMERA_TURRET_TOP"))
+	_button(_bottom_controls, "camera_turret_bottom", Text.text("CAMERA_TURRET_BOTTOM"))
+	for action: String in WEAPON_SHORTCUTS:
+		var button: Button = _actions[action]
+		button.add_theme_font_size_override("font_size", 16)
+		button.custom_minimum_size.y = 46.0
+	_actions["camera_turret_top"].toggle_mode = true
+	_actions["camera_turret_bottom"].toggle_mode = true
+	_bottom_controls.hide()
+
+func _sync_bottom_controls() -> void:
+	var airborne := _input_enabled and not _parked and not _jumping and not _in_escape
+	var bottom := airborne and _safe.size.x >= BOTTOM_CONTROL_MIN_WIDTH
+	var layout_changed := bottom != _bottom_controls.visible
+	if layout_changed:
+		clear_held_input()
+	var settings_in_bar := bottom and not _compact_flight
+	_move_shortcut("settings", _bottom_controls if settings_in_bar else _shortcuts, 0 if settings_in_bar else 1)
+	_move_shortcut("flight_menu", _bottom_controls if bottom and _compact_flight else _menu_trigger, 0)
+	_move_shortcut("navigation_toggle", _bottom_controls if bottom else _shortcuts, 1 if bottom else 4)
+	_move_shortcut("camera", _bottom_controls if bottom else _camera_controls, 2 if bottom else 0)
+	for action: String in WEAPON_SHORTCUTS:
+		_move_shortcut(action, _bottom_controls if bottom else _navigation_weapons)
+	if layout_changed:
+		var shift := -BOTTOM_CONTROL_RISE if bottom else BOTTOM_CONTROL_RISE
+		_commands_panel.position.y += shift
+		_notice_panel.position.y += shift
+	_bottom_controls.visible = bottom
+	_menu_trigger.visible = _compact_flight and not bottom
+	_navigation_weapons.visible = airborne and not bottom and not _scanner_panel.visible
+
+func _move_shortcut(action: String, parent: Container, index := -1) -> void:
+	var button: Button = _actions[action]
+	if button.get_parent() != parent:
+		button.reparent(parent, false)
+	if index >= 0 and button.get_index() != index:
+		parent.move_child(button, index)
+
 func set_compact_mode(enabled: bool) -> void:
 	_compact_requested = enabled
 
@@ -631,11 +685,11 @@ func close_quick_menu() -> bool:
 
 func _refresh_quick_menu() -> void:
 	var opened: bool = _quick_menu.get_parent().visible
-	_actions["flight_menu"].text = "Закрыть" if opened else "Меню"
+	_actions["flight_menu"].text = Text.text("FLIGHT_PANEL_CLOSE" if opened else "FLIGHT_PANEL_MENU")
 	_compact_card.visible = _compact_flight and not opened
 	_instruments.visible = not _compact_flight or opened
 	_shortcuts.visible = not _compact_flight or opened
-	_flight_modes.visible = not _parked and not _jump_transit and not _in_escape and not _orbit_control and (not _compact_flight or opened)
+	_flight_modes.visible = not _parked and not _jump_transit and not _in_escape and not _orbit_control and not _turret_control and (not _compact_flight or opened)
 
 func _build_rescue_panel() -> void:
 	var body := _panel(_safe, Vector2(0.5, 0.5), Rect2(-222, -108, 444, 164))
@@ -672,6 +726,9 @@ func _build_navigation_drawer() -> void:
 	_button(_navigation_cameras, "camera_observer", Text.text("CAMERA_OBSERVER"))
 	_button(_navigation_cameras, "camera_rear", Text.text("CAMERA_REAR"))
 	_button(_navigation_cameras, "camera_missile", Text.text("CAMERA_MISSILE"))
+	_navigation_weapons = HBoxContainer.new()
+	_navigation_weapons.add_theme_constant_override("separation", 6)
+	stack.add_child(_navigation_weapons)
 	for action: String in ["navigation_close", "scanner_toggle", "object_labels", "navigation_corridor", "ship_markers", "camera_observer", "camera_rear", "camera_missile"]:
 		_actions[action].add_theme_font_size_override("font_size", 16)
 		_actions[action].custom_minimum_size.y = 46.0
@@ -907,7 +964,7 @@ func _build_flight_modes() -> void:
 	_flight_modes.hide()
 	_update_translation_mode()
 
-func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_aim := true) -> void:
+func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_aim := true, weapon_pose: Variant = null) -> void:
 	var docked: bool = sim.docked >= 0
 	var landed: bool = sim.landed_site >= 0
 	var parked := docked or landed
@@ -930,7 +987,7 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	var escape: Dictionary = sim.escape_status()
 	_set_compact_flight(_compact_requested and not parked and not _jumping and not escape.active)
 	var flight_controls := not parked and not _jump_transit
-	_steer.visible = flight_controls and not _orbit_control
+	_steer.visible = flight_controls and not _orbit_control and not _turret_control
 	_bank.visible = _steer.visible
 	_camera_controls.visible = flight_controls
 	_flight_modes.visible = _steer.visible
@@ -981,8 +1038,8 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	var mission_fire := patrol_fight or bool(convoy.get("fire_visible", false))
 	var fire_button: Button = _actions["fire"]
 	fire_button.visible = (forward_aim and not parked and not _jumping
-		and (mission_fire or ambient.get("fire_visible", false) or not sim.combat_lock_id().is_empty()))
-	var fire: Dictionary = sim.fire_status() if fire_button.visible else {}
+		and (_turret_control or mission_fire or ambient.get("fire_visible", false) or not sim.combat_lock_id().is_empty()))
+	var fire: Dictionary = sim.fire_status(weapon_pose) if fire_button.visible else {}
 	fire_button.tooltip_text = "Удерживайте для огня · X — одиночный выстрел" if fire.get("ok", false) else str(fire.get("reason", ""))
 	if not fire_button.visible and _fire_held:
 		release_fire()
@@ -1019,9 +1076,11 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 		_operation_progress.value = departure.progress
 	elif _jumping:
 		_operation_progress.value = float(jump.progress)
-	_commands_panel.offset_top = -160.0 if show_progress else -143.0
-	_notice_panel.offset_top = -215.0 if show_progress else -199.0
-	_notice_panel.offset_bottom = -169.0 if show_progress else -153.0
+	var lift := BOTTOM_CONTROL_RISE if _bottom_controls.visible else 0.0
+	_commands_panel.offset_top = (-160.0 if show_progress else -143.0) - lift
+	_commands_panel.offset_bottom = -26.0 - lift
+	_notice_panel.offset_top = (-215.0 if show_progress else -199.0) - lift
+	_notice_panel.offset_bottom = (-169.0 if show_progress else -153.0) - lift
 	_lift_blocked = landed and mining.phase != MiningRig.STOWED
 	_mining_blocked = landed and mining.phase != MiningRig.READY and not mining.available_to_deploy()
 	_actions["mine"].visible = landed and not _rig_status.active
@@ -1084,6 +1143,7 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	var ground_approach := bool(docking.get("ground", false)) and bool(docking.get("near", false))
 	_sync_gear(gear, not parked and not _jumping and (ground_approach or surface.get("near", false) or gear.progress > 0.0 or gear.deployed))
 	_sync_escape(escape)
+	_sync_bottom_controls()
 	_place_shortcuts()
 	_motion_readout.visible = not parked and not _jumping and not _in_escape
 	_sync_clock(sim)
@@ -1143,7 +1203,8 @@ func _sync_compact_status(sim: RefCounted, show_progress: bool) -> void:
 	_compact_alert.visible = not _compact_alert.text.is_empty()
 	var warning := _guidance.get_theme_color("font_color") in [AMBER, ALERT]
 	_guidance.visible = not _guidance.text.is_empty() and (warning or show_progress)
-	_commands_panel.offset_top = -143.0 if _guidance.visible else -85.0
+	var lift := BOTTOM_CONTROL_RISE if _bottom_controls.visible else 0.0
+	_commands_panel.offset_top = (-143.0 if _guidance.visible else -85.0) - lift
 	_notice_panel.offset_top = _commands_panel.offset_top - 56.0
 	_notice_panel.offset_bottom = _commands_panel.offset_top - 5.0
 	_right_panel.offset_top += 62.0
@@ -1787,6 +1848,14 @@ func set_camera_view(mode: int, shows_forward_aim: bool, bearing: String) -> voi
 	button.text = FlightCamera.translated_name(FlightCamera.Mode.EXTERIOR if mode == FlightCamera.Mode.ORBIT else mode)
 	var next_mode := FlightCamera.translated_name(FlightCamera.next_basic(mode))
 	button.tooltip_text = Text.text("CAMERA_NEXT") % next_mode
+	var top: Button = _actions["camera_turret_top"]
+	var bottom: Button = _actions["camera_turret_bottom"]
+	if FlightCamera.is_turret(mode):
+		button.text = Text.text("CAMERA_TURRET_EXIT")
+		if (top.button_pressed and mode == FlightCamera.Mode.TURRET_BOTTOM) or (bottom.button_pressed and mode == FlightCamera.Mode.TURRET_TOP):
+			clear_held_input()
+	top.set_pressed_no_signal(mode == FlightCamera.Mode.TURRET_TOP)
+	bottom.set_pressed_no_signal(mode == FlightCamera.Mode.TURRET_BOTTOM)
 	var orbit: Button = _actions["camera_orbit"]
 	orbit.text = Text.text("CAMERA_ORBIT_EXIT" if mode == FlightCamera.Mode.ORBIT else "CAMERA_ORBIT")
 	orbit.tooltip_text = Text.text("CAMERA_ORBIT_DRAG")
@@ -1885,6 +1954,7 @@ func _show_scanner(active: bool) -> void:
 	_navigation_hint.visible = not active and not _navigation_computer_ready
 	_navigation_switches.visible = not active
 	_navigation_cameras.visible = not active
+	_navigation_weapons.visible = not active and _navigation_weapons.get_child_count() > 0
 	_actions["scanner_toggle"].text = Text.text("NAV_LIST" if active else "SCANNER")
 
 func _refresh_navigation_language() -> void:
@@ -1896,6 +1966,12 @@ func _refresh_navigation_language() -> void:
 	_actions["camera_rear"].text = Text.text("CAMERA_REAR")
 	_actions["camera_missile"].text = Text.text("CAMERA_MISSILE")
 	_actions["camera_missile"].tooltip_text = Text.text("CAMERA_LOCK_REQUIRED")
+	_actions["combat_computer"].text = Text.text("COMBAT_COMPUTER_SHORTCUT")
+	_actions["combat_computer"].tooltip_text = Text.text("COMBAT_COMPUTER_TOOLTIP")
+	_actions["camera_turret_top"].text = Text.text("CAMERA_TURRET_TOP")
+	_actions["camera_turret_bottom"].text = Text.text("CAMERA_TURRET_BOTTOM")
+	for action: String in ["camera_turret_top", "camera_turret_bottom"]:
+		_actions[action].tooltip_text = Text.text("CAMERA_TURRET_DRAG")
 	_actions["combat_lock"].text = Text.text("SCANNER_LOCK")
 	_actions["combat_unlock"].text = Text.text("SCANNER_CLEAR")
 
@@ -1927,7 +2003,7 @@ func toggle_navigation() -> void:
 	if _navigation_drawer.visible:
 		close_navigation()
 	elif not _navigation_sites.is_empty():
-		if _orbit_control:
+		if _orbit_control or _turret_control:
 			clear_held_input()
 		close_quick_menu()
 		_refresh_navigation_language()
@@ -1962,6 +2038,7 @@ func set_input_enabled(enabled: bool) -> void:
 		_actions["dock_sync"].hide()
 		_actions["dock_clearance"].hide()
 		_actions["gear"].hide()
+	_sync_bottom_controls()
 	_refresh_disabled_actions()
 
 
@@ -1969,6 +2046,15 @@ func set_orbit_control(active: bool) -> void:
 	if _orbit_control == active:
 		return
 	_orbit_control = active
+	clear_held_input()
+	if active:
+		close_navigation()
+		close_quick_menu()
+
+func set_turret_control(active: bool) -> void:
+	if _turret_control == active:
+		return
+	_turret_control = active
 	clear_held_input()
 	if active:
 		close_navigation()
@@ -2050,6 +2136,8 @@ func _refresh_disabled_actions() -> void:
 		blocked = blocked or (action == "combat_unlock" and _combat_lock.is_empty())
 		blocked = blocked or (action == "comms_contact" and _scanner_focus.is_empty())
 		blocked = blocked or (action == "camera_missile" and not _missile_camera_ready)
+		blocked = blocked or (action == "combat_computer" and not _navigation_computer_ready)
+		blocked = blocked or (_turret_control and action in ["boost", "brake", "translation_forward", "translation_reverse"])
 		blocked = blocked or (RIG_ACTIONS.has(action) and not _rig_status.get(RIG_ACTIONS[action], false))
 		blocked = blocked or (PROCESSOR_ACTIONS.has(action) and not _processor_status.get(PROCESSOR_ACTIONS[action], false))
 		blocked = blocked or (ORBITAL_MINING_ACTIONS.has(action) and not _orbital_mining_status.get(ORBITAL_MINING_ACTIONS[action], false))
@@ -2060,7 +2148,7 @@ func _refresh_disabled_actions() -> void:
 		button.disabled = not _input_enabled or blocked or during_jump or during_departure or (_time_paused and manual_action)
 
 func move_input() -> Vector2:
-	if _parked or _in_escape or _jump_transit or _time_paused or not _input_enabled:
+	if _parked or _in_escape or _jump_transit or _time_paused or _turret_control or not _input_enabled:
 		return Vector2.ZERO
 	var horizontal := float(_key(KEY_D, KEY_RIGHT)) - float(_key(KEY_A, KEY_LEFT))
 	var vertical := float(_key(KEY_W, KEY_UP)) - float(_key(KEY_S, KEY_DOWN))
@@ -2068,7 +2156,7 @@ func move_input() -> Vector2:
 	return (touch + Vector2(horizontal, vertical)).limit_length()
 
 func translation_input() -> Vector3:
-	if _parked or _in_escape or _jumping or _time_paused or not _input_enabled:
+	if _parked or _in_escape or _jumping or _time_paused or _turret_control or not _input_enabled:
 		return Vector3.ZERO
 	var horizontal := float(_key(KEY_6, KEY_KP_6)) - float(_key(KEY_4, KEY_KP_4))
 	var vertical := float(_key(KEY_8, KEY_KP_8)) - float(_key(KEY_2, KEY_KP_2))
@@ -2080,16 +2168,16 @@ func translation_input() -> Vector3:
 	return (keyboard + Vector3(stick.x, stick.y, _translation_depth)).limit_length()
 
 func roll_input() -> float:
-	if _parked or _in_escape or _jump_transit or _time_paused or not _input_enabled:
+	if _parked or _in_escape or _jump_transit or _time_paused or _turret_control or not _input_enabled:
 		return 0.0
 	var keyboard := float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q))
 	return clampf(_bank.axis.x * _touch_gain + keyboard, -1.0, 1.0)
 
 func boost_held() -> bool:
-	return not _parked and not _in_escape and not _jump_transit and not _time_paused and _input_enabled and (_boost or Input.is_physical_key_pressed(KEY_SHIFT))
+	return not _parked and not _in_escape and not _jump_transit and not _time_paused and not _turret_control and _input_enabled and (_boost or Input.is_physical_key_pressed(KEY_SHIFT))
 
 func brake_held() -> bool:
-	return not _parked and not _in_escape and not _jump_transit and not _time_paused and _input_enabled and (_brake or Input.is_physical_key_pressed(KEY_SPACE))
+	return not _parked and not _in_escape and not _jump_transit and not _time_paused and not _turret_control and _input_enabled and (_brake or Input.is_physical_key_pressed(KEY_SPACE))
 
 func fire_held() -> bool:
 	var button: Button = _actions["fire"]
@@ -2136,6 +2224,8 @@ func _input(event: InputEvent) -> void:
 			_bank.update_point(event.position)
 		elif _touch_owner[event.index] == "orbit_drag":
 			orbit_dragged.emit(event.relative)
+		elif _touch_owner[event.index] == "turret_drag":
+			turret_dragged.emit(event.relative)
 		elif _navigation_presses.has(event.index):
 			_drag_navigation(event.index, event.position)
 		elif _touch_owner[event.index] == "fire" and not _hit(_actions["fire"], event.position):
@@ -2154,7 +2244,10 @@ func _input(event: InputEvent) -> void:
 			elif _can_begin_orbit(event.position):
 				_mouse_orbit = true
 				get_viewport().set_input_as_handled()
-			elif not _orbit_control and _begin_navigation_press(NAV_MOUSE, event.position, false):
+			elif _can_begin_turret(event.position):
+				_mouse_turret = true
+				get_viewport().set_input_as_handled()
+			elif not _orbit_control and not _turret_control and _begin_navigation_press(NAV_MOUSE, event.position, false):
 				get_viewport().set_input_as_handled()
 		elif is_instance_valid(_mouse_pad):
 			_mouse_pad.reset()
@@ -2163,6 +2256,9 @@ func _input(event: InputEvent) -> void:
 		elif _mouse_orbit:
 			_mouse_orbit = false
 			get_viewport().set_input_as_handled()
+		elif _mouse_turret:
+			_mouse_turret = false
+			get_viewport().set_input_as_handled()
 		elif _end_navigation_press(NAV_MOUSE, event.position, false):
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and is_instance_valid(_mouse_pad):
@@ -2170,6 +2266,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _mouse_orbit:
 		orbit_dragged.emit(event.relative)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _mouse_turret:
+		turret_dragged.emit(event.relative)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _navigation_presses.has(NAV_MOUSE):
 		_drag_navigation(NAV_MOUSE, event.position)
@@ -2187,6 +2286,7 @@ func clear_held_input() -> void:
 	_bank_finger = -1
 	_mouse_pad = null
 	_mouse_orbit = false
+	_mouse_turret = false
 	_mouse_held.clear()
 	_steer.reset()
 	_bank.reset()
@@ -2218,6 +2318,10 @@ func _touch_begin(index: int, point: Vector2) -> bool:
 			else:
 				button.self_modulate = CYAN
 			return true
+	if _turret_control and not _hit(_navigation_drawer, point):
+		if _can_begin_turret(point):
+			_touch_owner[index] = "turret_drag"
+		return _safe.get_global_rect().has_point(point)
 	if _orbit_control and not _hit(_navigation_drawer, point):
 		if _can_begin_orbit(point):
 			_touch_owner[index] = "orbit_drag"
@@ -2232,12 +2336,17 @@ func _can_begin_orbit(point: Vector2) -> bool:
 	return _orbit_control and not _mouse_orbit and "orbit_drag" not in _touch_owner.values() \
 		and _safe.get_global_rect().has_point(point) and not _world_marker_blocked(point)
 
+func _can_begin_turret(point: Vector2) -> bool:
+	return _turret_control and not _time_paused and not _parked and not _jumping and not _in_escape \
+		and not _mouse_turret and "turret_drag" not in _touch_owner.values() \
+		and _safe.get_global_rect().has_point(point) and not _world_marker_blocked(point)
+
 func _touch_end(index: int, point: Vector2, canceled: bool) -> bool:
 	if not _touch_owner.has(index):
 		return false
 	var action: String = _touch_owner[index]
 	_touch_owner.erase(index)
-	if action == "orbit_drag":
+	if action in ["orbit_drag", "turret_drag"]:
 		return true
 	var selected_contact: String = _contact_action_presses.get(index, "")
 	_contact_action_presses.erase(index)
@@ -2377,7 +2486,7 @@ func _commit_action(action: String) -> void:
 		toggle_navigation()
 	elif action == "navigation_close":
 		close_navigation()
-	elif action in ["camera_rear", "camera_observer", "camera_missile"]:
+	elif action in ["camera_rear", "camera_observer", "camera_missile", "camera_turret_top", "camera_turret_bottom"]:
 		close_navigation()
 		action_requested.emit(action)
 	elif action == "scanner_toggle":
@@ -2414,7 +2523,7 @@ func _commit_action(action: String) -> void:
 		action_requested.emit(action)
 
 func _update_translation_mode() -> void:
-	_translation_controls.visible = not _parked and not _orbit_control and _translation_mode
+	_translation_controls.visible = not _parked and not _orbit_control and not _turret_control and _translation_mode
 	_steer.caption = "СДВИГ" if _translation_mode else "КУРС"
 	_steer.queue_redraw()
 	var toggle: Button = _actions["translation_mode"]

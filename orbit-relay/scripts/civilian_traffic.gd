@@ -131,30 +131,34 @@ func interrupt() -> void:
 	_clear_engagement()
 
 
-func fire_status(sim: RefCounted, range_bonus := 0.0) -> Dictionary:
+func fire_status(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
 	var target := status(sim)
 	var reason := "Можно стрелять"
-	var distance := float(target.distance)
+	var origin: Vector3 = sim.position if weapon_pose == null else weapon_pose.origin
+	var direction: Vector3 = sim.forward() if weapon_pose == null else -weapon_pose.basis.z
+	var offset: Vector3 = target.position - origin
+	var distance := float(target.distance) if weapon_pose == null else offset.length()
 	var effective_range := BEAM_RANGE + (maxf(0.0, range_bonus) if is_finite(range_bonus) else 0.0)
 	if not target.hostile or not _airborne(sim):
 		reason = "Нет цели для огня"
 	elif distance > effective_range:
 		reason = "Сблизьтесь до %d м" % int(effective_range)
-	elif distance <= 0.01 or sim.forward().dot((target.position - sim.position) / distance) < AIM_COSINE:
-		reason = "Наведите нос на рейдера"
-	elif not sim.combat_line_clear(sim.position, target.position):
+	elif distance <= 0.01 or direction.dot(offset / distance) < AIM_COSINE:
+		reason = "Наведите нос на рейдера" if weapon_pose == null else "Наведите турель на рейдера"
+	elif not sim.combat_line_clear(origin, target.position):
 		reason = "Цель закрыта препятствием"
 	return {"ok": reason == "Можно стрелять", "reason": reason, "distance": distance,
 		"id": target.id, "position": target.position}
 
 
-func fire(sim: RefCounted, range_bonus := 0.0) -> Dictionary:
-	var ready := fire_status(sim, range_bonus)
+func fire(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
+	var ready := fire_status(sim, range_bonus, weapon_pose)
 	if not ready.ok:
 		return {"ok": false, "event": "", "message": ready.reason}
 	var epoch: float = sim.orbit_time
 	_sync_beams(sim.system_id, epoch)
-	_player_beam = {"from": sim.position + sim.forward() * 2.5, "to": ready.position,
+	var muzzle: Vector3 = sim.position + sim.forward() * 2.5 if weapon_pose == null else weapon_pose.origin
+	_player_beam = {"from": muzzle, "to": ready.position,
 		"hostile": false, "expires": epoch + BEAM_DURATION}
 	return _take_hit(sim, SHOT_DAMAGE)
 

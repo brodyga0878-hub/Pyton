@@ -20,6 +20,7 @@ func _run() -> void:
 	_test_module_repair()
 	_test_drive_maintenance()
 	_test_npc_tactics()
+	_test_turret_fire()
 	_test_missile_defence()
 	_test_ambient_reacquisition()
 	for message: String in _failures:
@@ -172,6 +173,31 @@ func _test_reaction_range(port: int, reacts_early: bool) -> void:
 	_expect(pilot.select_combat_contact(target.id) and pilot.launch_missile(target.id)
 		and pilot.patrol_status().missile_defence == reacts_early,
 		"The lighter skirmisher reacts to a distant missile before the larger pursuer would")
+
+
+func _test_turret_fire() -> void:
+	var pilot := _local_patrol(int(Catalog.system(Catalog.HOME_SYSTEM).arrival_port))
+	if not _expect(pilot != null, "The turret test enters a normal patrol encounter"):
+		return
+	var target: Dictionary = pilot.patrol.contacts(pilot)[0]
+	pilot.position = target.position - Vector3.BACK * 108.0
+	pilot.yaw = 0.0
+	pilot.pitch = 0.0
+	pilot.roll = 0.0
+	var muzzle := pilot.position + Vector3(0, -1, 1)
+	var aim := Transform3D(Basis.looking_at(muzzle.direction_to(target.position)), muzzle)
+	var enemy_hull := pilot.patrol.enemy_hull
+	var orientation := pilot.attitude()
+	_expect(pilot.select_combat_contact(target.id) and not pilot.fire_action()
+		and pilot.patrol.enemy_hull == enemy_hull, "The nose laser cannot hit a locked target behind the hull")
+	_expect(not pilot.fire_action(Transform3D(aim.basis, muzzle + Vector3(0, 0, 11)))
+		and not pilot.fire_action(Transform3D(Basis.IDENTITY, muzzle)),
+		"The laser rejects a remote weapon pose and a turret pointed away")
+	_expect(pilot.fire_action(aim) and pilot.patrol.enemy_hull < enemy_hull and pilot.attitude() == orientation,
+		"The rear turret can damage that same contact without changing the hull attitude")
+	var beams := pilot.combat_beams()
+	_expect(beams.any(func(beam: Dictionary) -> bool: return not beam.hostile and beam.from == muzzle)
+		and not pilot.fire_action(aim), "The turret beam starts at its mount and shares the laser cooldown")
 
 
 func _test_ambient_reacquisition() -> void:

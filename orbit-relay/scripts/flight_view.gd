@@ -160,6 +160,8 @@ class CockpitCanopy extends Control:
 var camera: Camera3D
 var _camera_director := FlightCamera.new()
 var _preferred_camera_mode := FlightCamera.Mode.EXTERIOR
+var _turret_camera_allowed := false
+var _turret_wide_hull := false
 var _exterior_position := Vector3.ZERO
 var _cockpit_canopy: CockpitCanopy
 var _ship: Node3D
@@ -449,6 +451,8 @@ func select_camera_mode(mode: int) -> bool:
 	_preferred_camera_mode = mode
 	if mode == FlightCamera.Mode.ORBIT:
 		_camera_director.reset_orbit()
+	elif FlightCamera.is_turret(mode):
+		_camera_director.reset_turret(mode)
 	return true
 
 
@@ -459,6 +463,22 @@ func preferred_camera_mode() -> int:
 func drag_orbit_camera(relative: Vector2) -> void:
 	if _camera_director.mode == FlightCamera.Mode.ORBIT:
 		_camera_director.drag_orbit(relative)
+
+
+func drag_turret_camera(relative: Vector2) -> void:
+	if _turret_camera_allowed and FlightCamera.is_turret(_preferred_camera_mode) and _camera_director.mode == _preferred_camera_mode:
+		_camera_director.drag_turret(relative, _preferred_camera_mode)
+
+
+func turret_weapon_pose(ship: Transform3D) -> Transform3D:
+	# Read the latest aim, not the previous rendered camera. The caller supplies
+	# the current physics pose so held fire cannot inherit a stale ship tick.
+	return ship * _camera_director.turret_local_pose(_preferred_camera_mode, _turret_wide_hull)
+
+
+func turret_ready() -> bool:
+	return _turret_camera_allowed and FlightCamera.is_turret(_preferred_camera_mode) \
+		and _camera_director.mode == _preferred_camera_mode and not _camera_director.transitioning()
 
 
 func shows_forward_aim() -> bool:
@@ -608,6 +628,8 @@ func sync(sim: RefCounted, delta: float) -> void:
 	var freighter := bool(hull_profile.get("wide_camera", false))
 	# Keep the established framing during the automatic berth operation.
 	var forced_exterior := settled or transit or in_escape
+	_turret_camera_allowed = not forced_exterior
+	_turret_wide_hull = freighter
 	var previous_mode: int = _camera_director.mode
 	var missile_camera: Dictionary = sim.missile_camera_record() if _preferred_camera_mode == FlightCamera.Mode.MISSILE else {}
 	if _preferred_camera_mode == FlightCamera.Mode.MISSILE and missile_camera.is_empty():

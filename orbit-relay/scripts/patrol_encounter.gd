@@ -182,32 +182,35 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 		"damage": 6.0 + sim.system_id + float(profile.damage), "source": source, "hardened": profile.hardened}
 
 
-func fire_status(sim: RefCounted, range_bonus := 0.0) -> Dictionary:
+func fire_status(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
 	if not in_danger(sim):
 		return {"ok": false, "reason": "Нет цели для огня", "distance": -1.0}
 	var at := _enemy_position(sim)
-	var offset: Vector3 = at - sim.position
+	var origin: Vector3 = sim.position if weapon_pose == null else weapon_pose.origin
+	var direction: Vector3 = sim.forward() if weapon_pose == null else -weapon_pose.basis.z
+	var offset := at - origin
 	var distance := offset.length()
 	var effective_range := BEAM_RANGE + (maxf(0.0, range_bonus) if is_finite(range_bonus) else 0.0)
 	var reason := "Можно стрелять"
 	if distance > effective_range:
 		reason = "Сблизьтесь до %d м" % int(effective_range)
-	elif distance <= 0.01 or sim.forward().dot(offset / distance) < AIM_COSINE:
-		reason = "Наведите нос на рейдера"
-	elif not sim.combat_line_clear(sim.position, at):
+	elif distance <= 0.01 or direction.dot(offset / distance) < AIM_COSINE:
+		reason = "Наведите нос на рейдера" if weapon_pose == null else "Наведите турель на рейдера"
+	elif not sim.combat_line_clear(origin, at):
 		reason = "Цель закрыта препятствием"
 	elif _shot_delay > 0.0:
 		reason = "Перезарядка"
 	return {"ok": reason == "Можно стрелять", "reason": reason, "distance": distance}
 
 
-func fire(sim: RefCounted, range_bonus := 0.0) -> Dictionary:
-	var ready := fire_status(sim, range_bonus)
+func fire(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
+	var ready := fire_status(sim, range_bonus, weapon_pose)
 	if not ready.ok:
 		return {"ok": false, "event": "", "message": ready.reason}
 	_shot_delay = PLAYER_DELAY
 	_player_flash = BEAM_DURATION
-	_player_beam = {"from": sim.position + sim.forward() * 2.5, "to": _enemy_position(sim), "hostile": false}
+	var muzzle: Vector3 = sim.position + sim.forward() * 2.5 if weapon_pose == null else weapon_pose.origin
+	_player_beam = {"from": muzzle, "to": _enemy_position(sim), "hostile": false}
 	return _take_hit(sim, PLAYER_DAMAGE)
 
 

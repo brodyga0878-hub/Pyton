@@ -3497,9 +3497,13 @@ func use_ecm() -> bool:
 	return true
 
 
-func fire_status() -> Dictionary:
+func fire_status(weapon_pose: Variant = null) -> Dictionary:
 	if _ordnance_blocked() or _escape.active:
 		return {"ok": false, "reason": "Огонь доступен в открытом полёте.", "distance": -1.0, "channel": ""}
+	if weapon_pose != null and (not weapon_pose is Transform3D or not weapon_pose.is_finite()
+			or position.distance_squared_to(weapon_pose.origin) > 100.0
+			or not is_equal_approx(weapon_pose.basis.z.length_squared(), 1.0)):
+		return {"ok": false, "reason": "Турель недоступна.", "distance": -1.0, "channel": ""}
 	var bonus := float(combat.profile().range_bonus)
 	var requested := _targeting.lock_id
 	var locked := _targeting.current(self)
@@ -3508,10 +3512,10 @@ func fire_status() -> Dictionary:
 	var channel: String = _fire_channel() if locked.is_empty() else locked.channel
 	var status := {}
 	match channel:
-		"convoy": status = convoy_order.fire_status(self, bonus)
-		"patrol": status = patrol.fire_status(self, bonus)
-		"ambient": status = ambient.fire_status(self, bonus)
-		"operation": status = _operation_fire_status(locked, bonus)
+		"convoy": status = convoy_order.fire_status(self, bonus, weapon_pose)
+		"patrol": status = patrol.fire_status(self, bonus, weapon_pose)
+		"ambient": status = ambient.fire_status(self, bonus, weapon_pose)
+		"operation": status = _operation_fire_status(locked, bonus, weapon_pose)
 	status.channel = channel
 	if not locked.is_empty():
 		status.id = locked.id
@@ -3523,15 +3527,17 @@ func fire_status() -> Dictionary:
 	return status
 
 
-func _operation_fire_status(contact: Dictionary, bonus: float) -> Dictionary:
-	var offset: Vector3 = contact.position - position
+func _operation_fire_status(contact: Dictionary, bonus: float, weapon_pose: Variant) -> Dictionary:
+	var origin: Vector3 = position if weapon_pose == null else weapon_pose.origin
+	var direction: Vector3 = forward() if weapon_pose == null else -weapon_pose.basis.z
+	var offset: Vector3 = contact.position - origin
 	var distance := offset.length()
 	var reason := ""
 	if distance < 1.0 or distance > 265.0 + bonus:
 		reason = "Сблизьтесь с РК-408."
-	elif forward().dot(offset.normalized()) < 0.973:
+	elif direction.dot(offset.normalized()) < 0.973:
 		reason = "Удерживайте РК-408 в прицеле."
-	elif not combat_line_clear(position, contact.position):
+	elif not combat_line_clear(origin, contact.position):
 		reason = "РК-408 скрыт препятствием."
 	return {"ok": reason.is_empty(), "reason": reason, "distance": distance}
 
@@ -3579,17 +3585,17 @@ func patrol_action() -> bool:
 	return true
 
 
-func fire_action() -> bool:
-	var status := fire_status()
+func fire_action(weapon_pose: Variant = null) -> bool:
+	var status := fire_status(weapon_pose)
 	if not status.ok:
 		return false
 	var bonus := float(combat.profile().range_bonus)
 	var channel: String = status.channel
 	var shot := {}
 	match channel:
-		"convoy": shot = convoy_order.fire(self, bonus)
-		"patrol": shot = patrol.fire(self, bonus)
-		"ambient": shot = ambient.fire(self, bonus)
+		"convoy": shot = convoy_order.fire(self, bonus, weapon_pose)
+		"patrol": shot = patrol.fire(self, bonus, weapon_pose)
+		"ambient": shot = ambient.fire(self, bonus, weapon_pose)
 		"operation": shot = _operations.hit_courier(self, str(status.id), float(Patrol.PLAYER_DAMAGE))
 	if shot.get("ok", false):
 		combat.record_fire(orbit_time)

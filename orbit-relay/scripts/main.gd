@@ -6,6 +6,7 @@ const FlightCamera = preload("res://scripts/flight_camera.gd")
 const FlightText = preload("res://scripts/flight_text.gd")
 const FlightAudio = preload("res://scripts/flight_audio.gd")
 const FlightHUD = preload("res://scripts/flight_hud.gd")
+const CombatComputer = preload("res://scripts/combat_computer.gd")
 const CockpitContacts = preload("res://scripts/cockpit_contacts.gd")
 const SectorMap = preload("res://scripts/sector_map.gd")
 const GalaxyMap = preload("res://scripts/galaxy_map.gd")
@@ -25,6 +26,7 @@ const VoyageImport = preload("res://scripts/voyage_import.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const SAVE_INTERVAL := 8.0
 const AIM_LOCK_RADIUS_FRACTION := 0.085
+const COMBAT_REFRESH_SECONDS := 0.15
 const ANTIALIASING := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 const REPORT_WITH_FLIGHT := "В ZIP входят состояние рейса, журнал событий и сведения о версии."
 const REPORT_JOURNAL_ONLY := "В ZIP только журнал и сведения о версии. Состояние рейса недоступно."
@@ -38,6 +40,8 @@ var _audio := FlightAudio.new()
 var _camera_mode := FlightCamera.Mode.EXTERIOR
 var _regular_camera_mode := FlightCamera.Mode.EXTERIOR
 var _hud := FlightHUD.new()
+var _combat_computer := CombatComputer.new()
+var _combat_refresh_left := 0.0
 var _map := SectorMap.new()
 var _galaxy := GalaxyMap.new()
 var _services := PortServices.new()
@@ -87,6 +91,10 @@ func _ready() -> void:
 	_hud.navigation_requested.connect(_select_cockpit_target)
 	_hud.combat_target_requested.connect(_select_cockpit_contact)
 	_hud.orbit_dragged.connect(_view.drag_orbit_camera)
+	_hud.turret_dragged.connect(_view.drag_turret_camera)
+	add_child(_combat_computer)
+	_combat_computer.contact_requested.connect(_select_cockpit_contact.bind(true))
+	_combat_computer.action_requested.connect(_computer_action)
 	add_child(_map)
 	_map.build()
 	_map.destination_selected.connect(_select_destination)
@@ -195,19 +203,20 @@ func _process(delta: float) -> void:
 
 
 func _overlay_open() -> bool:
-	return _voyages.is_open() or _report.visible or _map.is_open() or _galaxy.is_open() or _services.is_open() or _market.is_open() or _settings.is_open() or _journal.is_open() or _frontier.is_open() or _recon.is_open() or _operations_panel.is_open() or _comms.is_open()
+	return _combat_computer.visible or _voyages.is_open() or _report.visible or _map.is_open() or _galaxy.is_open() or _services.is_open() or _market.is_open() or _settings.is_open() or _journal.is_open() or _frontier.is_open() or _recon.is_open() or _operations_panel.is_open() or _comms.is_open()
 
 
 func _physics_process(delta: float) -> void:
-	if _application_paused or not _flight_active or _overlay_open() or flight.time_paused:
+	if _application_paused or not _flight_active or flight.time_paused or (_overlay_open() and not _combat_computer.visible):
 		return
 	var steering := presentation.pilot_steering(_hud.move_input())
 	flight.update(delta, steering, _hud.roll_input(), _hud.boost_held(), _hud.brake_held(), _hud.translation_input())
 	if _hud.fire_held():
-		if not _view.shows_forward_aim() or flight.combat_lock_id() != _held_fire_lock:
+		var weapon_pose: Variant = _turret_weapon_pose()
+		if (weapon_pose == null and not _view.shows_forward_aim()) or flight.combat_lock_id() != _held_fire_lock:
 			_hud.release_fire()
 		elif flight.status_event.is_empty() and flight.combat.fire_denial(flight.orbit_time).is_empty():
-			flight.fire_action()
+			flight.fire_action(weapon_pose)
 	if not flight.status_event.is_empty():
 		_deliver_notice()
 	else:
@@ -221,25 +230,29 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_display(delta: float) -> void:
-	if _view.preferred_camera_mode() == FlightCamera.Mode.ORBIT and (
-			flight.docked >= 0 or flight.landed or flight.jump_seconds_left > 0.0 or flight.escape_status().active):
+	var preferred := _view.preferred_camera_mode()
+	var airborne := _cockpit_available()
+	if not airborne and (preferred == FlightCamera.Mode.ORBIT or FlightCamera.is_turret(preferred)):
 		_view.select_camera_mode(_regular_camera_mode)
 	_view.sync(flight, delta)
 	_camera_mode = _view.preferred_camera_mode()
-	var instruments_visible := flight.docked < 0 and not flight.landed and not _overlay_open() and flight.jump_seconds_left <= 0.0
+	var instruments_visible := airborne and not _overlay_open()
 	_hud.set_orbit_control(instruments_visible and _camera_mode == FlightCamera.Mode.ORBIT)
+	_hud.set_turret_control(instruments_visible and FlightCamera.is_turret(_camera_mode))
 	var forward_aim := _view.shows_forward_aim()
+	var weapon_pose: Variant = _turret_weapon_pose()
+	var combat_aim := forward_aim or weapon_pose != null
 	var targetable := {}
 	var aim_lock_available := false
-	if instruments_visible and (forward_aim or _hud.ship_markers_enabled()):
+	if instruments_visible and (combat_aim or _hud.ship_markers_enabled()):
 		targetable = flight.combat_targetable_contacts()
-		if forward_aim:
+		if combat_aim:
 			var scanner_range: float = Flight.CombatTargeting.SCANNER_RANGE
 			for contact: Dictionary in targetable.values():
 				if flight.position.distance_squared_to(contact.position) <= scanner_range * scanner_range:
 					aim_lock_available = true
 					break
-	_hud.sync(flight, delta, aim_lock_available, forward_aim)
+	_hud.sync(flight, delta, aim_lock_available, combat_aim, weapon_pose)
 	var combat_lock := flight.combat_lock_contact()
 	var final_approach := flight.autopilot and flight.autopilot_phase in ["Стыковка", "Посадка", "Выпуск шасси", "Вход в зону сбора"]
 	var marker := flight.target_contact(flight.target) if final_approach else flight.target_gate(flight.target)
@@ -290,7 +303,7 @@ func _update_display(delta: float) -> void:
 			var azimuth := rad_to_deg(atan2(course.x, -course.z))
 			var elevation := rad_to_deg(asin(clampf(course.y, -1.0, 1.0)))
 			bearing = FlightText.text("NAV_BEARING") % [azimuth, elevation]
-	_hud.set_camera_view(_camera_mode, forward_aim, bearing)
+	_hud.set_camera_view(_camera_mode, combat_aim, bearing)
 	var in_view := instruments_visible and not _view.camera.is_position_behind(marker)
 	var patrol_engaged: bool = patrol_status.phase == Flight.Patrol.ENGAGED and patrol_status.same_system
 	if patrol_engaged:
@@ -334,6 +347,7 @@ func _update_display(delta: float) -> void:
 			and not flight.orbit_maneuver and _hud.navigation_corridor_enabled():
 		guide = CockpitContacts.approach_corridor(flight, _view.camera, sites)
 	_view.set_navigation_corridor(guide)
+	_sync_combat_computer(delta)
 
 
 func _select_cockpit_target(site: int, from_view: bool) -> void:
@@ -352,8 +366,10 @@ func _select_cockpit_target(site: int, from_view: bool) -> void:
 	_update_display(0.0)
 
 
-func _select_cockpit_contact(id: String) -> void:
-	if not _flight_active or _overlay_open() or flight.docked >= 0 or flight.landed or flight.jump_seconds_left > 0.0:
+func _select_cockpit_contact(id: String, from_computer := false) -> void:
+	if _application_paused or not _flight_active or not _cockpit_available() or (_overlay_open() and not from_computer):
+		return
+	if from_computer and not _combat_computer.visible:
 		return
 	if not flight.select_combat_contact(id):
 		_hud.notify("Контакт недоступен для захвата.")
@@ -362,7 +378,99 @@ func _select_cockpit_contact(id: String) -> void:
 	_update_display(0.0)
 
 
-func _aim_lock_contact_id() -> String:
+func _cockpit_available() -> bool:
+	return flight.docked < 0 and not flight.landed and flight.jump_seconds_left <= 0.0 and not flight.escape_status().active
+
+
+func _turret_weapon_pose() -> Variant:
+	if not _cockpit_available() or not _view.turret_ready():
+		return null
+	return _view.turret_weapon_pose(Transform3D(flight.attitude(), flight.position))
+
+
+func _open_combat_computer() -> void:
+	if not _cockpit_available() or not flight.navigation_computer_fitted:
+		return
+	_hud.set_input_enabled(false)
+	_combat_computer.show()
+	_update_display(0.0)
+
+
+func _close_combat_computer() -> void:
+	_combat_computer.hide()
+	_hud.set_input_enabled(true)
+
+
+func _sync_combat_computer(delta: float) -> void:
+	if not _combat_computer.visible:
+		return
+	if not _cockpit_available() or not flight.navigation_computer_fitted:
+		_close_combat_computer()
+		return
+	_combat_refresh_left -= delta
+	if delta > 0.0 and _combat_refresh_left > 0.0:
+		return
+	_combat_refresh_left = COMBAT_REFRESH_SECONDS
+	var status := flight.combat_status()
+	status.hull = flight.ship.hull
+	if flight.time_paused:
+		status.ecm_ok = false
+		status.ecm_reason = FlightText.text("COMBAT_PAUSED")
+		status.missile.next_slot = -1
+	var weapon_pose: Variant = _turret_weapon_pose()
+	status.fire = {"ok": false, "reason": FlightText.text("CAMERA_TURRET_WAIT")} if (
+		FlightCamera.is_turret(_camera_mode) and weapon_pose == null) else flight.fire_status(weapon_pose)
+	var traffic := flight.traffic_contacts()
+	var by_id := {}
+	for contact: Dictionary in traffic:
+		by_id[contact.id] = contact
+	var contacts: Array[Dictionary] = flight.scanner_status(traffic).contacts
+	for contact: Dictionary in contacts:
+		var source: Dictionary = by_id[contact.id]
+		var direction := flight.position.direction_to(source.position)
+		contact.closing_speed = (flight.velocity - Vector3(source.velocity)).dot(direction)
+		contact.lockable = contact.attackable and Flight.CombatTargeting.can_lock(flight, source)
+	_combat_computer.sync(status, contacts, flight.combat_lock_id())
+
+
+func _computer_action(action: String) -> void:
+	if _application_paused or not _combat_computer.visible:
+		return
+	if action == "close":
+		_close_combat_computer()
+	elif _cockpit_available() and flight.navigation_computer_fitted:
+		if action == "fire" and flight.combat_lock_id().is_empty():
+			return
+		_apply_combat_action(action)
+		_deliver_notice()
+	_update_display(0.0)
+
+
+func _apply_combat_action(action: String) -> void:
+	match action:
+		"fire", "fire_hold":
+			var weapon_pose: Variant = _turret_weapon_pose()
+			if FlightCamera.is_turret(_camera_mode) and weapon_pose == null:
+				_hud.release_fire()
+				return
+			if action == "fire_hold":
+				if not _view.shows_forward_aim() and weapon_pose == null:
+					return
+				_held_fire_lock = flight.combat_lock_id()
+			flight.fire_action(weapon_pose)
+		"ecm":
+			flight.use_ecm()
+		"missile_next":
+			flight.select_missile_slot(flight.next_missile_slot())
+		"missile_fire":
+			flight.launch_missile(flight.combat_lock_id())
+		"decoy":
+			flight.launch_decoy()
+		"energy_pulse":
+			flight.launch_energy_pulse()
+
+
+func _aim_lock_contact_id(weapon_pose: Variant = null) -> String:
 	var camera: Camera3D = _view.camera
 	var viewport_rect := camera.get_viewport().get_visible_rect()
 	var center := viewport_rect.get_center()
@@ -370,10 +478,11 @@ func _aim_lock_contact_id() -> String:
 	var best_screen_distance := reticle_radius * reticle_radius
 	var best_camera_distance := INF
 	var best_id := ""
-	var nose := flight.forward()
+	var direction: Vector3 = flight.forward() if weapon_pose == null else -weapon_pose.basis.z
+	var origin: Vector3 = flight.position if weapon_pose == null else weapon_pose.origin
 	for contact: Dictionary in flight.combat_targetable_contacts().values():
 		var at: Vector3 = contact.position
-		if (at - flight.position).dot(nose) <= 0.0 or camera.is_position_behind(at):
+		if (at - origin).dot(direction) <= 0.0 or camera.is_position_behind(at):
 			continue
 		var screen_distance := center.distance_squared_to(camera.unproject_position(at))
 		if screen_distance > best_screen_distance:
@@ -429,8 +538,14 @@ func _handle_action(action: String) -> void:
 		"camera":
 			if flight.docked >= 0 or flight.landed:
 				return
-			_regular_camera_mode = FlightCamera.next_basic(_camera_mode)
+			if not FlightCamera.is_turret(_camera_mode):
+				_regular_camera_mode = FlightCamera.next_basic(_camera_mode)
 			_view.select_camera_mode(_regular_camera_mode)
+		"camera_turret_top", "camera_turret_bottom":
+			if not _cockpit_available():
+				return
+			var mode := FlightCamera.Mode.TURRET_TOP if action == "camera_turret_top" else FlightCamera.Mode.TURRET_BOTTOM
+			_view.select_camera_mode(_regular_camera_mode if _camera_mode == mode else mode)
 		"camera_orbit":
 			if flight.docked >= 0 or flight.landed:
 				return
@@ -445,6 +560,9 @@ func _handle_action(action: String) -> void:
 		"camera_missile":
 			if not flight.missile_camera_record().is_empty():
 				_view.select_camera_mode(FlightCamera.Mode.MISSILE)
+		"combat_computer":
+			_open_combat_computer()
+			return
 		"speed_hold":
 			flight.toggle_speed_hold()
 		"orbit_cancel":
@@ -465,31 +583,18 @@ func _handle_action(action: String) -> void:
 			flight.patrol_action()
 		"convoy":
 			flight.convoy_action()
-		"fire", "fire_hold":
-			if action == "fire_hold":
-				if not _view.shows_forward_aim():
-					return
-				_held_fire_lock = flight.combat_lock_id()
-			flight.fire_action()
+		"fire", "fire_hold", "ecm", "missile_next", "missile_fire", "decoy", "energy_pulse":
+			_apply_combat_action(action)
 		"aim_lock":
-			if flight.docked >= 0 or flight.landed or not _view.shows_forward_aim():
+			var weapon_pose: Variant = _turret_weapon_pose()
+			if not _cockpit_available() or (not _view.shows_forward_aim() and weapon_pose == null):
 				return
-			var id := _aim_lock_contact_id()
+			var id := _aim_lock_contact_id(weapon_pose)
 			if id.is_empty():
 				_hud.notify(FlightText.text("AIM_LOCK_EMPTY"))
 			elif id != flight.combat_lock_id():
 				_select_cockpit_contact(id)
 			return
-		"ecm":
-			flight.use_ecm()
-		"missile_next":
-			flight.select_missile_slot(flight.next_missile_slot())
-		"missile_fire":
-			flight.launch_missile(flight.combat_lock_id())
-		"decoy":
-			flight.launch_decoy()
-		"energy_pulse":
-			flight.launch_energy_pulse()
 		"rescue_signal":
 			flight.request_rescue()
 		"rescue_eject":
@@ -917,6 +1022,11 @@ func _import_voyage_file(path: String) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _application_paused or not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if _combat_computer.visible:
+		if event.physical_keycode in [KEY_ESCAPE, KEY_0]:
+			_combat_computer.handle_back()
+			get_viewport().set_input_as_handled()
+		return
 	if _voyages.is_open():
 		if event.physical_keycode == KEY_ESCAPE:
 			_voyages.handle_back()
@@ -978,6 +1088,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_handle_action("camera_orbit")
 		get_viewport().set_input_as_handled()
 		return
+	if event.physical_keycode == KEY_ESCAPE and FlightCamera.is_turret(_camera_mode):
+		_handle_action("camera")
+		get_viewport().set_input_as_handled()
+		return
 	if event.physical_keycode == KEY_ESCAPE and flight.departure_status().can_cancel:
 		_handle_action("dock")
 		get_viewport().set_input_as_handled()
@@ -993,6 +1107,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_U: "patrol", KEY_X: "fire", KEY_I: "convoy", KEY_H: "flight_assist", KEY_Q: "recon",
 		KEY_Z: "missile_fire", KEY_BRACKETRIGHT: "missile_next", KEY_BRACKETLEFT: "decoy",
 		KEY_PERIOD: "aim_lock",
+		KEY_1: "camera_turret_top", KEY_5: "camera_turret_bottom", KEY_0: "combat_computer",
 		KEY_SEMICOLON: "operations", KEY_BACKSLASH: "comms",
 		KEY_F1: "camera", KEY_F2: "settings", KEY_F3: "journal", KEY_F4: "frontier",
 		KEY_F5: "dock_sync", KEY_F6: "dock_clearance", KEY_F7: "frame", KEY_F9: "time_pause", KEY_F10: "speed_hold", KEY_F11: "voyages", KEY_Y: "gear", KEY_C: "fuel",
@@ -1036,6 +1151,8 @@ func _notification(what: int) -> void:
 			_voyages.handle_back()
 		elif _report.visible:
 			_close_report()
+		elif _combat_computer.visible:
+			_combat_computer.handle_back()
 		elif _map.is_open():
 			_close_map()
 		elif _galaxy.is_open():
@@ -1060,6 +1177,8 @@ func _notification(what: int) -> void:
 			return
 		elif _camera_mode == FlightCamera.Mode.ORBIT:
 			_handle_action("camera_orbit")
+		elif FlightCamera.is_turret(_camera_mode):
+			_handle_action("camera")
 		elif flight.departure_status().can_cancel:
 			_handle_action("dock")
 		elif flight.cancel_jump() or flight.cancel_orbit_maneuver() or flight.cancel_rendezvous():
@@ -1073,6 +1192,7 @@ func _clear_interrupted_input() -> void:
 	_report_touches.clear()
 	_held_fire_lock = ""
 	_hud.clear_held_input()
+	_combat_computer.clear_input()
 
 
 func _checkpoint_lifecycle(event: String, keep_warm: bool) -> void:
