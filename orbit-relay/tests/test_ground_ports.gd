@@ -1,10 +1,13 @@
 extends SceneTree
 
 const Catalog := preload("res://scripts/sector_catalog.gd")
+const Economy := preload("res://scripts/port_economy.gd")
 const Fixture := preload("res://tests/flight_fixture.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
+const Frame := preload("res://scripts/flight_frame.gd")
 const Ground := preload("res://scripts/ground_port.gd")
 const Orbit := preload("res://scripts/orbit_ephemeris.gd")
+const Rig := preload("res://scripts/mining_rig.gd")
 const Session := preload("res://scripts/session_io.gd")
 const Terrain := preload("res://scripts/surface_terrain.gd")
 
@@ -14,6 +17,7 @@ const HANGAR := Catalog.GROUND_HANGAR
 const ORBITAL := 10
 const STEP := Fixture.STEP
 const DEPARTURE_SAVE := "user://ground-hangar-departure.json"
+const STREAMED_SAVE := "user://streamed-ground-port.json"
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -30,6 +34,11 @@ func _run() -> void:
 		_test_closed_shutter(ship)
 		_test_manual_pad(ship)
 		_test_round_trip(ship)
+	_test_streamed_berth(false)
+	_test_streamed_berth(true)
+	_test_streamed_port_migration()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(STREAMED_SAVE))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(STREAMED_SAVE + ".previous"))
 	print("Ground port integration: %d checks, %d failures" % [_checks, _failures.size()])
 	for failure: String in _failures:
 		printerr(failure)
@@ -227,6 +236,235 @@ func _test_hangar_departure(ship: Flight) -> void:
 	_expect(_until(restored, func() -> bool: return restored.docked == ORBITAL, 120.0)
 		and restored.gear_extension == 0.0 and restored.mining.cargo_amount("ice") == 2,
 		"The released ship physically returns to the rotating orbital port and stows its landing gear")
+
+
+func _test_streamed_berth(enclosed: bool) -> void:
+	var ship := Flight.new()
+	var destination := _find_streamed_berth(ship, enclosed)
+	if not _expect(destination >= 0, "The radio neighborhood includes a streamed surface berth, enclosed=%s" % enclosed):
+		return
+	var system := Catalog.system_of_site(destination)
+	var orbital: int = Catalog.ports_for(system).front()
+	var star := Catalog.star_for(system)
+	var body := Ground.body(destination)
+	if not _expect(Catalog.is_streamed_port(orbital) and not Ground.is_port(orbital)
+		and Ground.is_port(destination) and Ground.is_hangar(destination) == enclosed
+		and Catalog.is_mine_site(body) and Catalog.system_of_site(body) == system
+		and Orbit.orbit_parent(destination) == body,
+		"The new berth uses the rotating surface of an actual local body and keeps the established orbital port"):
+		return
+	ship.credits = 1000
+	var fuel := ship.ship.active_jump_fuel()
+	var fare := ship.jump_tariff(Catalog.HOME_SYSTEM, system)
+	if not _expect(not ship.system_known(system) and ship.scan_galaxy() and ship.plan_jump(system) and Fixture.depart(ship),
+		"Ordinary radio discovery and physical departure prepare a paid jump to the ground-port system"):
+		return
+	var away := ship.target_position(0).direction_to(ship.position)
+	ship.yaw = atan2(-away.x, -away.z)
+	ship.pitch = asin(away.y)
+	ship.change_throttle(0.18)
+	if not _expect(_until(ship, func() -> bool: return ship.jump_status(system).ok, 24.0)
+		and ship.start_jump() and _until(ship, func() -> bool: return ship.system_id == system, 8.0)
+		and ship.target == star and ship.ship.active_jump_fuel() == fuel - fare,
+		"Normal jump emergence and fuel charging still use the system's original primary"):
+		return
+	if not _expect(ship.select_target(orbital), "The earlier orbital berth is still selectable"):
+		return
+	ship.set_autopilot(true)
+	if not _expect(_until(ship, func() -> bool: return ship.docked == orbital, 165.0) and ship.ship.hull == 100.0
+		and _autopilot_from_stop(ship, destination),
+		"Dock intact at the earlier orbital port and physically depart toward the surface"):
+		return
+	if not _expect(_land_under_autopilot(ship, destination, enclosed)
+		and ship.ship.hull == 100.0 and ship.gear_status().locked and ship.landed_site == -1
+		and ship.station_services_available() and not ship.mine_action(),
+		"Autopilot tracks the descending berth, locks gear, obeys its actual hatch profile and lands intact (%s)" % ship.status_message):
+		return
+	var berth_before := ship.position
+	var basis_before := Ground.basis(destination, ship.orbit_time)
+	ship.update(0.5, Vector2.ZERO, 0.0, false, false)
+	var berth_basis := Ground.basis(destination, ship.orbit_time)
+	var host_offset := ship.position - ship.target_position(body)
+	var host_velocity := ship.target_velocity(body) + Terrain.spin_velocity(body, host_offset)
+	_expect(ship.position.distance_to(berth_before) > 0.05 and berth_basis.x.distance_to(basis_before.x) > 0.001
+		and ship.position.is_equal_approx(ship.docking_position(destination))
+		and ship.velocity.is_equal_approx(host_velocity) and (-ship.forward()).dot(berth_basis.z) > 0.9999,
+		"The resting ship shares the position, normal and orbital plus rotational velocity of the moving ground berth")
+	_expect(ship.survey_action(destination) and ship.body_dossier(destination).data.ground_body == body,
+		"The live survey records the new surface port and its host")
+	var commodity := _trade_and_refuel_streamed_berth(ship, destination)
+	if not commodity.is_empty():
+		_cold_streamed_lift(ship, destination, orbital, commodity, enclosed)
+
+
+func _find_streamed_berth(ship: Flight, enclosed: bool) -> int:
+	for system: int in Catalog.generated_systems_near(Catalog.HOME_SYSTEM, Catalog.GENERATED_SCAN_RANGE, true):
+		if not Catalog.is_extended_system(system) or ship.jump_tariff(Catalog.HOME_SYSTEM, system) > ship.ship.active_jump_fuel():
+			continue
+		for port: int in Catalog.ports_for(system):
+			if Catalog.is_streamed_surface_port(port) and Ground.is_hangar(port) == enclosed:
+				return port
+	return -1
+
+
+func _trade_and_refuel_streamed_berth(ship: Flight, berth: int) -> String:
+	var commodity := ""
+	var buy := {}
+	for good: String in Economy.GOODS:
+		var quote := ship.market_quote(good, "buy", 2)
+		if quote.ok and quote.cost > 0:
+			commodity = good
+			buy = quote
+			break
+	if not _expect(not commodity.is_empty(), "The serviced ground port offers a priced local commodity"):
+		return ""
+	var stock := ship.market.stock(berth, commodity)
+	var funds := ship.credits
+	if not _expect(ship.market_trade(commodity, "buy", 2) and ship.credits == funds - buy.cost
+		and ship.market.stock(berth, commodity) == stock - 2,
+		"Buying through the surface market debits the quote and its own warehouse"):
+		return ""
+	var sale := ship.market_quote(commodity, "sell", 1)
+	if not _expect(sale.ok and ship.market_trade(commodity, "sell", 1)
+		and ship.credits == funds - buy.cost + sale.cost and ship.market.stock(berth, commodity) == stock - 1
+		and ship.mining.cargo_amount(commodity) == 1,
+		"One unit sells back through that market and one remains aboard"):
+		return ""
+	var fee := ship.service_offer("jump_refuel")
+	var before := ship.ship.active_jump_fuel()
+	funds = ship.credits
+	return commodity if _expect(fee.allowed and fee.cost > 0 and ship.service_action("jump_refuel")
+		and ship.ship.active_jump_fuel() > before and ship.credits == funds - fee.cost,
+		"Planetary berth services restore jump fuel at their normal quoted price") else ""
+
+
+func _cold_streamed_lift(ship: Flight, berth: int, orbital: int, commodity: String, enclosed: bool) -> void:
+	var cold := _restart_streamed_berth(ship)
+	if not _expect(cold != null and cold.docked == berth and cold.gear_status().locked
+		and cold.position.is_equal_approx(ship.position) and cold.velocity.is_equal_approx(ship.velocity)
+		and cold.station_services_available() and cold.credits == ship.credits
+		and cold.mining.cargo_amount(commodity) == 1 and cold.market.stock(berth, commodity) == ship.market.stock(berth, commodity)
+		and is_equal_approx(cold.ship.active_jump_fuel(), ship.ship.active_jump_fuel()),
+		"Cold berth restore keeps the physical ground pose, traded cargo, balance and fuel"):
+		return
+	if not _expect(cold.select_target(orbital) and cold.dock_action(), "Request the standard lift with the orbital route armed"):
+		return
+	if enclosed:
+		var partly_open := func() -> bool:
+			var status := cold.departure_status()
+			return status.phase == "opening" and status.progress >= 0.35
+		if not _expect(cold.docked == berth and not cold.station_services_available()
+			and _until(cold, partly_open, 13.0),
+			"The enclosed berth waits until the actual departure hatch is partly open"):
+			return
+		var restored := _restart_streamed_berth(cold)
+		if not _expect(restored != null and restored.docked == berth and restored.planned_target == orbital
+			and restored.departure_status().phase == "opening"
+			and is_equal_approx(restored.departure_status().progress, cold.departure_status().progress)
+			and Fixture.await_departure(restored),
+			"Cold resume keeps the moving berth and partially open hangar lift, then completes normally"):
+			return
+		cold = restored
+	var outward := cold.station_axis(berth)
+	var relative := cold.velocity - cold.surface_velocity(berth, cold.position)
+	_expect(cold.docked < 0 and not cold.landed and cold.target == orbital and cold.ship.hull == 100.0
+		and cold.mining.cargo_amount(commodity) == 1
+		and relative.dot(outward) > 5.0 and relative.slide(outward).length() < 0.1,
+		"Ground lift inherits the moving surface and launches along the true normal with the planned course")
+
+
+func _restart_streamed_berth(ship: Flight) -> Flight:
+	if Session.save_state(ship.snapshot(), STREAMED_SAVE) != OK:
+		return null
+	var cold := Flight.new()
+	return cold if cold.restore(Session.load_state(STREAMED_SAVE)) else null
+
+
+func _test_streamed_port_migration() -> void:
+	var pilot := Flight.new()
+	var port := _find_streamed_berth(pilot, true)
+	if not _expect(port >= 0 and Fixture.launch(pilot), "Prepare a schema 61 flight near a later ground hangar"):
+		return
+	var host := Ground.body(port)
+	var system := Catalog.system_of_site(port)
+	pilot.cartography.mark_discovered(system, 0.0)
+	pilot.system_id = system
+	pilot.target = host
+	pilot.orbit_time = 240.0
+	pilot.elapsed = 240.0
+	pilot.freight.reset(pilot.orbit_time)
+	pilot.frame.select(Frame.SYSTEM, pilot.local_targets())
+	var platform := Ground.basis(port, pilot.orbit_time)
+	var center := pilot.target_position(port)
+	var overlap := center + platform * Vector3(6.0, 0.0, 2.0)
+	pilot.position = overlap
+	pilot.velocity = pilot.surface_velocity(port, overlap)
+	var obsolete := pilot.snapshot()
+	obsolete.schema = 61
+	if not _expect(pilot._inside_hull(overlap, port) and not pilot._inside_hull(overlap, host),
+		"The old airborne coordinate lies above the old terrain and inside only the new hangar shell"):
+		return
+	var cold := Flight.new()
+	var gate := center + platform.z * float(Catalog.site(port).gate_offset)
+	_expect(cold.restore(obsolete) and cold.position.is_equal_approx(gate)
+		and cold.system_id == system and cold.target == host and not cold.landed and not cold._blocked(cold.position),
+		"An older saved flight overlapping the new structure moves safely to the actual ground gate")
+	var forged := obsolete.duplicate(true)
+	forged.schema = Flight.SAVE_SCHEMA
+	_expect(not Flight.new().restore(forged), "A current airborne save cannot claim the same impossible in-hull pose")
+	var clear_position := gate + platform.z * 45.0
+	pilot.position = clear_position
+	pilot.velocity = Vector3(3.0, -1.0, 8.0)
+	var clear := pilot.snapshot()
+	clear.schema = 61
+	_expect(cold.restore(clear) and cold.position.is_equal_approx(clear_position) and cold.velocity == pilot.velocity,
+		"An unobstructed older saved flight keeps its position and momentum")
+	forged = clear.duplicate(true)
+	forged.target = port
+	_expect(not Flight.new().restore(forged), "Schema 61 cannot name a newly introduced ground port as its target")
+	_test_old_surface_footprint(pilot, port, host)
+
+
+func _test_old_surface_footprint(pilot: Flight, port: int, host: int) -> void:
+	var spin := Terrain.spin_basis(host, pilot.orbit_time)
+	var platform := Ground.basis(port, pilot.orbit_time)
+	var center := pilot.target_position(port)
+	var old_ground := Ground.anchor_offset(port, pilot.orbit_time) - platform.z * Ground.BERTH_CLEARANCE
+	var old_direction := (spin.transposed() * old_ground).normalized()
+	pilot.mining.select_site(host)
+	pilot.landed_site = host
+	pilot.landing_direction = old_direction
+	pilot.gear_extension = 1.0
+	pilot.gear_deployed = true
+	pilot._hold_landed_pose()
+	if not _expect(Terrain.landable(host, old_direction)
+		and Ground.covers(port, platform.transposed() * (pilot.position - center))
+		and pilot.mine_action(), "The simulated schema 61 pilot had a valid landing and drill on the former bare patch"):
+		return
+	pilot.update(Rig.DEPLOY_SECONDS + 0.25, Vector2.ZERO, 0.0, false, false)
+	var baseline := pilot.snapshot()
+	baseline.schema = 61
+	var cold := Flight.new()
+	if not _expect(pilot.mining.phase == Rig.DRILLING and cold.restore(baseline) and cold.landed_site == host
+		and cold.mining.phase == Rig.DRILLING and cold.mining.snapshot() == pilot.mining.snapshot(),
+		"Migrating the old landed state preserves the existing attached drill and its phase"):
+		return
+	var anchor := cold.target_position(port)
+	var frame := Ground.basis(port, cold.orbit_time)
+	var expected_contact := cold.target_position(host) + Terrain.spin_basis(host, cold.orbit_time) * Terrain.contact(host, cold.landing_direction)
+	_expect(not cold.landing_direction.is_equal_approx(old_direction) and Terrain.landable(host, cold.landing_direction)
+		and cold.position.is_equal_approx(expected_contact)
+		and not Ground.covers(port, frame.transposed() * (cold.position - anchor)),
+		"The relocated landing remains on natural terrain clear of the new installation")
+	var resource := str(Catalog.site(host).resource)
+	var reserve := cold.mining.reserve_at(host)
+	cold.update(float(Catalog.site(host).drill_seconds), Vector2.ZERO, 0.0, false, false)
+	if not _expect(cold.mining.phase == Rig.READY and cold.mine_action(), "The migrated drill completes and can be recalled"):
+		return
+	cold.update(Rig.RETURN_SECONDS + 0.1, Vector2.ZERO, 0.0, false, false)
+	_expect(cold.mining.cargo_amount(resource) == Rig.BATCH and cold.mining.reserve_at(host) == reserve - Rig.BATCH
+		and cold.dock_action() and not cold.landed,
+		"The pilot recovers one batch and safely lifts from the migrated patch")
 
 
 func _land_under_autopilot(ship: Flight, port: int, hangar: bool) -> bool:

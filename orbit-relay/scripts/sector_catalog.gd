@@ -61,7 +61,8 @@ const FIRST_STREAMED_MOON_SITE := FIRST_ASTRONOMICAL_STAR_SITE + StellarCatalog.
 const FIRST_STREAMED_COMPANION_SITE := FIRST_STREAMED_MOON_SITE + StreamedGalaxy.MOON_COUNT
 const FIRST_STREAMED_PORT_SITE := FIRST_STREAMED_COMPANION_SITE + StreamedGalaxy.COMPANION_COUNT
 const FIRST_FLYBY_SITE := FIRST_STREAMED_PORT_SITE + StreamedGalaxy.PORT_COUNT
-const SITE_ID_LIMIT := FIRST_FLYBY_SITE + AsteroidFlyby.CYCLE_COUNT * StreamedGalaxy.PORT_COUNT
+const FIRST_STREAMED_SURFACE_PORT_SITE := FIRST_FLYBY_SITE + AsteroidFlyby.CYCLE_COUNT * StreamedGalaxy.PORT_COUNT
+const SITE_ID_LIMIT := FIRST_STREAMED_SURFACE_PORT_SITE + StreamedGalaxy.PORT_COUNT
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -223,6 +224,8 @@ static func site(id: int) -> Dictionary:
 		return {}
 	if is_flyby(id):
 		return _flyby_site(id)
+	if is_streamed_surface_port(id):
+		return _streamed_for(system_of_site(id)).sites[StreamedGalaxy.SITES_PER_SYSTEM + 1]
 	if id >= FIRST_STREAMED_MOON_SITE:
 		return _streamed_for(system_of_site(id)).sites[StreamedGalaxy.SITES_PER_SYSTEM]
 	if id >= STREAMED_SITE_LIMIT:
@@ -286,8 +289,16 @@ static func is_streamed_port(id: int) -> bool:
 	return id >= FIRST_STREAMED_PORT_SITE and id < FIRST_FLYBY_SITE
 
 
+static func is_streamed_surface_port(id: int) -> bool:
+	return id >= FIRST_STREAMED_SURFACE_PORT_SITE and id < SITE_ID_LIMIT
+
+
+static func is_procedural_port(id: int) -> bool:
+	return is_streamed_port(id) or is_streamed_surface_port(id)
+
+
 static func is_flyby(id: int) -> bool:
-	return id >= FIRST_FLYBY_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_FLYBY_SITE and id < FIRST_STREAMED_SURFACE_PORT_SITE
 
 
 static func flyby_for(system_id: int, epoch: float) -> int:
@@ -382,7 +393,8 @@ static func _streamed_for(id: int) -> Dictionary:
 		var companion_site := FIRST_STREAMED_COMPANION_SITE + companion_index if companion_index >= 0 else -1
 		var port_index := StreamedGalaxy.port_index(ordinal)
 		var port_site := FIRST_STREAMED_PORT_SITE + port_index if port_index >= 0 else -1
-		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site)
+		var surface_port_site := FIRST_STREAMED_SURFACE_PORT_SITE + port_index if port_index >= 0 else -1
+		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site, surface_port_site)
 	_streamed[id] = entry
 	return entry
 
@@ -518,8 +530,9 @@ static func system_of_site(id: int) -> int:
 		return -1
 	if is_flyby(id):
 		return SYSTEM_COUNT + StreamedGalaxy.port_ordinal(_flyby_port_index(id))
-	if is_streamed_port(id):
-		return SYSTEM_COUNT + StreamedGalaxy.port_ordinal(id - FIRST_STREAMED_PORT_SITE)
+	if is_procedural_port(id):
+		var first := FIRST_STREAMED_SURFACE_PORT_SITE if is_streamed_surface_port(id) else FIRST_STREAMED_PORT_SITE
+		return SYSTEM_COUNT + StreamedGalaxy.port_ordinal(id - first)
 	if is_streamed_companion(id):
 		return SYSTEM_COUNT + StreamedGalaxy.companion_ordinal(id - FIRST_STREAMED_COMPANION_SITE)
 	if is_streamed_moon(id):
@@ -669,7 +682,7 @@ static func price(port_id: int, resource: String) -> int:
 
 
 static func refuel_price(port_id: int) -> int:
-	if is_streamed_port(port_id):
+	if is_procedural_port(port_id):
 		return 2 if site(port_id).specialty == "transit" else 3
 	return FUEL_PRICES.get(port_id, 0)
 

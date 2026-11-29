@@ -236,17 +236,19 @@ func _test_inhabited_voyage() -> void:
 		"Ordinary route, launch and paid jump reach the inhabited system"):
 		return
 	var ports := flight.local_ports()
-	if not _expect(ports.size() == 1 and flight.target == Catalog.star_for(destination) and flight.docked == -1,
-		"Arrival preserves the existing stellar gate and finds one local port away from the ship"):
+	if not _expect(ports.size() == 2 and flight.target == Catalog.star_for(destination) and flight.docked == -1,
+		"Arrival preserves the existing stellar gate and finds two local ports away from the ship"):
 		return
 	var port: int = ports[0]
+	var surface_port: int = ports[1]
 	var previous_slot := Catalog.DESTINATION_COUNT + (destination - Catalog.SYSTEM_COUNT) * StreamedGalaxy.SITES_PER_SYSTEM
 	if not _expect(Catalog.is_streamed_port(port) and Catalog.system_of_site(port) == destination
 		and port >= Catalog.FIRST_STREAMED_PORT_SITE
 		and Catalog.site(port).spin != 0.0 and flight.station_operational(port)
-		and flight.local_targets() == [previous_slot, previous_slot + 1, previous_slot + 2, port]
-		and flight.system_dossier(destination).ports == [port],
-		"The stationed port has a stable appended address, visible dossier and rotating dock"):
+		and Catalog.is_streamed_surface_port(surface_port)
+		and flight.local_targets() == [previous_slot, previous_slot + 1, previous_slot + 2, port, surface_port]
+		and flight.system_dossier(destination).ports == [port, surface_port],
+		"The orbital port retains its address and both ports appear in the dossier"):
 		return
 	var game := _game_for_flight(flight)
 	if _dock_at_streamed_port(game, port):
@@ -356,12 +358,16 @@ func _board_streamed_passengers(game: VoyageGame, port: int) -> void:
 		if not row.card.visible or row.accept.disabled:
 			continue
 		var destination: int = row.destination
+		if Catalog.system_of_site(destination) == flight.system_id:
+			continue
 		row.accept.pressed.emit()
 		var booked := flight.passenger_status()
 		_expect(booked.active and booked.origin == port and booked.destination == destination
 			and Catalog.system_of_site(destination) != flight.system_id,
 			"The staffed streamed port accepts a real interstellar passenger ticket")
-		break
+		game._close_market()
+		return
+	_expect(false, "The streamed port lists an enabled interstellar passenger offer")
 	game._close_market()
 
 

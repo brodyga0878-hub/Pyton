@@ -140,7 +140,8 @@ static func port_ordinal(index: int) -> int:
 	return first + posmod(-first, PORT_ORDINAL_MULTIPLE)
 
 
-static func build_system(ordinal: int, first_site: int, moon_site := -1, companion_site := -1, port_site := -1) -> Dictionary:
+static func build_system(ordinal: int, first_site: int, moon_site := -1, companion_site := -1,
+		port_site := -1, surface_port_site := -1) -> Dictionary:
 	var coordinates := address(ordinal)
 	var sector := Vector2i(coordinates.x, coordinates.y)
 	var seed := _seed(ordinal)
@@ -153,8 +154,10 @@ static func build_system(ordinal: int, first_site: int, moon_site := -1, compani
 		ProceduralSystems._append_streamed_moon(systems, sites, moon_site)
 	elif companion_site >= 0 and companion_index(ordinal) >= 0:
 		ProceduralSystems._append_streamed_companion(systems, sites, companion_site)
-	elif port_site >= 0 and port_index(ordinal) >= 0:
-		ProceduralSystems._append_streamed_port(systems, sites, port_site)
+	elif port_site >= 0:
+		var port_order := port_index(ordinal)
+		if port_order >= 0:
+			ProceduralSystems._append_streamed_port(systems, sites, port_site, surface_port_site, port_order)
 	var system := systems[0]
 	if ordinal == 0:
 		var accent := Color("#b4d7ff")

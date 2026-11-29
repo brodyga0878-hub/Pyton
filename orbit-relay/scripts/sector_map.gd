@@ -576,19 +576,24 @@ func _select_site(id: int) -> void:
 	if is_flyby:
 		category = "Пролётный астероид"
 	elif Ground.is_port(id):
-		category = "%s · %s" % ["Ангар" if Ground.is_hangar(id) else "Открытая площадка", Sector.site(Ground.body(id)).name]
+		var parent_name: String = Sector.site(Ground.body(id)).name
+		var berth := "Ангар" if Ground.is_hangar(id) else "Открытая площадка"
+		if Sector.is_streamed_surface_port(id):
+			category = "%s на «%s»" % [berth, parent_name]
+		else:
+			category = "%s · %s" % [berth, parent_name]
 	var here := id == _current_site()
 	_detail.text = "%s · текущая стоянка" % category if here else "%s · %s (3D)" % [category, distance]
 	if entry.kind == "port":
-		var streamed := Sector.is_streamed_port(id)
-		if not streamed:
+		var procedural := Sector.is_procedural_port(id)
+		if not procedural:
 			var quote: int = _flight.mining.sale_quote(id)
 			if quote > 0:
 				_detail.text += " · за груз %d кр." % quote
-		var market_profile: Dictionary = _flight.market_profile(id) if streamed else {}
+		var market_profile: Dictionary = _flight.market_profile(id) if procedural else {}
 		var prices: Array[int] = []
 		for good: String in Sector.RESOURCES:
-			var price: int = _flight.market.trade_value(id, good, "sell", 1, market_profile) if streamed else Sector.price(id, good)
+			var price: int = _flight.market.trade_value(id, good, "sell", 1, market_profile) if procedural else Sector.price(id, good)
 			prices.append(price)
 		prices.append(Sector.refuel_price(id))
 		_detail.text += "\nРуда %d · кристаллы %d · лёд %d кр.\nТопливо %d кр./ед." % prices

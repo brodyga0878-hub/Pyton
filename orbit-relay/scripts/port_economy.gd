@@ -215,7 +215,7 @@ static func allowance(authority: int, good: String) -> int:
 
 static func profile(port: int, owner: int, settlements: int, pressure: int, contested: bool) -> Dictionary:
 	var place := str(PORT_SPECIALTIES.get(port, ""))
-	var streamed := place.is_empty() and Catalog.is_streamed_port(port)
+	var streamed := place.is_empty() and Catalog.is_procedural_port(port)
 	if streamed:
 		place = str(Catalog.site(port).get("specialty", "transit"))
 		if not SPECIALTIES.has(place):
@@ -232,13 +232,16 @@ static func profile(port: int, owner: int, settlements: int, pressure: int, cont
 
 
 static func supply_flow(good: String, local: Dictionary) -> int:
-	var item := _supply_profile(good, local.get("streamed", false))
+	var streamed := bool(local.get("streamed", false))
+	var item := _supply_profile(good, streamed)
 	if item.is_empty() or local.is_empty():
 		return 0
 	var producer: bool = local.specialty == item.source
 	var buyer: bool = local.specialty == item.buyer
-	var production := 2 + int(local.settlements) if producer else 0
-	var demand := 2 + (int(local.settlements) + 1) / 2 if buyer else 0
+	# Each procedural terminal has its own local supply, independent of other ports.
+	var settlements := 1 if streamed else int(local.settlements)
+	var production := 2 + settlements if producer else 0
+	var demand := 2 + (settlements + 1) / 2 if buyer else 0
 	if producer and int(local.risk) >= 4:
 		production = maxi(1, production - 2)
 	return production - demand
@@ -261,7 +264,7 @@ static func contact(port: int, owner: int) -> Dictionary:
 
 
 static func price(port: int, good: String, side: String, local: Dictionary = {}) -> int:
-	var streamed := Catalog.is_streamed_port(port)
+	var streamed := Catalog.is_procedural_port(port)
 	if side not in ["buy", "sell"] or (not BUY_PRICES.has(port) and not streamed):
 		return 0
 	if not streamed and good in LEGACY_GOODS:
@@ -287,7 +290,7 @@ static func price(port: int, good: String, side: String, local: Dictionary = {})
 
 
 static func repair_price(port: int) -> int:
-	if Catalog.is_streamed_port(port):
+	if Catalog.is_procedural_port(port):
 		return 2 if _default_profile(port).specialty == "industry" else 3
 	return REPAIR_PRICES.get(port, 0)
 
@@ -304,7 +307,7 @@ static func courier(id: String) -> Dictionary:
 
 
 func stock(port: int, good: String, hidden := false) -> int:
-	if not hidden and Catalog.is_streamed_port(port):
+	if not hidden and Catalog.is_procedural_port(port):
 		var changes: Dictionary = _streamed_stocks.get(str(port), {})
 		return int(changes[good]) if changes.has(good) else _initial_count(port, good)
 	var inventory: Dictionary = (_hidden_stocks if hidden else _stocks).get(str(port), {})
@@ -338,7 +341,7 @@ func trade_value(port: int, good: String, side: String, quantity: int, local: Di
 
 
 func change_stock(port: int, good: String, amount: int, hidden := false) -> bool:
-	if not hidden and Catalog.is_streamed_port(port):
+	if not hidden and Catalog.is_procedural_port(port):
 		return _change_streamed_stock(port, good, amount)
 	var inventory: Dictionary = (_hidden_stocks if hidden else _stocks).get(str(port), {})
 	if not inventory.has(good):
@@ -449,7 +452,7 @@ func restore(value: Variant, legacy := false, pre_expansion := false, pre_hydrog
 			var port := int(key)
 			if restored.has(key) and port < cutoff:
 				continue
-			if not Catalog.is_streamed_port(port) or not allowed_streamed_port.call(port):
+			if not Catalog.is_procedural_port(port) or not allowed_streamed_port.call(port):
 				return false
 			var changes := _restore_streamed_inventory(port, value[key])
 			if changes.is_empty():
@@ -509,7 +512,7 @@ static func _initial_stock() -> Dictionary:
 
 static func _initial_count(port: int, good: String, local: Dictionary = {}) -> int:
 	if not NEW_GOODS.has(good):
-		if not Catalog.is_streamed_port(port):
+		if not Catalog.is_procedural_port(port):
 			return int(INITIAL_STOCKS.get(str(port), {}).get(good, 0))
 		if not STREAMED_LEGACY_GOODS.has(good):
 			return 0
@@ -521,7 +524,7 @@ static func _initial_count(port: int, good: String, local: Dictionary = {}) -> i
 
 static func _default_profile(port: int) -> Dictionary:
 	var system := Catalog.system_of_site(port)
-	if Catalog.is_streamed_port(port):
+	if Catalog.is_procedural_port(port):
 		return profile(port, -1, 1, 0, false)
 	return profile(port, 1 if system == Catalog.VELAR_SYSTEM else 0, Catalog.ports_for(system).size(), 0, false)
 

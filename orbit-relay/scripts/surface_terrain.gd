@@ -36,6 +36,11 @@ static func spin_rate(id: int) -> float:
 	return profile.spin_rate if profile != null else 0.0
 
 
+static func spin_axis(id: int) -> Vector3:
+	var profile := _profile_for(id)
+	return profile.spin_axis if profile != null else Vector3.UP
+
+
 static func spin_basis(id: int, epoch: float) -> Basis:
 	# Body-local to inertial. At the reference epoch the landing pad faces +Z.
 	var profile := _profile_for(id)

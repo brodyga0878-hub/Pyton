@@ -316,7 +316,8 @@ static func _append_streamed_companion(systems: Array[Dictionary], sites: Array[
 	systems[0] = system
 
 
-static func _append_streamed_port(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
+static func _append_streamed_port(systems: Array[Dictionary], sites: Array[Dictionary], id: int,
+		surface_id: int, port_order: int) -> void:
 	var system := systems[0].duplicate()
 	var primary: Vector3 = sites[0].center
 	var seed: int = system.seed
@@ -339,9 +340,26 @@ static func _append_streamed_port(systems: Array[Dictionary], sites: Array[Dicti
 	system.ports = [id]
 	system.arrival_port = id
 	system.targets = system.targets + [id]
+	system.description = "Обитаемая система. На внешней орбите работает перевалочный пост. Каменистая планета и астероид доступны для исследования."
+	if surface_id >= 0:
+		var planet := sites[1]
+		var hangar := port_order % 3 == 0
+		var pole := Vector3.UP if port_order % 2 == 0 else Vector3.DOWN
+		var surface_profile := (profile + 1 + floori(_sample(seed, 118) * (PORT_SPECIALTIES.size() - 1))) % PORT_SPECIALTIES.size()
+		sites.append({
+			"name": ("%s · полярный ангар" if hangar else "%s · полярная площадка") % planet.name,
+			"kind": "port", "port_class": "surface_hangar" if hangar else "surface_pad",
+			"ground_body": int(system.targets[1]), "ground_direction": pole,
+			# The terrain frame computes the final ground contact on the moving planet.
+			"center": Vector3(planet.center) + pole * float(planet.radius),
+			"radius": 12.0, "pad_offset": 0.0, "gate_offset": 66.0, "spin": 0.0, "angle": 0.0,
+			"accent": PORT_COLORS[surface_profile], "specialty": PORT_SPECIALTIES[surface_profile],
+		})
+		system.ports.append(surface_id)
+		system.targets.append(surface_id)
+		system.description += " На планете действует полярный порт."
 	system.ports.make_read_only()
 	system.targets.make_read_only()
-	system.description = "Обитаемая система. На внешней орбите работает перевалочный пост. Каменистая планета и астероид доступны для исследования."
 	system.make_read_only()
 	systems[0] = system
 

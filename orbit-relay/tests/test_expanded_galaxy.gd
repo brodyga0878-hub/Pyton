@@ -8,6 +8,8 @@ const Fixture := preload("res://tests/flight_fixture.gd")
 const Session := preload("res://scripts/session_io.gd")
 const Rig := preload("res://scripts/mining_rig.gd")
 const Streamed := preload("res://scripts/streamed_galaxy.gd")
+const Ground := preload("res://scripts/ground_port.gd")
+const Terrain := preload("res://scripts/surface_terrain.gd")
 const HOME := Catalog.HOME_SYSTEM
 const STEP := Fixture.STEP
 
@@ -28,6 +30,7 @@ func _run() -> void:
 	_test_streamed_companion_bank()
 	_test_streamed_port_bank()
 	_test_flyby_bank()
+	_test_streamed_surface_port_bank()
 	_test_schema_57_cruise()
 	_test_schema_58_cruise()
 	_test_schema_59_cruise()
@@ -188,9 +191,9 @@ func _test_coordinate_catalog() -> void:
 		var targets := Catalog.targets_for(id)
 		var ordinal := id - Catalog.SYSTEM_COUNT
 		var inhabited := Streamed.port_index(ordinal) >= 0
-		var count := 4 if ordinal % 3 == 1 or ordinal % 24 == 2 or inhabited else 3
+		var count := 5 if inhabited else (4 if ordinal % 3 == 1 or ordinal % 24 == 2 else 3)
 		_expect(Catalog.sector_coordinates(id) == sector and targets.size() == count
-			and Catalog.ports_for(id).size() == int(inhabited)
+			and Catalog.ports_for(id).size() == 2 * int(inhabited)
 			and targets.all(func(site: int) -> bool: return Catalog.is_site_id(site) and Catalog.system_of_site(site) == id),
 			"Streamed targets have stable IDs and owners including near the edge")
 	_expect(not Catalog.is_system_id(Catalog.SYSTEM_ID_LIMIT) and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),
@@ -307,15 +310,16 @@ func _test_streamed_port_bank() -> void:
 		var system := Catalog.SYSTEM_COUNT + ordinal
 		var primary := Catalog.DESTINATION_COUNT + 3 * ordinal
 		var port := first_port + index
+		var surface_port := Catalog.FIRST_STREAMED_SURFACE_PORT_SITE + index
 		var row := Catalog.system(system)
 		var site := Catalog.site(port)
 		_expect(Streamed.port_index(ordinal) == index and Streamed.moon_index(ordinal) == -1
 			and Streamed.companion_index(ordinal) == -1 and Catalog.sector_coordinates(system) == sector
 			and Catalog.system_of_site(port) == system and Catalog.is_streamed_port(port) and Catalog.is_port(port)
-			and Catalog.targets_for(system) == [primary, primary + 1, primary + 2, port]
-			and Catalog.ports_for(system) == [port] and Catalog.stars_for(system) == [primary]
+			and Catalog.targets_for(system) == [primary, primary + 1, primary + 2, port, surface_port]
+			and Catalog.ports_for(system) == [port, surface_port] and Catalog.stars_for(system) == [primary]
 			and row.arrival_port == port and row.arrival_target == primary,
-			"Near-home sector %s gets one dock after the original three preserved addresses" % str(sector))
+			"Near-home sector %s retains its orbital dock and original three addresses" % str(sector))
 		var port_path := Orbit.extrema(port)
 		var port_gate := float(site.gate_offset)
 		var asteroid_gate := float(Catalog.site(primary + 2).gate_offset)
@@ -338,16 +342,18 @@ func _test_flyby_bank() -> void:
 	const CLOCK_LIMIT := 3155760000.0
 	const LAST_CYCLE := 292200
 	var first := Catalog.FIRST_FLYBY_SITE
-	_expect(first == 1734529724 and Catalog.SITE_ID_LIMIT == 1758198005
-		and Catalog.SITE_ID_LIMIT - first == (LAST_CYCLE + 1) * Streamed.PORT_COUNT
+	var limit := Catalog.FIRST_STREAMED_SURFACE_PORT_SITE
+	_expect(first == 1734529724 and limit == 1758198005
+		and limit - first == (LAST_CYCLE + 1) * Streamed.PORT_COUNT
 		and Catalog.SITE_ID_LIMIT < 2147483647,
 		"The flyby range appends 81 scheduled IDs per cycle after all previous addresses")
 	_expect(Catalog.is_streamed_port(first - 1) and not Catalog.is_flyby(first - 1)
-		and Catalog.is_flyby(first) and Catalog.is_flyby(Catalog.SITE_ID_LIMIT - 1)
+		and Catalog.is_flyby(first) and Catalog.is_flyby(limit - 1)
+		and not Catalog.is_flyby(limit) and Ground.is_port(limit)
 		and not Catalog.is_flyby(Catalog.SITE_ID_LIMIT) and Catalog.system_of_site(Catalog.SITE_ID_LIMIT) == -1
 		and Catalog.site(Catalog.SITE_ID_LIMIT).is_empty()
 		and Catalog.flyby_open_time(first - 1) == -1.0 and Catalog.flyby_close_time(Catalog.SITE_ID_LIMIT) == -1.0,
-		"Port, flyby and out-of-range addresses remain mutually exclusive")
+		"Orbital ports, flybys, surface ports and out-of-range addresses remain mutually exclusive")
 	_expect(Catalog.flyby_for(HOME, 5400.0) == -1
 		and Catalog.flyby_for(Catalog.SOLAR_SYSTEM, 5400.0) == -1
 		and Catalog.flyby_for(Catalog.GALAXY_CENTER_SYSTEM, 5400.0) == -1,
@@ -361,7 +367,7 @@ func _test_flyby_bank() -> void:
 			and Catalog.flyby_for(system, CLOCK_LIMIT) == last_event and Catalog.system_of_site(last_event) == system
 			and Catalog.flyby_for(system, -1.0) == -1 and Catalog.flyby_for(system, CLOCK_LIMIT + 1.0) == -1
 			and not Catalog.flyby_open(last_event, CLOCK_LIMIT) and Catalog.flyby_open_time(last_event) > CLOCK_LIMIT
-			and Catalog.targets_for(system).size() == 4 and Catalog.ports_for(system) == [port],
+			and Catalog.targets_for(system).size() == 5 and Catalog.ports_for(system) == [port, limit + index],
 			"Flyby IDs round-trip at both clock endpoints in sector %d without changing its base targets" % index)
 	for cycle: int in [0, 1, 47, 2048, LAST_CYCLE - 1]:
 		for index: int in [0, 40, 80]:
@@ -414,9 +420,90 @@ func _check_flyby_orbit(id: int, system: int) -> void:
 		"The finite derivative agrees with analytic velocity and the visible path remains open")
 	var old_envelope := Catalog.SCOOP_OUTER
 	for target: int in Catalog.targets_for(system):
-		old_envelope = maxf(old_envelope, Orbit.extrema(target).y + float(Catalog.site(target).gate_offset))
+		var distance: float = Orbit.extrema(target).y
+		if Ground.is_port(target):
+			distance = Orbit.extrema(Ground.body(target)).y + Ground.anchor_offset(target, 0.0).length()
+		old_envelope = maxf(old_envelope, distance + float(Catalog.site(target).gate_offset))
 	_expect(closest - float(site.gate_offset) - old_envelope > 550.0,
 		"The whole flyby and its approach gate clear legacy gates regardless of docking rotation or orbital phase")
+
+
+func _test_streamed_surface_port_bank() -> void:
+	var first := Catalog.FIRST_STREAMED_SURFACE_PORT_SITE
+	_expect(first == 1758198005 and Catalog.SITE_ID_LIMIT == 1758198086
+		and Catalog.SITE_ID_LIMIT - first == Streamed.PORT_COUNT
+		and Catalog.is_flyby(first - 1) and not Catalog.is_flyby(first)
+		and Catalog.is_port(first) and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),
+		"The 81 surface berth IDs append after the entire saved flyby range")
+	_expect(Ground.is_port(Catalog.GROUND_PAD) and not Ground.is_hangar(Catalog.GROUND_PAD)
+		and Ground.is_hangar(Catalog.GROUND_HANGAR) and Ground.body(Catalog.GROUND_HANGAR) == Catalog.GROUND_BODY,
+		"The two historical surface berths still classify by their original IDs and host")
+	for index in range(Streamed.PORT_COUNT):
+		var port := first + index
+		var orbital_port := Catalog.FIRST_STREAMED_PORT_SITE + index
+		var system := Catalog.system_of_site(orbital_port)
+		var primary := Catalog.star_for(system)
+		var planet := primary + 1
+		var site := Catalog.site(port)
+		var hangar := index % 3 == 0
+		var port_class := "surface_hangar" if hangar else "surface_pad"
+		_expect(Catalog.system_of_site(port) == system and Ground.is_port(port) and Catalog.is_port(port)
+			and not Ground.is_port(orbital_port) and Ground.body(port) == planet
+			and Ground.is_hangar(port) == hangar and site.port_class == port_class
+			and Catalog.ports_for(system) == [orbital_port, port] and Catalog.system(system).arrival_port == orbital_port
+			and Catalog.system(system).arrival_target == primary
+			and Catalog.targets_for(system) == [primary, planet, primary + 2, orbital_port, port],
+			"The generated berth follows its parent planet and appends after the existing four sector targets")
+		_check_surface_anchor(port, planet, 73.5 + float(index) * 103.0)
+	var recorded := Catalog.site(first)
+	var original_anchor := Ground.anchor_offset(first, 0.0)
+	for ordinal in range(1000, 1000 + Catalog.MAX_CACHED_STREAMED_SYSTEMS):
+		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
+	_expect(Catalog.site(first) == recorded and Ground.anchor_offset(first, 0.0) == original_anchor,
+		"Rebuilding a streamed sector gives the same surface site and terrain anchor")
+
+
+func _check_surface_anchor(port: int, planet: int, epoch: float) -> void:
+	var anchor := Ground.anchor_offset(port, 0.0)
+	var frame := Ground.basis(port, 0.0)
+	var spin := Terrain.spin_basis(planet, epoch)
+	var moving_anchor := spin * anchor
+	var host := Orbit.sample(planet, epoch)
+	var station := Orbit.sample(port, epoch)
+	var velocity: Vector3 = host.velocity
+	velocity += Terrain.spin_velocity(planet, moving_anchor)
+	_expect(Orbit.orbit_parent(port) == planet and Orbit.period(planet) > 0.0
+		and Orbit.period(port) == Orbit.period(planet)
+		and Ground.anchor_offset(port, epoch).is_equal_approx(moving_anchor)
+		and Ground.basis(port, epoch).is_equal_approx(spin * frame) and not Ground.basis(port, epoch).is_equal_approx(frame)
+		and Vector3(station.position).is_equal_approx(Vector3(host.position) + moving_anchor)
+		and Vector3(station.velocity).is_equal_approx(velocity),
+		"The berth inherits both the planet's orbital motion and the rotation of its surface frame")
+	var gate_offset := float(Catalog.site(port).gate_offset)
+	var gate := anchor + frame.z * gate_offset
+	var natural := Catalog.site(planet)
+	var corridor := Geometry3D.get_closest_points_between_segments(
+		Vector3.BACK * float(natural.pad_offset), Vector3.BACK * float(natural.gate_offset), anchor, gate)
+	_expect(corridor[0].distance_to(corridor[1]) > 2.0 * Ground.DECK_RADIUS
+		and Orbit.extrema(planet).x - anchor.length() - gate_offset > Catalog.SCOOP_OUTER,
+		"The new surface approach clears the original natural landing corridor and stellar collection envelope")
+	var base := anchor - frame.z * Ground.BERTH_CLEARANCE
+	var highest := -Ground.BERTH_CLEARANCE
+	var world_to_berth := frame.transposed()
+	for ring in range(1, 17):
+		var radius := Ground.DECK_RADIUS * float(ring) / 16.0
+		for step in range(128):
+			var angle := TAU * float(step) / 128.0
+			var at := base + (frame.x * cos(angle) + frame.y * sin(angle)) * radius
+			var local := world_to_berth * (Terrain.point(planet, at.normalized()) - anchor)
+			if Vector2(local.x, local.y).length_squared() <= Ground.DECK_RADIUS * Ground.DECK_RADIUS:
+				highest = maxf(highest, local.z)
+	var wall := Vector3(Ground.HANGAR_APERTURE + 0.25, 0.0, 0.0)
+	_expect(highest < Ground.DECK_HEIGHT - 0.25
+		and not Ground.local_hull(port, Vector3.ZERO)
+		and Ground.local_hull(port, Vector3(0.0, 0.0, Ground.DECK_HEIGHT - 1.0))
+		and Ground.local_hull(port, wall) == Ground.is_hangar(port),
+		"Port %d clears the sampled terrain at z=%.3f m and keeps the deck and hangar aperture distinct" % [port, highest])
 
 
 func _test_schema_57_cruise() -> void:

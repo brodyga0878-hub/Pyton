@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 61
+const SAVE_SCHEMA := 62
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
 const INTERRUPTED_LABELS := {
@@ -6191,6 +6191,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_streamed_surface_ports := schema < 62
 	var pre_flyby := schema < 61
 	var pre_streamed_ports := schema < 60
 	var pre_streamed_companions := schema < 59
@@ -6345,6 +6346,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_STREAMED_PORT_SITE
 		elif pre_flyby:
 			site_limit = Catalog.FIRST_FLYBY_SITE
+		elif pre_streamed_surface_ports:
+			site_limit = Catalog.FIRST_STREAMED_SURFACE_PORT_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -6723,7 +6726,7 @@ func restore(state: Dictionary) -> bool:
 			return false
 		if restored_departure and restored_crew.status(restored_epoch).count < restored_ship.crew_required():
 			return false
-	if Catalog.is_streamed_port(restored_dock) and restored_departure_seconds < 0.0:
+	if Catalog.is_procedural_port(restored_dock) and restored_departure_seconds < 0.0:
 		var berth := Orbit.sample(restored_dock, restored_epoch)
 		var contact: Vector3 = berth.position + Vector3.BACK * float(Catalog.site(restored_dock).pad_offset)
 		if not restored_position.is_equal_approx(contact) or not restored_velocity.is_equal_approx(berth.velocity):
@@ -6932,6 +6935,24 @@ func restore(state: Dictionary) -> bool:
 			restored_position = gate + Vector3.BACK * float(Catalog.site(overlap).gate_offset)
 			restored_velocity = Vector3.ZERO
 	var restored_in_flight := restored_dock < 0 and restored_landing < 0
+	if pre_streamed_surface_ports:
+		for port: int in Catalog.ports_for(restored_system):
+			if not Catalog.is_streamed_surface_port(port):
+				continue
+			var host := Ground.body(port)
+			if restored_landing == host:
+				restored_direction = Ground.clear_landing_direction(port, restored_direction)
+			if restored_in_flight and _site_available(port, restored_expedition, restored_cartography):
+				var berth := Orbit.sample(port, restored_epoch)
+				var platform := Ground.basis(port, restored_epoch)
+				if Ground.covers(port, platform.transposed() * (restored_position - berth.position)):
+					restored_position = berth.position + platform.z * float(Catalog.site(port).gate_offset)
+					restored_velocity = Orbit.sample(host, restored_epoch).velocity
+		if restored_processor.active():
+			restored_processor.direction = Ground.clear_legacy_location(restored_processor.site, restored_processor.direction)
+		for unit: RefCounted in restored_rig_fleet.units:
+			if unit.active():
+				unit.direction = Ground.clear_legacy_location(unit.site_id, unit.direction)
 	if restored_in_flight and restored_flyby >= 0 and _inside_hull(restored_position, restored_flyby, restored_epoch):
 		if not pre_flyby:
 			return false
