@@ -5,6 +5,7 @@ const Catalog = preload("res://scripts/sector_catalog.gd")
 const Factions = preload("res://scripts/faction_fronts.gd")
 const MiningRig = preload("res://scripts/mining_rig.gd")
 const ShipSystems = preload("res://scripts/ship_systems.gd")
+const LunarOutpost := preload("res://scripts/lunar_outpost.gd")
 
 const LOCKED := 0
 const SURVEY := 1
@@ -28,6 +29,7 @@ const SUPPLIES := [
 const PROJECT_FIELDS := ["phase", "sponsor_port", "sponsor", "scan_index", "build_index"]
 
 var _projects: Array[Dictionary] = [_new_project(), _new_project()]
+var lunar := LunarOutpost.new()
 
 
 func known(system: int) -> bool:
@@ -38,6 +40,8 @@ func known(system: int) -> bool:
 
 
 func commissioned(system: int) -> bool:
+	if system == Catalog.LUNAR_OUTPOST_SYSTEM:
+		return lunar.commissioned()
 	var index := FRONTIER_SYSTEMS.find(system)
 	return index >= 0 and int(_projects[index].phase) == COMPLETE
 

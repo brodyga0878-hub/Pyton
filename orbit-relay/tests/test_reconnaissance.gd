@@ -112,9 +112,9 @@ func _test_deadline() -> void:
 
 func _test_lunar_contract() -> void:
 	var flight := Flight.new()
-	flight.credits = 1000
-	if not _check(Fixture.depart(flight) and _dock_at(flight, LUNAR_ISSUER)
-		and flight.ship.hull == 100.0, "Fly to Тихий порт through its real rotating dock"):
+	if not _check(flight.contract_action() and Fixture.depart(flight) and _dock_at(flight, LUNAR_ISSUER)
+		and flight.contract_action() and flight.credits == 240 and flight.ship.hull == 100.0,
+		"Fly the first courier shipment to Тихий порт and earn the camera money through its real rotating dock"):
 		return
 	var offer := flight.recon_status()
 	if not _check(offer.available and offer.lunar and offer.target == LUNAR_SITE
@@ -161,16 +161,19 @@ func _test_lunar_contract() -> void:
 	if not _check(int(scoring.reward) == reward and _return_lunar_evidence(cold),
 		"Hydrogen from the moving gas giant funds an actual return to the issuing port with both proofs intact"):
 		return
+	_check(cold.lunar_status().phase == "locked" and not cold.lunar_action("accept"),
+		"Arriving with evidence still leaves construction locked until the issuer accepts the survey report")
 	var balance := cold.credits
 	if _check(cold.recon_status().can_report and cold.recon_action("report")
 		and cold.credits == balance + reward and cold.recon_status().completed
 		and not cold.recon_action("report") and not cold.recon_action("accept"),
 		"The issuer pays 620 credits plus the measured photo bonus exactly once"):
 		var settled := Flight.new()
-		_check(SessionIO.save_state(cold.snapshot(), LUNAR_SAVE) == OK
+		if _check(SessionIO.save_state(cold.snapshot(), LUNAR_SAVE) == OK
 			and settled.restore(SessionIO.load_state(LUNAR_SAVE))
 			and settled.recon_status().completed and settled.credits == balance + reward
-			and not settled.recon_action("report"), "The completed lunar mission cannot pay again after a cold start")
+			and not settled.recon_action("report"), "The completed lunar mission cannot pay again after a cold start"):
+			_test_lunar_commission(settled)
 
 
 func _photograph_and_land(flight: Flight) -> bool:
@@ -245,6 +248,113 @@ func _return_lunar_evidence(flight: Flight) -> bool:
 	return flight.recon_action("follow") and flight.jump_target == Catalog.HOME_SYSTEM \
 		and _make_jump(flight, Catalog.HOME_SYSTEM, 25.0) and _dock_at(flight, LUNAR_ISSUER) \
 		and flight.recon_status().surface_done and flight.recon_status().active and flight.ship.hull == 100.0
+
+
+func _test_lunar_commission(flight: Flight) -> void:
+	var port := Catalog.LUNAR_OUTPOST_PORT
+	var first := {"ore": 4, "circuits": 2}
+	var second := {"ice": 6, "crystal": 2}
+	var offer := flight.lunar_status()
+	if not _check(offer.phase == "offer" and offer.can_accept and offer.total == 2 and offer.reward == 950
+		and offer.site == port and offer.station == "Иней" and offer.system == LUNAR_SYSTEM
+		and offer.batches == [first, second] and flight.factions.owner(LUNAR_SYSTEM) == -1,
+		"The paid survey unlocks the documented two-lot commission for Иней in its still-neutral system"):
+		return
+	if not _check(flight.lunar_action("accept") and flight.lunar_status().phase == "build"
+		and flight.lunar_status().lot == 0 and not flight.lunar_action("accept")
+		and not flight.lunar_action("deliver"), "The sponsor issues the new project once with supplies still outstanding"):
+		return
+	var cargo := first.merged(second)
+	for good: String in cargo:
+		if not _check(flight.market_trade(good, "buy", int(cargo[good])), "Purchase the real construction cargo from Тихий порт: %s" % good):
+			return
+	var starting_fare := flight.jump_tariff(Catalog.HOME_SYSTEM, LUNAR_SYSTEM)
+	if not _check(flight.service_action("jump_refuel") and flight.ship.active_jump_fuel() >= starting_fare
+		and flight.lunar_action("follow") and flight.jump_target == LUNAR_SYSTEM and Fixture.depart(flight)
+		and _make_jump(flight, LUNAR_SYSTEM, 25.0) and flight.mining.ore_hold == 14,
+		"Refuel through the source port and carry both purchased lots on an actual jump to the construction system"):
+		return
+	if not _check(not flight.station_operational(port) and port not in flight.local_ports()
+		and not flight.select_target(port) and not flight.lunar_action("deliver")
+		and flight.lunar_action("follow")
+		and _advance_until(flight, func() -> bool: return bool(flight.lunar_status().can_deliver), 180.0),
+		"The unbuilt site has no services and requires a physical approach and settled delivery speed"):
+		return
+	var credits := flight.credits
+	if not _check(flight.lunar_action("deliver") and flight.lunar_status().lot == 1 and flight.lunar_status().needs == second
+		and flight.mining.cargo_amount("ore") == 0 and flight.mining.cargo_amount("circuits") == 0
+		and flight.mining.cargo_amount("ice") == 6 and flight.mining.cargo_amount("crystal") == 2
+		and flight.credits == credits and not flight.station_operational(port),
+		"The first lot consumes exactly its own materials and leaves construction and payout pending"):
+		return
+	var cold := _lunar_checkpoint(flight)
+	if not _check(cold != null and cold.lunar_status().lot == 1 and cold.lunar_status().phase == "build"
+		and cold.lunar_status().can_deliver and cold.mining.snapshot() == flight.mining.snapshot(),
+		"Checkpoint reload preserves the first shipment, clear working position and remaining cargo"):
+		return
+	var supplier := Flight.new()
+	var checkpoint := cold.snapshot()
+	if _check(supplier.restore(checkpoint) and supplier.mining.remove_cargo("crystal", 1),
+		"Prepare an isolated supply-shortage branch using the real first shipment"):
+		var short := supplier.snapshot()
+		_check(not supplier.lunar_action("deliver") and supplier.snapshot() == short
+			and supplier.lunar_status().can_sponsor and supplier.lunar_action("sponsor")
+			and supplier.planned_route().goal == Catalog.HOME_SYSTEM,
+			"An incomplete second batch consumes nothing and can plot a return to its supplier")
+	if not _check(cold.lunar_action("deliver") and cold.lunar_status().phase == "active" and cold.lunar_status().lot == 2
+		and cold.mining.ore_hold == 0 and cold.station_operational(port) and port in cold.local_ports()
+		and port in cold.system_dossier(LUNAR_SYSTEM).ports
+		and cold.factions.owner(LUNAR_SYSTEM) == cold.factions.owner(Catalog.HOME_SYSTEM)
+		and cold.credits == credits + int(offer.reward) and not cold.lunar_action("deliver"),
+		"The second lot opens Иней, gives jurisdiction to the original sponsor and pays commissioning once"):
+		return
+	if not _check(cold.lunar_action("dock") and _advance_until(cold, func() -> bool: return cold.docked == port, 170.0)
+		and cold.station_services_available() and cold.ship.hull == 100.0,
+		"The commission's berth action uses the normal approach, clearance and docking at the completed outpost"):
+		return
+	var ore := cold.market_quote("ore", "buy", 1)
+	var before_purchase := cold.credits
+	if not _check(ore.ok and cold.market_trade("ore", "buy", 1) and cold.credits == before_purchase - int(ore.cost)
+		and cold.market_quote("ore", "buy", 1).stock == int(ore.stock) - 1 and cold.mining.cargo_amount("ore") == 1,
+		"Trade through the commissioned port's real market and debit its own ore stock"):
+		return
+	_test_lunar_calendar(cold, port)
+
+
+func _test_lunar_calendar(flight: Flight, port: int) -> void:
+	var cold := _lunar_checkpoint(flight)
+	var peace := flight.factions.system_state(LUNAR_SYSTEM)
+	if not _check(cold != null and cold.docked == port and cold.station_services_available()
+		and cold.lunar_status().phase == "active" and cold.factions.system_state(LUNAR_SYSTEM) == peace
+		and peace.stage == "peace" and int(peace.owner) == 0 and float(peace.next_at) > cold.orbit_time
+		and cold.market_quote("ore", "buy", 1).stock == flight.market_quote("ore", "buy", 1).stock,
+		"Cold restart retains the paid build, local market and faction grace period"):
+		return
+	cold.update(float(peace.next_at) - cold.orbit_time - 1.0, Vector2.ZERO, 0.0, false, false)
+	_check(cold.factions.system_state(LUNAR_SYSTEM).stage == "peace" and cold.factions.active_convoys(LUNAR_SYSTEM).is_empty(),
+		"The autonomous front stays peaceful on the final second of the founding grace")
+	cold.update(1.0, Vector2.ZERO, 0.0, false, false)
+	var war := cold.factions.system_state(LUNAR_SYSTEM)
+	var convoys := cold.factions.active_convoys(LUNAR_SYSTEM)
+	if not _check(war.stage == "war" and int(war.challenger) == 1 and convoys.size() == 2
+		and int(convoys[0].faction) != int(convoys[1].faction) and cold.station_operational(port),
+		"The ordinary calendar independently opens the dispute and launches a convoy for each faction"):
+		return
+	var resumed := _lunar_checkpoint(cold)
+	if not _check(resumed != null and resumed.factions.system_state(LUNAR_SYSTEM) == war
+		and resumed.factions.active_convoys(LUNAR_SYSTEM) == convoys and resumed.docked == port,
+		"Cold reload preserves both convoy clocks and the contested dock"):
+		return
+	var first_due := minf(float(convoys[0].due_at), float(convoys[1].due_at))
+	resumed.update(first_due - resumed.orbit_time, Vector2.ZERO, 0.0, false, false)
+	_check(resumed.factions.active_convoys(LUNAR_SYSTEM).size() == 1 and resumed.station_operational(port),
+		"The earliest autonomous convoy resolves at its original epoch after a cold restart")
+
+
+func _lunar_checkpoint(flight: Flight) -> Flight:
+	var cold := Flight.new()
+	return cold if SessionIO.save_state(flight.snapshot(), LUNAR_SAVE) == OK \
+		and cold.restore(SessionIO.load_state(LUNAR_SAVE)) else null
 
 
 func _test_touch() -> void:

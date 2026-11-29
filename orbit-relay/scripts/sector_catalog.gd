@@ -64,7 +64,9 @@ const FIRST_FLYBY_SITE := FIRST_STREAMED_PORT_SITE + StreamedGalaxy.PORT_COUNT
 const FIRST_STREAMED_SURFACE_PORT_SITE := FIRST_FLYBY_SITE + AsteroidFlyby.CYCLE_COUNT * StreamedGalaxy.PORT_COUNT
 const FIRST_STREAMED_GAS_GIANT_SITE := FIRST_STREAMED_SURFACE_PORT_SITE + StreamedGalaxy.PORT_COUNT
 const FIRST_STREAMED_GAS_MOON_SITE := FIRST_STREAMED_GAS_GIANT_SITE + StreamedGalaxy.GAS_GIANT_COUNT
-const SITE_ID_LIMIT := FIRST_STREAMED_GAS_MOON_SITE + StreamedGalaxy.GAS_MOON_COUNT
+const LUNAR_OUTPOST_PORT := FIRST_STREAMED_GAS_MOON_SITE + StreamedGalaxy.GAS_MOON_COUNT
+const LUNAR_OUTPOST_SYSTEM := 921125
+const SITE_ID_LIMIT := LUNAR_OUTPOST_PORT + 1
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -224,6 +226,8 @@ static var _astronomical_index := _index_astronomical_systems()
 static func site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if id == LUNAR_OUTPOST_PORT:
+		return _streamed_for(LUNAR_OUTPOST_SYSTEM).sites[StreamedGalaxy.SITES_PER_SYSTEM + 3]
 	if is_flyby(id):
 		return _flyby_site(id)
 	if is_streamed_gas_moon(id):
@@ -304,11 +308,11 @@ static func is_streamed_gas_giant(id: int) -> bool:
 
 
 static func is_streamed_gas_moon(id: int) -> bool:
-	return id >= FIRST_STREAMED_GAS_MOON_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_STREAMED_GAS_MOON_SITE and id < LUNAR_OUTPOST_PORT
 
 
 static func is_procedural_port(id: int) -> bool:
-	return is_streamed_port(id) or is_streamed_surface_port(id)
+	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_streamed_surface_port(id)
 
 
 static func is_flyby(id: int) -> bool:
@@ -413,8 +417,34 @@ static func _streamed_for(id: int) -> Dictionary:
 		var gas_moon_index := StreamedGalaxy.gas_moon_index(ordinal)
 		var gas_moon_site := FIRST_STREAMED_GAS_MOON_SITE + gas_moon_index if gas_moon_index >= 0 else -1
 		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site, surface_port_site, gas_giant_site, gas_moon_site)
+		if id == LUNAR_OUTPOST_SYSTEM:
+			_append_lunar_outpost(entry)
 	_streamed[id] = entry
 	return entry
+
+
+static func _append_lunar_outpost(entry: Dictionary) -> void:
+	var system: Dictionary = entry.system.duplicate()
+	var star: Dictionary = entry.sites[0]
+	var ray := Vector3.BACK.rotated(Vector3.UP, 1.3).rotated(Vector3.RIGHT, 0.12)
+	# The entire old gas-moon approach envelope lies inside 5826 m of the star.
+	# A circular 6800 m orbit leaves over 900 m before this station's approach gate.
+	var station := {
+		"name": "Иней", "kind": "port", "center": Vector3(star.center) + ray * 6800.0,
+		"orbit_parent": int(system.star), "orbital_elements": Vector3(0.0, 0.0, 16.0),
+		"radius": 32.0, "pad_offset": 8.0, "gate_offset": 70.0,
+		"spin": 0.18, "angle": 0.86, "accent": Color("#82cdff"), "specialty": "research",
+	}
+	station.make_read_only()
+	var sites: Array = entry.sites.duplicate()
+	sites.append(station)
+	sites.make_read_only()
+	for key: String in ["targets", "ports"]:
+		system[key] = system[key] + [LUNAR_OUTPOST_PORT]
+		system[key].make_read_only()
+	system.make_read_only()
+	entry["system"] = system
+	entry["sites"] = sites
 
 
 static func system_position3(id: int) -> Vector3:
@@ -546,6 +576,8 @@ static func _index_generated_systems() -> Dictionary:
 static func system_of_site(id: int) -> int:
 	if not is_site_id(id):
 		return -1
+	if id == LUNAR_OUTPOST_PORT:
+		return LUNAR_OUTPOST_SYSTEM
 	if is_flyby(id):
 		return SYSTEM_COUNT + StreamedGalaxy.port_ordinal(_flyby_port_index(id))
 	if is_streamed_gas_moon(id):

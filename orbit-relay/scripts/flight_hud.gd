@@ -1602,7 +1602,7 @@ func _sync_flight(sim: RefCounted, scoop_status: Dictionary, itinerary: Dictiona
 		_route_detail.text = "До района сигнала %d м" % roundi(patrol.distance)
 		_guidance.text = "Авто  /  К источнику сигнала"
 	elif project_course:
-		var project: Dictionary = sim.frontier_status()
+		var project: Dictionary = sim.project_navigation_status()
 		_route.text = "Освоение  /  %s" % ("Стройплощадка" if int(project.phase) == 3 else "Разведка")
 		_route_detail.text = "До точки экспедиции %d м" % roundi(project.distance)
 		_guidance.text = "Авто  /  К точке экспедиции"

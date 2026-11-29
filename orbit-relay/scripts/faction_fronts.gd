@@ -4,7 +4,8 @@ extends RefCounted
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const FACTIONS := ["Содружество Маяков", "Веларская лига"]
 const CORE_OWNERS := [0, 1, 0]
-const FRONTIER_SYSTEMS := [Catalog.HEATHER_SYSTEM, Catalog.LIMIT_SYSTEM]
+const FRONTIER_SYSTEMS := [Catalog.HEATHER_SYSTEM, Catalog.LIMIT_SYSTEM, Catalog.LUNAR_OUTPOST_SYSTEM]
+const LEGACY_FRONTIER_COUNT := 2
 const FOUNDING_GRACE := 360.0
 const ROUND_SECONDS := 180.0
 const ATTACK_CONVOY_SECONDS := 90.0
@@ -29,12 +30,12 @@ static func faction_name(id: int) -> String:
 func owner(system: int) -> int:
 	if system >= 0 and system < CORE_OWNERS.size():
 		return CORE_OWNERS[system]
-	var index := FRONTIER_SYSTEMS.find(system)
+	var index := _frontier_index(system)
 	return int(_frontiers[index].owner) if index >= 0 else -1
 
 
 func system_state(system: int) -> Dictionary:
-	var index := FRONTIER_SYSTEMS.find(system)
+	var index := _frontier_index(system)
 	if index < 0:
 		var core_owner := owner(system)
 		return {"owner": core_owner, "stage": "core" if core_owner >= 0 else "neutral", "pressure": 0,
@@ -47,7 +48,7 @@ func system_state(system: int) -> Dictionary:
 
 func active_convoys(system: int) -> Array[Dictionary]:
 	var convoys: Array[Dictionary] = []
-	var index := FRONTIER_SYSTEMS.find(system)
+	var index := _frontier_index(system)
 	if index >= 0:
 		for convoy: Dictionary in _frontiers[index].convoys:
 			if convoy.stage == "en_route":
@@ -76,7 +77,7 @@ func intercept_convoy(system: int, id: String, sponsor_faction: int) -> Dictiona
 
 
 func _find_convoy(system: int, id: String) -> Dictionary:
-	var index := FRONTIER_SYSTEMS.find(system)
+	var index := _frontier_index(system)
 	if index >= 0:
 		for shipment: Dictionary in _frontiers[index].convoys:
 			if shipment.id == id:
@@ -96,7 +97,11 @@ func can_commission(system: int, sponsor: int, now: float) -> bool:
 func commission(system: int, sponsor: int, now: float) -> bool:
 	if not can_commission(system, sponsor, now):
 		return false
-	var frontier := _frontiers[FRONTIER_SYSTEMS.find(system)]
+	var index := FRONTIER_SYSTEMS.find(system)
+	if index == _frontiers.size():
+		# Preserve the published two-record snapshot until the lunar port exists.
+		_frontiers.append(_new_frontier())
+	var frontier := _frontiers[index]
 	frontier.owner = sponsor
 	frontier.stage = "peace"
 	frontier.next_at = now + FOUNDING_GRACE
@@ -180,18 +185,30 @@ func snapshot() -> Dictionary:
 	return {"frontiers": _frontiers.duplicate(true), "news": _news.duplicate()}
 
 
-func restore(payload: Variant, legacy_convoys := false, pre_assistance := false) -> bool:
+func restore(payload: Variant, legacy_convoys := false, pre_assistance := false,
+		allow_lunar := true, epoch := MAX_ORBIT_CLOCK) -> bool:
 	if not payload is Dictionary or payload.size() != 2:
+		return false
+	if not _number(epoch, 0.0, MAX_ORBIT_CLOCK):
 		return false
 	var records: Variant = payload.get("frontiers")
 	var reports: Variant = payload.get("news")
-	if not records is Array or records.size() != FRONTIER_SYSTEMS.size() or not reports is Array or reports.size() > MAX_NEWS:
+	if not records is Array or records.size() not in [LEGACY_FRONTIER_COUNT, FRONTIER_SYSTEMS.size()] \
+			or not reports is Array or reports.size() > MAX_NEWS:
+		return false
+	if records.size() > LEGACY_FRONTIER_COUNT and (not allow_lunar or legacy_convoys or pre_assistance):
 		return false
 	var restored_frontiers: Array[Dictionary] = []
 	for index in range(records.size()):
 		var record: Variant = records[index]
 		if not _valid_record(record, FRONTIER_SYSTEMS[index], legacy_convoys, pre_assistance):
 			return false
+		if index >= LEGACY_FRONTIER_COUNT:
+			if record.owner < 0 or record.stage == "neutral" or record.legacy_round:
+				return false
+			var interval := FOUNDING_GRACE if int(record.campaign) == 0 else (ROUND_SECONDS if record.stage == "war" else TRUCE_SECONDS)
+			if float(record.next_at) > epoch + interval:
+				return false
 		var legacy_round: bool = record.stage == "war" if legacy_convoys else record.legacy_round
 		var restored := {"owner": int(record.owner), "stage": record.stage,
 			"pressure": int(record.pressure), "challenger": int(record.challenger), "next_at": float(record.next_at),
@@ -211,6 +228,11 @@ func restore(payload: Variant, legacy_convoys := false, pre_assistance := false)
 	_frontiers = restored_frontiers
 	_news = restored_news
 	return true
+
+
+func _frontier_index(system: int) -> int:
+	var index := FRONTIER_SYSTEMS.find(system)
+	return index if index >= 0 and index < _frontiers.size() else -1
 
 
 static func _next_event_at(frontier: Dictionary) -> float:
@@ -255,7 +277,7 @@ func _finish_convoy(convoy: Dictionary, system: int, delivered: bool) -> Diction
 	var name := _system_name(system)
 	var cargo := "«%s», %d ед." % [str(convoy.shipment).to_lower(), convoy.units]
 	var key := "%s-arrival" % str(convoy.id)
-	var campaign := _campaign_news_key(system, int(_frontiers[FRONTIER_SYSTEMS.find(system)].campaign))
+	var campaign := _campaign_news_key(system, int(_frontiers[_frontier_index(system)].campaign))
 	if delivered:
 		convoy.stage = "delivered"
 		if convoy.assistance == "escort":

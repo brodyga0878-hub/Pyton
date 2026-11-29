@@ -4,6 +4,7 @@ signal project_requested()
 signal supply_route_requested()
 signal convoy_requested(system: int, id: String)
 signal search_requested(action: String)
+signal lunar_requested(action: String)
 signal dismissed()
 
 const Sector = preload("res://scripts/sector_catalog.gd")
@@ -20,7 +21,7 @@ const STAGES := ["Принять заказ", "Обследовать систе
 const NEWS_LIMIT := 3
 const OFFER_LIMIT := 4
 
-enum Section { EXPEDITION, CONVOY, SEARCH }
+enum Section { EXPEDITION, CONVOY, SEARCH, LUNAR }
 
 var _sim: RefCounted
 var _insets: MarginContainer
@@ -55,6 +56,15 @@ var _search_passenger: Label
 var _search_action: Button
 var _search_pickup: Button
 var _search_route: Button
+var _lunar_tab: Button
+var _lunar_panel: VBoxContainer
+var _lunar_title: Label
+var _lunar_place: Label
+var _lunar_terms: Label
+var _lunar_progress: Label
+var _lunar_reason: Label
+var _lunar_batches: Array[Dictionary] = []
+var _lunar_buttons: Dictionary[String, Button] = {}
 var _close_button: Button
 var _systems: Array[Dictionary] = []
 var _convoy_panel: VBoxContainer
@@ -119,6 +129,8 @@ func refresh() -> void:
 	_refresh_project(status)
 	_refresh_convoy_orders()
 	_refresh_search()
+	if _lunar_panel.visible:
+		_refresh_lunar()
 	_refresh_fronts(status)
 
 
@@ -141,11 +153,13 @@ func _build_project(body: HBoxContainer) -> void:
 	_project_tab = _tab(tabs, "Экспедиция", Section.EXPEDITION)
 	_convoy_tab = _tab(tabs, "Заказы конвоев", Section.CONVOY)
 	_search_tab = _tab(tabs, "Поиск", Section.SEARCH)
+	_lunar_tab = _tab(tabs, "Иней", Section.LUNAR)
 	_project_panel = _column(card, 10)
 	_project_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_build_expedition(_project_panel)
 	_build_convoy_orders(card)
 	_build_search(card)
+	_build_lunar(card)
 	_show_section(Section.EXPEDITION)
 
 
@@ -163,10 +177,14 @@ func _show_section(section: Section) -> void:
 	_project_tab.set_pressed_no_signal(section == Section.EXPEDITION)
 	_convoy_tab.set_pressed_no_signal(section == Section.CONVOY)
 	_search_tab.set_pressed_no_signal(section == Section.SEARCH)
+	_lunar_tab.set_pressed_no_signal(section == Section.LUNAR)
 	_project_panel.visible = section == Section.EXPEDITION
 	_convoy_orders.visible = section == Section.CONVOY
 	_search_panel.visible = section == Section.SEARCH
+	_lunar_panel.visible = section == Section.LUNAR
 	_touches.clear()
+	if section == Section.LUNAR and is_open():
+		_refresh_lunar()
 
 
 func _build_expedition(card: VBoxContainer) -> void:
@@ -265,12 +283,95 @@ func _refresh_search() -> void:
 	_search_route.disabled = not status.can_follow
 
 
+func _build_lunar(card: VBoxContainer) -> void:
+	_lunar_panel = _column(card, 9)
+	_lunar_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_lunar_title = _label(_lunar_panel, "", 27, INK)
+	_lunar_place = _label(_lunar_panel, "", 17, MUTED)
+	_lunar_terms = _label(_lunar_panel, "", 17, MINT)
+	_lunar_progress = _label(_lunar_panel, "", 17, INK)
+	var batches := _column(_lunar_panel, 6)
+	for index in range(2):
+		_lunar_batches.append(_status_row(batches, "Поставка %d" % (index + 1)))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lunar_panel.add_child(spacer)
+	_lunar_reason = _label(_lunar_panel, "", 18, MUTED)
+	_lunar_button(_lunar_panel, "accept", "Принять заказ")
+	_lunar_button(_lunar_panel, "deliver", "Разгрузить")
+	_lunar_button(_lunar_panel, "dock", "К станции")
+	var routes := HBoxContainer.new()
+	routes.add_theme_constant_override("separation", 8)
+	_lunar_panel.add_child(routes)
+	_lunar_button(routes, "follow", "К стройплощадке")
+	_lunar_button(routes, "sponsor", "К Тихому порту")
+
+
+func _lunar_button(parent: Control, action: String, caption: String) -> void:
+	var button := _button(parent, caption)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.pressed.connect(_request_lunar.bind(action, button))
+	_lunar_buttons[action] = button
+	_touch_buttons.append(button)
+
+
+func _refresh_lunar() -> void:
+	var status: Dictionary = _sim.lunar_status()
+	var phase := str(status.phase)
+	var building := phase == "build"
+	var active := phase == "active"
+	var has_batches := phase == "offer" or building
+	_lunar_title.text = "Станция «%s»" % status.station
+	_lunar_place.text = "Система «%s»" % status.system_name
+	if building and float(status.distance) >= 0.0:
+		_lunar_place.text += " · до стройплощадки %d м" % roundi(float(status.distance))
+	_lunar_terms.visible = phase != "locked"
+	_lunar_terms.text = "Фракция · %s" % status.owner_name if active else "%s · За ввод станции %d кр." % [status.owner_name, status.reward]
+	_lunar_progress.visible = has_batches
+	_lunar_progress.text = "Поставки %d из %d · в трюме / нужно" % [status.lot, status.total]
+	if active:
+		var front: Dictionary = _sim.factions.system_state(int(status.system))
+		var remaining := float(front.next_event_at) - float(_sim.orbit_time)
+		_lunar_progress.visible = remaining > 0.0
+		_lunar_progress.text = "До следующего события фракций · %s" % _remaining(remaining)
+	_lunar_reason.text = str(status.reason)
+	for index in range(_lunar_batches.size()):
+		var row := _lunar_batches[index]
+		row.panel.visible = has_batches
+		if not has_batches:
+			continue
+		var batch: Dictionary = status.batches[index]
+		var delivered: bool = index < int(status.lot)
+		var current: bool = building and index == int(status.lot)
+		var goods := PackedStringArray()
+		for good: String in batch:
+			var name := Economy.good_name(good)
+			var quantity := int(batch[good])
+			var owned: int = _sim.mining.cargo_amount(good)
+			goods.append("%s ×%d" % [name, quantity] if delivered else "%s %d/%d" % [name, owned, quantity])
+		row.name.text = "Поставка %d\n%s" % [index + 1, " · ".join(goods)]
+		row.state.text = "Сдана" if delivered else ("Груз собран" if status.missing.is_empty() else "Текущая") if current else ""
+		row.state.modulate = MINT if delivered or (current and status.missing.is_empty()) else AMBER
+	_lunar_buttons.accept.visible = phase == "offer"
+	_lunar_buttons.accept.disabled = not status.can_accept
+	_lunar_buttons.deliver.visible = building
+	_lunar_buttons.deliver.disabled = not status.can_deliver
+	_lunar_buttons.follow.visible = status.can_follow
+	_lunar_buttons.sponsor.visible = status.can_sponsor
+	_lunar_buttons.dock.visible = status.can_dock
+
+
 func _build_fronts(body: HBoxContainer) -> void:
 	var card := _card(body, 414.0)
 	_label(card, "Контроль систем", 25, INK)
 	var systems := _column(card, 3)
-	for id in range(Sector.AUTHORED_SYSTEM_COUNT):
-		_systems.append(_status_row(systems, str(Sector.system(id).name)))
+	var displayed_systems := range(Sector.AUTHORED_SYSTEM_COUNT)
+	displayed_systems.append(Sector.LUNAR_OUTPOST_SYSTEM)
+	for id: int in displayed_systems:
+		var row := _status_row(systems, str(Sector.system(id).name))
+		row["system"] = id
+		_systems.append(row)
 	var divider := HSeparator.new()
 	card.add_child(divider)
 	_convoy_panel = _column(card, 3)
@@ -417,9 +518,11 @@ static func _remaining(time: float) -> String:
 
 func _refresh_fronts(status: Dictionary) -> void:
 	var convoy_count := 0
-	for id in range(_systems.size()):
-		var row := _systems[id]
+	for row: Dictionary in _systems:
+		var id := int(row.system)
 		row.panel.visible = _sim.system_known(id)
+		if id == Sector.LUNAR_OUTPOST_SYSTEM:
+			row.panel.visible = row.panel.visible and _sim.station_operational(Sector.LUNAR_OUTPOST_PORT)
 		if not row.panel.visible:
 			continue
 		var front: Dictionary = _sim.factions.system_state(id)
@@ -494,6 +597,12 @@ func _request_search(action: String, button: Button) -> void:
 		return
 	_touches.clear()
 	search_requested.emit(str(_sim.search_status().action) if action == "primary" else action)
+
+
+func _request_lunar(action: String, button: Button) -> void:
+	if is_open() and button.is_visible_in_tree() and not button.disabled:
+		_touches.clear()
+		lunar_requested.emit(action)
 
 
 func _input(event: InputEvent) -> void:

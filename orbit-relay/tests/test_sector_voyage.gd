@@ -224,7 +224,8 @@ func _test_streamed_giant_voyage() -> void:
 	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
 		if Catalog.is_extended_system(candidate) and (candidate - Catalog.SYSTEM_COUNT) % 384 == 37 \
 			and Catalog.gas_giant_for(candidate) >= 0 \
-			and flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel() and Catalog.ports_for(candidate).is_empty():
+			and flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel() \
+			and Catalog.ports_for(candidate).all(func(id: int) -> bool: return id == Catalog.LUNAR_OUTPOST_PORT):
 			destination = candidate
 			break
 	if not _expect(destination >= 0 and flight.ship.hydrogen_scoop and not flight.system_known(destination)
@@ -251,6 +252,7 @@ func _test_streamed_giant_voyage() -> void:
 		and Catalog.is_gas_giant(giant) and not Catalog.is_mine_site(giant) and Catalog.system_of_site(giant) == destination
 		and Catalog.is_streamed_gas_moon(ice_moon) and Catalog.system_of_site(ice_moon) == destination
 		and flight.target == primary and primary == primary_slot and Catalog.gas_giants_for(destination) == [giant]
+		and flight.local_ports().is_empty()
 		and flight.local_targets() == [primary, primary + 1, primary + 2, moon, giant, ice_moon],
 		"The ice satellite appends a new address without moving the existing moon, giant or jump gate"):
 		return
@@ -451,7 +453,7 @@ func _test_inhabited_voyage() -> void:
 	var destination := -1
 	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
 		var reachable := flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel()
-		if reachable and Catalog.is_extended_system(candidate) and not Catalog.ports_for(candidate).is_empty():
+		if reachable and Catalog.is_extended_system(candidate) and Catalog.ports_for(candidate).any(Catalog.is_streamed_port):
 			destination = candidate
 			break
 	if not _expect(destination >= 0 and not flight.system_known(destination) and not flight.plan_jump(destination),

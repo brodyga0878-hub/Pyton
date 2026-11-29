@@ -133,6 +133,10 @@ func course() -> int:
 	return _issuer if ready else int(ORDERS[_issuer].target)
 
 
+func lunar_complete() -> bool:
+	return LUNAR_PORT in _completed
+
+
 func snapshot() -> Dictionary:
 	var saved := {"fitted": fitted, "issuer": _issuer, "started": _started,
 		"photo": _photo.duplicate(), "completed": _completed.duplicate()}

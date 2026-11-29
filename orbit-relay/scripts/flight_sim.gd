@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 67
+const SAVE_SCHEMA := 68
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -233,6 +233,7 @@ var _mining_beam: Dictionary = {}
 var _tractor_beam: Dictionary = {}
 var convoy_course := false
 var project_course := false
+var _lunar_course := false
 var scooping := false
 var _scoop_body := -1
 var _scoop_progress := 0.0
@@ -645,6 +646,8 @@ func local_ports() -> Array:
 
 func _site_available(index: int, progress: RefCounted, atlas: RefCounted = null) -> bool:
 	var system := Catalog.system_of_site(index)
+	if index == Catalog.LUNAR_OUTPOST_PORT and not progress.commissioned(system):
+		return false
 	if system >= 0 and system < Catalog.CORE_SYSTEM_COUNT:
 		return true
 	if Catalog.is_generated_system(system):
@@ -1375,6 +1378,7 @@ func set_autopilot(enabled: bool) -> void:
 	cancel_dock_sync()
 	patrol_course = false
 	project_course = false
+	_lunar_course = false
 	_stop_convoy_course()
 	_clear_orbit_maneuver()
 	_clear_rendezvous()
@@ -2930,6 +2934,58 @@ func frontier_status() -> Dictionary:
 	return expedition.status(self)
 
 
+func lunar_survey_complete() -> bool:
+	return _reconnaissance.lunar_complete()
+
+
+func lunar_status() -> Dictionary:
+	return expedition.lunar.status(self)
+
+
+func project_navigation_status() -> Dictionary:
+	return lunar_status() if project_course and _lunar_course else frontier_status()
+
+
+func lunar_action(action: String) -> bool:
+	if _departure_requested or _escape.active or jump_seconds_left > 0.0:
+		return false
+	var status := lunar_status()
+	match action:
+		"accept":
+			if not expedition.lunar.accept(self):
+				return false
+			_announce("lunar_accepted", "Строительство «Инея» открыто. Подготовьте первую партию материалов.")
+		"follow":
+			if not status.can_follow:
+				return false
+			if system_id != status.system:
+				return _plan_expedition_jump(int(status.system))
+			if not ship.autopilot_fitted:
+				_announce("autopilot_missing", "Автопилот снят. Наводитесь на отметку стройплощадки вручную.")
+				return false
+			set_autopilot(false)
+			_release_speed_hold(false)
+			_lunar_course = true
+			project_course = true
+			_announce("expedition_course", "Курс к движущейся точке разгрузки «Инея».")
+		"deliver":
+			if not expedition.lunar.deliver(self):
+				return false
+			project_course = false
+			_lunar_course = false
+			if expedition.lunar.commissioned():
+				_announce("lunar_commissioned", "Станция «Иней» введена в строй. Начислено %d кр." % int(status.reward))
+			else:
+				_announce("lunar_supply", "Первая партия принята. Доставьте лёд и кристаллы.")
+		"sponsor":
+			return status.can_sponsor and _route_to_expedition_sponsor(Reconnaissance.LUNAR_PORT)
+		"dock":
+			return status.can_dock and _route_to_expedition_sponsor(Catalog.LUNAR_OUTPOST_PORT)
+		_:
+			return false
+	return true
+
+
 func convoy_offers() -> Array[Dictionary]:
 	return convoy_order.offers(self)
 
@@ -3039,7 +3095,8 @@ func _route_to_expedition_sponsor(port: int) -> bool:
 		return false
 	if docked < 0 and not landed and ship.autopilot_fitted:
 		set_autopilot(true)
-	_announce("expedition_course", "Курс к порту заказчика.")
+	var label := "Курс к станции «Иней»." if port == Catalog.LUNAR_OUTPOST_PORT else "Курс к порту заказчика."
+	_announce("expedition_course", label)
 	return true
 
 
@@ -5181,7 +5238,7 @@ func _dock() -> void:
 
 func _hold_docked_pose() -> void:
 	position = docking_position(docked)
-	velocity = target_velocity(docked) if Ground.is_port(docked) or Catalog.is_streamed_port(docked) else Vector3.ZERO
+	velocity = target_velocity(docked) if Ground.is_port(docked) or Catalog.is_procedural_port(docked) else Vector3.ZERO
 	if Ground.is_port(docked):
 		_set_orientation(Ground.basis(docked, orbit_time).get_rotation_quaternion())
 	else:
@@ -5971,7 +6028,7 @@ func _patrol_course_step(delta: float) -> void:
 
 func _project_course_step(delta: float) -> void:
 	boost = false
-	var status := frontier_status()
+	var status := project_navigation_status()
 	if not status.has_point or (not status.can_follow and not status.ready):
 		project_course = false
 		throttle = 0.0
@@ -6231,6 +6288,9 @@ func snapshot() -> Dictionary:
 	}
 	if _contract_started_at >= 0.0:
 		state["contract_started_at"] = _contract_started_at
+	var lunar := expedition.lunar.snapshot()
+	if not lunar.is_empty():
+		state["lunar_outpost"] = lunar
 	return state
 
 
@@ -6238,6 +6298,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_lunar_outpost := schema < 68
 	var pre_streamed_gas_moon := schema < 66
 	var pre_streamed_gas := schema < 65
 	var pre_timed_courier := schema < 64
@@ -6403,6 +6464,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_STREAMED_GAS_GIANT_SITE
 		elif pre_streamed_gas_moon:
 			site_limit = Catalog.FIRST_STREAMED_GAS_MOON_SITE
+		elif pre_lunar_outpost:
+			site_limit = Catalog.LUNAR_OUTPOST_PORT
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -6426,11 +6489,18 @@ func restore(state: Dictionary) -> bool:
 	if not pre_customs and not restored_customs.restore(state.get("customs"), restored_epoch, pre_assortment, schema < 52):
 		return false
 	if not pre_expansion:
-		if not restored_expedition.restore(state.get("expedition")) or not restored_factions.restore(state.get("factions"), pre_thermal, pre_convoy_orders):
+		if not restored_expedition.restore(state.get("expedition")) \
+			or not restored_factions.restore(state.get("factions"), pre_thermal, pre_convoy_orders, not pre_lunar_outpost, restored_epoch):
 			return false
-		for system in Expedition.FRONTIER_SYSTEMS:
+		if state.has("lunar_outpost"):
+			if pre_lunar_outpost or not restored_expedition.lunar.restore(state.lunar_outpost, restored_epoch):
+				return false
+		for system in FactionFronts.FRONTIER_SYSTEMS:
 			if restored_expedition.commissioned(system) != (restored_factions.owner(system) >= 0):
 				return false
+		if restored_expedition.lunar.commissioned() \
+			and not restored_expedition.lunar.calendar_matches(restored_factions.system_state(Catalog.LUNAR_OUTPOST_SYSTEM)):
+			return false
 	if not pre_convoy_orders and not restored_convoy_order.restore(state.get("convoy_order"), restored_factions, restored_expedition):
 		return false
 	if not pre_cartography:
@@ -6583,6 +6653,9 @@ func restore(state: Dictionary) -> bool:
 			var observed := restored_cartography.observation_time(int(evidence.target))
 			if observed < 0.0 or observed > float(evidence.epoch):
 				return false
+	if state.has("lunar_outpost") and (pre_lunar_outpost or not restored_reconnaissance.lunar_complete()
+			or not restored_cartography.discovered(Catalog.LUNAR_OUTPOST_SYSTEM)):
+		return false
 	var restored_missing := MissingPerson.new()
 	if schema >= 50:
 		if not restored_missing.restore(state.get("missing_person"), restored_epoch, int(state.deliveries) >= 1):

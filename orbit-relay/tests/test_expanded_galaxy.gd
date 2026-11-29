@@ -336,8 +336,8 @@ func _test_streamed_port_bank() -> void:
 			"The rotating station in sector %s clears the original star and asteroid approaches" % str(sector))
 		var candidates := Catalog.sector_system_ids(sector)
 		_expect(candidates.filter(func(candidate: int) -> bool:
-			return Catalog.is_extended_system(candidate) and not Catalog.ports_for(candidate).is_empty()) == [system],
-			"The populated slot is unique within sector %s" % str(sector))
+			return Catalog.ports_for(candidate).any(Catalog.is_streamed_port)) == [system],
+			"The orbital and surface port pair occupies a unique slot within sector %s" % str(sector))
 	var recorded := Catalog.site(first_port)
 	for ordinal in range(1000, 1000 + Catalog.MAX_CACHED_STREAMED_SYSTEMS):
 		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
@@ -628,22 +628,25 @@ func _test_streamed_gas_moon_bank() -> void:
 	const COUNT := 1338366
 	const LAST_ORDINAL := 513932197
 	var first := Catalog.FIRST_STREAMED_GAS_MOON_SITE
+	var moon_limit := Catalog.LUNAR_OUTPOST_PORT
 	if not _expect(first == 1763551549 and Streamed.GAS_MOON_COUNT == COUNT
-		and Catalog.SITE_ID_LIMIT == 1764889915 and Catalog.SITE_ID_LIMIT - first == COUNT
+		and moon_limit == 1764889915 and moon_limit - first == COUNT
+		and Catalog.SITE_ID_LIMIT == moon_limit + 1
 		and Catalog.SITE_ID_LIMIT < 2147483647,
 		"The icy-moon bank appends 1,338,366 addresses after the entire published giant bank"):
 		return
 	_expect(Catalog.is_streamed_gas_giant(first - 1) and not Catalog.is_streamed_gas_moon(first - 1)
 		and Catalog.is_streamed_gas_moon(first) and not Catalog.is_streamed_gas_giant(first)
 		and not Catalog.is_streamed_surface_port(first) and not Catalog.is_streamed_moon(first)
-		and Catalog.is_streamed_gas_moon(Catalog.SITE_ID_LIMIT - 1)
-		and not Catalog.is_streamed_gas_moon(Catalog.SITE_ID_LIMIT) and not Catalog.is_streamed_gas_moon(-1)
+		and Catalog.is_streamed_gas_moon(moon_limit - 1)
+		and not Catalog.is_streamed_gas_moon(moon_limit) and not Catalog.is_streamed_gas_moon(-1)
+		and Catalog.is_port(moon_limit) and Catalog.system_of_site(moon_limit) == Catalog.LUNAR_OUTPOST_SYSTEM
 		and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT) and Catalog.system_of_site(Catalog.SITE_ID_LIMIT) == -1
 		and Catalog.site(Catalog.SITE_ID_LIMIT).is_empty(),
 		"Giant, old lunar, surface-port and new icy-moon address ranges remain disjoint")
 	_expect(Streamed.gas_moon_ordinal(0) == 37 and Streamed.gas_moon_ordinal(COUNT - 1) == LAST_ORDINAL
 		and Catalog.system_of_site(first) == Catalog.SYSTEM_COUNT + 37
-		and Catalog.system_of_site(Catalog.SITE_ID_LIMIT - 1) == Catalog.SYSTEM_COUNT + LAST_ORDINAL
+		and Catalog.system_of_site(moon_limit - 1) == Catalog.SYSTEM_COUNT + LAST_ORDINAL
 		and Streamed.gas_moon_ordinal(-1) == -1 and Streamed.gas_moon_ordinal(COUNT) == -1,
 		"The first and highest icy-moon addresses resolve to ordinals 37 + 384n")
 	for ordinal: int in [-1, 0, 36, 38, 133, 229, 325, 420, 422, LAST_ORDINAL - 1, LAST_ORDINAL + 1, 513932389, Streamed.SYSTEMS]:

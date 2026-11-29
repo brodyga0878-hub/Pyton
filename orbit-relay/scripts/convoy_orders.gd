@@ -382,7 +382,9 @@ static func _valid_idle(value: Dictionary) -> bool:
 
 
 static func _valid_order(value: Dictionary, fronts: RefCounted, progress: RefCounted) -> bool:
-	if not _integer(value.system, 0, Catalog.SYSTEM_COUNT - 1) or int(value.system) not in Factions.FRONTIER_SYSTEMS:
+	if not _integer(value.system, 0, Catalog.SYSTEM_ID_LIMIT - 1) or int(value.system) not in Factions.FRONTIER_SYSTEMS:
+		return false
+	if int(value.system) == Catalog.LUNAR_OUTPOST_SYSTEM and fronts.owner(Catalog.LUNAR_OUTPOST_SYSTEM) < 0:
 		return false
 	if not value.kind is String or value.kind not in [ESCORT, INTERCEPT]:
 		return false
@@ -390,14 +392,22 @@ static func _valid_order(value: Dictionary, fronts: RefCounted, progress: RefCou
 		return false
 	if (value.kind == ESCORT) != (value.faction == value.target_faction):
 		return false
-	if not _integer(value.port, 0, Catalog.DESTINATION_COUNT - 1) or not Catalog.is_port(int(value.port)):
+	if not _integer(value.port, 0, Catalog.SITE_ID_LIMIT - 1) or not Catalog.is_port(int(value.port)):
+		return false
+	if int(value.port) >= Catalog.DESTINATION_COUNT and int(value.port) != Catalog.LUNAR_OUTPOST_PORT:
+		return false
+	if int(value.port) == Catalog.LUNAR_OUTPOST_PORT and fronts.owner(Catalog.LUNAR_OUTPOST_SYSTEM) < 0:
 		return false
 	var port_system := Catalog.system_of_site(int(value.port))
 	if port_system < Catalog.CORE_SYSTEM_COUNT and Factions.CORE_OWNERS[port_system] != value.faction:
 		return false
-	if progress != null and (not progress.commissioned(int(value.system)) or
-			(port_system >= Catalog.CORE_SYSTEM_COUNT and not progress.commissioned(port_system))):
-		return false
+	if progress != null:
+		var target_ready: bool = fronts.owner(Catalog.LUNAR_OUTPOST_SYSTEM) >= 0 if int(value.system) == Catalog.LUNAR_OUTPOST_SYSTEM else progress.commissioned(int(value.system))
+		var port_ready: bool = port_system < Catalog.CORE_SYSTEM_COUNT
+		if not port_ready:
+			port_ready = fronts.owner(Catalog.LUNAR_OUTPOST_SYSTEM) >= 0 if port_system == Catalog.LUNAR_OUTPOST_SYSTEM else progress.commissioned(port_system)
+		if not target_ready or not port_ready:
+			return false
 	if not _matches_id(value.id, int(value.system), int(value.target_faction)):
 		return false
 	if not _number(value.deadline, Factions.FOUNDING_GRACE, Factions.MAX_ORBIT_CLOCK + Factions.ROUND_SECONDS):

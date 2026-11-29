@@ -150,6 +150,7 @@ func _ready() -> void:
 	_frontier.build()
 	_frontier.project_requested.connect(_project_action)
 	_frontier.supply_route_requested.connect(_project_action.bind(true))
+	_frontier.lunar_requested.connect(_lunar_action)
 	_frontier.convoy_requested.connect(_convoy_action)
 	_frontier.search_requested.connect(_search_action)
 	_frontier.dismissed.connect(_close_frontier)
@@ -246,7 +247,7 @@ func _update_display(delta: float) -> void:
 	var signal_selected: bool = patrol_status.phase == Flight.Patrol.OUTBOUND and patrol_status.same_system and not flight.autopilot
 	if signal_selected:
 		marker = patrol_status.point
-	var project := flight.frontier_status()
+	var project := flight.project_navigation_status()
 	var project_marker: bool = flight.project_course and project.has_point
 	if project_marker:
 		marker = project.point
@@ -717,6 +718,7 @@ func _deliver_notice() -> void:
 		"ship_purchased", "ship_switched", "ship_sold",
 		"patrol_accepted", "patrol_engaged", "patrol_fire", "patrol_enemy_hit", "patrol_retreat", "patrol_victory", "patrol_paid",
 		"expedition_accepted", "expedition_survey", "expedition_report", "expedition_supply", "expedition_complete", "expedition_course",
+		"lunar_accepted", "lunar_supply", "lunar_commissioned",
 		"missing_accepted", "missing_clue", "missing_evidence", "missing_boarded", "missing_paid", "missing_expired",
 		"missing_disembarked", "missing_course",
 		"recon_camera_installed", "recon_accepted", "recon_captured", "recon_surface_recorded", "recon_paid", "recon_expired", "recon_cancelled", "recon_course",
@@ -1614,6 +1616,16 @@ func _convoy_action(system: int, id: String) -> void:
 	var routed := id.is_empty() and flight.status_event in ["convoy_order_course", "jump_planned"]
 	_deliver_notice()
 	if routed:
+		_close_frontier()
+	_update_display(0.0)
+	_frontier.refresh()
+
+
+func _lunar_action(action: String) -> void:
+	if not _frontier.is_open() or not flight.lunar_action(action):
+		return
+	_deliver_notice()
+	if action in ["follow", "sponsor", "dock"]:
 		_close_frontier()
 	_update_display(0.0)
 	_frontier.refresh()
