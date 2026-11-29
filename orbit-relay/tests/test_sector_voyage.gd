@@ -222,7 +222,8 @@ func _test_streamed_giant_voyage() -> void:
 	var flight := Flight.new()
 	var destination := -1
 	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
-		if Catalog.is_extended_system(candidate) and Catalog.gas_giant_for(candidate) >= 0 \
+		if Catalog.is_extended_system(candidate) and (candidate - Catalog.SYSTEM_COUNT) % 384 == 37 \
+			and Catalog.gas_giant_for(candidate) >= 0 \
 			and flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel() and Catalog.ports_for(candidate).is_empty():
 			destination = candidate
 			break
@@ -244,22 +245,32 @@ func _test_streamed_giant_voyage() -> void:
 	var giant := Catalog.gas_giant_for(destination)
 	@warning_ignore("integer_division")
 	var expected_giant := Catalog.FIRST_STREAMED_GAS_GIANT_SITE + (ordinal - 37) / 96
+	@warning_ignore("integer_division")
+	var ice_moon := Catalog.FIRST_STREAMED_GAS_MOON_SITE + (ordinal - 37) / 384
 	if not _expect(ordinal % 96 == 37 and giant == expected_giant and Catalog.is_streamed_gas_giant(giant)
 		and Catalog.is_gas_giant(giant) and not Catalog.is_mine_site(giant) and Catalog.system_of_site(giant) == destination
+		and Catalog.is_streamed_gas_moon(ice_moon) and Catalog.system_of_site(ice_moon) == destination
 		and flight.target == primary and primary == primary_slot and Catalog.gas_giants_for(destination) == [giant]
-		and flight.local_targets() == [primary, primary + 1, primary + 2, moon, giant],
-		"The gas giant gets its own stable address after the original four targets and the jump gate is unchanged"):
+		and flight.local_targets() == [primary, primary + 1, primary + 2, moon, giant, ice_moon],
+		"The ice satellite appends a new address without moving the existing moon, giant or jump gate"):
 		return
-	_test_giant_migration(flight, primary, giant)
+	_test_added_body_migration(flight, primary, giant, 64)
+	_test_added_body_migration(flight, primary, ice_moon, 65)
+	# Both real approaches begin from the same paid arrival. The moon trip does
+	# not change the fuel, cargo or timing under the independent giant check.
+	var moon_flight := _save_and_restart(flight)
+	if _expect(moon_flight != null and moon_flight.system_id == destination,
+		"The paid arrival can be restored before choosing between the two approaches"):
+		await _visit_gas_moon(moon_flight, giant, ice_moon)
 	var game := _game_for_flight(flight)
 	await _collect_and_leave_giant(game, primary, giant)
 	game.get_viewport().queue_free()
 	await process_frame
 
 
-func _test_giant_migration(flight: Flight, primary: int, giant: int) -> void:
+func _test_added_body_migration(flight: Flight, primary: int, body: int, previous_schema: int) -> void:
 	var previous := flight.snapshot()
-	previous.schema = 64
+	previous.schema = previous_schema
 	var old_reference := primary + 1
 	previous.frame.choice = old_reference
 	previous.frame.auto_site = -1
@@ -267,26 +278,56 @@ func _test_giant_migration(flight: Flight, primary: int, giant: int) -> void:
 	if not _expect(safe.restore(previous) and safe.target == primary and safe.frame.choice == old_reference
 		and safe.orbit_time == flight.orbit_time and safe.position.is_equal_approx(flight.position)
 		and safe.velocity.is_equal_approx(flight.velocity),
-		"Schema 64 preserves a clear old flight position, target and manual reference in the giant's system"):
+		"Schema %d preserves a clear old flight position, target and manual reference" % previous_schema):
 		return
 	var baseline := safe.snapshot()
 	var forged_target := previous.duplicate(true)
-	forged_target.target = giant
+	forged_target.target = body
 	_expect(not safe.restore(forged_target) and safe.snapshot() == baseline,
-		"Schema 64 cannot claim a target that did not exist in that version")
-	var moving := Orbit.sample(giant, flight.orbit_time)
+		"Schema %d cannot claim a target that did not exist in that version" % previous_schema)
+	var moving := Orbit.sample(body, flight.orbit_time)
 	var center: Vector3 = moving.position
 	previous.position = [center.x, center.y, center.z]
 	previous.velocity = [17.0, -8.0, 2.0]
 	var forbidden := previous.duplicate(true)
 	forbidden.schema = Flight.SAVE_SCHEMA
 	_expect(not safe.restore(forbidden) and safe.snapshot() == baseline,
-		"A current save inside the giant is rejected without replacing the valid flight")
-	var gate := center + Vector3.BACK * float(Catalog.site(giant).gate_offset)
+		"A current save inside «%s» is rejected without replacing the valid flight" % Catalog.site(body).name)
+	var gate_offset := Terrain.spin_basis(body, flight.orbit_time).z * float(Catalog.site(body).gate_offset)
+	var gate := center + gate_offset
+	var drift: Vector3 = moving.velocity + Terrain.spin_velocity(body, gate_offset)
 	_expect(safe.restore(previous) and safe.position.is_equal_approx(gate)
-		and safe.velocity.is_equal_approx(moving.velocity) and not safe.atmosphere_status().inside and not safe._blocked(safe.position)
+		and safe.velocity.is_equal_approx(drift) and not safe.atmosphere_status().inside and not safe._blocked(safe.position)
 		and safe.target == primary and safe.frame.choice == old_reference and safe.orbit_time == flight.orbit_time,
-		"Only an old overlapping flight relocates to the moving giant's clear gate at the saved epoch")
+		"Only an old flight overlapping «%s» moves to its clear gate and inherits that gate's velocity" % Catalog.site(body).name)
+
+
+func _visit_gas_moon(flight: Flight, giant: int, moon: int) -> void:
+	var site := Catalog.site(moon)
+	var epoch := flight.orbit_time
+	var period := Orbit.period(moon)
+	var near := flight.target_position(moon) - flight.target_position(giant)
+	var later: Vector3 = Orbit.sample(moon, epoch + period).position - Orbit.sample(giant, epoch + period).position
+	var quarter: Vector3 = Orbit.sample(moon, epoch + period * 0.25).position - Orbit.sample(giant, epoch + period * 0.25).position
+	if not _expect(site.name == "Вэрирас E0A26 II-а" and site.kind == "moon" and site.resource == "ice"
+		and Catalog.is_mine_site(moon) and Catalog.mines_for(flight.system_id).has(moon)
+		and flight.mining.reserve_at(moon) >= Rig.BATCH and Orbit.orbit_parent(moon) == giant
+		and period > 0.0 and near.distance_to(later) < 0.01 and quarter.distance_to(near) > 100.0,
+		"A landable ice moon follows a closed orbit relative to its moving gas giant"):
+		return
+	var game := _game_for_flight(flight)
+	_expect(game._view._gas_giant_id == giant and game._view._surface_views.has(moon)
+		and game._view._surface_views[moon].position == flight.target_position(moon),
+		"The regular flight view displays the ice moon in the same scene as its gas parent")
+	var departed := await _land_mine_and_depart(game, moon, giant)
+	if departed != null:
+		var outward := departed.target_position(moon).direction_to(departed.position)
+		var surface_drift := departed.surface_velocity(moon, departed.position)
+		_expect((departed.velocity - surface_drift).dot(outward) > 5.0 and departed.ship.hull == 100.0
+			and departed.mining.cargo_amount("ice") == Rig.BATCH and departed.body_dossier(moon).data.orbit_parent == giant,
+			"The real lift separates from the moving moon with the mined ice and saved observation aboard")
+	game.get_viewport().queue_free()
+	await process_frame
 
 
 func _collect_and_leave_giant(game: VoyageGame, primary: int, giant: int) -> void:
@@ -812,20 +853,39 @@ func _land_mine_and_depart(game: VoyageGame, moon: int, parent: int) -> Flight:
 
 	var reserve := flight.mining.reserve_at(moon)
 	var resource := str(Catalog.site(moon).resource)
-	game._handle_action("mine")
-	if not _expect(flight.mining.phase == Rig.DEPLOYING, "The normal surface command deploys a mining rig"):
+	var rig: Button = game._hud._actions["mine"]
+	game._update_display(0.0)
+	await process_frame
+	if not _expect(rig.is_visible_in_tree() and not rig.disabled, "A mineable landing exposes the standard rig button"):
+		return null
+	_tap_flight_button(game, rig)
+	if not _expect(flight.mining.phase == Rig.DEPLOYING, "Touch deploys the on-board mining rig"):
 		return null
 	flight.update(Rig.DEPLOY_SECONDS + float(Catalog.site(moon).drill_seconds) + 0.2, Vector2.ZERO, 0.0, false, false)
 	if not _expect(flight.mining.phase == Rig.READY, "The rig produces a batch from the lunar deposit"):
 		return null
-	game._handle_action("mine")
+	game._update_display(0.0)
+	await process_frame
+	if not _expect(rig.is_visible_in_tree() and not rig.disabled, "A ready batch enables recovery of the same rig"):
+		return null
+	_tap_flight_button(game, rig)
 	flight.update(Rig.RETURN_SECONDS + 0.1, Vector2.ZERO, 0.0, false, false)
 	var cold := _save_and_restart(flight)
 	if not _expect(cold != null and cold.landed_site == moon and cold.body_dossier(moon).known
-		and cold.mining.phase == Rig.STOWED and cold.mining.cargo_amount(resource) == Rig.BATCH
-		and cold.mining.reserve_at(moon) == reserve - Rig.BATCH,
+		and cold.mining.phase == Rig.STOWED and cold.mining.snapshot() == flight.mining.snapshot()
+		and cold.mining.cargo_amount(resource) == Rig.BATCH and cold.mining.reserve_at(moon) == reserve - Rig.BATCH
+		and cold.position.is_equal_approx(flight.position) and cold.velocity.is_equal_approx(flight.velocity)
+		and cold.landing_direction.is_equal_approx(flight.landing_direction)
+		and cold.landed_basis().is_equal_approx(flight.landed_basis()),
 		"Cold restart retains the landed position, survey, recovered minerals and sparse lunar depletion"):
 		return null
+	var settled := cold.position
+	cold.update(0.5, Vector2.ZERO, 0.0, false, false)
+	var local_contact := Terrain.contact(moon, cold.landing_direction)
+	var expected_contact := cold.target_position(moon) + Terrain.spin_basis(moon, cold.orbit_time) * local_contact
+	_expect(cold.landed_site == moon and cold.position.distance_to(settled) > 0.001
+		and cold.position.is_equal_approx(expected_contact) and cold.velocity.is_equal_approx(cold.surface_velocity(moon, cold.position)),
+		"The restored ship stays attached to the same patch as the moon orbits and rotates")
 	game.flight = cold
 	game._update_display(0.0)
 	await process_frame

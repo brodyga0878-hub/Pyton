@@ -126,6 +126,7 @@ var _scroll_touch := -1
 var _flight: RefCounted
 var _candidate := -1
 var _star_focus := -1
+var _gas_moon := -1
 var _orbit_focus := -1
 var _frame_focus := -1
 var _forecast_cache: Dictionary[int, Dictionary] = {}
@@ -504,13 +505,15 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 	_listed_targets = targets.duplicate()
 	_site_buttons.clear()
 	_focus_buttons.clear()
+	var gas_moon := int(Sector.system(system_id).get("gas_moon", -1))
+	_gas_moon = gas_moon if targets.has(gas_moon) and targets.has(Orbit.orbit_parent(gas_moon)) else -1
 	for container: Container in [_site_list, _focus_choices, _companion_focus_choices]:
 		for child in container.get_children():
 			container.remove_child(child)
 			child.queue_free()
 
 	for id: int in Sector.ports_for(system_id) + Sector.mines_for(system_id):
-		if targets.has(id):
+		if id != _gas_moon and targets.has(id):
 			_add_site(_site_list, id)
 	var flyby: int = _flight.local_flyby()
 	if targets.has(flyby):
@@ -526,7 +529,14 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 			_add_site(_site_list, id)
 		for id: int in Sector.gas_giants_for(system_id):
 			if targets.has(id) and Sector.is_streamed_gas_giant(id):
-				_add_site(_site_list, id)
+				if _gas_moon >= 0 and Orbit.orbit_parent(_gas_moon) == id:
+					var paired_sites := HBoxContainer.new()
+					paired_sites.add_theme_constant_override("separation", 4)
+					_site_list.add_child(paired_sites)
+					_add_site(paired_sites, id, "Гигант")
+					_add_site(paired_sites, _gas_moon, "Ледяная луна")
+				else:
+					_add_site(_site_list, id)
 
 	var multiple_stars := stellar_ids.size() > 1
 	_companion_focus_choices.visible = multiple_stars
@@ -536,16 +546,19 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 	var body_focuses := _companion_focus_choices if multiple_stars else _focus_choices
 	for id: int in targets:
 		var body := Sector.site(id)
-		if Sector.is_streamed_gas_giant(id):
+		if Sector.is_streamed_gas_giant(id) or id == _gas_moon:
 			_companion_focus_choices.show()
-			_add_focus_button(_companion_focus_choices, id, str(body.name))
+			_add_focus_button(_companion_focus_choices, id, _site_buttons[id].text)
+			_focus_buttons[id].tooltip_text = str(body.name)
 		elif body.kind in ["planet", "moon", "gas"]:
 			_add_focus_button(body_focuses, id, str(body.name))
 
 
-func _add_site(parent: Container, id: int) -> void:
-	var site = Sector.site(id)
-	var button := _button(parent, str(site.name), 39)
+func _add_site(parent: Container, id: int, short_name := "") -> void:
+	var name := str(Sector.site(id).name)
+	var button := _button(parent, name if short_name.is_empty() else short_name, 39)
+	if not short_name.is_empty():
+		button.tooltip_text = name
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.clip_text = true
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -596,6 +609,8 @@ func _select_site(id: int) -> void:
 			category = "%s · %s" % [berth, parent_name]
 	elif entry.get("rings", false) and Sector.is_streamed_gas_giant(id):
 		category = "Газовый гигант с кольцами"
+	elif id == _gas_moon:
+		category = "Ледяная луна"
 	var here := id == _current_site()
 	_detail.text = "%s · текущая стоянка" % category if here else "%s · %s (3D)" % [category, distance]
 	if entry.kind == "port":
@@ -632,9 +647,13 @@ func _select_site(id: int) -> void:
 		_detail.text += "\nСбор водорода в облаках · без посадки"
 		if not atmosphere.is_empty():
 			_detail.text += "\nТолщина атмосферы · %d м" % roundi(float(atmosphere.height))
+		if _gas_moon >= 0 and Orbit.orbit_parent(_gas_moon) == id:
+			_detail.text += "\nСпутник «%s»" % Sector.site(_gas_moon).name
 	else:
 		var remaining: int = _flight.mining.reserve_at(id)
 		_detail.text += "\n%s · %d ед. в залежи" % [Sector.resource_name(entry.resource), remaining]
+		if id == _gas_moon:
+			_detail.text += "\nОрбита вокруг «%s»" % Sector.site(Orbit.orbit_parent(id)).name
 		if is_flyby:
 			_detail.text += "\nУдаляется" if flyby.receding else "\nОкно сближения · %s" % _duration_label(ceilf(float(flyby.remaining)))
 		if entry.kind == "planet":
@@ -1233,7 +1252,8 @@ class SectorChart extends Control:
 		var positions: Array[Vector3] = centers.values()
 		if side:
 			positions.append(ship_position)
-		if side or center_of_mass.is_finite() or (selected_site >= 0 and Sector.is_astronomical_system(Sector.system_of_site(selected_site))):
+		if side or center_of_mass.is_finite() or Sector.is_streamed_gas_moon(selected_site) \
+			or (selected_site >= 0 and Sector.is_astronomical_system(Sector.system_of_site(selected_site))):
 			for orbit_point: Vector3 in orbit:
 				positions.append(orbit_point)
 		for points: PackedVector3Array in stellar_orbits.values():

@@ -324,6 +324,37 @@ static func _append_streamed_gas_giant(systems: Array[Dictionary], sites: Array[
 	systems[0] = system
 
 
+static func _append_streamed_gas_moon(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
+	var system := systems[0].duplicate()
+	var giant := sites[4]
+	var seed: int = system.seed
+	var radius := lerpf(36.0, 44.0, _sample(seed, 151))
+	var gate := radius + 72.0
+	var parent_edge := maxf(float(giant.gate_offset), float(giant.radius) * 2.3 if giant.rings else 0.0)
+	# Do not add outward jitter: even the global worst radial combination
+	# leaves over 20 m beyond the old asteroid gate at every orbital phase.
+	# The fractional margin also absorbs float32 center-coordinate rounding.
+	var distance := parent_edge + gate + 20.125
+	var ray := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 152)).rotated(Vector3.RIGHT, 0.21)
+	sites.append({
+		"name": "%s II-а" % system.name, "kind": "moon",
+		"center": Vector3(giant.center) + ray * distance, "orbit_parent": int(system.gas_giant),
+		"orbital_elements": Vector3(0.0, 360.0 * _sample(seed, 153), lerpf(18.0, 46.0, _sample(seed, 154))),
+		"radius": radius, "pad_offset": radius, "gate_offset": gate,
+		"seed": seed ^ 0x71A93D, "surface_color": Color("#87a8bf"),
+		"accent": MINERAL_COLORS[2], "resource": "ice",
+		"reserve": 96 + floori(_sample(seed, 155) * 9.0) * 12,
+		"drill_seconds": lerpf(8.0, 12.0, _sample(seed, 156)),
+	})
+	system.gas_moon = id
+	for key: String in ["targets", "mines", "survey_sites"]:
+		system[key] = system[key] + [id]
+		system[key].make_read_only()
+	system.description += " Вокруг газового гиганта обращается небольшая ледяная луна, доступная для добычи."
+	system.make_read_only()
+	systems[0] = system
+
+
 static func _append_streamed_companion(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
 	var system := systems[0].duplicate()
 	var primary: Vector3 = sites[0].center
