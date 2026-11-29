@@ -1,0 +1,270 @@
+{
+  "name": "Elite",
+  "version": "0.118.0",
+  "status": "release_candidate",
+  "source_commit": "e7e433b9782289c510d13e5c57e3aed527165be9",
+  "source_archive_files": 240,
+  "content": {
+    "save_schema": 62,
+    "previous_save_schema": 61,
+    "procedural_surface_ports": {
+      "first_site_id": 1758198005,
+      "site_id_limit_exclusive": 1758198086,
+      "open_pads": 54,
+      "enclosed_hangars": 27,
+      "populated_streamed_systems": 81,
+      "goods_per_market": 33,
+      "verified_sample_landing_and_departure_routes": 81,
+      "geometry": "Terrain anchor and orientation in the moving and rotating parent-planet frame",
+      "interaction": [
+        "map",
+        "gear",
+        "docking clearance",
+        "opening hangar",
+        "trade",
+        "refuel",
+        "departure"
+      ]
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 143,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.117.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 93,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 70249,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 218,
+      "assertions": 13377,
+      "suites": {
+        "ground_ports": 86,
+        "expanded_galaxy": 7059,
+        "sector_voyage": 81,
+        "market_industry": 65,
+        "economy": 161,
+        "passengers": 50,
+        "crew": 50,
+        "docking": 196,
+        "departure": 32,
+        "surface_rotation": 5329,
+        "cartography": 56,
+        "combat_survival": 42,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "surface_round_trips": {
+        "count": 81,
+        "open_pads": 54,
+        "hangars": 27,
+        "initial_range_metres": [
+          2964.0,
+          5155.8
+        ],
+        "longest_approach_seconds": 94.82,
+        "longest_return_seconds": 53.5,
+        "landing_and_return_hull_percent": 100
+      },
+      "runtime_upgrade": {
+        "from_version": "0.117.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "version": "0.118.0",
+        "apk_sha256": "c8170caca6257409e5fc4e2caa792ac8e947faa49e0f9977a27054f7fa25039b",
+        "assets_verified": 218,
+        "files": [
+          "streamed-ground-map.png",
+          "streamed-ground-descent.png",
+          "streamed-ground-open-pad.png",
+          "streamed-ground-services.png"
+        ],
+        "file_hashes": {
+          "streamed-ground-map.png": "8e3367ebef2a76f3749e219fcfd78265702d6b262017410eff3de9dc1389bc36",
+          "streamed-ground-descent.png": "8a5fd49a76b1efe4c64141ef7ffb9f078afbd5dbe64d02ef9f3e6fefb08a7c2d",
+          "streamed-ground-open-pad.png": "3ef79912ee47efdea63917c89d61b44449be38da68e7ac0bb8554a62c112d96d",
+          "streamed-ground-services.png": "411b6922c32713495c69cf2e27949387481b137ab6748533dea573e6c45f91fc"
+        },
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "resolution": [
+          1544,
+          720
+        ],
+        "engine": "Godot 4.6.3 OpenGL Compatibility",
+        "tested_on_device": false,
+        "checks": [
+          "radio-discovery",
+          "paid-jump",
+          "both-local-ports-rendered",
+          "touch-map-host-and-operational-price",
+          "actual-ground-descent",
+          "intact-moving-surface-berth",
+          "touch-refuel",
+          "cold-service-save-reload",
+          "touch-takeoff"
+        ],
+        "routes": {
+          "hangar": {
+            "berth_movement_in_half_second": 1.41574943065643,
+            "checks": [
+              "radio-discovery",
+              "paid-jump",
+              "both-local-ports-rendered",
+              "touch-map-host-and-operational-price",
+              "actual-ground-descent",
+              "intact-moving-surface-berth",
+              "touch-refuel",
+              "cold-service-save-reload",
+              "touch-takeoff"
+            ],
+            "descent_permit_states": [
+              "closed",
+              "queued",
+              "opening",
+              "open",
+              "closing"
+            ],
+            "enclosed": true,
+            "files": [
+              "streamed-ground-map.png",
+              "streamed-ground-descent.png",
+              "streamed-ground-services.png"
+            ],
+            "host": 2763651,
+            "host_name": "Оркавен E0A58 I",
+            "hull": 100.0,
+            "jump": {
+              "distance_light_years": 5.07301092147827,
+              "fuel_units_paid": 41
+            },
+            "origin": {
+              "port": 0,
+              "port_name": "Маяк-7",
+              "system": 0,
+              "system_name": "Гелион"
+            },
+            "other_orbital_port": 1734529673,
+            "port": 1758198035,
+            "port_name": "Оркавен E0A58 I · полярный ангар",
+            "refuel": {
+              "after": 100.0,
+              "before": 59.0,
+              "cost": 123
+            },
+            "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+            "resolution": [
+              1544,
+              720
+            ],
+            "system": 921175,
+            "system_name": "Оркавен E0A58",
+            "version": "0.118.0"
+          },
+          "open_pad": {
+            "berth_movement_in_half_second": 1.42965853214264,
+            "checks": [
+              "radio-discovery",
+              "paid-jump",
+              "both-local-ports-rendered",
+              "touch-map-host-and-operational-price",
+              "actual-ground-descent",
+              "intact-moving-surface-berth",
+              "touch-refuel",
+              "cold-service-save-reload",
+              "touch-takeoff"
+            ],
+            "descent_permit_states": [
+              "open"
+            ],
+            "enclosed": false,
+            "files": [
+              "streamed-ground-open-pad.png"
+            ],
+            "host": 2720811,
+            "host_name": "Вэрирас DD290 I",
+            "hull": 100.0,
+            "jump": {
+              "distance_light_years": 6.50450372695923,
+              "fuel_units_paid": 51
+            },
+            "origin": {
+              "port": 0,
+              "port_name": "Маяк-7",
+              "system": 0,
+              "system_name": "Гелион"
+            },
+            "other_orbital_port": 1734529674,
+            "port": 1758198036,
+            "port_name": "Вэрирас DD290 I · полярная площадка",
+            "refuel": {
+              "after": 100.0,
+              "before": 49.0,
+              "cost": 153
+            },
+            "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+            "resolution": [
+              1544,
+              720
+            ],
+            "system": 906895,
+            "system_name": "Вэрирас DD290",
+            "version": "0.118.0"
+          }
+        }
+      }
+    }
+  },
+  "files": {
+    "Elite-0.118.0-arm64.apk": {
+      "bytes": 36975471,
+      "sha256": "c8170caca6257409e5fc4e2caa792ac8e947faa49e0f9977a27054f7fa25039b"
+    },
+    "Elite-0.118.0-source.zip": {
+      "bytes": 14655260,
+      "sha256": "13d2fb70dd9ac595827722545807f28e0f20faae3ce4e862f0a86e56f7cd161e"
+    },
+    "streamed-ground-descent.png": {
+      "bytes": 1014178,
+      "sha256": "8a5fd49a76b1efe4c64141ef7ffb9f078afbd5dbe64d02ef9f3e6fefb08a7c2d"
+    },
+    "streamed-ground-map.png": {
+      "bytes": 103033,
+      "sha256": "8e3367ebef2a76f3749e219fcfd78265702d6b262017410eff3de9dc1389bc36"
+    },
+    "streamed-ground-open-pad.png": {
+      "bytes": 1214500,
+      "sha256": "3ef79912ee47efdea63917c89d61b44449be38da68e7ac0bb8554a62c112d96d"
+    },
+    "streamed-ground-services.png": {
+      "bytes": 343843,
+      "sha256": "411b6922c32713495c69cf2e27949387481b137ab6748533dea573e6c45f91fc"
+    }
+  }
+}
