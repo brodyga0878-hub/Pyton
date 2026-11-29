@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal trade_requested(good: String, side: String, quantity: int, hidden: bool)
 signal courier_requested(route_id: String)
+signal courier_delivery_requested()
 signal passenger_requested(action: String, destination: int)
 signal dismissed()
 
@@ -75,6 +76,7 @@ var _route_names: Array[Label] = []
 var _route_steps: Array[Label] = []
 var _courier_title: Label
 var _courier_cargo: Label
+var _courier_time: Label
 var _courier_reward: Label
 var _courier_hint: Label
 var _courier_button: Button
@@ -305,6 +307,7 @@ func _build_courier() -> void:
 	_courier_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_courier_cargo = _label(assignment, "", 19, MUTED)
 	_courier_cargo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_courier_time = _label(assignment, "", 18, MUTED)
 	_spacer(assignment)
 	_courier_reward = _label(assignment, "", 24, MINT)
 	_courier_hint = _label(assignment, "", 17, MUTED)
@@ -647,6 +650,9 @@ func _refresh_courier() -> void:
 	var route := progress if active or offer.is_empty() else offer
 	var known := not route.is_empty()
 	var completed := known and bool(route.get("completed", false))
+	var expired := known and bool(route.get("expired", false))
+	var duration := float(route.get("duration", 0.0))
+	var delivery_here: bool = active and duration > 0.0 and _sim.docked == _sim.contract_destination
 	var leg := int(route.get("leg", -1)) if active else -1
 	var stops: Array = [route.origin] + Array(route.stops) if known else []
 	for index in range(_route_rows.size()):
@@ -668,15 +674,35 @@ func _refresh_courier() -> void:
 	_courier_title.text = str(route.title) if known else "Нет рейсов из этого порта"
 	_courier_cargo.text = "Груз · %s" % str(route.cargo) if known else ""
 	_courier_reward.text = "%s %d кр." % ["Выплачено" if completed else "Оплата", int(route.reward)] if known else ""
+	if expired:
+		_courier_reward.text = "Без выплаты"
+	_courier_time.visible = duration > 0.0 and not completed
+	if _courier_time.visible:
+		var remaining := ceili(float(route.get("remaining", 0.0)))
+		if expired:
+			_courier_time.text = "Срок истёк"
+		elif active:
+			_courier_time.text = "Осталось · %d с" % remaining
+		else:
+			_courier_time.text = "На доставку · %d с" % ceili(duration)
+		_courier_time.add_theme_color_override("font_color", AMBER if expired or (active and remaining <= 60) else MUTED)
 	_courier_button.disabled = _sim.contract_stage == 1 or offer.is_empty() or not offer.get("allowed", false)
 	_courier_button.text = "Рейс принят" if active else "Взять рейс"
-	if active:
+	if delivery_here:
+		_courier_button.text = "Сдать груз"
+		_courier_button.disabled = not _can_deliver_courier(route)
+		_courier_hint.text = "Оплата после сдачи груза."
+	elif active and duration > 0.0:
+		_courier_hint.text = "Передайте груз в порту «%s»." % _sim.target_name(_sim.contract_destination)
+	elif active:
 		_courier_hint.text = "Этап %d из %d. Отметьте прибытие на панели полёта." % [leg + 1, stops.size() - 1]
 	elif _sim.contract_stage == 1:
 		_courier_hint.text = "Сначала завершите текущую доставку."
 	elif not str(offer.get("access_hint", "")).is_empty():
 		_courier_hint.text = str(offer.access_hint)
-	elif known and not completed:
+	elif progress.get("completed", false) and float(progress.get("duration", 0.0)) > 0.0 and int(progress.stops.back()) == int(_sim.docked):
+		_courier_hint.text = "Доставка принята. Выплачено %d кр." % int(progress.reward)
+	elif known and not completed and not expired:
 		_courier_hint.text = "Оплата после последней остановки."
 	else:
 		_courier_hint.text = ""
@@ -734,11 +760,22 @@ static func _good_accent(good: String) -> Color:
 
 
 func _accept_courier() -> void:
-	if is_open() and not _courier_button.disabled:
-		var offer: Dictionary = _sim.courier_offer()
-		if not offer.is_empty():
+	if not is_open() or _courier_button.disabled:
+		return
+	if _sim.contract_stage == 1:
+		if _can_deliver_courier(_sim.contract_itinerary()):
 			_touches.clear()
-			courier_requested.emit(str(offer.id))
+			courier_delivery_requested.emit()
+		return
+	var offer: Dictionary = _sim.courier_offer()
+	if offer.get("allowed", false):
+		_touches.clear()
+		courier_requested.emit(str(offer.id))
+
+
+func _can_deliver_courier(progress: Dictionary) -> bool:
+	return float(progress.get("duration", 0.0)) > 0.0 and not bool(progress.get("expired", false)) \
+		and _sim.docked == _sim.contract_destination and _sim.station_services_available()
 
 
 func _input(event: InputEvent) -> void:

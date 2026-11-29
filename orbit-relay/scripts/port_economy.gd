@@ -186,6 +186,15 @@ const COURIERS := {
 		"title": "Посылка из мастерской", "cargo": "Сменные клапаны",
 	},
 }
+const PLANETARY_DELIVERY_PREFIX := "planetary_delivery_"
+const PLANETARY_PAYLOADS := {
+	"mining": {"cargo": "Опечатанные пробы породы", "premium": 0},
+	"food": {"cargo": "Опечатанные сухие пайки", "premium": 12},
+	"industry": {"cargo": "Опечатанные запасные клапаны", "premium": 24},
+	"research": {"cargo": "Опечатанные приборные кассеты", "premium": 36},
+	"transit": {"cargo": "Опечатанные диспетчерские ведомости", "premium": 48},
+	"recycling": {"cargo": "Опечатанные сменные фильтры", "premium": 60},
+}
 
 var _stocks := _initial_stock()
 var _hidden_stocks := _initial_hidden_stock()
@@ -299,11 +308,57 @@ static func courier_at(port: int) -> Dictionary:
 	for route: Dictionary in COURIERS.values():
 		if route.origin == port:
 			return route.duplicate(true)
-	return {}
+	return _planetary_courier(port)
 
 
 static func courier(id: String) -> Dictionary:
-	return COURIERS[id].duplicate(true) if COURIERS.has(id) else {}
+	if COURIERS.has(id):
+		return COURIERS[id].duplicate(true)
+	if not id.begins_with(PLANETARY_DELIVERY_PREFIX):
+		return {}
+	var digits := id.substr(PLANETARY_DELIVERY_PREFIX.length())
+	var maximum := str(Catalog.SITE_ID_LIMIT - 1)
+	if digits.is_empty() or digits.length() > maximum.length() or (digits.length() > 1 and digits[0] == "0"):
+		return {}
+	for index in range(digits.length()):
+		var code := digits.unicode_at(index)
+		if code < 48 or code > 57:
+			return {}
+	if digits.length() == maximum.length() and digits.casecmp_to(maximum) > 0:
+		return {}
+	var route := _planetary_courier(digits.to_int())
+	return route if not route.is_empty() and str(route.id) == id else {}
+
+
+static func _planetary_courier(port: int) -> Dictionary:
+	# Stable save IDs identify a real origin, never a transient catalog order.
+	# Reject addresses outside the two reserved 81-port ranges before loading sites.
+	if not Catalog.is_procedural_port(port):
+		return {}
+	var upward := Catalog.is_streamed_surface_port(port)
+	var surface_port := port if upward else Catalog.FIRST_STREAMED_SURFACE_PORT_SITE + port - Catalog.FIRST_STREAMED_PORT_SITE
+	var orbital_port := Catalog.FIRST_STREAMED_PORT_SITE + port - Catalog.FIRST_STREAMED_SURFACE_PORT_SITE if upward else port
+	if not Catalog.is_streamed_port(orbital_port) or not Catalog.is_streamed_surface_port(surface_port):
+		return {}
+	var system := Catalog.system_of_site(port)
+	var pair := Catalog.ports_for(system)
+	if pair.size() != 2 or not pair.has(orbital_port) or not pair.has(surface_port):
+		return {}
+	if Catalog.system_of_site(orbital_port) != system or Catalog.system_of_site(surface_port) != system:
+		return {}
+	var terminal: Dictionary = Catalog.site(surface_port)
+	var terminal_class := str(terminal.get("port_class", ""))
+	if terminal_class not in ["surface_pad", "surface_hangar"]:
+		return {}
+	var payload: Dictionary = PLANETARY_PAYLOADS.get(str(Catalog.site(port).get("specialty", "transit")), PLANETARY_PAYLOADS.transit)
+	var to_hangar := not upward and terminal_class == "surface_hangar"
+	var reward := 190 + int(payload.premium) + (0 if upward else 30 if to_hangar else 15)
+	return {
+		"id": PLANETARY_DELIVERY_PREFIX + str(port), "origin": port,
+		"stops": [orbital_port if upward else surface_port], "reward": reward,
+		"title": "Груз на орбиту" if upward else "Доставка на планету",
+		"cargo": str(payload.cargo), "duration": 270 if to_hangar else 240,
+	}
 
 
 func stock(port: int, good: String, hidden := false) -> int:

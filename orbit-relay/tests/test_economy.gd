@@ -5,9 +5,12 @@ const Fixture = preload("res://tests/flight_fixture.gd")
 const Flight = preload("res://scripts/flight_sim.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Economy = preload("res://scripts/port_economy.gd")
+const Ground = preload("res://scripts/ground_port.gd")
 const Rig = preload("res://scripts/mining_rig.gd")
+const SessionIO = preload("res://scripts/session_io.gd")
 const OrbitRelay = preload("res://main.tscn")
 const STEP := 1.0 / 60.0
+const PLANETARY_CHECKPOINT := "user://planetary-courier-economy.json"
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -26,6 +29,10 @@ func _run() -> void:
 	_test_interstellar_courier()
 	await _test_touch_services()
 	await _test_touch_trade_and_courier()
+	await _test_planetary_courier()
+	for path: String in [PLANETARY_CHECKPOINT, PLANETARY_CHECKPOINT + ".previous"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("Economy integration: %d checks, %d failures" % [_checks, _failures.size()])
 	for failure: String in _failures:
 		printerr(failure)
@@ -183,6 +190,7 @@ func _test_legacy_save() -> void:
 		and flight.market_quote("circuits", "buy", 1).stock == Flight.new().market_quote("circuits", "buy", 1).stock,
 		"Old mined resources, untouched market slots and starting station inventories migrate together")
 	var modern := flight.snapshot()
+	_expect(not modern.has("contract_started_at"), "Untimed legacy cargo keeps a save without a courier clock")
 	var invalid := modern.duplicate(true)
 	invalid.ship.hull = 101.0
 	_expect(not flight.restore(invalid) and flight.snapshot() == modern,
@@ -373,6 +381,151 @@ func _test_touch_trade_and_courier() -> void:
 		and not flight.market_trade("circuits", "sell", 1), "A cold reload cannot pay the resold goods again")
 	game.queue_free()
 	await process_frame
+
+
+func _test_planetary_courier() -> void:
+	var flight := Flight.new()
+	var ports := _nearby_planetary_pair(flight)
+	if not _expect(ports.size() == 2, "The discovery range contains a generated station with a working surface hangar"):
+		return
+	var orbital := int(ports[0])
+	var ground := int(ports[1])
+	var outbound := Economy.courier_at(orbital)
+	var inbound := Economy.courier_at(ground)
+	if not _expect(not outbound.is_empty() and not inbound.is_empty()
+		and outbound.id == "planetary_delivery_%d" % orbital and inbound.id == "planetary_delivery_%d" % ground
+		and outbound.origin == orbital and outbound.stops == [ground] and float(outbound.duration) > 0.0
+		and inbound.origin == ground and inbound.stops == [orbital] and float(inbound.duration) > 0.0
+		and Economy.courier(outbound.id) == outbound and Economy.courier(inbound.id) == inbound,
+		"Both generated markets advertise a timed route to their paired port with stable identifiers"):
+		return
+	var system := Catalog.system_of_site(orbital)
+	var fuel := flight.ship.active_jump_fuel()
+	var fare := flight.jump_tariff(Catalog.HOME_SYSTEM, system)
+	if not _expect(flight.scan_galaxy() and Fixture.depart(flight) and _jump_to(flight, system)
+		and fare > 0 and flight.ship.active_jump_fuel() == fuel - fare and _fly_to(flight, orbital),
+		"Discover the system, pay for an actual jump and dock at the orbital courier board"):
+		return
+	var game := _open_scene()
+	game.flight = flight
+	await _run_planetary_courier(game, outbound, inbound)
+	game.queue_free()
+	await process_frame
+
+
+func _run_planetary_courier(game: Node, outbound: Dictionary, inbound: Dictionary) -> void:
+	var flight: Flight = game.flight
+	var ground := int(inbound.origin)
+	var orbital := int(outbound.origin)
+	var market: Node = game._market
+	await _open_courier_board(game)
+	_tap(market._courier_button, "Accept the generated downbound contract on the exchange")
+	var itinerary := flight.contract_itinerary()
+	var deadline := flight.orbit_time + float(outbound.duration)
+	if not _expect(flight.contract_stage == 1 and flight.contract_destination == ground
+		and flight.planned_target == ground and itinerary.get("deadline") == deadline
+		and is_equal_approx(float(itinerary.get("remaining", -1.0)), float(outbound.duration))
+		and not flight.contract_action() and not flight.accept_courier(outbound.id),
+		"Acceptance starts the deadline and plots a course that cannot be completed or accepted twice at the origin"):
+		return
+	_tap(market._close_button, "Leave the orbital exchange for the advertised surface hangar")
+	var cold := Flight.new()
+	if not _expect(SessionIO.load_valid_state(SessionIO.SAVE_PATH, cold.restore) == SessionIO.LoadResult.PRIMARY
+		and cold.contract_itinerary().get("deadline") == deadline
+		and cold.planned_target == ground and cold.contract_stage == 1,
+		"The exchange autosave preserves the accepted route, departure target and its original deadline"):
+		return
+	var checkpoint := cold.snapshot()
+	var future := checkpoint.duplicate(true)
+	future.contract_started_at = cold.orbit_time + 1.0
+	_expect(checkpoint.has("contract_started_at") and not cold.restore(future) and cold.snapshot() == checkpoint,
+		"A timed contract cannot be restored with an acceptance timestamp in the future")
+	if not _expect(_fly_planetary_courier_leg(cold, ground) and cold.gear_status().locked
+		and cold.ship.hull == 100.0 and cold.station_services_available(),
+		"The saved destination guides a real departure, atmospheric descent and intact serviced hangar arrival (%s)" % cold.status_message):
+		return
+	var timely_seconds := deadline - 1.0 - cold.orbit_time
+	if not _expect(timely_seconds > 0.0, "The published timer leaves enough time for an ordinary descent"):
+		return
+	cold.update(timely_seconds, Vector2.ZERO, 0.0, false, false)
+	var late := _reload_planetary_courier(cold)
+	if not _expect(late != null and is_equal_approx(float(late.contract_itinerary().get("remaining", -1.0)), 1.0),
+		"The eligible final second survives a disk restart at the destination"):
+		return
+	_expect(late.cycle_time_scale() and late.time_scale > 1, "The pilot can accelerate the last second at the berth")
+	late.update(1.0 / late.time_scale, Vector2.ZERO, 0.0, false, false)
+	var late_balance := late.credits
+	var expired := _reload_planetary_courier(late)
+	if _expect(expired != null and expired.orbit_time == deadline and expired.contract_stage == 3
+		and expired.contract_itinerary().get("expired", false) and expired.contract_itinerary().get("remaining") == 0.0,
+		"Reaching the exact deadline expires the route, and a cold reload preserves that outcome"):
+		expired.contract_action()
+		_expect(expired.credits == late_balance and expired.deliveries == 0 and expired.accept_courier(inbound.id)
+			and expired.contract_stage == 1 and expired.contract_destination == orbital
+			and float(expired.contract_itinerary().deadline) > deadline,
+			"The expired route cannot pay and the pilot can accept a new return job with a new deadline")
+	game.flight = cold
+	await _open_courier_board(game)
+	var balance := cold.credits
+	_tap(market._courier_button, "Surrender the downbound cargo through the hangar exchange on the final timely second")
+	if not _expect(cold.contract_stage == 2 and cold.contract_itinerary().completed
+		and cold.credits == balance + int(outbound.reward) and cold.deliveries == 1,
+		"The last timely second pays the quoted downbound reward exactly once"):
+		return
+	balance = cold.credits
+	_tap(market._courier_button, "Accept the generated return delivery from the same hangar")
+	if not _expect(cold.contract_stage == 1 and cold.contract_itinerary().id == inbound.id
+		and cold.credits == balance and cold.deliveries == 1 and cold.planned_target == orbital,
+		"The hangar exchange switches to the next offer without paying the delivered cargo again"):
+		return
+	_tap(market._close_button, "Leave the hangar exchange with the orbital destination armed")
+	if not _expect(_fly_planetary_courier_leg(cold, orbital)
+		and cold.ship.hull == 100.0 and not cold.gear_deployed and cold.station_services_available(),
+		"The accepted return flight opens the physical hangar, takes off and docks intact in orbit (%s)" % cold.status_message):
+		return
+	await _open_courier_board(game)
+	balance = cold.credits
+	_tap(market._courier_button, "Surrender the return cargo through the orbital exchange")
+	var settled := Flight.new()
+	if _expect(SessionIO.load_valid_state(SessionIO.SAVE_PATH, settled.restore) == SessionIO.LoadResult.PRIMARY
+		and settled.contract_stage == 2 and settled.contract_itinerary().completed
+		and settled.docked == orbital and settled.credits == balance + int(inbound.reward) and settled.deliveries == 2,
+		"Orbital settlement pays the return fare and saves both completed deliveries"):
+		balance = settled.credits
+		settled.contract_action()
+		_expect(settled.credits == balance and settled.deliveries == 2,
+			"Repeating the action after a cold restart cannot pay the return cargo twice")
+
+
+func _nearby_planetary_pair(flight: Flight) -> Array:
+	for system: int in Catalog.generated_systems_near(Catalog.HOME_SYSTEM, Catalog.GENERATED_SCAN_RANGE, true):
+		var ports := Catalog.ports_for(system)
+		if ports.size() == 2 and Catalog.is_streamed_port(ports[0]) and Catalog.is_streamed_surface_port(ports[1]) \
+			and Ground.is_hangar(ports[1]) and flight.jump_tariff(Catalog.HOME_SYSTEM, system) <= flight.ship.active_jump_fuel():
+			return ports
+	return []
+
+
+func _open_courier_board(game: Node) -> void:
+	game._update_display(0.0)
+	await process_frame
+	_tap(game._hud._actions.get("market"), "Open the real exchange at the generated berth")
+	await process_frame
+	_tap(game._market._courier_tab, "Open the courier board by touch")
+	await process_frame
+
+
+func _reload_planetary_courier(flight: Flight) -> Flight:
+	if SessionIO.save_state(flight.snapshot(), PLANETARY_CHECKPOINT) != OK:
+		return null
+	var cold := Flight.new()
+	return cold if cold.restore(SessionIO.load_state(PLANETARY_CHECKPOINT)) else null
+
+
+func _fly_planetary_courier_leg(flight: Flight, destination: int) -> bool:
+	if not flight.contract_follow() or not Fixture.depart(flight) or flight.target != destination:
+		return false
+	return _fly_to(flight, destination)
 
 
 func _touch_fly(game: Node, destination: int) -> bool:

@@ -128,6 +128,7 @@ func _ready() -> void:
 	_market.build()
 	_market.trade_requested.connect(_market_trade)
 	_market.courier_requested.connect(_accept_courier)
+	_market.courier_delivery_requested.connect(_deliver_courier)
 	_market.passenger_requested.connect(_passenger_action)
 	_market.dismissed.connect(_close_market)
 	add_child(_settings)
@@ -686,7 +687,7 @@ func _deliver_notice() -> void:
 	_hud.notify(flight.status_message)
 	flight.status_event = ""
 	if event in [
-		"launch", "dock", "land", "lift", "contract", "delivery", "mining_deploy", "mining_recover",
+		"launch", "dock", "land", "lift", "contract", "contract_expired", "delivery", "mining_deploy", "mining_recover",
 		"dock_request", "dock_ready", "dock_expired",
 		"departure_requested", "departure_canceled", "departure_open", "departure_crew_denied",
 		"mining_ready", "mining_loaded", "ore_sold",
@@ -1466,6 +1467,15 @@ func _accept_courier(route_id: String) -> void:
 	if _market.is_open() and flight.accept_courier(route_id):
 		_deliver_notice()
 		_update_display(0.0)
+	_market.refresh()
+
+
+func _deliver_courier() -> void:
+	if not _market.is_open() or flight.contract_stage != 1:
+		return
+	flight.contract_action()
+	_deliver_notice()
+	_update_display(0.0)
 	_market.refresh()
 
 

@@ -37,6 +37,7 @@ var _clock_readout: Label
 var _delivery_title: Label
 var _delivery_step: Label
 var _delivery_cargo: Label
+var _delivery_time: Label
 var _delivery_next: Label
 var _delivery_rows: Array[HBoxContainer] = []
 var _delivery_stops: Array[Label] = []
@@ -232,6 +233,7 @@ func _build_delivery(parent: HBoxContainer) -> void:
 	_delivery_title = _label(card, "Доставка", 29, INK)
 	_delivery_step = _label(card, "", 19, MINT)
 	_delivery_cargo = _label(card, "", 18, MUTED)
+	_delivery_time = _label(card, "", 17, MUTED)
 	for i in range(4):
 		var row := _step_row(card, "")
 		_delivery_rows.append(row)
@@ -435,48 +437,69 @@ func _refresh_rig() -> void:
 func _refresh_delivery() -> void:
 	var active: bool = _sim.contract_stage == 1
 	var itinerary: Dictionary = _sim.contract_itinerary()
+	var expired := bool(itinerary.get("expired", false))
+	var timed := float(itinerary.get("duration", 0.0)) > 0.0
+	var shown := active or expired
 	var title := "Доставка"
 	var step := "Завершено доставок · %d" % _sim.deliveries
 	var cargo := ""
 	var next := "Чтобы начать доставку, нажмите «Взять контракт» на панели полёта в порту."
+	if not shown and Sector.is_procedural_port(int(_sim.docked)):
+		next = "Выберите заказ во вкладке «Биржа → Рейсы»."
 	var origin := -1
 	var stops: Array = []
 	var leg := -1
 	var follow_caption := ""
-	if active:
+	if shown:
 		origin = _sim.contract_origin
 		var destination: int = _sim.contract_destination
 		stops = [destination]
 		leg = 0
 		if not itinerary.is_empty():
 			title = itinerary.title
+			origin = itinerary.origin
 			stops = itinerary.stops
 			leg = itinerary.leg
-		step = "Этап %d из %d · Награда %d кр." % [leg + 1, stops.size(), _sim.contract_reward()]
-		cargo = "Груз · %s" % _sim.contract_cargo()
-		var destination_system := Sector.system_of_site(destination)
-		var port: String = _sim.target_name(destination)
-		if _sim.docked == destination:
-			next = "На панели полёта нажмите «Отметить этап», чтобы продолжить рейс." if leg + 1 < stops.size() \
-				else "На панели полёта нажмите «Сдать груз», чтобы получить оплату."
+		if expired:
+			step = "Срок истёк"
+			cargo = "Груз заказа · %s" % itinerary.cargo
+			next = "Заказ закрыт без выплаты. Новый рейс можно взять в порту."
 		else:
-			next = "Выполните посадку в порту «%s»." % port if Ground.is_port(destination) else "Пришвартуйтесь в порту «%s»." % port
-			if destination_system != _sim.system_id:
-				next = "Прыгните в систему «%s». %s" % [Sector.system(destination_system).name, next]
-				follow_caption = "Проложить прыжок"
+			step = "Этап %d из %d · Награда %d кр." % [leg + 1, stops.size(), _sim.contract_reward()]
+			cargo = "Груз · %s" % _sim.contract_cargo()
+			var destination_system := Sector.system_of_site(destination)
+			var port: String = _sim.target_name(destination)
+			if _sim.docked == destination:
+				next = "На панели полёта нажмите «Отметить этап», чтобы продолжить рейс." if leg + 1 < stops.size() \
+					else "На панели полёта нажмите «Сдать груз», чтобы получить оплату."
+				if timed:
+					next = "Сдайте груз на панели полёта или во вкладке «Биржа → Рейсы»."
 			else:
-				follow_caption = "Курс к порту"
+				next = "Выполните посадку в порту «%s»." % port if Ground.is_port(destination) else "Пришвартуйтесь в порту «%s»." % port
+				if destination_system != _sim.system_id:
+					next = "Прыгните в систему «%s». %s" % [Sector.system(destination_system).name, next]
+					follow_caption = "Проложить прыжок"
+				else:
+					follow_caption = "Курс к порту"
 	_delivery_title.text = title
 	_delivery_step.text = step
+	_delivery_step.add_theme_color_override("font_color", AMBER if expired else MINT)
 	_delivery_cargo.text = cargo
-	_delivery_cargo.visible = active
+	_delivery_cargo.visible = shown
+	_delivery_time.visible = shown and timed
+	if _delivery_time.visible:
+		var remaining := ceili(float(itinerary.get("remaining", 0.0)))
+		_delivery_time.text = "Срок · %s" % MissionCalendar.stamp(float(itinerary.deadline))
+		if not expired:
+			_delivery_time.text += " · осталось %d с" % remaining
+		_delivery_time.add_theme_color_override("font_color", AMBER if expired or remaining <= 60 else MUTED)
 	_delivery_next.text = next
-	var visited: Array = [origin] + stops if active else []
+	var visited: Array = [origin] + stops if shown else []
 	for i in range(_delivery_rows.size()):
 		_delivery_rows[i].visible = i < visited.size()
 		if i >= visited.size():
 			continue
-		var current := i == leg + 1
+		var current := active and not expired and i == leg + 1
 		var port_id: int = visited[i]
 		_delivery_stops[i].text = _sim.target_name(port_id)
 		_delivery_stops[i].add_theme_color_override("font_color", MINT if current else INK)

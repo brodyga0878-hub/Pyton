@@ -53,7 +53,8 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 63
+const SAVE_SCHEMA := 64
+const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
 const INTERRUPTED_LABELS := {
@@ -260,6 +261,8 @@ var contract_origin := -1
 var _contract_issuer := -1
 var contract_destination := -1
 var contract_route_id := ""
+var _contract_started_at := -1.0
+var _contract_due_at := INF
 var contract_leg := -1
 var elapsed := 0.0
 var orbit_time := 0.0
@@ -1101,6 +1104,10 @@ func courier_offer() -> Dictionary:
 	var score := _civic.reputation(deliveries)
 	offer.allowed = station_services_available() and score >= required
 	offer.access_hint = "Гражданская репутация %d / %d. Помогите фонду экипажей или завершите обычные рейсы." % [score, required] if score < required else ""
+	var duration := float(offer.get("duration", 0.0))
+	if duration > 0.0 and orbit_time + duration > SAVE_CLOCK_LIMIT:
+		offer.allowed = false
+		offer.access_hint = "Срок заказа выходит за пределы игрового календаря."
 	return offer
 
 
@@ -1110,6 +1117,10 @@ func contract_itinerary() -> Dictionary:
 	var route := Economy.courier(contract_route_id)
 	route.leg = contract_leg
 	route.completed = contract_stage == 2
+	if _contract_started_at >= 0.0:
+		route.deadline = _contract_due_at
+		route.remaining = maxf(0.0, _contract_due_at - orbit_time) if contract_stage == 1 else 0.0
+		route.expired = contract_stage == CONTRACT_EXPIRED
 	return route
 
 
@@ -1127,6 +1138,9 @@ func accept_courier(route_id: String) -> bool:
 	contract_route_id = route_id
 	contract_leg = 0
 	contract_destination = offer.stops[0]
+	var duration := float(offer.get("duration", 0.0))
+	_contract_started_at = orbit_time if duration > 0.0 else -1.0
+	_contract_due_at = orbit_time + duration if duration > 0.0 else INF
 	_plan_contract_leg()
 	_announce("contract", "Курьерский рейс принят. Первая остановка в порту «%s»." % target_name(contract_destination))
 	return true
@@ -1145,7 +1159,7 @@ func _plan_contract_leg() -> void:
 
 
 func contract_follow() -> bool:
-	if contract_stage != 1 or not station_operational(contract_destination):
+	if _expire_contract_if_due() or contract_stage != 1 or not station_operational(contract_destination):
 		return false
 	var destination_system := Catalog.system_of_site(contract_destination)
 	if destination_system == system_id:
@@ -1154,7 +1168,7 @@ func contract_follow() -> bool:
 
 
 func contract_action() -> bool:
-	if not station_services_available():
+	if _expire_contract_if_due() or not station_services_available():
 		return false
 	if contract_stage == 1:
 		if docked != contract_destination:
@@ -1186,11 +1200,22 @@ func contract_action() -> bool:
 		contract_stage = 1
 		contract_route_id = ""
 		contract_leg = -1
+		_contract_started_at = -1.0
+		_contract_due_at = INF
 		contract_origin = docked
 		_contract_issuer = factions.owner(system_id)
 		contract_destination = destination
 		_plan_contract_leg()
 		_announce("contract", "Груз на борту. Доставьте его в порт «%s»." % target_name(contract_destination))
+	return true
+
+
+func _expire_contract_if_due() -> bool:
+	if contract_stage != 1 or orbit_time < _contract_due_at:
+		return false
+	contract_stage = CONTRACT_EXPIRED
+	_contract_issuer = -1
+	_announce("contract_expired", "Срок доставки в порт «%s» истёк." % target_name(contract_destination))
 	return true
 
 
@@ -3267,6 +3292,8 @@ func _begin_escape(event: String, message: String) -> void:
 		_contract_issuer = -1
 		contract_route_id = ""
 		contract_leg = -1
+		_contract_started_at = -1.0
+		_contract_due_at = INF
 	_announce(event, message)
 
 
@@ -5210,6 +5237,8 @@ func _fast_wait_stop_epoch() -> float:
 	var deadline := minf(career.next_event_time(), _missing_person.next_deadline())
 	deadline = minf(deadline, _reconnaissance.deadline())
 	deadline = minf(deadline, _operations.deadline())
+	if contract_stage == 1:
+		deadline = minf(deadline, _contract_due_at)
 	var booking := passengers.status(orbit_time)
 	if booking.active and not booking.overdue:
 		deadline = minf(deadline, float(booking.deadline))
@@ -5289,6 +5318,7 @@ func _advance_mission_deadlines() -> void:
 	_apply_service_result(_reconnaissance.advance(orbit_time))
 	for expiry: Dictionary in _operations.expire(orbit_time):
 		_apply_service_result(expiry)
+	_expire_contract_if_due()
 
 
 func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
@@ -6149,7 +6179,7 @@ func snapshot() -> Dictionary:
 			"fare": _jump_paid_fare, "pricing": _jump_paid_pricing}
 		if _jump_requested >= 0:
 			transit["requested"] = _jump_requested
-	return {
+	var state := {
 		"schema": SAVE_SCHEMA,
 		"position": [position.x, position.y, position.z],
 		"velocity": [velocity.x, velocity.y, velocity.z],
@@ -6199,12 +6229,16 @@ func snapshot() -> Dictionary:
 		"speed_hold": speed_hold.snapshot(),
 		"resume": {"interrupted": interrupted, "patrol_clock": patrol.combat_clock(), "convoy_clock": convoy_order.combat_clock()},
 	}
+	if _contract_started_at >= 0.0:
+		state["contract_started_at"] = _contract_started_at
+	return state
 
 
 func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_timed_courier := schema < 64
 	var pre_planetary_freight := schema < 63
 	var pre_streamed_surface_ports := schema < 62
 	var pre_flyby := schema < 61
@@ -6367,12 +6401,13 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
 		return false
+	var contract_limit := site_count if pre_timed_courier else site_limit
 	for field in ["contract_origin", "contract_destination"]:
-		if not _integer(state.get(field), -1, site_count - 1):
+		if not _integer(state.get(field), -1, contract_limit - 1):
 			return false
 		if int(state[field]) >= 0 and not Catalog.is_port(int(state[field])):
 			return false
-	if not _integer(state.get("target"), 0, site_limit - 1) or not _integer(state.get("contract_stage"), 0, 2):
+	if not _integer(state.get("target"), 0, site_limit - 1) or not _integer(state.get("contract_stage"), 0, 2 if pre_timed_courier else CONTRACT_EXPIRED):
 		return false
 	var restored_expedition := Expedition.new()
 	var restored_factions := FactionFronts.new()
@@ -6458,6 +6493,7 @@ func restore(state: Dictionary) -> bool:
 	var destination := int(state.contract_destination)
 	var route_id := ""
 	var leg := -1
+	var course_duration := 0.0
 	if not pre_economy:
 		if not state.get("contract_route_id") is String or not _integer(state.get("contract_leg"), -1, 2):
 			return false
@@ -6474,6 +6510,21 @@ func restore(state: Dictionary) -> bool:
 			return false
 		if route.stops[leg] != destination or (stage == 2 and leg != route.stops.size() - 1):
 			return false
+		course_duration = float(route.get("duration", 0.0))
+	var restored_contract_start := -1.0
+	var restored_contract_due := INF
+	if course_duration > 0.0:
+		if pre_timed_courier or not _number(state.get("contract_started_at"), 0.0, restored_epoch):
+			return false
+		restored_contract_start = float(state.contract_started_at)
+		restored_contract_due = restored_contract_start + course_duration
+		if restored_contract_due > SAVE_CLOCK_LIMIT:
+			return false
+		if (stage == 1 and restored_epoch > restored_contract_due + Passengers.CLOCK_PRECISION) \
+				or (stage == CONTRACT_EXPIRED and restored_epoch < restored_contract_due - Passengers.CLOCK_PRECISION):
+			return false
+	elif state.has("contract_started_at") or stage == CONTRACT_EXPIRED:
+		return false
 	var restored_story := BranchingStory.new()
 	if not pre_story:
 		var story_state: Variant = state.get("story")
@@ -6627,7 +6678,7 @@ func restore(state: Dictionary) -> bool:
 		if not _integer(state.get("contract_issuer"), -1, FactionFronts.FACTIONS.size() - 1):
 			return false
 		restored_contract_issuer = int(state.contract_issuer)
-		if stage != 1 and restored_contract_issuer != -1:
+		if (stage != 1 or course_duration > 0.0) and restored_contract_issuer != -1:
 			return false
 		var has_patrol_record: bool = not career_state.patrol.is_empty()
 		if active_patrol != has_patrol_record:
@@ -7070,6 +7121,8 @@ func restore(state: Dictionary) -> bool:
 	contract_destination = destination
 	contract_route_id = route_id
 	contract_leg = leg
+	_contract_started_at = restored_contract_start
+	_contract_due_at = restored_contract_due
 	boost = false
 	if docked >= 0:
 		if _departure_seconds >= 0.0:
@@ -7081,7 +7134,7 @@ func restore(state: Dictionary) -> bool:
 	_targeting.current(self)
 	status_event = ""
 	status_message = ""
-	if not interrupted.is_empty():
+	if not _expire_contract_if_due() and not interrupted.is_empty():
 		_announce("flight_restore_interruptions", "Временные режимы остановлены при загрузке (%s). Их можно включить снова." % _interruption_names(interrupted))
 	return true
 
