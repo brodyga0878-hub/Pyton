@@ -4,6 +4,7 @@ signal action_requested(action: String)
 signal frame_requested()
 signal navigation_requested(site: int, from_view: bool)
 signal combat_target_requested(id: String)
+signal orbit_dragged(relative: Vector2)
 
 const MiningRig := preload("res://scripts/mining_rig.gd")
 const Sector := preload("res://scripts/sector_catalog.gd")
@@ -27,7 +28,7 @@ const SHORTCUT_BAR := Rect2(26, 131, 584, 48)
 const HUD_GAP := 8.0
 const COURSE_PAD := Rect2(26, -170, 172, 144)
 const ROLL_PAD := Rect2(210, -108, 112, 82)
-const CAMERA_CONTROL := Rect2(210, -171, 112, 52)
+const CAMERA_CONTROL := Rect2(202, -171, 180, 52)
 const FLIGHT_MODE_ROW := Rect2(26, -224, 350, 46)
 const TRANSLATION_ROW := Rect2(26, -279, 296, 46)
 const ACTION_COLUMN := Rect2(-340, -215, 314, 189)
@@ -57,6 +58,16 @@ var _camera_instrument: Label
 var _translation_controls: HBoxContainer
 var _course_card: PanelContainer
 var _shortcuts: GridContainer
+var _instruments: PanelContainer
+var _utilities: HBoxContainer
+var _menu_trigger: HBoxContainer
+var _quick_menu: VBoxContainer
+var _compact_card: PanelContainer
+var _compact_route: Label
+var _compact_speed: Label
+var _compact_alert: Label
+var _compact_requested := false
+var _compact_flight := false
 var _route: Label
 var _route_detail: Label
 var _passenger_route: Label
@@ -161,6 +172,8 @@ var _actions: Dictionary = {}
 var _touch_owner: Dictionary = {}
 var _steer_finger := -1
 var _bank_finger := -1
+var _orbit_control := false
+var _mouse_orbit := false
 var _boost := false
 var _brake := false
 var _mouse_held: Dictionary[String, bool] = {}
@@ -268,10 +281,10 @@ func build() -> void:
 	_actions["recon"].tooltip_text = "Бортовая камера и задания на съёмку (Q)"
 	var instrument_stack := _panel(_safe, Vector2(1, 0), Rect2(-332, 24, 306, 159))
 	instrument_stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	var instrument_card := instrument_stack.get_parent() as PanelContainer
+	_instruments = instrument_stack.get_parent() as PanelContainer
 	var instrument_skin := _box(BACK, LINE, 13, 10.0)
 	instrument_skin.set_border_width(SIDE_TOP, 2)
-	instrument_card.add_theme_stylebox_override("panel", instrument_skin)
+	_instruments.add_theme_stylebox_override("panel", instrument_skin)
 	_motion_readout = _instrument_row(instrument_stack)
 	var speed_column := _instrument_column(_motion_readout)
 	_speed_caption = _label(speed_column, 15, MUTED)
@@ -340,9 +353,14 @@ func build() -> void:
 	_bank.horizontal = true
 	_pin(_bank, _safe, Vector2(0, 1), ROLL_PAD)
 	_camera_controls = HBoxContainer.new()
+	_camera_controls.add_theme_constant_override("separation", 4)
 	_pin(_camera_controls, _safe, Vector2(0, 1), CAMERA_CONTROL)
-	_button(_camera_controls, "camera", "Снаружи")
-	_actions["camera"].add_theme_font_size_override("font_size", 16)
+	_button(_camera_controls, "camera", "Сзади")
+	_button(_camera_controls, "camera_orbit", Text.text("CAMERA_ORBIT"))
+	for action: String in ["camera", "camera_orbit"]:
+		var button: Button = _actions[action]
+		button.custom_minimum_size.x = 86.0
+		button.add_theme_font_size_override("font_size", 16)
 	_camera_controls.hide()
 	_build_flight_modes()
 
@@ -403,12 +421,12 @@ func build() -> void:
 	_button(_throttle_controls, "throttle_up", "Тяга +")
 	_button(_throttle_controls, "brake", "Тормоз")
 	_button(_throttle_controls, "boost", "Форсаж")
-	var utilities := HBoxContainer.new()
-	utilities.add_theme_constant_override("separation", 5)
-	right.add_child(utilities)
-	_button(utilities, "map", "Карта")
-	_button(utilities, "galaxy", "Галактика")
-	_button(utilities, "fuel", "Топливо")
+	_utilities = HBoxContainer.new()
+	_utilities.add_theme_constant_override("separation", 5)
+	right.add_child(_utilities)
+	_button(_utilities, "map", "Карта")
+	_button(_utilities, "galaxy", "Галактика")
+	_button(_utilities, "fuel", "Топливо")
 	for action: String in ["map", "galaxy", "fuel"]:
 		var utility: Button = _actions[action]
 		utility.add_theme_font_size_override("font_size", 16)
@@ -489,12 +507,14 @@ func build() -> void:
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice_panel.hide()
+	_build_compact_flight()
 	_build_navigation_drawer()
 	_build_rescue_panel()
 	_navigation_blockers.assign([
-		_course_card, _shortcuts, instrument_card, _steer, _bank, _camera_controls,
+		_course_card, _shortcuts, _instruments, _steer, _bank, _camera_controls,
 		_flight_modes, _translation_controls, _commands_panel, _right_panel, _notice_panel,
 		_docking_panel, _surface_panel, _navigation_drawer, _rescue_panel,
+		_menu_trigger, _quick_menu.get_parent(), _compact_card,
 	])
 	get_viewport().size_changed.connect(_update_safe_area)
 	_course_card.resized.connect(_place_shortcuts)
@@ -530,6 +550,8 @@ func _instrument_gauge(parent: VBoxContainer, fill: StyleBoxFlat) -> ProgressBar
 	return gauge
 
 func _place_shortcuts() -> void:
+	if _compact_flight:
+		return
 	var approach := _docking_panel if _docking_panel.visible else _surface_panel
 	var width := SHORTCUT_BAR.size.x
 	var stacked := false
@@ -546,6 +568,74 @@ func _place_shortcuts() -> void:
 	_shortcuts.offset_top = _course_card.position.y + _course_card.size.y + HUD_GAP
 	var height := SHORTCUT_BAR.size.y * 2.0 + HUD_GAP if stacked else SHORTCUT_BAR.size.y
 	_shortcuts.offset_bottom = _shortcuts.offset_top + height
+
+func _build_compact_flight() -> void:
+	_menu_trigger = HBoxContainer.new()
+	_pin(_menu_trigger, _safe, Vector2.ZERO, Rect2(24, 22, 110, 54))
+	_button(_menu_trigger, "flight_menu", "Меню")
+	_menu_trigger.hide()
+	_quick_menu = _panel(_safe, Vector2.ZERO, Rect2(24, 84, 419, 0))
+	_quick_menu.get_parent().hide()
+	var summary := _panel(_safe, Vector2(1, 0), Rect2(-292, 22, 268, 0))
+	_compact_card = summary.get_parent() as PanelContainer
+	_compact_card.add_theme_stylebox_override("panel", _box(Color(0.024, 0.051, 0.073, 0.74), LINE, 10, 8.0))
+	_compact_route = _label(summary, 16, CYAN)
+	_compact_route.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_compact_speed = _label(summary, 18, INK)
+	_compact_alert = _label(summary, 17, AMBER)
+	_compact_alert.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_compact_card.hide()
+
+func set_compact_mode(enabled: bool) -> void:
+	_compact_requested = enabled
+
+func _set_compact_flight(active: bool) -> void:
+	if _compact_flight == active:
+		return
+	clear_held_input()
+	close_quick_menu()
+	_compact_flight = active
+	_marks.compact = active
+	_course_card.visible = not active
+	_menu_trigger.visible = active
+	_utilities.visible = not active
+	for action: String in ["map", "galaxy", "fuel"]:
+		_actions[action].reparent(_shortcuts if active else _utilities, false)
+	if active:
+		_shortcuts.reparent(_quick_menu, false)
+		_shortcuts.columns = 3
+		_flight_modes.reparent(_quick_menu, false)
+	else:
+		_shortcuts.reparent(_safe, false)
+		_pin(_shortcuts, _safe, Vector2.ZERO, SHORTCUT_BAR)
+		_flight_modes.reparent(_safe, false)
+		_pin(_flight_modes, _safe, Vector2(0, 1), FLIGHT_MODE_ROW)
+		_place_touch_control(_flight_modes, FLIGHT_MODE_ROW, false)
+		_place_shortcuts()
+	# In compact flight the buttons keep their borders, without a large frame behind them.
+	for panel in [_commands_panel, _right_panel]:
+		if active:
+			panel.add_theme_stylebox_override("panel", _box(Color.TRANSPARENT, Color.TRANSPARENT, 10, 6.0))
+		else:
+			panel.add_theme_stylebox_override("panel", _box(BACK, LINE, 13, 10.0))
+	_refresh_quick_menu()
+	_update_navigation_switches()
+
+func close_quick_menu() -> bool:
+	if not _quick_menu.get_parent().visible:
+		return false
+	clear_held_input()
+	_quick_menu.get_parent().hide()
+	_refresh_quick_menu()
+	return true
+
+func _refresh_quick_menu() -> void:
+	var opened: bool = _quick_menu.get_parent().visible
+	_actions["flight_menu"].text = "Закрыть" if opened else "Меню"
+	_compact_card.visible = _compact_flight and not opened
+	_instruments.visible = not _compact_flight or opened
+	_shortcuts.visible = not _compact_flight or opened
+	_flight_modes.visible = not _parked and not _jump_transit and not _in_escape and not _orbit_control and (not _compact_flight or opened)
 
 func _build_rescue_panel() -> void:
 	var body := _panel(_safe, Vector2(0.5, 0.5), Rect2(-222, -108, 444, 164))
@@ -580,8 +670,9 @@ func _build_navigation_drawer() -> void:
 	_navigation_cameras.add_theme_constant_override("separation", 6)
 	stack.add_child(_navigation_cameras)
 	_button(_navigation_cameras, "camera_observer", Text.text("CAMERA_OBSERVER"))
+	_button(_navigation_cameras, "camera_rear", Text.text("CAMERA_REAR"))
 	_button(_navigation_cameras, "camera_missile", Text.text("CAMERA_MISSILE"))
-	for action: String in ["navigation_close", "scanner_toggle", "object_labels", "navigation_corridor", "ship_markers", "camera_observer", "camera_missile"]:
+	for action: String in ["navigation_close", "scanner_toggle", "object_labels", "navigation_corridor", "ship_markers", "camera_observer", "camera_rear", "camera_missile"]:
 		_actions[action].add_theme_font_size_override("font_size", 16)
 		_actions[action].custom_minimum_size.y = 46.0
 	_actions["object_labels"].tooltip_text = "Показывать названия объектов и контактов поверх сцены"
@@ -635,9 +726,9 @@ func _build_scanner(parent: VBoxContainer) -> void:
 	_scanner_panel.hide()
 
 func _update_navigation_switches() -> void:
-	_actions["object_labels"].text = Text.text("NAV_LABELS_ON" if _marks.object_labels else "NAV_LABELS_OFF")
+	_actions["object_labels"].text = Text.text("NAV_LABELS_ON" if _marks.labels_enabled() else "NAV_LABELS_OFF")
 	_actions["navigation_corridor"].text = Text.text("NAV_GUIDE_ON" if _navigation_corridor_enabled else "NAV_GUIDE_OFF")
-	_actions["ship_markers"].text = Text.text("NAV_SHIPS_ON" if _marks.ship_markers else "NAV_SHIPS_OFF")
+	_actions["ship_markers"].text = Text.text("NAV_SHIPS_ON" if _marks.ships_enabled() else "NAV_SHIPS_OFF")
 
 func _build_combat_instrument(parent: VBoxContainer) -> void:
 	_combat_readout = VBoxContainer.new()
@@ -724,7 +815,7 @@ func _sync_docking(status: Dictionary, automatic: bool) -> void:
 	_docking_access.visible = not ground or hangar
 	_docking_access.text = _dock_access_caption(access)
 	var tariff: Vector2i = status.get("port_tariff", Vector2i.ZERO)
-	if tariff.x > 0:
+	if tariff.x > 0 and not _compact_flight:
 		_docking_access.text += "\nСбор %d кр. · Стоянка %d кр./сутки" % [tariff.x, tariff.y]
 	_docking_access.add_theme_color_override("font_color", CYAN if status.get("cleared", false) else AMBER)
 	_actions["dock"].tooltip_text = str(status.get("reason", ""))
@@ -836,9 +927,12 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 		clear_held_input()
 	_jumping = bool(jump.active)
 	_jump_transit = bool(jump.is_transit)
-	_steer.visible = not parked and not _jump_transit
+	var escape: Dictionary = sim.escape_status()
+	_set_compact_flight(_compact_requested and not parked and not _jumping and not escape.active)
+	var flight_controls := not parked and not _jump_transit
+	_steer.visible = flight_controls and not _orbit_control
 	_bank.visible = _steer.visible
-	_camera_controls.visible = _steer.visible
+	_camera_controls.visible = flight_controls
 	_flight_modes.visible = _steer.visible
 	_translation_controls.visible = _steer.visible and _translation_mode
 	var assist: Button = _actions["flight_assist"]
@@ -989,7 +1083,7 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	_sync_surface_guidance(surface if manual_approach and not sim.scooping else {}, gear)
 	var ground_approach := bool(docking.get("ground", false)) and bool(docking.get("near", false))
 	_sync_gear(gear, not parked and not _jumping and (ground_approach or surface.get("near", false) or gear.progress > 0.0 or gear.deployed))
-	_sync_escape(sim.escape_status())
+	_sync_escape(escape)
 	_place_shortcuts()
 	_motion_readout.visible = not parked and not _jumping and not _in_escape
 	_sync_clock(sim)
@@ -1014,6 +1108,7 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 		_sync_flight(sim, scoop_status, itinerary, patrol, fire, convoy, rendezvous, entry_site, surface, frame, jump, speed_hold)
 	_sync_passengers(sim)
 	_sync_thermal(stellar, entry, stellar_scoop, show_entry)
+	_sync_compact_status(sim, show_progress)
 	if _departure_blocked:
 		_guidance.text = str(departure.reason)
 		_guidance.add_theme_color_override("font_color", AMBER)
@@ -1021,6 +1116,37 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 		_notice_left -= delta
 		if _notice_left <= 0.0:
 			_notice_panel.hide()
+
+func _sync_compact_status(sim: RefCounted, show_progress: bool) -> void:
+	_refresh_quick_menu()
+	_guidance.visible = true
+	_docking_ready.visible = not _compact_flight
+	_surface_ready.visible = not _compact_flight
+	_docking_panel.offset_bottom = 116.0 if _compact_flight else 172.0
+	_surface_panel.offset_bottom = _docking_panel.offset_bottom
+	if not _compact_flight:
+		return
+	_compact_route.text = sim.target_name(sim.target)
+	_compact_speed.text = "%s · тяга %s" % [_speed_value.text, _thrust_value.text]
+	if _combat_readout.visible and _projectile_alert.visible:
+		_compact_alert.text = _projectile_alert.text
+	elif _thermal_panel.visible and _thermal_level.value >= 65.0:
+		_compact_alert.text = _thermal_label.text
+	elif sim.ship.hull < 40.0:
+		_compact_alert.text = "Корпус %d%%" % roundi(sim.ship.hull)
+	elif sim.time_paused:
+		_compact_alert.text = "Пауза"
+	elif sim.autopilot:
+		_compact_alert.text = "Автопилот"
+	else:
+		_compact_alert.text = ""
+	_compact_alert.visible = not _compact_alert.text.is_empty()
+	var warning := _guidance.get_theme_color("font_color") in [AMBER, ALERT]
+	_guidance.visible = not _guidance.text.is_empty() and (warning or show_progress)
+	_commands_panel.offset_top = -143.0 if _guidance.visible else -85.0
+	_notice_panel.offset_top = _commands_panel.offset_top - 56.0
+	_notice_panel.offset_bottom = _commands_panel.offset_top - 5.0
+	_right_panel.offset_top += 62.0
 
 func _sync_escape(status: Dictionary) -> void:
 	var active: bool = status.active
@@ -1655,10 +1781,14 @@ func set_target_marker(screen_position: Vector2, visible: bool) -> void:
 
 func set_camera_view(mode: int, shows_forward_aim: bool, bearing: String) -> void:
 	var button: Button = _actions["camera"]
-	button.text = FlightCamera.translated_name(mode)
+	button.text = FlightCamera.translated_name(FlightCamera.Mode.EXTERIOR if mode == FlightCamera.Mode.ORBIT else mode)
 	var next_mode := FlightCamera.translated_name(FlightCamera.next_basic(mode))
 	button.tooltip_text = Text.text("CAMERA_NEXT") % next_mode
+	var orbit: Button = _actions["camera_orbit"]
+	orbit.text = Text.text("CAMERA_ORBIT_EXIT" if mode == FlightCamera.Mode.ORBIT else "CAMERA_ORBIT")
+	orbit.tooltip_text = Text.text("CAMERA_ORBIT_DRAG")
 	_marks.forward_aim = shows_forward_aim
+	_marks.inspection = mode == FlightCamera.Mode.ORBIT
 	_camera_instrument.text = bearing
 	_camera_instrument.visible = not bearing.is_empty()
 
@@ -1760,6 +1890,7 @@ func _refresh_navigation_language() -> void:
 	_actions["navigation_toggle"].text = Text.text("NAV_SHORTCUT")
 	_actions["navigation_close"].text = Text.text("NAV_CLOSE")
 	_actions["camera_observer"].text = Text.text("CAMERA_OBSERVER")
+	_actions["camera_rear"].text = Text.text("CAMERA_REAR")
 	_actions["camera_missile"].text = Text.text("CAMERA_MISSILE")
 	_actions["camera_missile"].tooltip_text = Text.text("CAMERA_LOCK_REQUIRED")
 	_actions["combat_lock"].text = Text.text("SCANNER_LOCK")
@@ -1785,7 +1916,7 @@ func navigation_corridor_enabled() -> bool:
 	return _navigation_corridor_enabled
 
 func ship_markers_enabled() -> bool:
-	return _marks.ship_markers
+	return _marks.ships_enabled() and not _orbit_control
 
 func toggle_navigation() -> void:
 	if not _input_enabled or _parked or _jumping or _in_escape:
@@ -1793,6 +1924,9 @@ func toggle_navigation() -> void:
 	if _navigation_drawer.visible:
 		close_navigation()
 	elif not _navigation_sites.is_empty():
+		if _orbit_control:
+			clear_held_input()
+		close_quick_menu()
 		_refresh_navigation_language()
 		_show_scanner(false)
 		_navigation_drawer.show()
@@ -1818,6 +1952,7 @@ func set_input_enabled(enabled: bool) -> void:
 	if not enabled:
 		clear_held_input()
 		close_navigation()
+		close_quick_menu()
 		_actions["aim_lock"].hide()
 		_docking_panel.hide()
 		_surface_panel.hide()
@@ -1825,6 +1960,17 @@ func set_input_enabled(enabled: bool) -> void:
 		_actions["dock_clearance"].hide()
 		_actions["gear"].hide()
 	_refresh_disabled_actions()
+
+
+func set_orbit_control(active: bool) -> void:
+	if _orbit_control == active:
+		return
+	_orbit_control = active
+	clear_held_input()
+	if active:
+		close_navigation()
+		close_quick_menu()
+
 
 func set_touch_preferences(sensitivity: int, mirrored: bool) -> void:
 	_touch_gain = TOUCH_GAINS[clampi(sensitivity, 0, TOUCH_GAINS.size() - 1)]
@@ -1839,7 +1985,8 @@ func _apply_touch_layout() -> void:
 	_place_touch_control(_steer, COURSE_PAD, false)
 	_place_touch_control(_bank, ROLL_PAD, false)
 	_place_touch_control(_camera_controls, CAMERA_CONTROL, false)
-	_place_touch_control(_flight_modes, FLIGHT_MODE_ROW, false)
+	if not _compact_flight:
+		_place_touch_control(_flight_modes, FLIGHT_MODE_ROW, false)
 	_place_touch_control(_translation_controls, TRANSLATION_ROW, false)
 	_place_touch_control(_right_panel, ACTION_COLUMN, true)
 
@@ -1984,6 +2131,8 @@ func _input(event: InputEvent) -> void:
 			_steer.update_point(event.position)
 		elif event.index == _bank_finger:
 			_bank.update_point(event.position)
+		elif _touch_owner[event.index] == "orbit_drag":
+			orbit_dragged.emit(event.relative)
 		elif _navigation_presses.has(event.index):
 			_drag_navigation(event.index, event.position)
 		elif _touch_owner[event.index] == "fire" and not _hit(_actions["fire"], event.position):
@@ -1999,16 +2148,25 @@ func _input(event: InputEvent) -> void:
 			if is_instance_valid(_mouse_pad):
 				_mouse_pad.update_point(event.position)
 				get_viewport().set_input_as_handled()
-			elif _begin_navigation_press(NAV_MOUSE, event.position, false):
+			elif _can_begin_orbit(event.position):
+				_mouse_orbit = true
+				get_viewport().set_input_as_handled()
+			elif not _orbit_control and _begin_navigation_press(NAV_MOUSE, event.position, false):
 				get_viewport().set_input_as_handled()
 		elif is_instance_valid(_mouse_pad):
 			_mouse_pad.reset()
 			_mouse_pad = null
 			get_viewport().set_input_as_handled()
+		elif _mouse_orbit:
+			_mouse_orbit = false
+			get_viewport().set_input_as_handled()
 		elif _end_navigation_press(NAV_MOUSE, event.position, false):
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and is_instance_valid(_mouse_pad):
 		_mouse_pad.update_point(event.position)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _mouse_orbit:
+		orbit_dragged.emit(event.relative)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _navigation_presses.has(NAV_MOUSE):
 		_drag_navigation(NAV_MOUSE, event.position)
@@ -2025,6 +2183,7 @@ func clear_held_input() -> void:
 	_steer_finger = -1
 	_bank_finger = -1
 	_mouse_pad = null
+	_mouse_orbit = false
 	_mouse_held.clear()
 	_steer.reset()
 	_bank.reset()
@@ -2056,16 +2215,27 @@ func _touch_begin(index: int, point: Vector2) -> bool:
 			else:
 				button.self_modulate = CYAN
 			return true
+	if _orbit_control and not _hit(_navigation_drawer, point):
+		if _can_begin_orbit(point):
+			_touch_owner[index] = "orbit_drag"
+			return true
+		return false
 	if _begin_navigation_press(index, point, true):
 		_touch_owner[index] = "navigation_press"
 		return true
 	return false
+
+func _can_begin_orbit(point: Vector2) -> bool:
+	return _orbit_control and not _mouse_orbit and "orbit_drag" not in _touch_owner.values() \
+		and _safe.get_global_rect().has_point(point) and not _world_marker_blocked(point)
 
 func _touch_end(index: int, point: Vector2, canceled: bool) -> bool:
 	if not _touch_owner.has(index):
 		return false
 	var action: String = _touch_owner[index]
 	_touch_owner.erase(index)
+	if action == "orbit_drag":
+		return true
 	var selected_contact: String = _contact_action_presses.get(index, "")
 	_contact_action_presses.erase(index)
 	match action:
@@ -2188,7 +2358,13 @@ func _set_mouse_hold(action: String, active: bool) -> void:
 	_update_held(active)
 
 func _commit_action(action: String) -> void:
-	if action == "translation_mode":
+	if action == "flight_menu":
+		if not close_quick_menu():
+			clear_held_input()
+			close_navigation()
+			_quick_menu.get_parent().show()
+			_refresh_quick_menu()
+	elif action == "translation_mode":
 		_translation_mode = not _translation_mode
 		clear_held_input()
 		_update_translation_mode()
@@ -2198,7 +2374,7 @@ func _commit_action(action: String) -> void:
 		toggle_navigation()
 	elif action == "navigation_close":
 		close_navigation()
-	elif action == "camera_observer" or action == "camera_missile":
+	elif action in ["camera_rear", "camera_observer", "camera_missile"]:
 		close_navigation()
 		action_requested.emit(action)
 	elif action == "scanner_toggle":
@@ -2213,14 +2389,20 @@ func _commit_action(action: String) -> void:
 	elif action == "combat_unlock":
 		combat_target_requested.emit("")
 	elif action == "object_labels":
-		_marks.object_labels = not _marks.object_labels
+		if _compact_flight:
+			_marks.compact_labels = not _marks.compact_labels
+		else:
+			_marks.object_labels = not _marks.object_labels
 		_update_navigation_switches()
 		_marks.queue_redraw()
 	elif action == "navigation_corridor":
 		_navigation_corridor_enabled = not _navigation_corridor_enabled
 		_update_navigation_switches()
 	elif action == "ship_markers":
-		_marks.ship_markers = not _marks.ship_markers
+		if _compact_flight:
+			_marks.compact_ships = not _marks.compact_ships
+		else:
+			_marks.ship_markers = not _marks.ship_markers
 		_update_navigation_switches()
 		_marks.queue_redraw()
 	else:
@@ -2229,7 +2411,7 @@ func _commit_action(action: String) -> void:
 		action_requested.emit(action)
 
 func _update_translation_mode() -> void:
-	_translation_controls.visible = not _parked and _translation_mode
+	_translation_controls.visible = not _parked and not _orbit_control and _translation_mode
 	_steer.caption = "СДВИГ" if _translation_mode else "КУРС"
 	_steer.queue_redraw()
 	var toggle: Button = _actions["translation_mode"]
@@ -2241,7 +2423,8 @@ func _hit(control: Control, point: Vector2) -> bool:
 	return control.is_visible_in_tree() and control.get_global_rect().has_point(point)
 
 func _pin(control: Control, parent: Control, anchor: Vector2, rect: Rect2) -> void:
-	parent.add_child(control)
+	if control.get_parent() != parent:
+		parent.add_child(control)
 	control.anchor_left = anchor.x
 	control.anchor_right = anchor.x
 	control.anchor_top = anchor.y
@@ -2364,16 +2547,28 @@ class FlightMarks extends Control:
 	var target_position := Vector2.ZERO
 	var object_labels := true
 	var ship_markers := true
+	var compact := false
+	var compact_labels := false
+	var compact_ships := false
+	var inspection := false
 	var combat_lock: Dictionary = {}
 	var traffic: Array[Dictionary] = []
 	var navigation: Array[Dictionary] = []
 	var _visible_combat: Dictionary[String, Vector2] = {}
 	var _excluded: Array[Rect2] = []
 
+	func labels_enabled() -> bool:
+		return compact_labels if compact else object_labels
+
+	func ships_enabled() -> bool:
+		return compact_ships if compact else ship_markers
+
 	func set_navigation(markers: Array[Dictionary], safe_area: Rect2, excluded: Array[Rect2]) -> void:
 		navigation.clear()
 		_excluded = excluded
 		for marker: Dictionary in markers:
+			if compact and not compact_labels and not marker.active:
+				continue
 			var screen: Vector2 = marker.screen
 			if not safe_area.has_point(screen) or _excluded.any(func(rect: Rect2) -> bool: return rect.grow(12.0).has_point(screen)):
 				continue
@@ -2387,7 +2582,7 @@ class FlightMarks extends Control:
 		queue_redraw()
 
 	func navigation_at(point: Vector2) -> int:
-		if not flight:
+		if not flight or inspection:
 			return -1
 		for marker: Dictionary in navigation:
 			var screen: Vector2 = marker.screen
@@ -2396,7 +2591,7 @@ class FlightMarks extends Control:
 		return -1
 
 	func combat_pick_at(point: Vector2) -> String:
-		if not flight or not ship_markers:
+		if not flight or inspection or not ships_enabled():
 			return ""
 		for marker: Dictionary in traffic:
 			if not marker.get("lockable", false) or not _visible_combat.has(marker.id):
@@ -2407,7 +2602,7 @@ class FlightMarks extends Control:
 		return ""
 
 	func _draw() -> void:
-		if not flight:
+		if not flight or inspection:
 			return
 		var center := size * 0.5
 		if forward_aim:
@@ -2459,7 +2654,7 @@ class FlightMarks extends Control:
 			draw_line(screen + Vector2(-10, 6), screen + Vector2(-4, 6), color, 1.8, true)
 			draw_line(screen + Vector2(4, 6), screen + Vector2(10, 6), color, 1.8, true)
 			draw_circle(screen, 1.8, color, true, -1.0, true)
-			if not object_labels:
+			if not labels_enabled():
 				continue
 			var caption: String = marker.name
 			var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
@@ -2476,7 +2671,7 @@ class FlightMarks extends Control:
 	func _draw_traffic() -> Array[Rect2]:
 		var occupied: Array[Rect2] = []
 		_visible_combat.clear()
-		if not ship_markers:
+		if not ships_enabled():
 			return occupied
 		var safe := Rect2(Vector2(24, 142), (size - Vector2(48, 285)).max(Vector2.ONE))
 		var font := ThemeDB.fallback_font
@@ -2496,7 +2691,7 @@ class FlightMarks extends Control:
 			var footprint := Rect2(screen - Vector2(12, 12), Vector2(24, 24))
 			if _excluded.any(func(box: Rect2) -> bool: return box.intersects(footprint)):
 				continue
-			var show_caption := object_labels and not _excluded.any(func(box: Rect2) -> bool: return box.intersects(label_box))
+			var show_caption := labels_enabled() and not _excluded.any(func(box: Rect2) -> bool: return box.intersects(label_box))
 			if show_caption:
 				footprint = label_box.merge(footprint)
 			if occupied.any(func(box: Rect2) -> bool: return box.intersects(footprint)):

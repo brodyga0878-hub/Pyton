@@ -36,6 +36,7 @@ var presentation := DisplaySettings.new()
 var _view := FlightView.new()
 var _audio := FlightAudio.new()
 var _camera_mode := FlightCamera.Mode.EXTERIOR
+var _regular_camera_mode := FlightCamera.Mode.EXTERIOR
 var _hud := FlightHUD.new()
 var _map := SectorMap.new()
 var _galaxy := GalaxyMap.new()
@@ -85,6 +86,7 @@ func _ready() -> void:
 	_hud.frame_requested.connect(_handle_action.bind("frame"))
 	_hud.navigation_requested.connect(_select_cockpit_target)
 	_hud.combat_target_requested.connect(_select_cockpit_contact)
+	_hud.orbit_dragged.connect(_view.drag_orbit_camera)
 	add_child(_map)
 	_map.build()
 	_map.destination_selected.connect(_select_destination)
@@ -217,9 +219,13 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_display(delta: float) -> void:
+	if _view.preferred_camera_mode() == FlightCamera.Mode.ORBIT and (
+			flight.docked >= 0 or flight.landed or flight.jump_seconds_left > 0.0 or flight.escape_status().active):
+		_view.select_camera_mode(_regular_camera_mode)
 	_view.sync(flight, delta)
 	_camera_mode = _view.preferred_camera_mode()
 	var instruments_visible := flight.docked < 0 and not flight.landed and not _overlay_open() and flight.jump_seconds_left <= 0.0
+	_hud.set_orbit_control(instruments_visible and _camera_mode == FlightCamera.Mode.ORBIT)
 	var forward_aim := _view.shows_forward_aim()
 	var targetable := {}
 	var aim_lock_available := false
@@ -421,8 +427,16 @@ func _handle_action(action: String) -> void:
 		"camera":
 			if flight.docked >= 0 or flight.landed:
 				return
-			_camera_mode = FlightCamera.next_basic(_camera_mode)
-			_view.select_camera_mode(_camera_mode)
+			_regular_camera_mode = FlightCamera.next_basic(_camera_mode)
+			_view.select_camera_mode(_regular_camera_mode)
+		"camera_orbit":
+			if flight.docked >= 0 or flight.landed:
+				return
+			var mode := _regular_camera_mode if _camera_mode == FlightCamera.Mode.ORBIT else FlightCamera.Mode.ORBIT
+			_view.select_camera_mode(mode)
+		"camera_rear":
+			if flight.docked < 0 and not flight.landed:
+				_view.select_camera_mode(FlightCamera.Mode.REAR)
 		"camera_observer":
 			if flight.docked < 0 and not flight.landed:
 				_view.select_camera_mode(FlightCamera.Mode.OBSERVER)
@@ -849,6 +863,7 @@ func _activate_voyage(candidate: Flight, message: String) -> void:
 	_io.flush_events()
 	_io = SessionIO.new(true)
 	_camera_mode = FlightCamera.Mode.EXTERIOR
+	_regular_camera_mode = FlightCamera.Mode.EXTERIOR
 	_view.select_camera_mode(_camera_mode)
 	_close_voyages()
 	var interruption := flight.status_message if not flight.status_event.is_empty() else ""
@@ -953,7 +968,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_hud.toggle_navigation()
 		get_viewport().set_input_as_handled()
 		return
-	if event.physical_keycode == KEY_ESCAPE and _hud.close_navigation():
+	if event.physical_keycode == KEY_ESCAPE and (_hud.close_navigation() or _hud.close_quick_menu()):
+		get_viewport().set_input_as_handled()
+		return
+	if event.physical_keycode == KEY_ESCAPE and _camera_mode == FlightCamera.Mode.ORBIT:
+		_handle_action("camera_orbit")
 		get_viewport().set_input_as_handled()
 		return
 	if event.physical_keycode == KEY_ESCAPE and flight.departure_status().can_cancel:
@@ -1034,8 +1053,10 @@ func _notification(what: int) -> void:
 			_close_operations()
 		elif _comms.is_open():
 			_comms.handle_back()
-		elif _hud.close_navigation():
+		elif _hud.close_navigation() or _hud.close_quick_menu():
 			return
+		elif _camera_mode == FlightCamera.Mode.ORBIT:
+			_handle_action("camera_orbit")
 		elif flight.departure_status().can_cancel:
 			_handle_action("dock")
 		elif flight.cancel_jump() or flight.cancel_orbit_maneuver() or flight.cancel_rendezvous():
@@ -1474,6 +1495,7 @@ func _apply_presentation() -> void:
 		Engine.max_fps = presentation.fps_limit()
 	_view.set_visual_profile(presentation.quality)
 	_hud.set_touch_preferences(presentation.sensitivity, presentation.layout == 1)
+	_hud.set_compact_mode(presentation.hud_mode == DisplaySettings.COMPACT_HUD)
 	_audio.set_level(presentation.notification_volume)
 	_audio.set_effect_level(presentation.effects_volume)
 	_audio.music.configure(presentation.music_volume, presentation.music_mode)

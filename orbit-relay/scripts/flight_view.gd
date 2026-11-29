@@ -420,14 +420,21 @@ func set_visual_profile(profile: int) -> void:
 
 
 func select_camera_mode(mode: int) -> bool:
-	if mode < 0 or mode >= FlightCamera.MODE_NAMES.size() or mode == _preferred_camera_mode:
+	if mode < 0 or mode >= FlightCamera.MODE_KEYS.size() or mode == _preferred_camera_mode:
 		return false
 	_preferred_camera_mode = mode
+	if mode == FlightCamera.Mode.ORBIT:
+		_camera_director.reset_orbit()
 	return true
 
 
 func preferred_camera_mode() -> int:
 	return _preferred_camera_mode
+
+
+func drag_orbit_camera(relative: Vector2) -> void:
+	if _camera_director.mode == FlightCamera.Mode.ORBIT:
+		_camera_director.drag_orbit(relative)
 
 
 func shows_forward_aim() -> bool:
@@ -586,6 +593,12 @@ func sync(sim: RefCounted, delta: float) -> void:
 	if mode == FlightCamera.Mode.OBSERVER:
 		var origin := _surface_safe_camera(position_now + heading * Vector3(-17, 9, 13), sim)
 		special = _focused_shot(origin, position_now + heading * Vector3(0, 0, -3))
+	elif mode == FlightCamera.Mode.ORBIT:
+		var offset := _camera_director.orbit_offset(camera_offset.length())
+		var origin := _surface_safe_camera(position_now + heading * offset, sim)
+		var direction := origin.direction_to(position_now)
+		var orbit_up := heading.x if absf(direction.dot(heading.y)) > 0.995 else heading.y
+		special = Transform3D(Basis.looking_at(direction, orbit_up), origin)
 	elif mode == FlightCamera.Mode.MISSILE:
 		var missile_at: Vector3 = missile_camera.position
 		var course: Vector3 = Vector3(missile_camera.velocity).normalized()

@@ -11,7 +11,7 @@ const SessionIO := preload("res://scripts/session_io.gd")
 const DEFAULTS := {
 	"quality": 1, "sensitivity": 1, "layout": 0, "notification_volume": 2,
 	"invert_yaw": 0, "invert_pitch": 0, "effects_volume": 2, "music_volume": 1, "music_mode": 0,
-	"language": 0,
+	"language": 0, "hud_mode": Settings.DETAILED_HUD,
 }
 
 var _viewport: SubViewport
@@ -32,6 +32,7 @@ func _run() -> void:
 	await _test_settings_scene()
 	await _test_pilot_axes_scene()
 	await _test_journal_scene()
+	await _test_compact_flight()
 	print("Presentation integration: %d checks, %d failures" % [_checks, _failures.size()])
 	for failure: String in _failures:
 		printerr(failure)
@@ -105,10 +106,15 @@ func _test_preferences() -> void:
 		"A 0.96 preference file retains both inverted axes and supplies the new audio defaults")
 	var version_097 := DEFAULTS.merged(version_096, true)
 	version_097.erase("language")
+	version_097.erase("hud_mode")
 	_expect(SessionIO.save_state(version_097, path) == OK and reloaded.load_preferences(path)
 		and reloaded.language == 0 and reloaded.invert_pitch == 1,
 		"A preference file from before bilingual UI keeps its choices and defaults to Russian")
-	for field: String in ["effects_volume", "music_volume", "music_mode", "language"]:
+	var version_0111 := DEFAULTS.merged(version_096, true)
+	version_0111.erase("hud_mode")
+	_expect(reloaded.restore(version_0111) and reloaded.hud_mode == Settings._default_hud_mode()
+		and reloaded.invert_pitch == 1, "An existing 0.111 file receives the device default HUD mode")
+	for field: String in ["effects_volume", "music_volume", "music_mode", "language", "hud_mode"]:
 		var invalid := reloaded.snapshot()
 		invalid[field] = Settings.OPTIONS[field].size()
 		_expect(not reloaded.restore(invalid) and reloaded.snapshot() == DEFAULTS.merged(version_096, true),
@@ -163,7 +169,7 @@ func _test_settings_scene() -> void:
 	var saved_settings: Dictionary = game.presentation.snapshot()
 	_expect(saved_settings == {"quality": 0, "sensitivity": 0, "layout": 1, "notification_volume": 1,
 		"invert_yaw": 1, "invert_pitch": 1, "effects_volume": 0, "music_volume": 3, "music_mode": 1,
-		"language": 0}
+		"language": 0, "hud_mode": Settings.DETAILED_HUD}
 		and game._audio.level == 1 and game._audio.effects_level == 0
 		and game._audio.music.level == 3 and game._audio.music.mode == 1,
 		"The accepted choices are reflected in the running game")
@@ -238,7 +244,7 @@ func _test_pilot_axes_scene() -> void:
 	_tap(game._hud._actions.get("settings"), "Open settings in a compact landscape viewport")
 	await process_frame
 	var visible := _viewport.get_visible_rect().grow(0.5)
-	for tab: int in [0, 1]:
+	for tab: int in [0, 1, 2]:
 		_tap(game._settings._tabs[tab], "Open a compact tab through its actual touch button")
 		await process_frame
 		for button: Button in game._settings._buttons:
@@ -392,6 +398,86 @@ func _test_journal_scene() -> void:
 	_press_escape()
 	_expect(not game._journal.is_open() and game.flight.contract_stage == 0 and game.flight.patrol.phase == Patrol.IDLE,
 		"Closing the journal leaves an idle flight idle")
+	game.queue_free()
+	await process_frame
+
+
+func _test_compact_flight() -> void:
+	_viewport.size = Vector2i(1544, 720)
+	var game := _open_game()
+	game.flight = Flight.new()
+	game.presentation.restore(DEFAULTS)
+	game._apply_presentation()
+	game._update_display(0.0)
+	await process_frame
+	var hud: CanvasLayer = game._hud
+	_tap(hud._actions["settings"], "Open the actual display settings from the dock")
+	await process_frame
+	_tap(game._settings._tabs[2], "Open the interface settings")
+	await process_frame
+	_tap(game._settings._choice_buttons["hud_mode"][Settings.COMPACT_HUD], "Select compact flight controls")
+	_tap(game._settings._close_button, "Return to the dock with the compact preference")
+	var saved_display := Settings.new()
+	_expect(game.presentation.hud_mode == Settings.COMPACT_HUD and saved_display.load_preferences()
+		and saved_display.hud_mode == Settings.COMPACT_HUD,
+		"The compact mode is written to separate presentation preferences")
+	_expect(hud._actions["services"].is_visible_in_tree() and not hud._menu_trigger.visible,
+		"The dock still exposes normal service and departure controls")
+	Fixture.launch(game.flight)
+	game.flight.position = Vector3(0, 80, 320)
+	game.flight.yaw = 0.0
+	game.flight.pitch = 0.0
+	game.flight.roll = 0.0
+	game._update_display(5.0)
+	await process_frame
+	game._update_display(0.0)
+	await process_frame
+	_expect(hud._compact_card.visible and not hud._course_card.visible and not hud._instruments.visible
+		and not hud._guidance.visible and not hud.ship_markers_enabled() and not hud._marks.labels_enabled(),
+		"Compact cruise shows small flight data and suppresses passive text and traffic")
+	_expect(hud._steer.visible and hud._bank.visible and hud._actions["throttle_up"].is_visible_in_tree()
+		and hud._actions["camera"].is_visible_in_tree() and hud._actions["camera_orbit"].is_visible_in_tree(),
+		"Steering, roll, thrust and both camera controls stay one touch away")
+	_check_layout(hud, false, "1544×720 compact")
+	_expect(_steering_probe(hud) > 0.05, "Touch steering still reaches the normal pitch and yaw input in compact flight")
+	for action: String in ["report", "journal", "settings", "map", "galaxy", "fuel", "frame", "time_pause"]:
+		_expect(not hud._actions[action].is_visible_in_tree(), "Compact cruise hides the %s shortcut" % action)
+	_tap(hud._actions["flight_menu"], "Open the compact flight menu by touch")
+	await process_frame
+	_expect(hud._instruments.visible and hud._actions["frame"].is_visible_in_tree()
+		and hud._actions["time_pause"].is_visible_in_tree() and hud._actions["fuel"].is_visible_in_tree(),
+		"The flight menu restores access to detailed instruments, time, fuel and navigation modes")
+	_expect(hud._world_marker_blocked(hud._actions["report"].get_global_rect().get_center()),
+		"The expanded menu blocks selecting scenery behind it")
+	_tap(hud._actions["report"], "Open the diagnostic report from the compact flight menu")
+	_expect(game._report.visible and not hud._quick_menu.get_parent().visible,
+		"The actual diagnostic screen takes over without leaving the flight menu open")
+	_press_escape()
+	await process_frame
+	_expect(not game._report.visible and hud._compact_card.visible,
+		"Closing the report returns to the unobstructed flight view")
+	_tap(hud._actions["flight_menu"], "Reopen the menu for navigation")
+	await process_frame
+	_tap(hud._actions["map"], "Open the system chart from the compact flight menu")
+	_expect(game._map.is_open(), "The map works through its relocated touch action")
+	_press_escape()
+	game.flight.ship.hull = 25.0
+	game._update_display(0.0)
+	_expect(hud._compact_alert.visible and "25%" in hud._compact_alert.text,
+		"Compact flight shows critical hull condition without opening the instruments")
+	_viewport.size = Vector2i(1280, 720)
+	game.presentation.change("layout", 1)
+	game._apply_presentation()
+	game._update_display(0.0)
+	await process_frame
+	_check_layout(hud, true, "1280×720 mirrored compact")
+	game.presentation.change("hud_mode", Settings.DETAILED_HUD)
+	game._apply_presentation()
+	game._update_display(0.0)
+	await process_frame
+	_expect(not hud._menu_trigger.visible and hud._course_card.visible
+		and hud._instruments.visible and hud._actions["map"].is_visible_in_tree()
+		and hud._actions["journal"].is_visible_in_tree(), "Detailed mode restores the original direct layout")
 	game.queue_free()
 	await process_frame
 

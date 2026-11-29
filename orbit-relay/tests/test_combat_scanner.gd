@@ -223,7 +223,7 @@ func _test_aim_lock_touch() -> void:
 	_expect(flight.combat_lock_id() == attack_id, "The period key uses the same forward targeting rule")
 
 	flight.select_combat_contact("")
-	game._handle_action("camera")
+	game._handle_action("camera_rear")
 	game._update_display(0.5)
 	game._handle_action("aim_lock")
 	_expect(not button.is_visible_in_tree() and flight.combat_lock_id().is_empty(),

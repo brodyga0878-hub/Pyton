@@ -175,9 +175,9 @@ func _test_interruption() -> void:
 			"focus":
 				hud.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 			"camera":
-				_tap(game, "camera")
+				_tap(game, "camera_orbit")
 				game._update_display(0.5)
-				_expect(game._view.preferred_camera_mode() == Camera.Mode.REAR, "real camera touch selects the aft view")
+				_expect(game._view.preferred_camera_mode() == Camera.Mode.ORBIT, "real camera touch starts orbiting the ship")
 			"target":
 				flight.select_combat_contact("")
 				_advance(game, Fixture.STEP)

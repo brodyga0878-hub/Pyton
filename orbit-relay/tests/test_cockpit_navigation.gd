@@ -164,7 +164,7 @@ func _test_corridor(viewport: SubViewport, game: Node) -> void:
 		and not hud._marks.traffic.is_empty(),
 		"The next scene update follows live relative motion and restores compatible ship markers")
 
-	game._handle_action("camera")
+	game._handle_action("camera_rear")
 	game._update_display(0.5)
 	_expect(not corridor.visible, "The previous guide disappears when the camera moves to the rear view")
 	game._handle_action("camera")

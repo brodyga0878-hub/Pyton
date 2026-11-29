@@ -43,7 +43,7 @@ func _test_camera_geometry() -> void:
 	_expect(camera.sample(ship, exterior, 0.0).is_equal_approx(exterior) and camera.shows_hull()
 		and camera.shows_forward_aim() and camera.cockpit_mix == 0.0 and camera.field_of_view == 67.0,
 		"Existing outside framing remains the default camera")
-	_expect(not camera.select(-1) and not camera.select(5) and not camera.select(Camera.Mode.EXTERIOR),
+	_expect(not camera.select(-1) and not camera.select(Camera.MODE_KEYS.size()) and not camera.select(Camera.Mode.EXTERIOR),
 		"An invalid or already selected camera leaves the current mode untouched")
 	if not _expect(camera.select(Camera.Mode.COCKPIT) and camera.transitioning()
 		and camera.sample(ship, exterior, 0.0).is_equal_approx(exterior),
@@ -70,9 +70,18 @@ func _test_camera_geometry() -> void:
 		and camera.shows_forward_aim() and not camera.shows_hull() and camera.cockpit_mix == 1.0
 		and camera.field_of_view == 73.0, "The freighter cockpit follows all ship axes from its own seat")
 	camera.cycle()
-	camera.cycle()
 	_expect(camera.mode == Camera.Mode.EXTERIOR and camera.sample(moved, exterior, 0.0, true, true).is_equal_approx(exterior)
 		and camera.shows_hull() and not camera.transitioning(), "A safe release or return snap uses the original exterior instead of a stale cabin pose")
+	var initial := camera.orbit_offset(11.0)
+	camera.drag_orbit(Vector2(TAU / Camera.ORBIT_RADIANS_PER_PIXEL, 0))
+	_expect(camera.orbit_offset(11.0).is_equal_approx(initial), "Horizontal drag can complete a full turn at constant distance")
+	camera.drag_orbit(Vector2(0.0, 2000.0))
+	var upper := camera.orbit_offset(11.0)
+	camera.drag_orbit(Vector2(0.0, 2000.0))
+	_expect(camera.orbit_offset(11.0).is_equal_approx(upper) and upper.y < 11.0,
+		"Looking down from above keeps the camera away from the vertical pole")
+	camera.drag_orbit(Vector2(0.0, -4000.0))
+	_expect(is_equal_approx(camera.orbit_offset(11.0).y, -upper.y), "The orbit also reaches a clamped underside view")
 
 
 func _test_real_views() -> void:
@@ -96,7 +105,8 @@ func _test_real_views() -> void:
 		and is_instance_valid(fitted) and not fitted.disabled, "The real airborne HUD exposes camera and fitted navigation controls"):
 		game.queue_free()
 		return
-	var normal_center := camera_button.get_global_rect().get_center()
+	var camera_controls: Control = game._hud._camera_controls
+	var normal_center := camera_controls.get_global_rect().get_center()
 	_tap(camera_button)
 	game._update_display(TRANSITION)
 	await process_frame
@@ -109,12 +119,19 @@ func _test_real_views() -> void:
 	_press_camera_shortcut()
 	game._update_display(TRANSITION)
 	await process_frame
+	_expect(game._camera_mode == Camera.Mode.EXTERIOR and game._view._ship.visible and flight.snapshot() == before,
+		"F1 switches from cockpit straight to the normal view behind the ship")
+	game._hud.toggle_navigation()
+	await process_frame
+	_tap(game._hud._actions["camera_rear"])
+	game._update_display(TRANSITION)
+	await process_frame
 	var rear := _relative_camera(game)
 	_expect(game._camera_mode == Camera.Mode.REAR and rear.origin.distance_to(Camera.STARTER_SEAT) < POSITION_PRECISION
 		and rear.basis.z.dot(Vector3.FORWARD) > 0.9999 and not game._view.shows_forward_aim()
 		and not game._view._cockpit_canopy.is_visible_in_tree() and not game._hud._marks.target_visible
 		and not game._hud._marks.forward_aim and not game._hud._camera_instrument.is_visible_in_tree()
-		and flight.snapshot() == before, "F1 opens the real aft view from the same seat and excludes the front target without steering")
+		and flight.snapshot() == before, "Navigation opens the optional aft cabin view and excludes the front target without steering")
 	var marker := flight.target_gate(1)
 	_aim(flight, flight.position - flight.position.direction_to(marker))
 	game._update_display(0.0)
@@ -123,7 +140,7 @@ func _test_real_views() -> void:
 	game.presentation.change("layout", 1)
 	game._apply_presentation()
 	await process_frame
-	var mirrored := camera_button.get_global_rect().get_center()
+	var mirrored := camera_controls.get_global_rect().get_center()
 	_expect(absf(mirrored.x + normal_center.x - float(TEST_SIZE.x)) < 3.0 and absf(mirrored.y - normal_center.y) < 5.0
 		and not camera_button.disabled, "Camera touch control mirrors with the rest of the flight instruments")
 	_tap(camera_button)
@@ -141,6 +158,7 @@ func _test_real_views() -> void:
 		"The actual touch camera option opens a distinct side-observer shot")
 	_press_camera_shortcut()
 	game._update_display(TRANSITION)
+	await _test_live_orbit(game, flight)
 	_test_unfitted_camera(game)
 	await _test_telemetry_camera(game)
 	game._audio.set_level(0)
@@ -148,6 +166,74 @@ func _test_real_views() -> void:
 	await create_timer(AudioServer.get_time_to_next_mix() + 0.025).timeout
 	game.queue_free()
 	await process_frame
+
+
+func _test_live_orbit(game: Node, flight: Flight) -> void:
+	var hud: CanvasLayer = game._hud
+	var orbit: Button = hud._actions.get("camera_orbit")
+	if not _expect(is_instance_valid(orbit) and orbit.is_visible_in_tree() and not orbit.disabled,
+		"Orbit has a distinct visible touch button"):
+		return
+	_tap(hud._actions["camera"])
+	game._update_display(TRANSITION)
+	await process_frame
+	var before := flight.snapshot()
+	var pad: Rect2 = hud._steer.get_global_rect()
+	var steering_point := pad.get_center() + Vector2(pad.size.x * 0.25, 0.0)
+	_touch(24, steering_point, true)
+	_expect(hud.move_input().length_squared() > 0.1, "The cockpit keeps normal touch steering")
+	_tap(orbit)
+	game._update_display(TRANSITION)
+	await process_frame
+	var initial := _relative_camera(game)
+	_expect(game._camera_mode == Camera.Mode.ORBIT and hud.move_input().is_zero_approx() and not hud._steer.visible
+		and not hud._bank.visible and game._view._ship.visible and not game._view.shows_forward_aim()
+		and initial.origin.z > 0.0, "Orbit releases held steering, hides steering pads and starts behind the ship")
+	var center := Vector2(TEST_SIZE) * 0.5
+	_drag(24, steering_point, Vector2(96.0, 42.0))
+	_touch(24, steering_point, false)
+	_touch(25, center, true)
+	_touch(27, center + Vector2(25.0, 0.0), true)
+	_drag(27, center + Vector2(65.0, 0.0), Vector2(40.0, 0.0))
+	_touch(27, center, false)
+	game._update_display(0.0)
+	_expect(_relative_camera(game).is_equal_approx(initial), "A second finger cannot compete with the captured orbit gesture")
+	var crossing := orbit.get_global_rect().get_center()
+	_drag(25, crossing, Vector2(PI / Camera.ORBIT_RADIANS_PER_PIXEL, 0.0))
+	game._update_display(0.0)
+	var front := _relative_camera(game)
+	_expect(front.origin.z < 0.0 and front.basis.z.dot(front.origin.normalized()) > 0.9999
+		and is_equal_approx(front.origin.length(), initial.origin.length()) and flight.snapshot() == before
+		and hud.move_input().is_zero_approx(), "Dragging across the HUD orbits from the rear to the nose without steering or activating controls")
+	_touch(25, crossing, false, true)
+	_drag(25, center, Vector2(120.0, 0.0))
+	game._update_display(0.0)
+	_expect(_relative_camera(game).is_equal_approx(front), "A cancelled touch cannot continue to rotate the camera")
+	_mouse_press(center, true)
+	_mouse_drag(center + Vector2(60.0, 30.0), Vector2(60.0, 30.0))
+	_mouse_press(center + Vector2(60.0, 30.0), false)
+	game._update_display(0.0)
+	_expect(not _relative_camera(game).is_equal_approx(front) and flight.snapshot() == before,
+		"Desktop mouse dragging rotates the same camera without changing the voyage")
+	_touch(26, center, true)
+	game._handle_action("map")
+	game._close_map()
+	game._update_display(0.0)
+	var restored := _relative_camera(game)
+	_drag(26, center + Vector2(90.0, 0.0), Vector2(90.0, 0.0))
+	game._update_display(0.0)
+	_expect(_relative_camera(game).is_equal_approx(restored), "Opening an overlay cancels a held orbit pointer")
+	_tap(orbit)
+	game._update_display(TRANSITION)
+	_expect(game._camera_mode == Camera.Mode.COCKPIT and hud._steer.visible and not game._view._ship.visible,
+		"Orbit Exit restores the previous cockpit and its manual controls")
+	_tap(orbit)
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	game._update_display(TRANSITION)
+	_expect(game._camera_mode == Camera.Mode.COCKPIT and not hud._orbit_control,
+		"Android Back exits orbit into the same previous view")
+	_press_camera_shortcut()
+	game._update_display(TRANSITION)
 
 
 func _test_unfitted_camera(game: Node) -> void:
@@ -275,11 +361,40 @@ func _aim(flight: Flight, toward: Vector3) -> void:
 
 func _tap(button: Button) -> void:
 	for pressed in [true, false]:
-		var event := InputEventScreenTouch.new()
-		event.index = 8
-		event.position = button.get_global_rect().get_center()
-		event.pressed = pressed
-		_viewport.push_input(event, true)
+		_touch(8, button.get_global_rect().get_center(), pressed)
+
+
+func _touch(index: int, position: Vector2, pressed: bool, canceled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = position
+	event.pressed = pressed
+	event.canceled = canceled
+	_viewport.push_input(event, true)
+
+
+func _drag(index: int, position: Vector2, relative: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = position
+	event.relative = relative
+	_viewport.push_input(event, true)
+
+
+func _mouse_press(position: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = position
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	_viewport.push_input(event, true)
+
+
+func _mouse_drag(position: Vector2, relative: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = position
+	event.relative = relative
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	_viewport.push_input(event, true)
 
 
 func _press_camera_shortcut() -> void:

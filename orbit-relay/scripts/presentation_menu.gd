@@ -20,6 +20,7 @@ const ROW_TITLES := {
 	"invert_yaw": "Горизонтальная ось",
 	"invert_pitch": "Вертикальная ось",
 	"language": "Язык кабины и связи",
+	"hud_mode": "Полётный экран",
 }
 const ROW_HINTS := {
 	"quality": [
@@ -48,6 +49,7 @@ const ROW_HINTS := {
 	"invert_yaw": ["Вправо — поворот вправо", "Вправо — поворот влево"],
 	"invert_pitch": ["Вверх — нос поднимается", "Вверх — нос опускается"],
 	"language": ["Названия ракурсов, сканер и канал связи", "Camera, scanner and link controls in English"],
+	"hud_mode": ["Все приборы и команды в полёте", "В полёте видны основные команды. Остальное в меню."],
 }
 
 var _settings: RefCounted
@@ -88,7 +90,7 @@ func build() -> void:
 	content.add_child(header)
 	_label(header, "Настройки", 31, TEXT).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var group := ButtonGroup.new()
-	for caption: String in ["Экран и управление", "Звук"]:
+	for caption: String in ["Экран", "Звук", "Интерфейс"]:
 		var tab := _button(header, caption)
 		tab.toggle_mode = true
 		tab.button_group = group
@@ -109,7 +111,12 @@ func build() -> void:
 		content.add_child(grid)
 		_pages.append(grid)
 	for field: String in Settings.OPTIONS:
-		_add_choices(_pages[1 if field in Settings.AUDIO_FIELDS else 0], field)
+		var page := 0
+		if field in Settings.AUDIO_FIELDS:
+			page = 1
+		elif field in ["hud_mode", "language"]:
+			page = 2
+		_add_choices(_pages[page], field)
 	_select_page(0)
 	get_viewport().size_changed.connect(_update_insets)
 	_update_insets()

@@ -9,6 +9,8 @@ const LEGACY_FIELDS := ["quality", "sensitivity", "layout"]
 const PRE_INVERSION_FIELDS := ["quality", "sensitivity", "layout", FlightAudio.VOLUME_KEY]
 const PRE_AUDIO_MIX_FIELDS := ["quality", "sensitivity", "layout", FlightAudio.VOLUME_KEY, "invert_yaw", "invert_pitch"]
 const AXIS_CHOICES := ["Обычная", "Инверсия"]
+const DETAILED_HUD := 0
+const COMPACT_HUD := 1
 const OPTIONS := {
 	"quality": ["Экономичный", "Сбалансированный", "Детальный"],
 	"sensitivity": ["Точно", "Обычно", "Быстро"],
@@ -20,6 +22,7 @@ const OPTIONS := {
 	Music.VOLUME_KEY: FlightAudio.LEVEL_LABELS,
 	Music.MODE_KEY: Music.MODE_LABELS,
 	"language": ["Русский", "English"],
+	"hud_mode": ["Подробный", "Компактный"],
 }
 const AUDIO_FIELDS := [FlightAudio.VOLUME_KEY, FlightAudio.EFFECT_VOLUME_KEY, Music.VOLUME_KEY, Music.MODE_KEY]
 
@@ -33,6 +36,11 @@ var effects_volume := FlightAudio.DEFAULT_LEVEL
 var music_volume := Music.DEFAULT_LEVEL
 var music_mode := Music.CONTEXTUAL
 var language := 0
+var hud_mode := _default_hud_mode()
+
+
+static func _default_hud_mode() -> int:
+	return COMPACT_HUD if OS.has_feature("mobile") else DETAILED_HUD
 
 
 func snapshot() -> Dictionary:
@@ -43,6 +51,7 @@ func snapshot() -> Dictionary:
 		FlightAudio.EFFECT_VOLUME_KEY: effects_volume,
 		Music.VOLUME_KEY: music_volume, Music.MODE_KEY: music_mode,
 		"language": language,
+		"hud_mode": hud_mode,
 	}
 
 
@@ -59,6 +68,7 @@ func restore(value: Variant) -> bool:
 	music_volume = int(value.get(Music.VOLUME_KEY, Music.DEFAULT_LEVEL))
 	music_mode = int(value.get(Music.MODE_KEY, Music.CONTEXTUAL))
 	language = int(value.get("language", 0))
+	hud_mode = int(value.get("hud_mode", _default_hud_mode()))
 	return true
 
 
@@ -72,8 +82,11 @@ static func _valid_snapshot(value: Variant) -> bool:
 		fields = PRE_INVERSION_FIELDS
 	elif value.size() == PRE_AUDIO_MIX_FIELDS.size():
 		fields = PRE_AUDIO_MIX_FIELDS
-	elif value.size() == OPTIONS.size() - 1:
+	elif value.size() == OPTIONS.size() - 2:
 		fields.erase("language")
+		fields.erase("hud_mode")
+	elif value.size() == OPTIONS.size() - 1:
+		fields.erase("hud_mode")
 	if value.size() != fields.size():
 		return false
 	for field: String in fields:
