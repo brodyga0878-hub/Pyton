@@ -1,0 +1,171 @@
+{
+  "name": "Elite",
+  "version": "0.117.0",
+  "status": "release_candidate",
+  "source_commit": "3d44927564e30a75f33bed6c5ec0e08cc08acf91",
+  "source_archive_files": 240,
+  "content": {
+    "save_schema": 61,
+    "previous_save_schema": 60,
+    "asteroid_flybys": {
+      "first_site_id": 1734529724,
+      "site_id_limit_exclusive": 1758198005,
+      "populated_streamed_systems": 81,
+      "recurrence_game_seconds": 10800,
+      "observation_window_game_seconds": 3200,
+      "model": "Analytic stellar hyperbola",
+      "initial_scan_range_game_metres": 7800,
+      "retained_tracking_range_game_metres": 1200,
+      "tested_trajectory_samples": 324,
+      "interaction": [
+        "approach",
+        "surface_landing",
+        "shipboard_drill",
+        "mining_laser",
+        "fragment_pickup",
+        "departure"
+      ]
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 81,
+      "partial": 18,
+      "absent": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 142,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.116.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 93,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 69871,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 218,
+      "assertions": 19113,
+      "suites": {
+        "sector": 405,
+        "sector_voyage": 81,
+        "expanded_galaxy": 6732,
+        "orbital_mining": 37,
+        "cargo_console": 27,
+        "cartography": 56,
+        "orbits": 561,
+        "docking": 196,
+        "surface": 10757,
+        "save_phases": 72,
+        "time_warp": 19,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "flyby_laser_and_collection_checks": 10,
+      "fresh_voyage": {
+        "route": [
+          "Гелион",
+          "Пост Вэрирас DD290",
+          "Пролётный астероид 32-000001"
+        ],
+        "distance_light_years": 6.5,
+        "wait_in_dock_until": "2478-01-02 01:14:42",
+        "landing_hull_percent": 100
+      },
+      "runtime_upgrade": {
+        "from_version": "0.116.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "checks": [
+          "radio-discovery-and-paid-jump",
+          "schema60-airborne-boundary-fixture",
+          "same-system-acquisition-and-render",
+          "map-touch-trajectory-and-countdown",
+          "temporary-dossier",
+          "intact-autopilot-landing",
+          "touch-drill-deploy-and-recall",
+          "cold-reload-and-touch-takeoff",
+          "receding-map-card",
+          "same-system-despawn-renderer-and-map-cleanup"
+        ],
+        "extraction": {
+          "away_with": 12,
+          "before_reserve": 36,
+          "good": "ice",
+          "remaining_reserve": 24
+        },
+        "files": [
+          "flyby-system-map.png",
+          "flyby-approach.png",
+          "flyby-surface.png"
+        ],
+        "flyby": 1734529755,
+        "flyby_name": "Пролётный астероид 32-000001",
+        "hull_after_landing": 100.0,
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "resolution": [
+          1544,
+          720
+        ],
+        "system": 906895,
+        "system_name": "Вэрирас DD290",
+        "version": "0.117.0",
+        "apk_sha256": "bc7098728a219348b8db130e1fa41f7d59467d4b55bd2037f3cbe6110cd1a4ec",
+        "assets_verified": 218,
+        "file_hashes": {
+          "flyby-system-map.png": "9219e2fa17910aa0a5164daab36e07ba121f403d89fa512e3bc085bbc98f7f30",
+          "flyby-approach.png": "196d8e70667aefe4b6e4ed850c52bd71c50c3660f32879fd64d4335b2811853b",
+          "flyby-surface.png": "122a8868d542b1eb26f542e818c0625c1880188133a9855daef04ddc89496822"
+        },
+        "engine": "Godot 4.6.3 OpenGL Compatibility",
+        "tested_on_device": false,
+        "fixture": {
+          "schema": 60,
+          "starting_epoch_seconds": 4207.94159112051,
+          "starting_pose": "velocity-matched before acquisition window"
+        }
+      }
+    }
+  },
+  "files": {
+    "Elite-0.117.0-arm64.apk": {
+      "bytes": 36971375,
+      "sha256": "bc7098728a219348b8db130e1fa41f7d59467d4b55bd2037f3cbe6110cd1a4ec"
+    },
+    "Elite-0.117.0-source.zip": {
+      "bytes": 14648531,
+      "sha256": "d92a11d0c18551c8a94f8ff0e9d14bb17a595ee3499ec517966e83c1b0e87788"
+    },
+    "flyby-approach.png": {
+      "bytes": 178312,
+      "sha256": "196d8e70667aefe4b6e4ed850c52bd71c50c3660f32879fd64d4335b2811853b"
+    },
+    "flyby-surface.png": {
+      "bytes": 614445,
+      "sha256": "122a8868d542b1eb26f542e818c0625c1880188133a9855daef04ddc89496822"
+    },
+    "flyby-system-map.png": {
+      "bytes": 117230,
+      "sha256": "9219e2fa17910aa0a5164daab36e07ba121f403d89fa512e3bc085bbc98f7f30"
+    }
+  }
+}
