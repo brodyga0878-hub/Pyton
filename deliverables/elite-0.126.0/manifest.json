@@ -1,0 +1,223 @@
+{
+  "name": "Elite",
+  "version": "0.126.0",
+  "status": "release_candidate",
+  "source_commit": "afd88be1bc49d65ea42eee7229140fff7a2bcfcc",
+  "source_archive_files": 242,
+  "content": {
+    "save_schema": 70,
+    "previous_save_schema": 69,
+    "player_courier": {
+      "id": "iney_research_exchange",
+      "name": "Сверка приборов",
+      "stops": [
+        {
+          "name": "Иней",
+          "id": 1764889915
+        },
+        {
+          "name": "Тихий порт",
+          "id": 1
+        },
+        {
+          "name": "Иней",
+          "id": 1764889915
+        }
+      ],
+      "cargo": "Калибровочный модуль",
+      "reward_credits": 1100,
+      "deadline_game_seconds": 720,
+      "features": [
+        "available after commissioning",
+        "intermediate check-in before final payment",
+        "shared deadline and original issuer across save and load",
+        "expiry without payment"
+      ]
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 83,
+      "partial": 16,
+      "absent": 3,
+      "criteria": "comparable playable cycles and separately identified DOS compatibility gaps",
+      "reassessed_working_rows": [
+        "W02",
+        "LND-03"
+      ]
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 151,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.125.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 95,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 77595,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 222,
+      "assertions": 15972,
+      "suites": {
+        "reconnaissance": 101,
+        "economy": 191,
+        "npc_freight": 194,
+        "docking": 196,
+        "sector_voyage": 128,
+        "expanded_galaxy": 14109,
+        "report": 91,
+        "android_report_share": 79,
+        "save_phases": 72,
+        "voyage_upgrade": 29,
+        "presentation": 225,
+        "sector": 405,
+        "fuel_modules": 37,
+        "flight_camera": 51,
+        "hyperspace": 64
+      },
+      "runtime_upgrade": {
+        "from_version": "0.125.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "courier_touch_1280x720": 9,
+      "visual_capture": {
+        "apk_sha256": "fdd57b27438fb3620091a10e84730080da4d80da800777b3953e5620e30718e3",
+        "checks": 15,
+        "engine": "4.6.3-stable (official)",
+        "failures": [],
+        "file_hashes": {
+          "iney-two-stop-courier-board.png": "5f1820b500756132f44e5a1e80c2e28ce24503c419c047e390eb56c99a5d9390"
+        },
+        "files": [
+          "iney-two-stop-courier-board.png"
+        ],
+        "frames": [
+          {
+            "composited": false,
+            "credits": 1014,
+            "deadline_text": "Общий срок рейса · 720 с",
+            "docked": 1764889915,
+            "epoch": 480.766666666602,
+            "file": "iney-two-stop-courier-board.png",
+            "offer": {
+              "access_hint": "",
+              "allowed": true,
+              "cargo": "Калибровочный модуль",
+              "duration": 720,
+              "id": "iney_research_exchange",
+              "origin": 1764889915,
+              "reward": 1100,
+              "stops": [
+                1,
+                1764889915
+              ],
+              "title": "Сверка приборов"
+            },
+            "player_cargo": {
+              "alloys": 0,
+              "biosamples": 0,
+              "ceramics": 0,
+              "circuits": 0,
+              "computers": 0,
+              "coolant": 0,
+              "crystal": 0,
+              "cultures": 0,
+              "ecology": 0,
+              "fertilizer": 0,
+              "filters": 0,
+              "grain": 0,
+              "hydrogen": 0,
+              "ice": 0,
+              "instruments": 0,
+              "luxuries": 0,
+              "machinery": 0,
+              "medical": 0,
+              "optics": 0,
+              "ore": 1,
+              "polymers": 0,
+              "power_cells": 0,
+              "protein": 0,
+              "rations": 0,
+              "reactor_fuel": 0,
+              "reactor_waste": 0,
+              "robotics": 0,
+              "scrap": 0,
+              "sludge": 0,
+              "spices": 0,
+              "sterile_kits": 0,
+              "textiles": 0,
+              "weapon_parts": 0
+            },
+            "resolution": [
+              1600,
+              720
+            ],
+            "reward_text": "Оплата 1100 кр.",
+            "route_names": [
+              "Вэрирас E0A26 · Иней",
+              "Гелион · Тихий порт",
+              "Вэрирас E0A26 · Иней"
+            ],
+            "title": "Сверка приборов"
+          }
+        ],
+        "harness_sha256": "c9661dd502d89043b17ccc454416488f262c98f99f622dbdc8d0209534aaf285",
+        "input_checkpoint": "/tmp/elite-0126/input-actual-commissioned-0124.json",
+        "input_checkpoint_sha256": "ebc0b194e9269a37a350ad6414f23a965b7ddaca14f0f392921273aa1c0650be",
+        "input_source_apk_sha256": "9a62c1d01ac484bbb21b655abf5af9e69526de22a356cd6a60e8cca4f750d941",
+        "renderer": "gl_compatibility",
+        "resolution": [
+          1600,
+          720
+        ],
+        "save_schema": 70,
+        "scope": "Elite: genuine courier-board screenshot using unmodified runtime resources extracted from the final signed APK. Legally restore the byte-identical actual0.124 commissioned/traded Иней checkpoint. Actual screen-touch navigation opens Exchange→Couriers; no mission acceptance, world-time progression or money/cargo/route/evidence mutation. This verifies the displayed offer, not route completion or payment. Desktop Godot Compatibility GL, not a physical Android/FPS benchmark. No compositing.",
+        "tested_on_device": false,
+        "version": "0.126.0",
+        "assets_verified": 224,
+        "all_asset_bytes_equal": true,
+        "pack_sha256": "d286c368489238b36824d304c7e99cacf15d6b5d6579dde3d01c8cd2f1b6880b",
+        "file_paths": {
+          "iney-two-stop-courier-board.png": "/tmp/elite-0126/gl/iney-two-stop-courier-board.png"
+        },
+        "graphics_device": "Mesa llvmpipe LLVM19.1.7, OpenGL4.5 Compatibility",
+        "raw_capture_proof": "/tmp/elite-0126/gl/proof.json",
+        "raw_capture_proof_sha256": "affe62e944bb20078b9f1bb8ecb511f8a22dc54f6094c4b06944a4ffddec5e5c",
+        "assessment_limit": "This single-frame GL proof checks actual offer presentation and genuine prior-save migration only. It does not assert that the courier was accepted, completed or paid in this capture."
+      }
+    }
+  },
+  "files": {
+    "Elite-0.126.0-arm64.apk": {
+      "bytes": 37020869,
+      "sha256": "fdd57b27438fb3620091a10e84730080da4d80da800777b3953e5620e30718e3"
+    },
+    "Elite-0.126.0-source.zip": {
+      "bytes": 14700645,
+      "sha256": "f9d5f07bb1fe892bddd25c04a11bfc3cc116dd66e54d5d4c5f9c5f42d04a0e77"
+    },
+    "iney-two-stop-courier-board.png": {
+      "bytes": 71254,
+      "sha256": "5f1820b500756132f44e5a1e80c2e28ce24503c419c047e390eb56c99a5d9390"
+    }
+  }
+}
