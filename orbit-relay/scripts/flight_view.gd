@@ -346,7 +346,7 @@ func _load_sector(id: int) -> void:
 		for site_id: int in Catalog.gas_giants_for(id):
 			_gas_giant_views[site_id] = _build_gas_giant(false, false, site_id)
 		_set_backdrop(_gas_giant_views.get(_gas_giant_id, {}))
-	elif not Catalog.is_astronomical_system(id) and (_companion_id < 0 or _gas_giant_id >= 0):
+	elif _gas_giant_id >= 0 or (id < Catalog.SYSTEM_COUNT and _companion_id < 0):
 		var giant := _build_gas_giant(cool, fringe, _gas_giant_id)
 		_set_backdrop(giant)
 		if _gas_giant_id >= 0:

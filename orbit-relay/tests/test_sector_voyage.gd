@@ -142,6 +142,8 @@ func _visit_streamed_moon(flight: Flight) -> Flight:
 	game._hud.set_input_enabled(true)
 	game.flight = flight
 	game._update_display(0.0)
+	_expect(game._view._surface_views.has(moon) and game._view._backdrop_planet == null,
+		"The streamed system renders the actual moon without an uncatalogued planet")
 	var departed := await _land_mine_and_depart(game, moon, parent)
 	viewport.queue_free()
 	await process_frame
