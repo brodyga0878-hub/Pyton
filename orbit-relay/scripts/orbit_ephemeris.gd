@@ -5,6 +5,7 @@ extends RefCounted
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Ground = preload("res://scripts/ground_port.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
+const AsteroidFlyby := preload("res://scripts/asteroid_flyby.gd")
 const GRAVITY_PARAMETERS := [8500.0, 8000.0, 7600.0, 8100.0, 7400.0]
 const BODY_DENSITIES := {"planet": 0.00022, "moon": 0.00010, "gas": 0.000024}
 const ORBIT_SEGMENTS := 96
@@ -42,6 +43,7 @@ const ELEMENTS := {
 
 class Track:
 	var parent := -1
+	var flyby: AsteroidFlyby.Trajectory
 	var astronomical := false
 	var semimajor := 0.0
 	var epoch: Vector3
@@ -69,6 +71,10 @@ static func sample(site_id: int, seconds: float) -> Dictionary:
 		var offset := Ground.anchor_offset(site_id, seconds)
 		return {"position": surface.position + offset, "velocity": surface.velocity + Terrain.spin_velocity(host, offset)}
 	var track := _track_for(site_id)
+	if track.flyby != null:
+		var state := track.flyby.sample(seconds)
+		var host := sample(track.parent, seconds)
+		return {"position": state.position + host.position, "velocity": state.velocity + host.velocity}
 	if track.period <= 0.0:
 		return {"position": track.epoch, "velocity": Vector3.ZERO}
 	if track.astronomical:
@@ -110,8 +116,11 @@ static func orbit_points(site_id: int, epoch := 0.0) -> PackedVector3Array:
 	if not Catalog.is_site_id(site_id):
 		return PackedVector3Array()
 	var track := _track_for(site_id)
-	if track.period > 0.0 and track.points.is_empty():
-		_build_points(track)
+	if track.points.is_empty():
+		if track.flyby != null:
+			_build_flyby_points(track)
+		elif track.period > 0.0:
+			_build_points(track)
 	if track.parent < 0:
 		return track.points
 	var center: Vector3 = sample(track.parent, epoch).position
@@ -132,6 +141,9 @@ static func extrema(site_id: int) -> Vector2:
 	if not Catalog.is_site_id(site_id) or Ground.is_port(site_id):
 		return Vector2.ZERO
 	var track := _track_for(site_id)
+	if track.flyby != null:
+		# Unbound trajectories have a closest distance and no apoapsis.
+		return Vector2(track.flyby.periapsis, 0.0)
 	if track.period <= 0.0:
 		return Vector2.ZERO
 	if track.astronomical:
@@ -176,6 +188,10 @@ static func _build_track(site_id: int) -> Track:
 		return _build_binary_track(site, system)
 	var track := Track.new()
 	track.epoch = site.center
+	if Catalog.is_flyby(site_id):
+		track.parent = int(site.orbit_parent)
+		track.flyby = AsteroidFlyby.Trajectory.new(site.flyby, body_gravity_parameter(track.parent))
+		return track
 	var elements: Vector3 = ELEMENTS.get(site_id, site.get("orbital_elements", Vector3.ZERO))
 	if elements == Vector3.ZERO:
 		return track
@@ -380,6 +396,13 @@ static func _build_points(track: Track) -> void:
 		var angle := track.eccentric_at_epoch + TAU * float(segment) / ORBIT_SEGMENTS
 		track.points.append(_position(track, sin(angle), cos(angle)))
 	track.points.append(track.epoch)
+
+
+static func _build_flyby_points(track: Track) -> void:
+	var half_window := AsteroidFlyby.VISIBILITY_HALF_WINDOW
+	for index in range(ORBIT_SEGMENTS + 1):
+		var offset := lerpf(-half_window, half_window, float(index) / ORBIT_SEGMENTS)
+		track.points.append(track.flyby.sample(track.flyby.periapsis_epoch + offset).position)
 
 
 static func _position(track: Track, sine: float, cosine: float) -> Vector3:

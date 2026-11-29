@@ -53,7 +53,9 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 60
+const SAVE_SCHEMA := 61
+const FLYBY_SCAN_RANGE := 7800.0
+const FLYBY_TRACK_RANGE := 1200.0
 const INTERRUPTED_LABELS := {
 	"autopilot": "автопилот", "rig_approach": "заход к буру", "orbit_maneuver": "орбитальный манёвр",
 	"rendezvous": "автоматическое сближение", "patrol_course": "наведение дозора",
@@ -179,6 +181,7 @@ var dock_access := DockAccess.new()
 var _departure_requested := false
 var _departure_seconds := -1.0
 var landed_site := -1
+var _flyby_site := -1
 var landing_direction := Vector3.ZERO
 var landed: bool:
 	get:
@@ -573,9 +576,64 @@ func scan_galaxy() -> bool:
 
 func local_targets() -> Array:
 	var targets := Catalog.targets_for(system_id)
-	if system_id < Catalog.CORE_SYSTEM_COUNT or expedition.commissioned(system_id):
-		return targets
-	return targets.filter(func(id: int) -> bool: return not Catalog.is_port(id) or station_operational(id))
+	if system_id >= Catalog.CORE_SYSTEM_COUNT and not expedition.commissioned(system_id):
+		targets = targets.filter(func(id: int) -> bool: return not Catalog.is_port(id) or station_operational(id))
+	if _flyby_site >= 0:
+		return targets + [_flyby_site]
+	return targets
+
+
+func local_flyby() -> int:
+	return _flyby_site
+
+
+func flyby_status(id: int) -> Dictionary:
+	if id < 0 or id != _flyby_site:
+		return {}
+	var remaining := maxf(0.0, Catalog.flyby_close_time(id) - orbit_time)
+	return {"remaining": remaining, "receding": remaining == 0.0}
+
+
+func _flyby_in_range(id: int, at: Vector3, epoch: float, distance: float) -> bool:
+	var center: Vector3 = _orbital_state(id).position if epoch == orbit_time else Orbit.sample(id, epoch).position
+	return at.distance_squared_to(center) <= distance * distance
+
+
+func _encounter_site(sector: int, epoch: float, at: Vector3, tracked: int, landing: int) -> int:
+	if Catalog.is_flyby(tracked) and Catalog.system_of_site(tracked) == sector and epoch >= Catalog.flyby_open_time(tracked):
+		if tracked == landing or _flyby_in_range(tracked, at, epoch, FLYBY_TRACK_RANGE):
+			return tracked
+	var scheduled := Catalog.flyby_for(sector, epoch)
+	if scheduled >= 0 and Catalog.flyby_open(scheduled, epoch) and _flyby_in_range(scheduled, at, epoch, FLYBY_SCAN_RANGE):
+		return scheduled
+	return -1
+
+
+func _refresh_flyby(notify := true) -> void:
+	var previous := _flyby_site
+	_flyby_site = _encounter_site(system_id, orbit_time, position, previous, landed_site)
+	if previous == _flyby_site:
+		return
+	if previous >= 0:
+		orbital_mining.discard_fragment(previous)
+		if planned_target == previous:
+			planned_target = -1
+		if target == previous:
+			if autopilot or rendezvous_active or orbit_maneuver:
+				set_autopilot(false)
+				throttle = 0.0
+			target = Catalog.star_for(system_id)
+		elif (rendezvous_active and _rendezvous_site == previous) or orbit_maneuver_focus == previous:
+			set_autopilot(false)
+			throttle = 0.0
+		if frame.choice == previous or frame.auto_site == previous:
+			frame.reset_on_arrival()
+			_release_speed_hold(false)
+	if notify:
+		if _flyby_site >= 0:
+			_announce("flyby_detected", "Обнаружен пролётный астероид «%s»." % target_name(_flyby_site))
+		else:
+			_announce("flyby_departed", "Пролётный астероид вышел из зоны слежения.")
 
 
 func local_ports() -> Array:
@@ -1144,6 +1202,8 @@ func change_target() -> void:
 
 func select_target(index: int) -> bool:
 	if jump_seconds_left > 0.0 or Catalog.system_of_site(index) != system_id or index == docked or index == landed_site or not _site_available(index, expedition):
+		return false
+	if Catalog.is_flyby(index) and index != _flyby_site:
 		return false
 	_tracked_operation = ""
 	_cargo_pods.tracked = -1
@@ -1751,7 +1811,7 @@ func remote_rig_status() -> Dictionary:
 		"remaining": maxf(0.0, remote_rig.next_epoch - orbit_time), "reserve": mining.reserve_at(site),
 		"point": point, "direction": remote_rig.direction, "name": target_name(site),
 		"resource": Catalog.resource_name(good), "distance": distance, "near": near,
-		"can_deploy": not active and landed and not _rig_fleet.active_at(landed_site)
+		"can_deploy": not active and landed and not Catalog.is_flyby(landed_site) and not _rig_fleet.active_at(landed_site)
 			and mining.phase == MiningRig.STOWED and mining.reserve_at(landed_site) > 0,
 		"can_unload": near and remote_rig.stored > 0 and mining.free_capacity() > 0,
 		"can_retrieve": near and remote_rig.stored == 0,
@@ -1841,7 +1901,7 @@ func processor_status() -> Dictionary:
 		"installed": _processor.installed, "active": active, "site": site, "system": region,
 		"same_system": same_system, "near": near, "working": _processor.due >= 0,
 		"point": point, "name": target_name(site), "remaining": _processor.remaining(orbit_time), "ready": _processor.ready,
-		"can_deploy": landed and not active and can_feed, "can_feed": near and can_feed,
+		"can_deploy": landed and not Catalog.is_flyby(landed_site) and not active and can_feed, "can_feed": near and can_feed,
 		"can_unload": near and _processor.ready > 0 and mining.free_capacity() > 0 and mining.phase == MiningRig.STOWED,
 		"can_retrieve": near and _processor.ready == 0 and _processor.due < 0,
 		"can_route": active and not landed and jump_seconds_left <= 0.0 and not _departure_requested,
@@ -3257,6 +3317,7 @@ func _finish_rescue() -> void:
 	target = port
 	frame.reset_on_arrival()
 	_dock()
+	_refresh_flyby(false)
 	_announce("rescue_complete", "Капсула доставлена в «%s». Выдан дежурный корабль. Сбор %d кр." % [target_name(port), fee])
 
 
@@ -4955,6 +5016,7 @@ func _finish_jump_arrival(mass: float, requested: int) -> void:
 		target = contract_destination
 	position = target_gate(arrival) + Vector3.BACK * ARRIVAL_OFFSET
 	velocity = Vector3.ZERO
+	_refresh_flyby(false)
 	yaw = 0.0
 	pitch = 0.0
 	roll = 0.0
@@ -5246,6 +5308,8 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 	if in_hyperspace:
 		_advance_mission_deadlines()
 		_apply_convoy_result(convoy_order.step(self, remainder))
+	else:
+		_refresh_flyby()
 
 
 func _step(delta: float, steer: Vector2, bank: float, boost_requested: bool, brake: bool, manual_input: bool, translation: Vector3) -> void:
@@ -5597,6 +5661,8 @@ func _obstacle_at(point: Vector3, sector_id := -1, epoch := -1.0, progress: RefC
 	for index: int in Catalog.targets_for(system_id if sector_id < 0 else sector_id):
 		if _site_available(index, history, atlas) and _inside_hull(point, index, epoch):
 			return index
+	if sector_id < 0 and _flyby_site >= 0 and _inside_hull(point, _flyby_site, epoch):
+		return _flyby_site
 	return -1
 
 
@@ -6058,6 +6124,7 @@ static func _interruption_names(interrupted: Array[String]) -> String:
 
 
 func snapshot() -> Dictionary:
+	_refresh_flyby(false)
 	var facing := _flight_orientation()
 	frame.reference_site(self)
 	var interrupted := _interruptions_at_save()
@@ -6083,7 +6150,7 @@ func snapshot() -> Dictionary:
 		"contract_issuer": _contract_issuer,
 		"contract_destination": contract_destination,
 		"contract_route_id": contract_route_id, "contract_leg": contract_leg,
-		"landed_site": landed_site, "planned_target": planned_target, "mining": mining.snapshot(),
+		"landed_site": landed_site, "planned_target": planned_target, "flyby_site": _flyby_site, "mining": mining.snapshot(),
 		"landing_direction": [landing_direction.x, landing_direction.y, landing_direction.z],
 		"gear_extension": gear_extension, "gear_deployed": gear_deployed,
 		"ship": ship.snapshot(), "ship_hangar": _ship_hangar.snapshot(), "military_drive": ship.military_snapshot(),
@@ -6124,6 +6191,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_flyby := schema < 61
 	var pre_streamed_ports := schema < 60
 	var pre_streamed_companions := schema < 59
 	var pre_streamed_moons := schema < 58
@@ -6275,6 +6343,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_STREAMED_COMPANION_SITE
 		elif pre_streamed_ports:
 			site_limit = Catalog.FIRST_STREAMED_PORT_SITE
+		elif pre_flyby:
+			site_limit = Catalog.FIRST_FLYBY_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -6313,6 +6383,22 @@ func restore(state: Dictionary) -> bool:
 	var known := _known_systems(restored_expedition, restored_cartography)
 	if restored_system not in known or (restored_jump >= 0 and restored_jump not in known):
 		return false
+	if not pre_flyby and not _integer(state.get("flyby_site"), -1, site_limit - 1):
+		return false
+	var saved_flyby := -1 if pre_flyby else int(state.flyby_site)
+	var saved_landing := -1
+	if not pre_flyby:
+		if not _integer(state.get("landed_site"), -1, site_limit - 1):
+			return false
+		saved_landing = int(state.landed_site)
+		if Catalog.is_flyby(saved_landing) and saved_landing != saved_flyby:
+			return false
+	var saved_position := Vector3(state.position[0], state.position[1], state.position[2])
+	var restored_flyby := _encounter_site(restored_system, restored_epoch, saved_position, saved_flyby, saved_landing)
+	if saved_flyby >= 0 and saved_flyby != restored_flyby:
+		return false
+	if Catalog.is_flyby(int(state.target)) and int(state.target) != restored_flyby:
+		return false
 	var available_port := func(id: int) -> bool:
 		return id < site_limit and Catalog.is_port(id) and _site_available(id, restored_expedition, restored_cartography)
 	if not pre_passengers:
@@ -6336,6 +6422,8 @@ func restore(state: Dictionary) -> bool:
 	if not pre_frames:
 		var frame_sites := Catalog.targets_for(restored_system).filter(
 			func(id: int) -> bool: return id < site_limit and _site_available(id, restored_expedition, restored_cartography))
+		if not pre_flyby and restored_flyby >= 0:
+			frame_sites.append(restored_flyby)
 		if not restored_frame.restore(state.get("frame"), frame_sites):
 			return false
 	if not _site_available(int(state.target), restored_expedition, restored_cartography):
@@ -6400,7 +6488,7 @@ func restore(state: Dictionary) -> bool:
 	var restored_periodicals := Periodicals.new()
 	if schema >= 51 and not restored_periodicals.restore(state.get("periodicals"), restored_epoch):
 		return false
-	var restored_position := Vector3(state.position[0], state.position[1], state.position[2])
+	var restored_position := saved_position
 	var restored_velocity := Vector3(state.velocity[0], state.velocity[1], state.velocity[2])
 	var restored_dock := int(state.docked)
 	var restored_port_account := PortAccount.new()
@@ -6540,15 +6628,20 @@ func restore(state: Dictionary) -> bool:
 		if restored_mining.site_id >= site_limit or (restored_mining.site_id >= Catalog.DESTINATION_COUNT
 				and not _site_available(restored_mining.site_id, restored_expedition, restored_cartography)):
 			return false
+		if Catalog.is_flyby(restored_mining.site_id) and restored_epoch < Catalog.flyby_open_time(restored_mining.site_id):
+			return false
 		for address: String in state.mining.get("sector_reserves", {}):
 			var site := int(address)
 			if site >= site_limit or not _site_available(site, restored_expedition, restored_cartography):
+				return false
+			if Catalog.is_flyby(site) and restored_epoch < Catalog.flyby_open_time(site):
 				return false
 	var restored_processor := SurfaceProcessor.new()
 	if schema >= 51:
 		if not restored_processor.restore(state.get("surface_processor"), restored_epoch, site_limit):
 			return false
-		if restored_processor.active() and not _site_available(restored_processor.site, restored_expedition, restored_cartography):
+		if restored_processor.active() and (Catalog.is_flyby(restored_processor.site)
+				or not _site_available(restored_processor.site, restored_expedition, restored_cartography)):
 			return false
 	var restored_remote_rig := UnattendedMining.new()
 	if not pre_remote_rig:
@@ -6556,12 +6649,12 @@ func restore(state: Dictionary) -> bool:
 			return false
 		if restored_remote_rig.active():
 			var rig_site := restored_remote_rig.site_id
-			if rig_site >= site_limit or not _site_available(rig_site, restored_expedition, restored_cartography):
+			if rig_site >= site_limit or Catalog.is_flyby(rig_site) or not _site_available(rig_site, restored_expedition, restored_cartography):
 				return false
 	var restored_rig_fleet := RigFleet.new()
 	var rig_fleet_data: Variant = state.get("rig_fleet") if schema >= 51 else {"selected": 0, "extra": []}
 	if not restored_rig_fleet.restore(rig_fleet_data, restored_remote_rig, restored_epoch, restored_mining,
-		func(site: int) -> bool: return site < site_limit and _site_available(site, restored_expedition, restored_cartography)):
+		func(site: int) -> bool: return site < site_limit and not Catalog.is_flyby(site) and _site_available(site, restored_expedition, restored_cartography)):
 		return false
 	var restored_orbital_mining := OrbitalMining.new()
 	if not pre_orbital_mining:
@@ -6569,7 +6662,9 @@ func restore(state: Dictionary) -> bool:
 				RigFleet.stored_by_site(restored_rig_fleet.units)):
 			return false
 		for site: int in restored_orbital_mining.fragment_sites():
-			if not restored_ship.mining_laser or not _site_available(site, restored_expedition, restored_cartography):
+			if site >= site_limit or not restored_ship.mining_laser or not _site_available(site, restored_expedition, restored_cartography):
+				return false
+			if Catalog.is_flyby(site) and site != restored_flyby:
 				return false
 	if schema == 2:
 		if not state.get("landed") is bool:
@@ -6581,6 +6676,8 @@ func restore(state: Dictionary) -> bool:
 			return false
 		restored_landing = int(state.landed_site)
 		restored_plan = int(state.planned_target)
+		if Catalog.is_flyby(restored_plan) and restored_plan != restored_flyby:
+			return false
 	var restored_direction := Vector3.ZERO
 	if not pre_surface:
 		if not state.get("landing_direction") is Array or state.landing_direction.size() != 3:
@@ -6834,8 +6931,15 @@ func restore(state: Dictionary) -> bool:
 			var gate: Vector3 = Orbit.sample(overlap, restored_epoch).position
 			restored_position = gate + Vector3.BACK * float(Catalog.site(overlap).gate_offset)
 			restored_velocity = Vector3.ZERO
+	var restored_in_flight := restored_dock < 0 and restored_landing < 0
+	if restored_in_flight and restored_flyby >= 0 and _inside_hull(restored_position, restored_flyby, restored_epoch):
+		if not pre_flyby:
+			return false
+		var flyby_center: Vector3 = Orbit.sample(restored_flyby, restored_epoch).position
+		restored_position = flyby_center + Vector3.BACK * float(Catalog.site(restored_flyby).gate_offset)
+		restored_velocity = Vector3.ZERO
 	var velocity_limit := MAX_SAVED_SPEED if schema >= 6 else MAX_SPEED * 1.56
-	if restored_velocity.length() > velocity_limit or (restored_dock < 0 and restored_landing < 0 and _blocked(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)):
+	if restored_velocity.length() > velocity_limit or (restored_in_flight and _blocked(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)):
 		return false
 	set_autopilot(false)
 	position = restored_position
@@ -6857,6 +6961,7 @@ func restore(state: Dictionary) -> bool:
 	_departure_requested = restored_departure
 	_departure_seconds = restored_departure_seconds
 	landed_site = restored_landing
+	_flyby_site = restored_flyby
 	landing_direction = restored_direction
 	gear_extension = restored_gear
 	gear_deployed = restored_gear_command

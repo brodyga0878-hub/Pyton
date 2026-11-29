@@ -8,6 +8,7 @@ const Orbit := preload("res://scripts/orbit_ephemeris.gd")
 const Rig := preload("res://scripts/mining_rig.gd")
 const Session := preload("res://scripts/session_io.gd")
 const StreamedGalaxy := preload("res://scripts/streamed_galaxy.gd")
+const Terrain := preload("res://scripts/surface_terrain.gd")
 
 const SAVE_PATH := "user://streamed-sector-voyage.json"
 const HOME := Catalog.HOME_SYSTEM
@@ -30,6 +31,7 @@ func _run() -> void:
 	await _test_voyage()
 	await _test_binary_voyage()
 	await _test_inhabited_voyage()
+	await _test_flyby_voyage()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".previous"))
 	for failure: String in _failures:
@@ -400,6 +402,160 @@ func _reload_and_leave_streamed_port(game: VoyageGame, port: int, commodity: Str
 	_expect(Fixture.await_departure(resumed) and resumed.system_id == flight.system_id
 		and resumed.ship.hull == 100.0 and resumed.mining.cargo_amount(commodity) == 1,
 		"The restored opening hatch releases the same ship, cargo and intact hull")
+
+
+func _test_flyby_voyage() -> void:
+	var system := -1
+	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
+		if Catalog.is_extended_system(candidate) and Catalog.flyby_for(candidate, 0.0) >= 0:
+			system = candidate
+			break
+	if not _expect(system >= 0, "A nearby inhabited system schedules an asteroid passage"):
+		return
+	var body := Catalog.flyby_for(system, 10800.0)
+	var opening := Catalog.flyby_open_time(body)
+	var closing := Catalog.flyby_close_time(body)
+	if not _expect(body >= Catalog.FIRST_FLYBY_SITE and Catalog.is_flyby(body)
+		and not Catalog.flyby_open(body, opening - STEP) and Catalog.flyby_open(body, opening)
+		and not Catalog.flyby_open(body, closing),
+		"A new passage has its own stable address, opening and closing boundary"):
+		return
+	var flight := _flyby_approach_checkpoint(system, body, opening - 2.0 * STEP)
+	if not _expect(flight != null and flight.local_flyby() == -1 and not flight.local_targets().has(body)
+		and not flight.select_target(body),
+		"A cold checkpoint during the blind portion cannot select the approaching asteroid"):
+		return
+	var game := _game_for_flight(flight)
+	if _land_at_flyby(game, body):
+		await _mine_and_leave_flyby(game, body, closing)
+	game.get_viewport().queue_free()
+	await process_frame
+
+
+func _flyby_approach_checkpoint(system: int, body: int, epoch: float) -> Flight:
+	var pilot := Flight.new()
+	pilot.credits = 1800
+	var supplied := pilot.service_action("surface_processor") and pilot.mining.insert_cargo("ice", 2) and pilot.mining.insert_cargo("grain", 1)
+	if not supplied or not Fixture.launch(pilot):
+		return null
+	pilot.cartography.mark_discovered(system, 0.0)
+	pilot.system_id = system
+	pilot.target = Catalog.star_for(system)
+	pilot.orbit_time = epoch
+	pilot.elapsed = epoch
+	pilot.freight.reset(epoch)
+	var state := Orbit.sample(body, epoch)
+	var outward := Terrain.spin_basis(body, epoch).z
+	pilot.position = state.position + outward * (float(Catalog.site(body).radius) + 115.0)
+	pilot.velocity = state.velocity
+	pilot.yaw = atan2(outward.x, outward.z)
+	pilot.pitch = -asin(outward.y)
+	pilot.roll = 0.0
+	var before := pilot.snapshot()
+	before.schema = 60
+	before.erase("flyby_site")
+	var flight := Flight.new()
+	return flight if flight.restore(before) else null
+
+
+func _land_at_flyby(game: VoyageGame, body: int) -> bool:
+	var flight: Flight = game.flight
+	var view := game._view
+	_expect(not view._surface_views.has(body) and not flight._blocked(flight.target_position(body)),
+		"The blind passage contributes neither a render node nor an obstacle")
+	if not _expect(_advance(flight, func() -> bool: return flight.local_flyby() == body, 0.3)
+		and flight.local_targets().has(body), "The actual flight clock opens the local asteroid contact"):
+		return false
+	game._update_display(0.0)
+	_expect(view._surface_views.has(body) and view._surface_views[body].position == flight.target_position(body),
+		"The new physical asteroid is rendered without swapping systems")
+	_expect(flight._obstacle_at(flight.target_position(body)) == body,
+		"The tracked asteroid participates in the ordinary terrain collision query")
+	game._handle_action("map")
+	var map := game._map
+	if not _expect(map.is_open() and map._site_buttons.has(body) and map._chart.centers.has(body),
+		"The asteroid appears on the live map with a normal selectable route"):
+		return false
+	map._site_buttons[body].pressed.emit()
+	map._select_button.pressed.emit()
+	game._handle_action("autopilot")
+	return _expect(flight.target == body and flight.autopilot
+		and _advance(flight, func() -> bool: return flight.landed_site == body, 100.0)
+		and flight.ship.hull == 100.0,
+		"The autopilot actually lands on the moving asteroid without hull damage (%s)" % flight.status_message)
+
+
+func _mine_and_leave_flyby(game: VoyageGame, body: int, closing: float) -> void:
+	var flight: Flight = game.flight
+	var resource := str(Catalog.site(body).resource)
+	var reserve := flight.mining.reserve_at(body)
+	var initial_cargo := flight.mining.cargo_amount(resource)
+	_expect(not flight.leave_remote_rig() and flight.processor_status().installed
+		and not flight.processor_action("processor_deploy"),
+		"The timed asteroid accepts the onboard drill but not unattended tools")
+	var before_close := closing - 1.0
+	if not _expect(flight.wait_on_calendar(before_close), "Wait on the asteroid before the passage closes"):
+		return
+	var wait := (before_close - flight.orbit_time) / float(Flight.SETTLED_TIME_SCALES[-1]) + 1.0
+	flight.update(wait, Vector2.ZERO, 0.0, false, false)
+	if not _expect(is_equal_approx(flight.orbit_time, before_close) and flight.landed_site == body,
+		"Fast calendar wait reaches the closing boundary without displacing the grounded ship"):
+		return
+	game._update_display(0.0)
+	game._handle_action("mine")
+	flight.update(Rig.DEPLOY_SECONDS + 0.2, Vector2.ZERO, 0.0, false, false)
+	if not _expect(flight.orbit_time >= closing and flight.mining.phase == Rig.DRILLING
+		and flight.local_flyby() == body and flight.flyby_status(body).receding,
+		"The same object remains physical past the nominal close while its drill is attached"):
+		return
+	var loaded := _save_and_restart(flight)
+	if not _expect(loaded != null and loaded.local_flyby() == body and loaded.landed_site == body
+		and loaded.mining.phase == Rig.DRILLING and loaded.mining.reserve_at(body) == reserve
+		and loaded.position.is_equal_approx(flight.position) and loaded.velocity.is_equal_approx(flight.velocity),
+		"Cold restore keeps the late pose, receding asteroid identity and active onboard drilling"):
+		return
+	game.flight = loaded
+	loaded.update(float(Catalog.site(body).drill_seconds), Vector2.ZERO, 0.0, false, false)
+	game._update_display(0.0)
+	if not _expect(loaded.mining.phase == Rig.READY, "The recovered flight finishes drilling once"):
+		return
+	game._handle_action("mine")
+	loaded.update(Rig.RETURN_SECONDS + 0.1, Vector2.ZERO, 0.0, false, false)
+	if not _expect(loaded.mining.phase == Rig.STOWED and loaded.mining.cargo_amount(resource) == initial_cargo + Rig.BATCH
+		and loaded.mining.reserve_at(body) == reserve - Rig.BATCH,
+		"The onboard module loads real minerals and depletes the same asteroid once"):
+		return
+	game._update_display(0.0)
+	await process_frame
+	_depart_flyby(game, body)
+
+
+func _depart_flyby(game: VoyageGame, body: int) -> void:
+	var flight: Flight = game.flight
+	var lift: Button = game._hud._actions["dock"]
+	if not _expect(lift.is_visible_in_tree() and not lift.disabled, "Lifting remains enabled past the end of the window"):
+		return
+	_tap_flight_button(game, lift)
+	if not _expect(not flight.landed and flight.local_flyby() == body
+		and flight.select_target(body) and flight.set_reference_frame(body),
+		"Touch lifts into normal flight with the receding near-body still tracked"):
+		return
+	flight.change_throttle(1.0)
+	if not _expect(_advance(flight, func() -> bool: return flight.local_flyby() < 0, 100.0)
+		and flight.target != body and not flight.local_targets().has(body)
+		and flight.frame.choice != body and flight.ship.hull == 100.0
+		and flight.position.distance_to(flight.target_position(body)) > 950.0
+		and not flight._blocked(flight.target_position(body)),
+		"Powered flight out of range retires the obstacle and the selected target and reference frame"):
+		return
+	game._update_display(0.0)
+	var next := Catalog.flyby_for(flight.system_id, flight.orbit_time + 10800.0)
+	_expect(next != body and Catalog.is_flyby(next) and not game._view._surface_views.has(body),
+		"The old render node is removed and the next passage has a different identifier")
+	var cold := _save_and_restart(flight)
+	_expect(cold != null and cold.local_flyby() == -1 and cold.position.is_equal_approx(flight.position)
+		and cold.velocity.is_equal_approx(flight.velocity) and cold.mining.snapshot() == flight.mining.snapshot(),
+		"Cold flight after retirement preserves the ship and ore without resurrecting the asteroid")
 
 
 func _visit_streamed_moon(flight: Flight) -> Flight:

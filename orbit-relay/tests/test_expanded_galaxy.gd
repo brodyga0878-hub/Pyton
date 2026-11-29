@@ -27,6 +27,7 @@ func _run() -> void:
 	_test_streamed_moon_bank()
 	_test_streamed_companion_bank()
 	_test_streamed_port_bank()
+	_test_flyby_bank()
 	_test_schema_57_cruise()
 	_test_schema_58_cruise()
 	_test_schema_59_cruise()
@@ -291,11 +292,11 @@ func _test_streamed_companion_bank() -> void:
 func _test_streamed_port_bank() -> void:
 	var first_port := Catalog.FIRST_STREAMED_PORT_SITE
 	var bounds := Streamed.PORT_BOUNDS
-	_expect(first_port == 1734529643 and Catalog.SITE_ID_LIMIT == 1734529724
+	_expect(first_port == 1734529643 and Catalog.FIRST_FLYBY_SITE == 1734529724
 		and Streamed.PORT_COUNT == 81 and bounds == Rect2i(-4, -4, 9, 9),
 		"The dense station bank appends exactly 81 near-home addresses after the saved companion range")
 	_expect(not Catalog.is_streamed_port(first_port - 1) and Catalog.is_streamed_companion(first_port - 1)
-		and not Catalog.is_streamed_port(Catalog.SITE_ID_LIMIT) and Catalog.site(Catalog.SITE_ID_LIMIT).is_empty()
+		and not Catalog.is_streamed_port(Catalog.FIRST_FLYBY_SITE) and Catalog.is_flyby(Catalog.FIRST_FLYBY_SITE)
 		and Streamed.port_ordinal(-1) == -1 and Streamed.port_ordinal(Streamed.PORT_COUNT) == -1
 		and Streamed.port_index(0) == -1 and Streamed.port_index(Streamed.SYSTEMS) == -1,
 		"The station addresses have disjoint limits and leave the core untouched")
@@ -330,6 +331,92 @@ func _test_streamed_port_bank() -> void:
 	for ordinal in range(1000, 1000 + Catalog.MAX_CACHED_STREAMED_SYSTEMS):
 		Catalog.system(Catalog.SYSTEM_COUNT + ordinal)
 	_expect(Catalog.site(first_port) == recorded, "Evicting the generated station leaves a stable dock record")
+
+
+func _test_flyby_bank() -> void:
+	const CYCLE_SECONDS := 10800.0
+	const CLOCK_LIMIT := 3155760000.0
+	const LAST_CYCLE := 292200
+	var first := Catalog.FIRST_FLYBY_SITE
+	_expect(first == 1734529724 and Catalog.SITE_ID_LIMIT == 1758198005
+		and Catalog.SITE_ID_LIMIT - first == (LAST_CYCLE + 1) * Streamed.PORT_COUNT
+		and Catalog.SITE_ID_LIMIT < 2147483647,
+		"The flyby range appends 81 scheduled IDs per cycle after all previous addresses")
+	_expect(Catalog.is_streamed_port(first - 1) and not Catalog.is_flyby(first - 1)
+		and Catalog.is_flyby(first) and Catalog.is_flyby(Catalog.SITE_ID_LIMIT - 1)
+		and not Catalog.is_flyby(Catalog.SITE_ID_LIMIT) and Catalog.system_of_site(Catalog.SITE_ID_LIMIT) == -1
+		and Catalog.site(Catalog.SITE_ID_LIMIT).is_empty()
+		and Catalog.flyby_open_time(first - 1) == -1.0 and Catalog.flyby_close_time(Catalog.SITE_ID_LIMIT) == -1.0,
+		"Port, flyby and out-of-range addresses remain mutually exclusive")
+	_expect(Catalog.flyby_for(HOME, 5400.0) == -1
+		and Catalog.flyby_for(Catalog.SOLAR_SYSTEM, 5400.0) == -1
+		and Catalog.flyby_for(Catalog.GALAXY_CENTER_SYSTEM, 5400.0) == -1,
+		"Authored, Solar and unpopulated core systems have no scheduled flyby")
+	for index in range(Streamed.PORT_COUNT):
+		var port := Catalog.FIRST_STREAMED_PORT_SITE + index
+		var system := Catalog.system_of_site(port)
+		var first_event := first + index
+		var last_event := first + LAST_CYCLE * Streamed.PORT_COUNT + index
+		_expect(Catalog.flyby_for(system, 0.0) == first_event and Catalog.system_of_site(first_event) == system
+			and Catalog.flyby_for(system, CLOCK_LIMIT) == last_event and Catalog.system_of_site(last_event) == system
+			and Catalog.flyby_for(system, -1.0) == -1 and Catalog.flyby_for(system, CLOCK_LIMIT + 1.0) == -1
+			and not Catalog.flyby_open(last_event, CLOCK_LIMIT) and Catalog.flyby_open_time(last_event) > CLOCK_LIMIT
+			and Catalog.targets_for(system).size() == 4 and Catalog.ports_for(system) == [port],
+			"Flyby IDs round-trip at both clock endpoints in sector %d without changing its base targets" % index)
+	for cycle: int in [0, 1, 47, 2048, LAST_CYCLE - 1]:
+		for index: int in [0, 40, 80]:
+			var id := first + cycle * Streamed.PORT_COUNT + index
+			var system := Catalog.system_of_site(Catalog.FIRST_STREAMED_PORT_SITE + index)
+			var opens := Catalog.flyby_open_time(id)
+			var closes := Catalog.flyby_close_time(id)
+			var begin := cycle * CYCLE_SECONDS
+			_expect(Catalog.system_of_site(id) == system and Catalog.flyby_for(system, begin) == id
+				and Catalog.flyby_for(system, begin + CYCLE_SECONDS - 1.0) == id
+				and Catalog.flyby_for(system, begin + CYCLE_SECONDS) == id + Streamed.PORT_COUNT
+				and opens >= begin + 2900.0 and closes <= begin + 7900.0 and closes - opens == 3200.0
+				and not Catalog.flyby_open(id, opens - 0.01) and Catalog.flyby_open(id, opens)
+				and Catalog.flyby_open(id, closes - 0.01) and not Catalog.flyby_open(id, closes),
+				"The cycle maintains a stable body address and a half-open tracking window, including near the clock limit")
+			_check_flyby_orbit(id, system)
+	var stored := Catalog.site(first)
+	for id in range(first + 1, first + Catalog.MAX_CACHED_STREAMED_SYSTEMS + 1):
+		Catalog.site(id)
+	_expect(Catalog.site(first) == stored, "Eviction preserves the same flyby parameters for a scheduled ID")
+
+
+func _check_flyby_orbit(id: int, system: int) -> void:
+	var site := Catalog.site(id)
+	var event: Dictionary = site.flyby
+	var primary := Catalog.star_for(system)
+	var epoch: float = event.periapsis_epoch
+	var star: Vector3 = Orbit.sample(primary, epoch).position
+	var state := Orbit.sample(id, epoch)
+	var position: Vector3 = state.position
+	var speed: Vector3 = state.velocity
+	var closest: float = event.periapsis
+	var relative := position - star
+	var energy_speed := sqrt(float(event.excess_speed) ** 2.0 + 2.0 * Orbit.body_gravity_parameter(primary) / closest)
+	_expect(site.kind == "asteroid" and Catalog.is_mine_site(id) and id not in Catalog.targets_for(system)
+		and Orbit.orbit_parent(id) == primary and Orbit.period(id) == 0.0
+		and closest >= 3900.0 and closest <= 4200.0 and Orbit.extrema(id).y == 0.0
+		and is_equal_approx(Orbit.extrema(id).x, closest) and is_equal_approx(relative.length(), closest)
+		and is_equal_approx(speed.length(), energy_speed) and absf(relative.normalized().dot(speed.normalized())) < 0.00001,
+		"The unbound pass reaches its specified closest distance with the expected transverse speed")
+	var earlier: Vector3 = Orbit.sample(id, epoch - 901.0).position
+	var later: Vector3 = Orbit.sample(id, epoch - 899.0).position
+	var middle := Orbit.sample(id, epoch - 900.0)
+	var derivative := (later - earlier) * 0.5
+	var path := Orbit.orbit_points(id, epoch)
+	_expect(earlier.is_finite() and later.is_finite() and Vector3(middle.velocity).is_finite()
+		and derivative.distance_to(middle.velocity) < 0.003
+		and position.distance_to(middle.position) > 1000.0
+		and path.size() > 2 and path[0].distance_to(path[-1]) > 4000.0,
+		"The finite derivative agrees with analytic velocity and the visible path remains open")
+	var old_envelope := Catalog.SCOOP_OUTER
+	for target: int in Catalog.targets_for(system):
+		old_envelope = maxf(old_envelope, Orbit.extrema(target).y + float(Catalog.site(target).gate_offset))
+	_expect(closest - float(site.gate_offset) - old_envelope > 550.0,
+		"The whole flyby and its approach gate clear legacy gates regardless of docking rotation or orbital phase")
 
 
 func _test_schema_57_cruise() -> void:

@@ -507,6 +507,9 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 	for id: int in Sector.ports_for(system_id) + Sector.mines_for(system_id):
 		if targets.has(id):
 			_add_site(_site_list, id)
+	var flyby: int = _flight.local_flyby()
+	if targets.has(flyby):
+		_add_site(_site_list, flyby)
 	if system_id == Sector.HOME_SYSTEM:
 		var scoop_sites := HBoxContainer.new()
 		scoop_sites.add_theme_constant_override("separation", 4)
@@ -545,6 +548,10 @@ func _select_site(id: int) -> void:
 		return
 	if _rendezvous_panel.visible and _rendezvous_status.get("active", false):
 		return
+	var is_flyby := Sector.is_flyby(id)
+	var flyby: Dictionary = _flight.flyby_status(id) if is_flyby else {}
+	if is_flyby and flyby.is_empty():
+		return
 	if _candidate != id:
 		_survey_scroll.scroll_vertical = 0
 	_candidate = id
@@ -554,8 +561,8 @@ func _select_site(id: int) -> void:
 	if not _chart.orbit.is_empty():
 		var orbital_velocity: Vector3 = _flight.target_velocity(id)
 		var parent := Orbit.orbit_parent(id)
-		var reference := "Орбита цели"
-		if parent >= 0:
+		var reference := "Траектория пролёта" if is_flyby else "Орбита цели"
+		if parent >= 0 and not is_flyby:
 			orbital_velocity -= _flight.target_velocity(parent)
 			reference = "Вокруг «%s»" % Sector.site(parent).name
 		_chart.orbit_caption = "%s · %s м/с" % [reference, ("%.1f" % orbital_velocity.length()).replace(".", ",")]
@@ -566,7 +573,9 @@ func _select_site(id: int) -> void:
 	_detail_title.text = str(entry.name)
 	var distance := _distance_label(_flight.position.distance_to(_chart.centers[id]))
 	var category := str(Sector.kind_name(entry.kind))
-	if Ground.is_port(id):
+	if is_flyby:
+		category = "Пролётный астероид"
+	elif Ground.is_port(id):
 		category = "%s · %s" % ["Ангар" if Ground.is_hangar(id) else "Открытая площадка", Sector.site(Ground.body(id)).name]
 	var here := id == _current_site()
 	_detail.text = "%s · текущая стоянка" % category if here else "%s · %s (3D)" % [category, distance]
@@ -593,6 +602,8 @@ func _select_site(id: int) -> void:
 	else:
 		var remaining: int = _flight.mining.reserve_at(id)
 		_detail.text += "\n%s · %d ед. в залежи" % [Sector.resource_name(entry.resource), remaining]
+		if is_flyby:
+			_detail.text += "\nУдаляется" if flyby.receding else "\nОкно сближения · %s" % _duration_label(ceilf(float(flyby.remaining)))
 		if entry.kind == "planet":
 			_detail.text += "\nТвёрдая поверхность"
 			var atmosphere := Atmosphere.profile(id)
@@ -608,6 +619,8 @@ func _select_site(id: int) -> void:
 
 func _apply() -> void:
 	if _flight != null and _chart.centers.has(_candidate) and _candidate != _current_site():
+		if Sector.is_flyby(_candidate) and int(_flight.local_flyby()) != _candidate:
+			return
 		destination_selected.emit(_candidate)
 
 
@@ -657,6 +670,7 @@ func refresh_survey() -> void:
 	_survey_status = _flight.body_dossier(_candidate)
 	var known := bool(_survey_status.get("known", false))
 	var catalog_known := bool(_survey_status.get("catalog_known", false))
+	var flyby := bool(_survey_status.get("flyby", false))
 	var can_scan := bool(_survey_status.get("can_scan", false))
 	var range_to_center := float(_survey_status.get("range", -1.0))
 	var relative_speed := float(_survey_status.get("relative_speed", -1.0))
@@ -666,6 +680,8 @@ func refresh_survey() -> void:
 		_survey_state.text = "Каталожные данные · личное наблюдение не записано"
 	if not known and can_scan:
 		_survey_state.text = "Сканирование доступно"
+	if flyby:
+		_survey_state.text = "Данные слежения"
 	_survey_state.add_theme_color_override("font_color", MINT if known or can_scan else MUTED)
 	_survey_approach.visible = not known and range_to_center >= 0.0 and relative_speed >= 0.0
 	if _survey_approach.visible:
@@ -678,9 +694,9 @@ func refresh_survey() -> void:
 	elif can_scan:
 		_survey_note.text = ""
 	_survey_note.visible = not _survey_note.text.is_empty()
-	_scan_button.visible = not known
+	_scan_button.visible = not known and not flyby
 	_scan_button.disabled = not can_scan
-	_show_survey_values(_survey_status.get("data", {}) if known or catalog_known else {})
+	_show_survey_values(_survey_status.get("data", {}) if known or catalog_known or flyby else {})
 
 
 func _show_survey_values(data: Dictionary) -> void:

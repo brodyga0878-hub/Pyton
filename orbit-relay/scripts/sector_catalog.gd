@@ -3,6 +3,7 @@ extends RefCounted
 
 const ProceduralSystems = preload("res://scripts/procedural_systems.gd")
 const StreamedGalaxy := preload("res://scripts/streamed_galaxy.gd")
+const AsteroidFlyby := preload("res://scripts/asteroid_flyby.gd")
 const Solar := preload("res://scripts/solar_system.gd")
 const StellarCatalog := preload("res://scripts/stellar_catalog.gd")
 const SECTOR_SIZE := ProceduralSystems.SECTOR_SIZE
@@ -59,7 +60,8 @@ const SYSTEM_ID_LIMIT := GALAXY_SYSTEM_COUNT
 const FIRST_STREAMED_MOON_SITE := FIRST_ASTRONOMICAL_STAR_SITE + StellarCatalog.COUNT
 const FIRST_STREAMED_COMPANION_SITE := FIRST_STREAMED_MOON_SITE + StreamedGalaxy.MOON_COUNT
 const FIRST_STREAMED_PORT_SITE := FIRST_STREAMED_COMPANION_SITE + StreamedGalaxy.COMPANION_COUNT
-const SITE_ID_LIMIT := FIRST_STREAMED_PORT_SITE + StreamedGalaxy.PORT_COUNT
+const FIRST_FLYBY_SITE := FIRST_STREAMED_PORT_SITE + StreamedGalaxy.PORT_COUNT
+const SITE_ID_LIMIT := FIRST_FLYBY_SITE + AsteroidFlyby.CYCLE_COUNT * StreamedGalaxy.PORT_COUNT
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -211,6 +213,7 @@ static var _outer := ProceduralSystems.build_outer(PRE_ATLAS_DESTINATION_COUNT, 
 static var _reach := ProceduralSystems.build_reach(PRE_REACH_DESTINATION_COUNT, _outer.systems)
 static var _generated_index := _index_generated_systems()
 static var _streamed: Dictionary[int, Dictionary] = {}
+static var _flybys: Dictionary[int, Dictionary] = {}
 static var _solar := Solar.build(STREAMED_SITE_LIMIT, SOLAR_POSITION_LY)
 static var _astronomical_index := _index_astronomical_systems()
 
@@ -218,6 +221,8 @@ static var _astronomical_index := _index_astronomical_systems()
 static func site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if is_flyby(id):
+		return _flyby_site(id)
 	if id >= FIRST_STREAMED_MOON_SITE:
 		return _streamed_for(system_of_site(id)).sites[StreamedGalaxy.SITES_PER_SYSTEM]
 	if id >= STREAMED_SITE_LIMIT:
@@ -278,7 +283,61 @@ static func is_streamed_companion(id: int) -> bool:
 
 
 static func is_streamed_port(id: int) -> bool:
-	return id >= FIRST_STREAMED_PORT_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_STREAMED_PORT_SITE and id < FIRST_FLYBY_SITE
+
+
+static func is_flyby(id: int) -> bool:
+	return id >= FIRST_FLYBY_SITE and id < SITE_ID_LIMIT
+
+
+static func flyby_for(system_id: int, epoch: float) -> int:
+	if not is_extended_system(system_id):
+		return -1
+	var cycle := AsteroidFlyby.cycle_at(epoch)
+	var port_index := StreamedGalaxy.port_index(system_id - SYSTEM_COUNT)
+	if cycle < 0 or port_index < 0:
+		return -1
+	return FIRST_FLYBY_SITE + cycle * StreamedGalaxy.PORT_COUNT + port_index
+
+
+static func flyby_open(id: int, epoch: float) -> bool:
+	if not is_flyby(id) or AsteroidFlyby.cycle_at(epoch) != _flyby_cycle(id):
+		return false
+	var periapsis_epoch := _flyby_periapsis_epoch(id)
+	return epoch >= periapsis_epoch - AsteroidFlyby.VISIBILITY_HALF_WINDOW \
+		and epoch < periapsis_epoch + AsteroidFlyby.VISIBILITY_HALF_WINDOW
+
+
+static func flyby_open_time(id: int) -> float:
+	return _flyby_periapsis_epoch(id) - AsteroidFlyby.VISIBILITY_HALF_WINDOW if is_flyby(id) else -1.0
+
+
+static func flyby_close_time(id: int) -> float:
+	return _flyby_periapsis_epoch(id) + AsteroidFlyby.VISIBILITY_HALF_WINDOW if is_flyby(id) else -1.0
+
+
+static func _flyby_periapsis_epoch(id: int) -> float:
+	return AsteroidFlyby.periapsis_epoch(_flyby_cycle(id), _flyby_port_index(id))
+
+
+static func _flyby_cycle(id: int) -> int:
+	@warning_ignore("integer_division")
+	return (id - FIRST_FLYBY_SITE) / StreamedGalaxy.PORT_COUNT
+
+
+static func _flyby_port_index(id: int) -> int:
+	return (id - FIRST_FLYBY_SITE) % StreamedGalaxy.PORT_COUNT
+
+
+static func _flyby_site(id: int) -> Dictionary:
+	if _flybys.has(id):
+		return _flybys[id]
+	if _flybys.size() >= MAX_CACHED_STREAMED_SYSTEMS:
+		_flybys.erase(_flybys.keys()[0])
+	var star := star_for(system_of_site(id))
+	var record := AsteroidFlyby.site(_flyby_cycle(id), _flyby_port_index(id), star, site(star).center)
+	_flybys[id] = record
+	return record
 
 
 static func is_extended_system(id: int) -> bool:
@@ -457,6 +516,8 @@ static func _index_generated_systems() -> Dictionary:
 static func system_of_site(id: int) -> int:
 	if not is_site_id(id):
 		return -1
+	if is_flyby(id):
+		return SYSTEM_COUNT + StreamedGalaxy.port_ordinal(_flyby_port_index(id))
 	if is_streamed_port(id):
 		return SYSTEM_COUNT + StreamedGalaxy.port_ordinal(id - FIRST_STREAMED_PORT_SITE)
 	if is_streamed_companion(id):
@@ -575,7 +636,7 @@ static func is_port(id: int) -> bool:
 
 
 static func is_mine_site(id: int) -> bool:
-	return id in mines_for(system_of_site(id))
+	return is_flyby(id) or id in mines_for(system_of_site(id))
 
 
 static func is_gas_giant(id: int) -> bool:

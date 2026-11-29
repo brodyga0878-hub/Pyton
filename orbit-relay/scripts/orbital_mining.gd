@@ -72,6 +72,10 @@ func collect(rig: RefCounted, site: int) -> bool:
 	return true
 
 
+func discard_fragment(site: int) -> void:
+	_fragments.erase(site)
+
+
 func snapshot() -> Dictionary:
 	var fragments: Array[Dictionary] = []
 	for site: int in fragment_sites():
@@ -110,6 +114,8 @@ func restore(raw: Variant, epoch: float, rig: RefCounted, stored_by_site := {}) 
 		if not _valid_direction(direction):
 			return false
 		var created := float(fragment.created)
+		if Catalog.is_flyby(site) and created < Catalog.flyby_open_time(site):
+			return false
 		restored[site] = {"direction": direction, "created": created}
 		times.append(created)
 	times.sort()

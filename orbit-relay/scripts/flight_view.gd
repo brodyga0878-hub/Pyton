@@ -219,6 +219,7 @@ var _surface_guide_point := Vector3.INF
 var _surface_guide_normal := Vector3.ZERO
 var _navigation_corridor: MeshInstance3D
 var _surface_views: Dictionary[int, Node3D] = {}
+var _flyby_id := -1
 var _stations: Dictionary[int, Node3D] = {}
 var _dock_hatches: Dictionary[int, DockHatch] = {}
 var _approaches: Dictionary[int, Node3D] = {}
@@ -307,6 +308,7 @@ func _load_sector(id: int) -> void:
 	_approaches.clear()
 	_gate_materials.clear()
 	_surface_views.clear()
+	_flyby_id = -1
 	_stellar_views.clear()
 	_gas_giant_views.clear()
 	_fragment_views.clear()
@@ -383,12 +385,29 @@ func _load_sector(id: int) -> void:
 		_approaches[site_id] = approach
 		_gate_materials[site_id] = _build_approach(approach)
 	for site_id: int in Catalog.mines_for(id):
-		var body := AsteroidView.new()
-		_sector.add_child(body)
-		body.set_visual_profile(_visual_profile)
-		body.build(Catalog.site(site_id), site_id)
-		_surface_views[site_id] = body
+		_add_surface_view(site_id)
 	set_visual_profile(_visual_profile)
+
+
+func _add_surface_view(site_id: int) -> void:
+	var body := AsteroidView.new()
+	_sector.add_child(body)
+	body.set_visual_profile(_visual_profile)
+	body.build(Catalog.site(site_id), site_id)
+	_surface_views[site_id] = body
+
+
+func _sync_flyby(site_id: int) -> void:
+	if site_id == _flyby_id:
+		return
+	if _flyby_id >= 0:
+		var previous := _surface_views[_flyby_id]
+		_surface_views.erase(_flyby_id)
+		_sector.remove_child(previous)
+		previous.queue_free()
+	_flyby_id = site_id
+	if _flyby_id >= 0:
+		_add_surface_view(_flyby_id)
 
 
 func set_visual_profile(profile: int) -> void:
@@ -464,6 +483,7 @@ func sync(sim: RefCounted, delta: float) -> void:
 		build()
 	if _system_id != int(sim.system_id):
 		_load_sector(sim.system_id)
+	_sync_flyby(int(sim.local_flyby()))
 	var jump_status: Dictionary = sim.jump_progress_status()
 	var transit := bool(jump_status.is_transit)
 	_hyper_transit.sync(transit, float(jump_status.progress))

@@ -47,6 +47,11 @@ func body_status(sim: RefCounted, site_id: int) -> Dictionary:
 	if status.in_system:
 		status.range = sim.position.distance_to(sim.target_position(site_id))
 		status.relative_speed = sim.speed_relative_to(site_id)
+	if Catalog.is_flyby(site_id):
+		status["flyby"] = true
+		status.data = _body_data(sim, site_id, site, float(sim.orbit_time))
+		status.reason = "Данные доступны, пока астероид отслеживается."
+		return status
 	if status.known:
 		status.recorded_at = _records[site_id]
 		status.data = _body_data(sim, site_id, site, status.recorded_at)
@@ -62,7 +67,7 @@ func body_status(sim: RefCounted, site_id: int) -> Dictionary:
 
 
 func record(site_id: int, epoch: float) -> bool:
-	if Catalog.site(site_id).is_empty() or _records.has(site_id) or not _valid_epoch(epoch, MAX_EPOCH):
+	if Catalog.is_flyby(site_id) or Catalog.site(site_id).is_empty() or _records.has(site_id) or not _valid_epoch(epoch, MAX_EPOCH):
 		return false
 	var system_id := Catalog.system_of_site(site_id)
 	if Catalog.is_generated_system(system_id) and (not discovered(system_id) or _discovered[system_id] > epoch):
@@ -210,7 +215,7 @@ func restore(raw: Variant, epoch: float, pre_procedural := false, system_limit :
 		if not _valid_sorted_id(scan.site, previous_site, active_site_limit) or not _valid_epoch(scan.epoch, epoch):
 			return false
 		var site_id := int(scan.site)
-		if Catalog.site(site_id).is_empty():
+		if Catalog.is_flyby(site_id) or Catalog.site(site_id).is_empty():
 			return false
 		var system_id := Catalog.system_of_site(site_id)
 		if Catalog.is_generated_system(system_id) and (not surveyed_systems.has(system_id) or surveyed_systems[system_id] > float(scan.epoch)):
@@ -251,6 +256,8 @@ static func _valid_epoch(value: Variant, high: float) -> bool:
 
 
 static func _visible_site(sim: RefCounted, site_id: int) -> bool:
+	if Catalog.is_flyby(site_id):
+		return sim.local_flyby() == site_id
 	return not Catalog.site(site_id).is_empty() and (not Catalog.is_port(site_id) or sim.station_operational(site_id))
 
 
