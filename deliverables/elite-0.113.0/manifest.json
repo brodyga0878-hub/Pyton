@@ -1,0 +1,98 @@
+{
+  "name": "Elite",
+  "version": "0.113.0",
+  "status": "release_candidate",
+  "source_commit": "29773143b740feb127ad2d1feb87b01a991c2af8",
+  "source_archive_files": 239,
+  "content": {
+    "save_schema": 57,
+    "previous_save_schema": 56,
+    "cargo_tractor": {
+      "cost_credits": 230,
+      "mass_t": 0.36,
+      "range_m": 520,
+      "max_relative_speed_m_s": 18,
+      "forward_half_angle_deg": 18,
+      "reaction_fuel_per_pickup": 1.5,
+      "inputs": [
+        "cargo_container",
+        "orbital_mining_fragment"
+      ]
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 138,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.112.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 92,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 69343,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 216,
+      "assertions": 577,
+      "suites": {
+        "cargo_pods": 44,
+        "cargo_console": 27,
+        "orbital_mining": 37,
+        "fuel_modules": 37,
+        "mass_and_thrust": 89,
+        "shipyard": 122,
+        "flight_camera": 51,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "runtime_upgrade": {
+        "from_version": "0.112.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "file": "cargo-tractor.png",
+        "sha256": "3cce9a19416bc2e1e4d6323cfe1e406c9b635443b3f15e16d15db63dbfb45527",
+        "apk_sha256": "e7718a7cf1d3d7e1981e1445796d05254a8494340e6ce32b3bc21f646ef571f9",
+        "resolution": [
+          1544,
+          720
+        ],
+        "renderer": "Godot 4.6.3 OpenGL Compatibility with Mesa llvmpipe",
+        "assets_verified": 216,
+        "tested_on_device": false,
+        "scenario": "Touch recovery, beam effect and expiry, exact fuel and cargo debit, cold autosave load with fitted module."
+      }
+    }
+  },
+  "files": {
+    "Elite-0.113.0-arm64.apk": {
+      "bytes": 36946636,
+      "sha256": "e7718a7cf1d3d7e1981e1445796d05254a8494340e6ce32b3bc21f646ef571f9"
+    },
+    "Elite-0.113.0-source.zip": {
+      "bytes": 14625842,
+      "sha256": "e1a0849cb790c3002cc70b4be21d9c689173f0d997d20996fecfb040e8fe98a3"
+    },
+    "cargo-tractor.png": {
+      "bytes": 145018,
+      "sha256": "3cce9a19416bc2e1e4d6323cfe1e406c9b635443b3f15e16d15db63dbfb45527"
+    }
+  }
+}
