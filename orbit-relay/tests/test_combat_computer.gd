@@ -44,6 +44,8 @@ func _check_panel() -> void:
 	var close := _button(panel, "Close")
 	var clear := _button(panel, "Clear")
 	_expect(_fits(panel, viewport), "Tactical computer leaves the reticle and left flight view uncovered")
+	_expect(_readable(close) and _readable(clear) and panel._missile.size.x >= 48.0,
+		"The heading actions have readable labels and touch widths, and the ammo counter has room")
 	_expect(first.get_meta("contact") == "raider" and not first.disabled and second.get_meta("contact") == "runner"
 		and panel._rows[0].speed.text == "+19 м/с" and panel._rows[2].button.disabled
 		and _button(panel, "Contact6").visible and panel._contact_count.text == "Контакты 6 из 7",
@@ -106,7 +108,8 @@ func _check_panel() -> void:
 	await process_frame
 	await process_frame
 	_expect(_fits(panel, viewport) and _button(panel, "Contact1").get_meta("contact") == "runner"
-		and not _button(panel, "Contact3").visible and fire.text == "Fire" and close.text == "Close",
+		and not _button(panel, "Contact3").visible and fire.text == "Fire" and close.text == "Close"
+		and _readable(close) and _readable(clear) and panel._missile.size.x >= 48.0,
 		"Short landscape layout keeps the current contact and translated touch controls inside the safe pane")
 	loadout.projectile = true
 	loadout.projectile_distance = 93.0
@@ -137,6 +140,12 @@ func _fits(panel: Computer, viewport: SubViewport) -> bool:
 	var screen := viewport.get_visible_rect()
 	var bounds := panel._panel.get_global_rect()
 	return screen.encloses(bounds) and bounds.position.x >= screen.get_center().x and bounds.end.x < screen.end.x
+
+
+func _readable(button: Button) -> bool:
+	var font := button.get_theme_font("font")
+	var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+	return button.is_visible_in_tree() and button.size.x >= maxf(48.0, text_width + 8.0)
 
 
 func _tap(viewport: SubViewport, button: Button) -> void:

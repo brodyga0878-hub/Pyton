@@ -98,6 +98,7 @@ func _ready() -> void:
 	_content.add_child(equipment)
 	_weapon = _label(equipment, 16, TEXT, true)
 	_missile = _label(equipment, 15, QUIET)
+	_missile.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	var contact_header := HBoxContainer.new()
 	_content.add_child(contact_header)
 	_contact_count = _label(contact_header, 17, QUIET, true)
@@ -271,6 +272,9 @@ func _set_action(id: String, shown: bool, ready: bool, caption: String, reason :
 
 func _add_action(parent: Container, id: String, expand: bool) -> void:
 	var button := _button(parent, id, expand)
+	if not expand:
+		button.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		button.custom_minimum_size.x = 48.0
 	button.name = "Combat" + id.to_pascal_case()
 	button.set_meta("action", id)
 	button.add_theme_stylebox_override("normal", _style(Color("18303a"), BORDER, 6, 6))
