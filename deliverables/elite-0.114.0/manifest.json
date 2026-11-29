@@ -1,0 +1,137 @@
+{
+  "name": "Elite",
+  "version": "0.114.0",
+  "status": "release_candidate",
+  "source_commit": "48602230c15ab2529bfce519175f764973dc6523",
+  "source_archive_files": 239,
+  "content": {
+    "save_schema": 58,
+    "previous_save_schema": 57,
+    "streamed_moons": {
+      "first_site_id": 1541804973,
+      "site_id_limit_exclusive": 1713115790,
+      "count": 171310817,
+      "ordinal_first": 1,
+      "ordinal_stride": 3,
+      "terrain_and_orbit_checks_sample_count": 50000,
+      "procedural_systems": 513933476,
+      "total_systems_with_astronomical_catalogue": 513937857
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 139,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.113.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 92,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 99,
+      "assertions_reported": 69383,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 216,
+      "assertions": 46743,
+      "suites": {
+        "expanded_galaxy": 6312,
+        "sector_voyage": 24,
+        "generated_companions": 85,
+        "astronomical_ephemeris": 526,
+        "physical_dossier": 101,
+        "stellar_catalog": 39432,
+        "solar_voyage": 16,
+        "galactic_atlas": 77,
+        "report": 91,
+        "android_report_share": 79
+      },
+      "runtime_upgrade": {
+        "from_version": "0.113.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "checks": [
+          "radio-discovery",
+          "paid-jump",
+          "sky-matches-catalogue",
+          "map-touch-orbit",
+          "intact-autopilot-landing",
+          "survey-touch",
+          "natural-mining-touch",
+          "disk-roundtrip"
+        ],
+        "files": [
+          "moon-system-map.png",
+          "moon-approach.png",
+          "moon-dossier.png",
+          "moon-surface.png"
+        ],
+        "landing_hull": 100.0,
+        "moon": 1542102210,
+        "moon_name": "Делалис D9B41 I-а",
+        "parent": 2678334,
+        "parent_name": "Делалис D9B41 I",
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "resolution": [
+          1544,
+          720
+        ],
+        "system": 892736,
+        "system_name": "Делалис D9B41",
+        "version": "0.114.0",
+        "apk_sha256": "949133390727315eacf4d91805fb27a61355afd4ff7041beb11b44615e61730f",
+        "assets_verified": 216,
+        "tested_on_device": false,
+        "engine": "Godot 4.6.3 OpenGL Compatibility",
+        "file_hashes": {
+          "moon-system-map.png": "ea4eec0e7f366af41c355da2ff0e127d61e9f0f0756e56c06d49a744a5ca7820",
+          "moon-approach.png": "b7dae643ea4590955d516b9177aa33b21f0e18d2cc70dc9e2f9c019701767f08",
+          "moon-dossier.png": "85cfabfc2437695bf5a83f07ee4cfe03ff0255835d08906024456e3773869c32",
+          "moon-surface.png": "f1d17c9ef38550699f3c978c7f9eb6c9d49fcfb7e0db72412a5c22ab6426e9dd"
+        }
+      }
+    }
+  },
+  "files": {
+    "Elite-0.114.0-arm64.apk": {
+      "bytes": 36950732,
+      "sha256": "949133390727315eacf4d91805fb27a61355afd4ff7041beb11b44615e61730f"
+    },
+    "Elite-0.114.0-source.zip": {
+      "bytes": 14630390,
+      "sha256": "0ee8b3a1ac0281292f02c303e94d82f03181936f112546f73866a8b16837e9de"
+    },
+    "moon-approach.png": {
+      "bytes": 278001,
+      "sha256": "b7dae643ea4590955d516b9177aa33b21f0e18d2cc70dc9e2f9c019701767f08"
+    },
+    "moon-dossier.png": {
+      "bytes": 123274,
+      "sha256": "85cfabfc2437695bf5a83f07ee4cfe03ff0255835d08906024456e3773869c32"
+    },
+    "moon-surface.png": {
+      "bytes": 614591,
+      "sha256": "f1d17c9ef38550699f3c978c7f9eb6c9d49fcfb7e0db72412a5c22ab6426e9dd"
+    },
+    "moon-system-map.png": {
+      "bytes": 88615,
+      "sha256": "ea4eec0e7f366af41c355da2ff0e127d61e9f0f0756e56c06d49a744a5ca7820"
+    }
+  }
+}
