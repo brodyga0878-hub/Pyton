@@ -1,0 +1,256 @@
+{
+  "name": "Elite",
+  "version": "0.128.0",
+  "status": "release_candidate",
+  "source_commit": "89240d15e7eeba3678f3edc520f553fca7eca494",
+  "source_archive_files": 248,
+  "apk_export_source_commit": "d2ebb76f6a8ab4425d8aecb03a177ad0179c009c",
+  "content": {
+    "save_schema": 71,
+    "previous_save_schema": 70,
+    "steps": [
+      {
+        "position": 1,
+        "audit": "CBT-09",
+        "feature": "Отход, контратака и проход против щита",
+        "test": "test_maintenance_tactics",
+        "apk_assertions": 59
+      },
+      {
+        "position": 2,
+        "audit": "UI-02",
+        "feature": "Сенсорные команды по фазе захода и оснащению",
+        "test": "test_approach_hud",
+        "apk_assertions": 32
+      },
+      {
+        "position": 3,
+        "audit": "W08",
+        "feature": "64 вторых каменистых спутника",
+        "test": "test_rocky_gas_moons",
+        "apk_assertions": 329
+      },
+      {
+        "position": 4,
+        "audit": "W17",
+        "feature": "Время и дистанция минимального сближения",
+        "test": "test_orbit_planning",
+        "apk_assertions": 59
+      },
+      {
+        "position": 5,
+        "audit": "W21",
+        "feature": "Ожидание на стоянке до 1024×",
+        "test": "test_time_warp",
+        "apk_assertions": 20
+      },
+      {
+        "position": 6,
+        "audit": "ENV-01",
+        "feature": "Раздельный нагрев и тепловые ограничения для атмосфер",
+        "test": "test_heat_shield",
+        "apk_assertions": 32
+      },
+      {
+        "position": 7,
+        "audit": "ECO-07",
+        "feature": "Разведчик «Луч» в ротации верфи",
+        "test": "test_shipyard",
+        "apk_assertions": 143
+      },
+      {
+        "position": 8,
+        "audit": "ECO-16",
+        "feature": "Подписка на «Обсерваторию» и новости об обследовании",
+        "test": "test_news_subscriptions",
+        "apk_assertions": 33
+      },
+      {
+        "position": 9,
+        "audit": "GFX-01",
+        "feature": "Сервисные панели и детали внешней обшивки",
+        "test": "test_graphics_readability",
+        "apk_assertions": 39
+      },
+      {
+        "position": 10,
+        "audit": "GFX-02",
+        "feature": "Камень, лёд, плавное затухание деталей и атмосферная кромка",
+        "test": "test_graphics_readability",
+        "apk_assertions": 39
+      }
+    ],
+    "rocky_secondary_moons": {
+      "count": 64,
+      "first_site_id": 1764889916,
+      "last_site_id": 1764889979
+    },
+    "scout": {
+      "id": "lumen",
+      "label": "Луч",
+      "price": 3420,
+      "dry_mass_tonnes": 28,
+      "base_cargo_units": 8,
+      "expanded_cargo_units": 14,
+      "missile_rails": 4,
+      "additional_crew_required": 0
+    },
+    "stationary_max_time_scale": 1024,
+    "science_subscription": {
+      "id": "science",
+      "price": 28,
+      "term_days": 7
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 85,
+      "partial": 14,
+      "absent": 3,
+      "criteria": "comparable playable cycles and separately identified DOS compatibility gaps",
+      "reassessed_working_rows": [
+        "UI-02"
+      ]
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 153,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.127.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 96,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 104,
+      "assertions_reported": 78214,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 224,
+      "assertions": 15839,
+      "suites": {
+        "maintenance_tactics": 59,
+        "approach_hud": 32,
+        "rocky_gas_moons": 329,
+        "orbit_planning": 59,
+        "time_warp": 20,
+        "atmosphere": 115,
+        "heat_shield": 32,
+        "shipyard": 143,
+        "news_subscriptions": 33,
+        "graphics_readability": 39,
+        "sector_voyage": 129,
+        "expanded_galaxy": 14109,
+        "voyage_upgrade": 29,
+        "android_report_share": 79,
+        "save_phases": 72,
+        "solar_voyage": 16,
+        "docking": 196,
+        "touch_combat": 114,
+        "branching_story": 42,
+        "report": 91,
+        "reconnaissance": 101
+      },
+      "runtime_upgrade": {
+        "from_version": "0.127.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "apk_sha256": "2f7aff84f234bbbab8d2af99841d7fbc407326255834cd59345fb73e1b780929",
+        "file_hashes": {
+          "station-panel-readability.png": "60e94529bd5b24acf0f1b9c5fba7c686a35c22330c6910720bca1b73c7800feb",
+          "new-rocky-moon-basalt.png": "2041486120ffd0cf18c4296c9713f9c44177b7cf10e370bf4b4f46a08e315697"
+        },
+        "file_paths": {
+          "station-panel-readability.png": "/tmp/elite-0128/gl/station-panel-readability.png",
+          "new-rocky-moon-basalt.png": "/tmp/elite-0128/gl/new-rocky-moon-basalt.png"
+        },
+        "resolution": [
+          1600,
+          720
+        ],
+        "profile": 2,
+        "renderer": "Godot4.6.3 Compatibility/OpenGL Mesa llvmpipe software renderer",
+        "tested_on_device": false,
+        "scope": "Uncomposited production view rendered from byte-identical signed APK resources. Only renderer camera viewpoints staged; the third frame loads an immutable genuine prior voyage through normal save migration. No physical Android device/FPS claim.",
+        "fixture": {
+          "station": {
+            "system": 0,
+            "site": 0,
+            "epoch": 0.0,
+            "staged_renderer_camera": true
+          },
+          "rocky_moon": {
+            "system": 921125,
+            "site": 1764889916,
+            "epoch": 480.7666666666021,
+            "original_save_sha256": "ebc0b194e9269a37a350ad6414f23a965b7ddaca14f0f392921273aa1c0650be",
+            "body_positions_changed": false,
+            "giant_in_background_uses_real_ephemeris": true,
+            "staged_renderer_camera": true
+          }
+        },
+        "assets_verified": 226,
+        "all_runtime_resources_byte_identical_to_signed_apk": true,
+        "pack_sha256": "4703d0a6c329a74aae68ef233d790c3d95cf55f47016055df5f7b13223dcb19b",
+        "checks": 24,
+        "failures": 0,
+        "raw_proof_path": "/tmp/elite-0128/gl/proof.json",
+        "raw_proof_sha256": "3c378ad58ff40d4d4c94146a0aa3a56da0eea878894eb6908a516319dd77437d",
+        "resource_equality_path": "/tmp/elite-0128/gl/resource-equality.json",
+        "resource_equality_sha256": "5c5816c668c9c6ea7b8a485228646ea2d35a1fb3cee1d6a37360fe7b01f7034e",
+        "harness_path": "/tmp/elite-0128/capture-final-graphics.gd",
+        "harness_sha256": "ea89523edd952d0f0c218f17d2ecb86ccfb0c48e1d87aeb026498172508318b6",
+        "binaries": {
+          "godot": {
+            "path": "/usr/local/bin/godot",
+            "sha256": "f64d4ed19fc9df9440321653fcc80df8c6e365ba7b6de0a29e2cfa9fa71bfeb3"
+          },
+          "Xorg": {
+            "path": "/usr/bin/Xorg",
+            "sha256": "bca1ceb412614f4e0cb13a68b5d78e86b32ac25f7f2f66b40de73517c8f239eb"
+          }
+        },
+        "notes": [
+          "Camera-only staged graphics views, not an untouched gameplay voyage.",
+          "New rocky moon is airless; the visible atmospheric limb belongs to the real gas giant in its background.",
+          "Existing terrain grazing highlights remain visible; these material changes do not replace terrain topology or collision.",
+          "Only expected Xorg dummy-driver unsupported-VSync warning; no shader/engine errors."
+        ]
+      }
+    }
+  },
+  "files": {
+    "Elite-0.128.0-arm64.apk": {
+      "bytes": 37057898,
+      "sha256": "2f7aff84f234bbbab8d2af99841d7fbc407326255834cd59345fb73e1b780929"
+    },
+    "Elite-0.128.0-source.zip": {
+      "bytes": 14739570,
+      "sha256": "58689a49819ad3133a3b527570e82a25587cadb85d87281ddf5c86b36a2cd25f"
+    },
+    "new-rocky-moon-basalt.png": {
+      "bytes": 451272,
+      "sha256": "2041486120ffd0cf18c4296c9713f9c44177b7cf10e370bf4b4f46a08e315697"
+    },
+    "station-panel-readability.png": {
+      "bytes": 458075,
+      "sha256": "60e94529bd5b24acf0f1b9c5fba7c686a35c22330c6910720bca1b73c7800feb"
+    }
+  }
+}
