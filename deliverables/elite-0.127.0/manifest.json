@@ -1,0 +1,273 @@
+{
+  "name": "Elite",
+  "version": "0.127.0",
+  "status": "release_candidate",
+  "source_commit": "b86a530155e9e18bf21af6bee513aa040c6d4aef",
+  "source_archive_files": 245,
+  "content": {
+    "save_schema": 70,
+    "previous_save_schema": 70,
+    "flight_cockpit": {
+      "turrets": [
+        "upper forward",
+        "lower aft"
+      ],
+      "aim": "independent bounded pointing with shared fitted laser and heat",
+      "combat_computer": "live contacts and ordnance with navigation computer installed",
+      "bottom_controls": "compact flight shortcuts; narrower viewports retain access in Targets"
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 84,
+      "partial": 15,
+      "absent": 3,
+      "criteria": "comparable playable cycles and separately identified DOS compatibility gaps",
+      "reassessed_working_rows": [
+        "UI-01"
+      ]
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 152,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.126.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 96,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 101,
+      "assertions_reported": 77683,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 224,
+      "assertions": 1095,
+      "suites": {
+        "gunnery_modes": 17,
+        "combat_computer": 17,
+        "flight_camera": 80,
+        "touch_combat": 114,
+        "presentation": 245,
+        "guided_ordnance": 50,
+        "maintenance_tactics": 46,
+        "civilian_traffic": 41,
+        "convoys": 46,
+        "combat_scanner": 30,
+        "flight_comms_view": 10,
+        "android_report_share": 79,
+        "voyage_upgrade": 29,
+        "save_phases": 72,
+        "report": 91,
+        "sector_voyage": 128
+      },
+      "runtime_upgrade": {
+        "from_version": "0.126.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "apk_sha256": "12c948fcf4549814aea37c56a2911e1361be70c8de15e9e5ab768b7fbde31b44",
+        "checks": 25,
+        "engine": "4.6.3-stable (official)",
+        "failures": [],
+        "file_hashes": {
+          "bottom-turret-authentic-shot.png": "612276c14c02aef3e586d138ca6fb9d3dc41c3ba6b4c173c76ab4380dfa46bf8",
+          "live-combat-computer.png": "735e91ed48429439aa9602ca14220fe70498032290daa293f8a25f2fd5dd8a81"
+        },
+        "files": [
+          "bottom-turret-authentic-shot.png",
+          "live-combat-computer.png"
+        ],
+        "frames": [
+          {
+            "actual_beams": [
+              {
+                "from": "(-128.1828, 165.9835, -1003.693)",
+                "hostile": false,
+                "to": "(-128.1828, 167.0335, -896.6931)"
+              }
+            ],
+            "actual_raid": {
+              "ambient": true,
+              "cycle": 0,
+              "danger": true,
+              "distance": 108.0,
+              "fire_visible": true,
+              "forward": "(0.0, 0.0, -1.0)",
+              "hostile": true,
+              "hull": 76.0,
+              "id": "ambient-raider-0-0",
+              "missile_defence": false,
+              "name": "Рейдер «Галс»",
+              "phase": "attack",
+              "position": "(-128.1828, 167.0335, -896.6931)",
+              "role": "raider",
+              "velocity": "(-4.365389, 0.376229, -2.230615)"
+            },
+            "camera_mode": 7,
+            "caption": "Elite: actual ventral-turret hit and original live combat beam, without an invented effect",
+            "composited": false,
+            "computer_open": false,
+            "epoch": 40.5,
+            "file": "bottom-turret-authentic-shot.png",
+            "locked": "ambient-raider-0-0",
+            "player_hull": 100.0,
+            "resolution": [
+              1600,
+              720
+            ],
+            "turret_ready": true,
+            "weapon_pose": "[X: (-1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (-0.0, 0.0, -1.0), O: (-128.1828, 165.9835, -1003.693)]"
+          },
+          {
+            "actual_beams": [],
+            "actual_raid": {
+              "ambient": true,
+              "cycle": 0,
+              "danger": true,
+              "distance": 107.345817565918,
+              "fire_visible": true,
+              "forward": "(0.012837, -0.001047, -0.999917)",
+              "hostile": true,
+              "hull": 76.0,
+              "id": "ambient-raider-0-0",
+              "missile_defence": false,
+              "name": "Рейдер «Галс»",
+              "phase": "attack",
+              "position": "(-129.5608, 167.1459, -897.3562)",
+              "role": "raider",
+              "velocity": "(-5.961221, 0.466194, -2.740361)"
+            },
+            "camera_mode": 7,
+            "caption": "Elite: actual live-contact combat computer beside the same real aft encounter",
+            "composited": false,
+            "computer_open": true,
+            "epoch": 40.7666666666667,
+            "file": "live-combat-computer.png",
+            "locked": "ambient-raider-0-0",
+            "player_hull": 100.0,
+            "resolution": [
+              1600,
+              720
+            ],
+            "turret_ready": true,
+            "weapon_pose": "[X: (-1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (-0.0, 0.0, -1.0), O: (-128.1828, 165.9835, -1003.693)]"
+          }
+        ],
+        "harness_sha256": "60e79c6abf3b154418a3cacde655cfaf341450540c812bcc000a0e891f633be4",
+        "real_shot_proof": {
+          "attitude_unchanged": true,
+          "beams": [
+            {
+              "from": "(-128.1828, 165.9835, -1003.693)",
+              "hostile": false,
+              "to": "(-128.1828, 167.0335, -896.6931)"
+            }
+          ],
+          "epoch": 40.5,
+          "hull_after": 76.0,
+          "hull_before": 100.0
+        },
+        "renderer": "gl_compatibility",
+        "resolution": [
+          1600,
+          720
+        ],
+        "save_schema": 70,
+        "scope": "Elite: actual unmodified final signed-APK gameplay resources, replaying the existing tests/test_gunnery_modes.gd reference encounter fixture. Test setup explicitly grants1600 outfitting credits, uses real port purchases and physical departure, advances the original background schedule to its real raid, and places only the player108m ahead with zero velocity/orientation. No NPC position,hull,AI,weapon results or beam effects are fabricated. Real rear-turret control locks and damages the scheduled raider; the actual combat-computer contact screen advances ordinary physics ticks while open. This is a disclosed test encounter, not an untouched new-game voyage. Desktop Compatibility GL, not physical Android/FPS validation; no compositing.",
+        "test_fixture_setup": {
+          "background_clock_advance": 33.4666666666667,
+          "initial_credit_fixture": 1600,
+          "npc_state_assigned": false,
+          "player_angles_fixture": [
+            0,
+            0,
+            0
+          ],
+          "player_position": "(-128.1828, 167.0335, -1004.693)",
+          "player_position_formula": "scheduled raid.position + Vector3.FORWARD *108",
+          "player_velocity_fixture": "Vector3.ZERO",
+          "purchases": [
+            {
+              "action": "combat_launcher",
+              "credits_after": 1420,
+              "credits_before": 1600,
+              "quoted_cost": 180
+            },
+            {
+              "action": "combat_missile_dart",
+              "credits_after": 1375,
+              "credits_before": 1420,
+              "quoted_cost": 45
+            },
+            {
+              "action": "combat_missile_dart",
+              "credits_after": 1330,
+              "credits_before": 1375,
+              "quoted_cost": 45
+            },
+            {
+              "action": "combat_ecm",
+              "credits_after": 1240,
+              "credits_before": 1330,
+              "quoted_cost": 90
+            }
+          ],
+          "raid": {
+            "ambient": true,
+            "cycle": 0,
+            "danger": false,
+            "distance": 778.420349121094,
+            "fire_visible": false,
+            "forward": "(-0.951263, 0.053592, -0.303689)",
+            "hostile": true,
+            "hull": 100.0,
+            "id": "ambient-raider-0-0",
+            "missile_defence": false,
+            "name": "Рейдер «Галс»",
+            "phase": "attack",
+            "position": "(-128.1828, 167.0335, -896.6931)",
+            "role": "raider",
+            "velocity": "(-4.365389, 0.376229, -2.230615)"
+          },
+          "reference": "tests/test_gunnery_modes.gd::_test_gunnery"
+        },
+        "tested_on_device": false,
+        "version": "0.127.0"
+      }
+    }
+  },
+  "files": {
+    "Elite-0.127.0-arm64.apk": {
+      "bytes": 37045610,
+      "sha256": "12c948fcf4549814aea37c56a2911e1361be70c8de15e9e5ab768b7fbde31b44"
+    },
+    "Elite-0.127.0-source.zip": {
+      "bytes": 14719092,
+      "sha256": "b4065f1a9aed498a8ac97aa561ca85d03506e55efca02ccf87c51129a0d959e2"
+    },
+    "bottom-turret-authentic-shot.png": {
+      "bytes": 77553,
+      "sha256": "612276c14c02aef3e586d138ca6fb9d3dc41c3ba6b4c173c76ab4380dfa46bf8"
+    },
+    "live-combat-computer.png": {
+      "bytes": 128500,
+      "sha256": "735e91ed48429439aa9602ca14220fe70498032290daa293f8a25f2fd5dd8a81"
+    }
+  }
+}
