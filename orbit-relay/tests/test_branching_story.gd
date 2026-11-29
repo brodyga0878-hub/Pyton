@@ -134,6 +134,8 @@ func _test_finale(flight: Flight, branch: String) -> void:
 	var former := flight.snapshot()
 	former.schema = 54
 	former.erase("story_finale")
+	former.news.reports = former.news.reports.filter(
+		func(report: Dictionary) -> bool: return report.kind != Flight.SectorNews.SURVEY_KIND)
 	var migrated := Flight.new()
 	if not _expect(migrated.restore(former) and migrated.story_status().stage == "verify"
 		and migrated.story_status().target == site and migrated.story_status().verified_at < 0.0
