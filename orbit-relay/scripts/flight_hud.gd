@@ -1307,7 +1307,10 @@ func _sync_orbital_mining(status: Dictionary) -> void:
 	if fragment:
 		_orbital_mining_readout.text = ("Обломок · %s · %d м · %.1f м/с" % [resource, distance, float(status.relative_speed)]).replace(".", ",")
 		reason = "" if status.collect_ok else str(status.collect_reason)
-		collector.tooltip_text = "Перенести обломок в трюм" if status.collect_ok else reason
+		var tractor: bool = status.get("collect_method", "") == "tractor"
+		collector.text = "Взять лучом" if tractor else "Подобрать обломок"
+		var hint := "Втянуть обломок тяговым лучом" if tractor else "Перенести обломок в трюм"
+		collector.tooltip_text = hint if status.collect_ok else reason
 	else:
 		_orbital_mining_readout.text = "Добыча · %s · %d м" % [resource, distance]
 		var cooldown := float(status.ready_in)

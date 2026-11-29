@@ -26,12 +26,14 @@ const Crew := preload("res://scripts/crew.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Factions := preload("res://scripts/faction_fronts.gd")
 const Calendar := preload("res://scripts/mission_calendar.gd")
-const EQUIPMENT_SERVICES := ["mining_laser", "fragment_collector", "hydrogen_scoop", "fuel_pump", "range_drive", "surface_processor"]
+const EQUIPMENT_SERVICES := ["mining_laser", "fragment_collector", "cargo_tractor", "hydrogen_scoop",
+	"fuel_pump", "range_drive", "surface_processor"]
 const MILITARY_SERVICES := ["military_drive", "military_refuel", "military_waste"]
 const DEFENSE_SERVICES := ["combat_shield", "combat_ecm", "combat_focus", "combat_repair", "combat_energy_pulse", "combat_maintenance", "combat_auto_repair"]
 const RIG_SERVICES := ["buy_rig", "sell_rig"]
 const NAVIGATION_SERVICES := ["navigation_computer", "missile_telemetry", "radar_mapper", "hyperspace_analyzer", "jump_repair"]
 const ORDNANCE_SERVICES := ["combat_launcher", "combat_missile_dart", "combat_missile_lance", "combat_ecm_advanced", "combat_decoy"]
+const FLIGHT_EQUIPMENT_BUTTON_HEIGHT := 46.0
 const CombatOrdnance := preload("res://scripts/combat_ordnance.gd")
 const MISSILE_LABELS := {"dart": "Дротик", "lance": "Копьё"}
 const FUEL_MODULES := {"hydrogen_scoop": "scoop", "fuel_pump": "pump"}
@@ -251,10 +253,11 @@ func build() -> void:
 	_add_equipment_tab(equipment_tabs, "Военный привод", EquipmentPage.MILITARY)
 	_add_equipment_tab(equipment_tabs, "Буры", EquipmentPage.RIGS)
 	_mining = VBoxContainer.new()
-	_mining.add_theme_constant_override("separation", 8)
+	_mining.add_theme_constant_override("separation", 4)
 	_equipment.add_child(_mining)
 	_add_service("mining_laser", "Горный лазер", "Откалывает сырьё от астероидов в полёте", _mining)
-	_add_service("fragment_collector", "Сборщик обломков", "Переносит обломок в свободную ячейку трюма", _mining)
+	_add_service("fragment_collector", "Сборщик обломков", "Подбирает контейнеры и обломки при близком подходе", _mining)
+	_add_service("cargo_tractor", "Тяговый луч", "Захватывает груз и обломки с расстояния за счёт реактивного топлива", _mining)
 	_add_service("surface_processor", "Медлаборатория", "После посадки перерабатывает 2 ед. льда и 1 ед. зерна в 2 ед. медикаментов", _mining)
 	_add_fuel_module("hydrogen_scoop", "Сборщик водорода", "Наполняет канистры у звёзд и газовых гигантов")
 	_add_fuel_module("fuel_pump", "Топливный насос", "Переливает канистры в выбранный бак")
@@ -1255,11 +1258,12 @@ func _refresh_cargo_pod() -> void:
 	_cargo_pod_row.visible = status.active
 	if not status.active:
 		return
-	_cargo_pod_detail.text = "%s · %.0f м · %.1f м/с\n%s" % [
-		status.name, status.distance, status.relative_speed, status.reason,
-	]
+	_cargo_pod_detail.text = "%s · %.0f м · %.1f м/с" % [status.name, status.distance, status.relative_speed]
+	if not status.reason.is_empty():
+		_cargo_pod_detail.text += "\n" + status.reason
 	_cargo_pod_track.text = "Следующая метка" if status.tracking and status.count > 1 else "Показать метку"
 	_cargo_pod_track.disabled = not status.targetable
+	_cargo_pod_collect.text = "Притянуть" if status.get("method") == "tractor" else "Подобрать"
 	_cargo_pod_collect.disabled = not status.collectible
 
 
@@ -1439,6 +1443,8 @@ func _add_meter(parent: HBoxContainer, title: String, fill: Color, border: Color
 func _add_service(action: String, title: String, detail: String, parent: VBoxContainer = null) -> Label:
 	var row := _add_row(_services if parent == null else parent, title, detail)
 	var button: Button = row[1]
+	if parent != null and parent == _mining:
+		button.custom_minimum_size.y = FLIGHT_EQUIPMENT_BUTTON_HEIGHT
 	button.pressed.connect(_request_service.bind(action))
 	_action_buttons[action] = button
 	return row[0]
@@ -1451,6 +1457,7 @@ func _add_fuel_module(module: String, title: String, detail: String) -> void:
 	install.custom_minimum_size.x = 216.0
 	var remove := _button(row)
 	remove.custom_minimum_size.x = 156.0
+	remove.custom_minimum_size.y = FLIGHT_EQUIPMENT_BUTTON_HEIGHT
 	remove.add_theme_stylebox_override("normal", _style(Color("392b24"), AMBER, 7, 12))
 	remove.add_theme_stylebox_override("hover", _style(Color("4d392c"), AMBER, 7, 12))
 	remove.add_theme_stylebox_override("pressed", _style(Color("2c211c"), AMBER, 7, 12))
@@ -1471,6 +1478,7 @@ func _build_drive_selection() -> void:
 	_drive_summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for id: String in DRIVE_LABELS:
 		var button := _button(row)
+		button.custom_minimum_size.y = FLIGHT_EQUIPMENT_BUTTON_HEIGHT
 		button.text = DRIVE_LABELS[id]
 		button.toggle_mode = true
 		button.pressed.connect(_request_drive_selection.bind(id))

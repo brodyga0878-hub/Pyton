@@ -105,6 +105,7 @@ func _test_player_cycle() -> void:
 	_test_save_integrity(checkpoint)
 	_test_interstellar(checkpoint)
 	_test_shared_deposit(checkpoint)
+	_test_tractor_fragment(checkpoint)
 	var good := str(Catalog.site(ASTEROID).resource)
 	if not _expect(resumed.orbital_mining_status().collect_ok and resumed.collect_fragment()
 		and resumed.mining.cargo_amount(good) == 1 and resumed.local_fragments().is_empty(),
@@ -121,6 +122,30 @@ func _test_player_cycle() -> void:
 	_expect(not resumed.fire_mining_pulse() and resumed.local_fragments().size() == 1
 		and resumed.mining.reserve_at(ASTEROID) == reserve - 2,
 		"A still-loose unit blocks another hit even after the cooldown expires")
+
+
+func _test_tractor_fragment(checkpoint: Dictionary) -> void:
+	var flight := Flight.new()
+	if not _expect(flight.restore(checkpoint), "Open a real detached fragment for long-range recovery"):
+		return
+	var fragment := flight.local_fragments().front() as Dictionary
+	var outward: Vector3 = (fragment.position - flight.target_position(ASTEROID)).normalized()
+	flight.position = fragment.position + outward * 240.0
+	flight.velocity = fragment.velocity
+	var up := Vector3.UP if absf(outward.y) < 0.98 else Vector3.FORWARD
+	flight._set_orientation(Basis.looking_at(-outward, up).get_rotation_quaternion())
+	_expect(not flight.orbital_mining_status().collect_ok,
+		"The contact collector cannot reach the fragment at the selected distance")
+	flight.ship.fragment_collector = false
+	flight.ship.cargo_tractor = true
+	var fuel := flight.ship.fuel
+	var reserve := flight.mining.reserve_at(ASTEROID)
+	var good := str(Catalog.site(ASTEROID).resource)
+	_expect(flight.orbital_mining_status().collect_method == "tractor" and flight.collect_fragment()
+		and flight.mining.cargo_amount(good) == 1 and flight.mining.reserve_at(ASTEROID) == reserve
+		and is_equal_approx(flight.ship.fuel, fuel - Flight.CARGO_TRACTOR_FUEL)
+		and flight.local_fragments().is_empty() and not flight.cargo_tractor_beam().is_empty(),
+		"An aimed tractor collects the detached ore without a second debit against the deposit")
 
 
 func _test_full_hold(checkpoint: Dictionary) -> void:

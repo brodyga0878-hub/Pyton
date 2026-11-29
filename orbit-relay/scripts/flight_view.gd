@@ -199,6 +199,8 @@ var _fragment_paints: Dictionary[String, ShaderMaterial] = {}
 var _mining_beam: Node3D
 var _mining_beam_halo: MeshInstance3D
 var _mining_impact: MeshInstance3D
+var _cargo_tractor_beam: Node3D
+var _cargo_tractor_halo: MeshInstance3D
 var _combat_projectile: Node3D
 var _combat_projectile_trail: MeshInstance3D
 var _player_missile: Node3D
@@ -260,6 +262,7 @@ func build() -> void:
 	_mining_rig = MiningRigView.new()
 	add_child(_mining_rig)
 	_build_mining_pulse()
+	_build_cargo_tractor()
 	_build_combat_projectile()
 	_build_player_ordnance()
 	_build_emergency_models()
@@ -402,6 +405,8 @@ func set_visual_profile(profile: int) -> void:
 		finish.set_shader_parameter("detail_quality", _visual_profile)
 	if is_instance_valid(_mining_beam_halo):
 		_mining_beam_halo.visible = _visual_profile > 0
+	if is_instance_valid(_cargo_tractor_halo):
+		_cargo_tractor_halo.visible = _visual_profile > 0
 	if _backdrop_material != null:
 		_backdrop_material.set_shader_parameter("cloud_quality", _visual_profile)
 	for giant: Dictionary in _gas_giant_views.values():
@@ -671,6 +676,7 @@ func sync(sim: RefCounted, delta: float) -> void:
 	_sync_cargo_pods([] if transit else sim.local_cargo_pods(), position_now, epoch)
 	_sync_surface_processor(sim, position_now, transit)
 	_sync_mining_pulse({} if transit else sim.orbital_mining_beam())
+	_sync_cargo_tractor({} if transit or settled or in_escape else sim.cargo_tractor_beam(), epoch)
 	var combat_state: Dictionary = {} if transit or settled or in_escape else sim.combat_status()
 	_sync_combat_projectile(combat_state)
 	_sync_player_ordnance(combat_state)
@@ -875,21 +881,48 @@ func _sync_mining_pulse(shot: Dictionary) -> void:
 	_mining_impact.hide()
 	if shot.is_empty() or float(shot.remaining) <= 0.0:
 		return
-	var start: Vector3 = shot.start
-	var finish: Vector3 = shot.end
+	var fade := lerpf(0.18, 1.0, smoothstep(0.0, 0.11, float(shot.remaining)))
+	if not _place_beam(_mining_beam, shot.start, shot.end, fade):
+		return
+	_mining_impact.position = shot.end
+	_mining_impact.scale = Vector3.ONE * fade
+	_mining_impact.visible = _visual_profile > 0
+
+
+func _build_cargo_tractor() -> void:
+	_cargo_tractor_beam = Node3D.new()
+	_cargo_tractor_beam.name = "CargoTractor"
+	add_child(_cargo_tractor_beam)
+	_cylinder(_cargo_tractor_beam, _light(Color("#95eaff")), Vector3.ZERO, 0.23, 0.12, 1.0, 6)
+	var glow := _light(Color(0.17, 0.78, 1.0, 0.42))
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_cargo_tractor_halo = _cylinder(_cargo_tractor_beam, glow, Vector3.ZERO, 0.75, 0.31, 1.0, 6)
+	_cargo_tractor_beam.hide()
+
+
+func _sync_cargo_tractor(shot: Dictionary, epoch: float) -> void:
+	_cargo_tractor_beam.hide()
+	if shot.is_empty():
+		return
+	var remaining := float(shot.until) - epoch
+	if remaining > 0.0:
+		var fade := lerpf(0.15, 1.0, smoothstep(0.0, 0.16, remaining))
+		_place_beam(_cargo_tractor_beam, shot.start, shot.end, fade)
+
+
+func _place_beam(beam: Node3D, start: Vector3, finish: Vector3, width: float) -> bool:
 	var offset := finish - start
 	var distance := offset.length()
 	if not is_finite(distance) or distance < 0.1:
-		return
+		return false
 	var direction := offset / distance
 	var up := Vector3.RIGHT if absf(direction.y) > 0.97 else Vector3.UP
-	var fade := lerpf(0.18, 1.0, smoothstep(0.0, 0.11, float(shot.remaining)))
-	_mining_beam.position = (start + finish) * 0.5
-	_mining_beam.basis = Basis.looking_at(direction, up).scaled_local(Vector3(fade, fade, distance))
-	_mining_beam.show()
-	_mining_impact.position = finish
-	_mining_impact.scale = Vector3.ONE * fade
-	_mining_impact.visible = _visual_profile > 0
+	beam.position = (start + finish) * 0.5
+	beam.basis = Basis.looking_at(direction, up).scaled_local(Vector3(width, width, distance))
+	beam.show()
+	return true
+
 
 func _build_combat_projectile() -> void:
 	_combat_projectile = Node3D.new()

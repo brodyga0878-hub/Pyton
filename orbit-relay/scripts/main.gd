@@ -699,7 +699,7 @@ func _deliver_notice() -> void:
 		"fuel_pump_mode", "fuel_pump_transfer", "fuel_module_removed", "service_hydrogen_scoop", "service_fuel_pump",
 		"atmosphere_enter", "atmosphere_exit", "atmosphere_damage",
 		"gear_deploy", "gear_retract", "gear_ready", "gear_stowed",
-		"service_heat_shield", "service_mining_laser", "service_fragment_collector",
+		"service_heat_shield", "service_mining_laser", "service_fragment_collector", "service_cargo_tractor",
 		"mining_pulse", "fragment_collected",
 		"jump_planned", "jump_committed", "jump_complete", "emergency_jump_arrival", "jump_repaired",
 		"hyperspace_analyzer", "route_canceled",
@@ -1398,7 +1398,9 @@ func _cargo_pod_action(action: String) -> void:
 		if flight.target_cargo_pod():
 			_close_services()
 	elif action == "collect":
-		flight.collect_cargo_pod()
+		var tractor: bool = flight.cargo_pod_status().method == "tractor"
+		if flight.collect_cargo_pod() and tractor:
+			_close_services()
 	_deliver_notice()
 	_services.refresh()
 	_update_display(0.0)

@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 56
+const SAVE_SCHEMA := 57
 const INTERRUPTED_LABELS := {
 	"autopilot": "автопилот", "rig_approach": "заход к буру", "orbit_maneuver": "орбитальный манёвр",
 	"rendezvous": "автоматическое сближение", "patrol_course": "наведение дозора",
@@ -68,6 +68,11 @@ const MINING_PULSE_FUEL := 0.4
 const MINING_BEAM_DURATION := 0.24
 const FRAGMENT_COLLECT_RANGE := 145.0
 const FRAGMENT_COLLECT_SPEED := 7.0
+const CARGO_TRACTOR_RANGE := 520.0
+const CARGO_TRACTOR_MAX_SPEED := 18.0
+const CARGO_TRACTOR_FUEL := 1.5
+const CARGO_TRACTOR_CONE := 18.0 * PI / 180.0
+const CARGO_TRACTOR_BEAM_SECONDS := 0.55
 const FUEL_PUMP_THRESHOLD := 0.35
 const MISSILE_DAMAGE := 28.0
 const MISSILE_HIT_RADIUS := 3.0
@@ -221,6 +226,7 @@ var story := BranchingStory.new()
 var news := SectorNews.new()
 var _periodicals := Periodicals.new()
 var _mining_beam: Dictionary = {}
+var _tractor_beam: Dictionary = {}
 var convoy_course := false
 var project_course := false
 var scooping := false
@@ -3669,6 +3675,13 @@ func orbital_mining_beam() -> Dictionary:
 	}
 
 
+func cargo_tractor_beam() -> Dictionary:
+	if _tractor_beam.is_empty() or orbit_time >= float(_tractor_beam.until) \
+			or docked >= 0 or landed or jump_seconds_left > 0.0 or _escape.active:
+		return {}
+	return _tractor_beam
+
+
 func orbital_mining_status() -> Dictionary:
 	var valid_site := OrbitalMining.supports_site(target) and Catalog.system_of_site(target) == system_id
 	var open_flight := docked < 0 and not landed and jump_seconds_left <= 0.0
@@ -3706,25 +3719,22 @@ func orbital_mining_status() -> Dictionary:
 		elif not _mining_aimed(ray, radius):
 			fire_reason = "Наведите нос на астероид"
 	var collect_reason := common
+	var collect_method := ""
 	if collect_reason.is_empty():
-		if not ship.fragment_collector:
-			collect_reason = "Установите сборщик обломков в порту"
-		elif not has_fragment:
+		if not has_fragment:
 			collect_reason = "Рядом нет отделённого обломка"
-		elif mining.free_capacity() == 0:
-			collect_reason = "Трюм заполнен"
-		elif distance > FRAGMENT_COLLECT_RANGE:
-			collect_reason = "Подойдите к обломку на %d м" % int(FRAGMENT_COLLECT_RANGE)
-		elif relative_speed > FRAGMENT_COLLECT_SPEED:
-			collect_reason = "Снизьте скорость к обломку до %d м/с" % int(FRAGMENT_COLLECT_SPEED)
+		else:
+			var pickup := _cargo_pickup_status(fragment.position, distance, relative_speed)
+			collect_reason = pickup.reason
+			collect_method = pickup.method
 	return {
 		"visible": open_flight and valid_site and (standoff <= 500.0 or has_fragment),
-		"installed": ship.mining_laser, "collector": ship.fragment_collector, "site": target,
+		"installed": ship.mining_laser, "collector": ship.fragment_collector or ship.cargo_tractor, "site": target,
 		"resource": Catalog.resource_name(str(body.get("resource", ""))), "fragment": has_fragment,
 		"distance": distance, "relative_speed": relative_speed, "ready_in": ready_in,
 		"position": fragment.get("position", Vector3.ZERO),
 		"fire_ok": fire_reason.is_empty(), "collect_ok": collect_reason.is_empty(),
-		"fire_reason": fire_reason, "collect_reason": collect_reason,
+		"fire_reason": fire_reason, "collect_reason": collect_reason, "collect_method": collect_method,
 	}
 
 
@@ -3786,7 +3796,11 @@ func collect_fragment() -> bool:
 	if not orbital_mining.collect(mining, target):
 		return false
 	reset_time_scale()
-	_announce("fragment_collected", "Обломок в трюме · %s." % str(status.resource))
+	if status.collect_method == "tractor":
+		_activate_cargo_tractor(status.position)
+		_announce("fragment_collected", "Луч втянул обломок в трюм · %s." % str(status.resource))
+	else:
+		_announce("fragment_collected", "Обломок в трюме · %s." % str(status.resource))
 	return true
 
 
@@ -3926,6 +3940,8 @@ func service_action(action: String) -> bool:
 			_announce("service_mining_laser", "Горный лазер установлен. Списано %d кр." % paid)
 		"fragment_collector":
 			_announce("service_fragment_collector", "Сборщик обломков установлен. Списано %d кр." % paid)
+		"cargo_tractor":
+			_announce("service_cargo_tractor", "Тяговый луч установлен. Списано %d кр." % paid)
 		"hydrogen_scoop":
 			_announce("service_hydrogen_scoop", "Сборщик водорода установлен. Списано %d кр." % paid)
 		"fuel_pump":
@@ -4141,22 +4157,50 @@ func cargo_pod_status(id := -1) -> Dictionary:
 	var flight_reason := _cargo_flight_reason()
 	var targetable := active and flight_reason.is_empty()
 	var reason := flight_reason
+	var method := ""
 	if reason.is_empty():
 		if not active:
 			reason = "В этой системе нет доступного контейнера."
-		elif not ship.fragment_collector:
-			reason = "Установите сборщик обломков в порту."
-		elif mining.free_capacity() == 0:
-			reason = "Трюм заполнен."
-		elif distance > FRAGMENT_COLLECT_RANGE:
-			reason = "Подойдите к контейнеру на %d м." % int(FRAGMENT_COLLECT_RANGE)
-		elif relative_speed > FRAGMENT_COLLECT_SPEED:
-			reason = "Снизьте скорость к контейнеру до %d м/с." % int(FRAGMENT_COLLECT_SPEED)
+		else:
+			var pickup := _cargo_pickup_status(contact, distance, relative_speed)
+			reason = pickup.reason
+			method = pickup.method
 	return {"active": active, "id": int(pod.get("id", -1)), "count": pods.size(), "position": contact, "velocity": drift,
 		"good": str(pod.get("good", "")), "name": Economy.good_name(str(pod.good)) if active else "",
 		"distance": distance, "relative_speed": relative_speed, "remaining": float(pod.get("remaining", 0.0)),
 		"tracking": active and _cargo_pods.tracked == int(pod.id), "targetable": targetable,
-		"collectible": reason.is_empty(), "reason": reason}
+		"collectible": reason.is_empty(), "reason": reason, "method": method}
+
+
+func _cargo_pickup_status(contact: Vector3, distance: float, relative_speed: float) -> Dictionary:
+	var reason := ""
+	if not ship.fragment_collector and not ship.cargo_tractor:
+		reason = "Установите сборщик обломков или тяговый луч в порту."
+	elif mining.free_capacity() == 0:
+		reason = "Трюм заполнен."
+	elif ship.fragment_collector and distance <= FRAGMENT_COLLECT_RANGE and relative_speed <= FRAGMENT_COLLECT_SPEED:
+		return {"method": "contact", "reason": ""}
+	elif ship.cargo_tractor:
+		if distance > CARGO_TRACTOR_RANGE:
+			reason = "Подойдите к грузу на %d м." % int(CARGO_TRACTOR_RANGE)
+		elif relative_speed > CARGO_TRACTOR_MAX_SPEED:
+			reason = "Снизьте относительную скорость до %d м/с." % int(CARGO_TRACTOR_MAX_SPEED)
+		elif (contact - position).dot(forward()) <= maxf(0.001, distance * cos(CARGO_TRACTOR_CONE)):
+			reason = "Наведите нос корабля на груз."
+		elif ship.fuel < CARGO_TRACTOR_FUEL:
+			reason = "Для луча нужно %.1f ед. реактивного топлива." % CARGO_TRACTOR_FUEL
+		else:
+			return {"method": "tractor", "reason": ""}
+	elif distance > FRAGMENT_COLLECT_RANGE:
+		reason = "Подойдите к грузу на %d м." % int(FRAGMENT_COLLECT_RANGE)
+	else:
+		reason = "Снизьте относительную скорость до %d м/с." % int(FRAGMENT_COLLECT_SPEED)
+	return {"method": "", "reason": reason}
+
+
+func _activate_cargo_tractor(contact: Vector3) -> void:
+	ship.fuel -= CARGO_TRACTOR_FUEL
+	_tractor_beam = {"start": position, "end": contact, "until": orbit_time + CARGO_TRACTOR_BEAM_SECONDS}
 
 
 func target_cargo_pod(id := -1) -> bool:
@@ -4186,7 +4230,11 @@ func collect_cargo_pod(id := -1) -> bool:
 		_announce("cargo_pod_collect_denied", "Не удалось принять контейнер в трюм.")
 		return false
 	reset_time_scale()
-	_announce("cargo_pod_collected", "Контейнер принят · %s." % str(status.name))
+	if status.method == "tractor":
+		_activate_cargo_tractor(status.position)
+		_announce("cargo_pod_collected", "Луч втянул контейнер в трюм · %s." % str(status.name))
+	else:
+		_announce("cargo_pod_collected", "Контейнер принят · %s." % str(status.name))
 	return true
 
 
@@ -4885,6 +4933,7 @@ func _finish_jump_arrival(mass: float, requested: int) -> void:
 	dock_access.clear()
 	system_id = jump_target
 	_mining_beam.clear()
+	_tractor_beam.clear()
 	frame.reset_on_arrival()
 	if not _jump_route.is_empty() and _jump_route.front() == system_id:
 		_jump_route.pop_front()
@@ -6382,6 +6431,8 @@ func restore(state: Dictionary) -> bool:
 	if not pre_fuel and not restored_ship.restore(state.get("ship"), pre_economy, pre_heat_shield, pre_dual_fuel,
 			pre_shipyard, pre_orbital_mining, pre_fuel_equipment, pre_jump_drive, pre_speed_hold, restored_military, schema >= 51):
 		return false
+	if schema < 57 and restored_ship.cargo_tractor:
+		return false
 	if schema < 52 and restored_ship.hull_id in [ShipSystems.INTERCEPTOR_HULL, ShipSystems.HAULER_HULL]:
 		return false
 	if (restored_ship.hull == 0.0) != restored_escape.active:
@@ -6807,6 +6858,7 @@ func restore(state: Dictionary) -> bool:
 	_periodicals = restored_periodicals
 	speed_hold = restored_speed
 	_mining_beam.clear()
+	_tractor_beam.clear()
 	star_heat = 0.0 if pre_thermal else float(state.star_heat)
 	entry_heat = 0.0 if pre_entry else float(state.entry_heat)
 	_entry_site = -1

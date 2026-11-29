@@ -14,6 +14,7 @@ var _failures := 0
 
 func _initialize() -> void:
 	_test_round_trip_and_recovery()
+	_test_tractor_constraints()
 	_test_jump_and_expiration()
 	_test_legacy_and_corrupt_saves()
 	print("Cargo pods integration: %d checks, %d failures" % [_checks, _failures])
@@ -90,6 +91,85 @@ func _test_round_trip_and_recovery() -> void:
 		and finalized.local_cargo_pods().is_empty() and finalized.mining.cargo_amount("circuits") == 2
 		and finalized.mining.cargo_amount("ice") == 1,
 		"A second cold reload cannot recreate recovered goods in space")
+
+
+func _test_tractor_constraints() -> void:
+	var flight := _free_flight()
+	var previous := flight.snapshot()
+	previous.schema = 56
+	_expect(flight.restore(previous) and not flight.ship.cargo_tractor,
+		"An unmodified 0.112 flight loads without a beam module")
+	flight.ship.cargo_tractor = true
+	flight.yaw = 0.0
+	flight.pitch = 0.0
+	flight.roll = 0.0
+	if not _expect(flight.mining.insert_cargo("ore", 1) and flight.jettison_cargo("ore"),
+		"Prepare a physical ore pod for tractor recovery"):
+		return
+	var pod := flight.cargo_pod_status()
+	var id := int(pod.id)
+	var contact: Vector3 = pod.position
+	var displacement := Vector3.BACK * 240.0
+	var fuel := flight.ship.fuel
+	flight.position = contact + Vector3.BACK * (Flight.CARGO_TRACTOR_RANGE + 1.0)
+	_expect(not flight.collect_cargo_pod(id) and flight.ship.fuel == fuel,
+		"A pod beyond the tractor limit cannot be collected or charge fuel")
+	flight.position = contact + displacement
+	flight.yaw = PI
+	_expect(not flight.collect_cargo_pod(id) and flight.cargo_pod_status(id).active,
+		"The beam cannot pick up a pod behind the ship")
+	flight.yaw = 0.0
+	flight.velocity = pod.velocity + Vector3.RIGHT * (Flight.CARGO_TRACTOR_MAX_SPEED + 1.0)
+	_expect(not flight.collect_cargo_pod(id) and flight.ship.fuel == fuel,
+		"Relative speed above the tractor limit prevents capture")
+	flight.velocity = pod.velocity
+	flight.ship.fuel = Flight.CARGO_TRACTOR_FUEL - 0.1
+	_expect(not flight.collect_cargo_pod(id) and flight.cargo_pod_status(id).active
+		and flight.cargo_tractor_beam().is_empty(), "Insufficient fuel preserves the pod")
+	flight.ship.fuel = fuel
+	var capacity := flight.mining.free_capacity()
+	_expect(flight.mining.insert_cargo("ice", capacity) and not flight.collect_cargo_pod(id)
+		and flight.ship.fuel == fuel and flight.mining.remove_cargo("ice", capacity),
+		"A packed hold does not charge the module or consume the pod")
+	var pending := flight.snapshot()
+	var invalid := pending.duplicate(true)
+	invalid.schema = 56
+	_expect(not flight.restore(invalid) and flight.snapshot() == pending,
+		"Reject a tractor masquerading as a fitted module in an older schema")
+	invalid = pending.duplicate(true)
+	invalid.ship.cargo_tractor = 1
+	_expect(not flight.restore(invalid) and flight.snapshot() == pending,
+		"Reject a corrupt module flag without mutating the live ship")
+	var recovered := Flight.new()
+	if not _expect(recovered.restore(JSON.parse_string(JSON.stringify(pending))) and recovered.ship.cargo_tractor
+		and not recovered.ship.fragment_collector and recovered.cargo_pod_status(id).method == "tractor",
+		"The out-of-range pod and independent tractor survive cold load"):
+		return
+	_expect(recovered.collect_cargo_pod(id) and recovered.mining.cargo_amount("ore") == 1
+		and is_equal_approx(recovered.ship.fuel, fuel - Flight.CARGO_TRACTOR_FUEL)
+		and recovered.cargo_tractor_beam().end.is_equal_approx(contact)
+		and not recovered.collect_cargo_pod(id) and recovered.mining.cargo_amount("ore") == 1,
+		"One beam deducts fuel and accepts the right pod exactly once")
+	var after := Flight.new()
+	_expect(after.restore(recovered.snapshot()) and after.local_cargo_pods().is_empty()
+		and after.cargo_tractor_beam().is_empty(), "Cold reload keeps the cargo and drops the transient effect")
+	_test_tractor_obstruction(recovered)
+
+
+func _test_tractor_obstruction(flight: Flight) -> void:
+	var center := flight.target_position(2)
+	var offset := Vector3.BACK * 112.0
+	flight.position = center - offset
+	flight.velocity = Vector3.ZERO
+	if not _expect(flight.jettison_cargo("ore"), "Eject a physical pod on the far side of an asteroid"):
+		return
+	var pod := flight.cargo_pod_status()
+	flight.position = Vector3(pod.position.x, pod.position.y, center.z + offset.z)
+	flight.velocity = pod.velocity
+	var fuel := flight.ship.fuel
+	_expect(flight.cargo_pod_status().method == "tractor" and not flight.collect_cargo_pod()
+		and flight.ship.fuel == fuel and flight.cargo_pod_status().active,
+		"An asteroid blocks the beam without charging fuel or creating goods")
 
 
 func _test_jump_and_expiration() -> void:

@@ -20,6 +20,10 @@ func _run() -> void:
 	_viewport.own_world_3d = true
 	root.add_child(_viewport)
 	await _test_cargo_console()
+	for game in _viewport.get_children():
+		game.queue_free()
+	await process_frame
+	await _test_tractor_console()
 	_viewport.queue_free()
 	await process_frame
 	for failure: String in _failures:
@@ -71,13 +75,63 @@ func _test_cargo_console() -> void:
 	game.flight.velocity = pod.velocity
 	game._handle_action("fuel")
 	await process_frame
-	if not _expect(console.is_open() and not console._cargo_pod_collect.disabled,
+	if not _expect(console.is_open() and not console._cargo_pod_collect.disabled and console._cargo_pod_collect.text == "Подобрать",
 		"Matching the pod's position and motion with a fitted collector enables pickup"):
 		return
 	await _tap(console._cargo_pod_collect)
 	_expect(not game.flight.cargo_pod_status().active and game.flight.mining.cargo_amount(GOOD) == 2
 		and not console._cargo_pod_row.visible and not game._view._cargo_pod_views.has(id),
 		"Pickup returns exactly one original unit and removes the container from the console and scene")
+
+
+func _test_tractor_console() -> void:
+	var game := Main.instantiate()
+	_viewport.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.flight = Flight.new()
+	game.flight.credits = 1000
+	game._update_display(0.0)
+	game._handle_action("services")
+	var console: CanvasLayer = game._services
+	if not _expect(console.is_open(), "A normal port exposes its equipment vendor"):
+		return
+	await _tap(console._mining_toggle)
+	var price: int = game.flight.service_offer("cargo_tractor").cost
+	var tractor: Button = console._action_buttons["cargo_tractor"]
+	var safe := _viewport.get_visible_rect().grow_individual(-24.0, -20.0, -24.0, -20.0)
+	if not _expect(price > 0 and _viewport.get_visible_rect().encloses(tractor.get_global_rect()),
+		"The flight equipment tab offers the tractor at an on-screen touch target"):
+		return
+	for button: Button in console._drive_buttons.values():
+		_expect(safe.encloses(button.get_global_rect()), "The new offer leaves the %s drive selector inside the safe area" % button.text)
+	await _tap(tractor)
+	if not _expect(game.flight.ship.cargo_tractor and game.flight.credits == 1000 - price and tractor.disabled,
+		"Purchase through the service UI installs an independent tractor and debits the quote once"):
+		return
+	await _tap(console._close_button)
+	game.flight._launch()
+	game.flight.position = Vector3(0, 0, 730)
+	game.flight.velocity = Vector3.ZERO
+	game.flight.autopilot = false
+	if not _expect(game.flight.mining.insert_cargo(GOOD, 1) and game.flight.jettison_cargo(GOOD),
+		"Prepare a physical container for the onboard test"):
+		return
+	var pod: Dictionary = game.flight.cargo_pod_status()
+	var distance: float = Flight.FRAGMENT_COLLECT_RANGE + 25.0
+	game.flight.position = Vector3(pod.position) - game.flight.forward() * distance
+	game.flight.velocity = pod.velocity
+	var fuel: float = game.flight.ship.fuel
+	game._handle_action("fuel")
+	await process_frame
+	if not _expect(console.is_open() and console._cargo_pod_collect.text == "Притянуть"
+		and not console._cargo_pod_collect.disabled and not game.flight.ship.fragment_collector,
+		"The cargo console offers tractor capture beyond the contact collector's reach"):
+		return
+	await _tap(console._cargo_pod_collect)
+	_expect(not console.is_open() and game.flight.local_cargo_pods().is_empty() and game.flight.mining.cargo_amount(GOOD) == 1
+		and is_equal_approx(game.flight.ship.fuel, fuel - Flight.CARGO_TRACTOR_FUEL),
+		"One tap consumes the beam's fuel and accepts exactly one unit of cargo")
 
 
 func _tap(button: Button) -> void:

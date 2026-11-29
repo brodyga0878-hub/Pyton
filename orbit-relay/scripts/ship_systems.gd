@@ -10,6 +10,7 @@ const CARGO_COST := 300
 const HEAT_SHIELD_COST := 340
 const MINING_LASER_COST := 140
 const FRAGMENT_COLLECTOR_COST := 90
+const CARGO_TRACTOR_COST := 230
 const SCOOP_COST := 150
 const SCOOP_RESALE := 75
 const FUEL_PUMP_COST := 110
@@ -37,6 +38,7 @@ const FUEL_UNIT_MASS := 0.004
 const CARGO_UNIT_MASS := 0.28
 const TANK_HARDWARE_MASS := 0.9
 const SCOOP_MASS := 0.16
+const CARGO_TRACTOR_MASS := 0.36
 const AUTOPILOT_MASS := 0.12
 const REFERENCE_MASS := COURIER_DRY_MASS + 2.0 * BASE_CAPACITY * FUEL_UNIT_MASS
 const RESERVE_THRUST_FRACTION := 20.0 / 34.0
@@ -150,6 +152,7 @@ var cargo_upgraded := false
 var heat_shield := false
 var mining_laser := false
 var fragment_collector := false
+var cargo_tractor := false
 var hydrogen_scoop := true
 var fuel_pump := false
 var pump_mode := PUMP_OFF
@@ -318,6 +321,7 @@ func flight_mass(payload: int, jump_reserve := -1.0, waste := -1) -> float:
 	mass += 0.2 if eco_upgraded else 0.0
 	mass += 0.15 if mining_laser else 0.0
 	mass += 0.16 if fragment_collector else 0.0
+	mass += CARGO_TRACTOR_MASS if cargo_tractor else 0.0
 	mass += 0.1 if fuel_pump else 0.0
 	mass -= SCOOP_MASS if not hydrogen_scoop else 0.0
 	mass -= AUTOPILOT_MASS if not autopilot_fitted else 0.0
@@ -442,6 +446,9 @@ func service_offer(action: String, unit_price: int, credits: int) -> Dictionary:
 		"fragment_collector":
 			cost = FRAGMENT_COLLECTOR_COST
 			installed = fragment_collector
+		"cargo_tractor":
+			cost = CARGO_TRACTOR_COST
+			installed = cargo_tractor
 		"hydrogen_scoop":
 			cost = SCOOP_COST
 			installed = hydrogen_scoop
@@ -488,6 +495,8 @@ func buy(action: String, unit_price: int, credits: int) -> int:
 			mining_laser = true
 		"fragment_collector":
 			fragment_collector = true
+		"cargo_tractor":
+			cargo_tractor = true
 		"hydrogen_scoop":
 			hydrogen_scoop = true
 		"fuel_pump":
@@ -530,7 +539,7 @@ func set_autopilot_fitted(fitted: bool) -> bool:
 
 
 func snapshot() -> Dictionary:
-	return {
+	var state := {
 		"hull_id": _hull_id,
 		"fuel": fuel, "jump_fuel": jump_fuel,
 		"tank_upgraded": tank_upgraded, "eco_upgraded": eco_upgraded,
@@ -539,6 +548,9 @@ func snapshot() -> Dictionary:
 		"hydrogen_scoop": hydrogen_scoop, "fuel_pump": fuel_pump, "pump_mode": pump_mode,
 		"range_drive": range_drive, "drive_kind": drive_kind, "autopilot_fitted": autopilot_fitted,
 	}
+	if cargo_tractor:
+		state.cargo_tractor = true
+	return state
 
 
 func military_snapshot() -> Dictionary:
@@ -578,7 +590,14 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 		fields = PRE_JUMP_DRIVE_FIELDS
 	elif pre_autopilot_equipment:
 		fields = PRE_AUTOPILOT_EQUIPMENT_FIELDS
-	if not value is Dictionary or value.size() != fields.size() or not value.has_all(fields):
+	if not value is Dictionary:
+		return false
+	# Earlier ships with the same base fields did not have the tractor module.
+	if fields == SAVE_FIELDS and value.has("cargo_tractor"):
+		if not value.cargo_tractor is bool:
+			return false
+		fields = fields + ["cargo_tractor"]
+	if value.size() != fields.size() or not value.has_all(fields):
 		return false
 	var restored_hull_id := STARTER_HULL
 	if "hull_id" in fields:
@@ -634,6 +653,7 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 	heat_shield = false if legacy or pre_shield else value.heat_shield
 	mining_laser = value.get("mining_laser", false)
 	fragment_collector = value.get("fragment_collector", false)
+	cargo_tractor = value.get("cargo_tractor", false)
 	hydrogen_scoop = value.get("hydrogen_scoop", true)
 	fuel_pump = value.get("fuel_pump", false)
 	pump_mode = value.get("pump_mode", PUMP_OFF)
