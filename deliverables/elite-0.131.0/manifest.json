@@ -1,0 +1,298 @@
+{
+  "name": "Elite",
+  "version": "0.131.0",
+  "status": "release_candidate",
+  "source_commit": "3c025319331886c893e548d2533780d9e70b9f30",
+  "runtime_export_commit": "bb3f0ad02af2603cfcd5861a3ef532dc812aa652",
+  "source_archive_files": 271,
+  "content": {
+    "save_schema": 74,
+    "previous_save_schema": 73,
+    "steps": [
+      {
+        "position": 1,
+        "audit": "W08",
+        "feature": "Промышленный узел и научная пара с лунным ангаром и рейсами снабжения",
+        "test": "test_settlement_architectures",
+        "apk_assertions": 48,
+        "working_cycle": true
+      },
+      {
+        "position": 2,
+        "audit": "W17",
+        "feature": "Квантованное тяготение главного тела и прогноз в режиме инерции",
+        "test": "test_local_gravity",
+        "apk_assertions": 11,
+        "working_cycle": true
+      },
+      {
+        "position": 3,
+        "audit": "W19",
+        "feature": "Переключаемый вахтовый календарь с четырёхлетним циклом",
+        "test": "test_calendar",
+        "apk_assertions": 71,
+        "working_cycle": true
+      },
+      {
+        "position": 4,
+        "audit": "ECO-07",
+        "feature": "Премиальный пассажирский салон и орбитальный сканер",
+        "test": "test_specialist_outfitting",
+        "apk_assertions": 43,
+        "working_cycle": true
+      },
+      {
+        "position": 5,
+        "audit": "ECO-13",
+        "feature": "Две ветки операции «Два берега» с долгосрочными последствиями",
+        "test": "test_late_campaign_accord",
+        "apk_assertions": 44,
+        "working_cycle": true
+      },
+      {
+        "position": 6,
+        "audit": "CBT-09",
+        "feature": "Разное вооружение, построение и защита гражданских рейдеров",
+        "test": "test_civic_loadouts",
+        "apk_assertions": 68,
+        "working_cycle": true
+      },
+      {
+        "position": 7,
+        "audit": "MED-03",
+        "feature": "Анимированные этапы реальной сюжетной ветки",
+        "test": "test_story_scene",
+        "apk_assertions": 13,
+        "working_cycle": true
+      },
+      {
+        "position": 8,
+        "audit": "MED-04",
+        "feature": "Русские и английские тексты, этапы и развилки «Слепой поправки»",
+        "test": "test_story_scene",
+        "apk_assertions": 13,
+        "working_cycle": true
+      },
+      {
+        "position": 9,
+        "audit": "GFX-01",
+        "feature": "Сервисное оборудование, материалы и огни кораблей и доков",
+        "test": "test_graphics_cycles",
+        "apk_assertions": 217,
+        "working_cycle": true
+      },
+      {
+        "position": 10,
+        "audit": "GFX-02",
+        "feature": "Многоуровневая детализация рельефа и атмосфер с проверкой подлёта",
+        "test": "test_graphics_cycles",
+        "apk_assertions": 217,
+        "working_cycle": true
+      }
+    ],
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 98,
+      "partial": 1,
+      "absent": 3,
+      "criteria": "comparable playable cycles and separately identified DOS compatibility gaps",
+      "reassessed_working_rows": [
+        "W08",
+        "W17",
+        "W19",
+        "ECO-07",
+        "ECO-13",
+        "CBT-09",
+        "MED-03",
+        "MED-04",
+        "GFX-01",
+        "GFX-02"
+      ],
+      "open_rows": [
+        "ECO-12",
+        "W03",
+        "W13",
+        "W24"
+      ]
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 156,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.130.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 98,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 119,
+      "assertions_reported": 79419,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 228,
+      "assertions": 1903,
+      "texture_roundtrip_reference_source_images": 5,
+      "suites": {
+        "settlement_architectures": 48,
+        "local_gravity": 11,
+        "calendar": 71,
+        "specialist_outfitting": 43,
+        "late_campaign_accord": 44,
+        "civic_loadouts": 68,
+        "story_scene": 13,
+        "graphics_cycles": 217,
+        "voyage_campaign": 157,
+        "voyage_upgrade": 29,
+        "civilian_traffic": 59,
+        "patrol_loadouts": 39,
+        "maintenance_tactics": 59,
+        "ship_hangar": 39,
+        "missing_person": 45,
+        "npc_freight": 194,
+        "cargo_console": 27,
+        "voyage_import": 45,
+        "android_report_share": 79,
+        "news_subscriptions": 41,
+        "flight_comms_view": 37,
+        "combat_survival": 42,
+        "atmosphere_families": 138,
+        "long_coast_field": 37,
+        "branching_story": 42,
+        "graphics_readability": 41,
+        "material_maps": 42,
+        "operations": 38,
+        "ground_ports": 86,
+        "save_phases": 72
+      },
+      "independent_campaign_branch_checks": 166,
+      "runtime_upgrade": {
+        "from_version": "0.130.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "apk_sha256": "66058049a8b9dd601e20c6ae73ae43c1693d6bcf6afdcfae62f5fcabe13c189a",
+        "file_hashes": {
+          "station-and-ship.png": "320fb2a409220b4b64a58e7f8b92a9b5bed13a7fd2c7355a30eaa85d24821d40",
+          "rocky-approach.png": "a542e29241a12328f5d0af319dad007bc069cfa84b37e487501bc3734dbef2bd"
+        },
+        "file_paths": {
+          "station-and-ship.png": "/tmp/elite-0131/gl/station-and-ship.png",
+          "rocky-approach.png": "/tmp/elite-0131/gl/rocky-approach.png"
+        },
+        "resolution": [
+          1600,
+          720
+        ],
+        "profile": 2,
+        "renderer": "Godot4.6.3 Compatibility/OpenGL4.5 llvmpipe",
+        "checks": 9,
+        "failures": 0,
+        "tested_on_device": false,
+        "scope": "Real uncomposited graphics from byte-identical final signed APK resources. Real ordinary20-second courier departure at Home. Only renderer cameras and existing observer-based lighting routines are staged; the rocky view is a graphics viewpoint, not a claimed physical voyage. No shader/model substitution, body displacement, mission evidence or gameplay results fabricated. Canonical geometry, orbit and complete flight snapshot remain unchanged during capture. Desktop Compatibility GL is not physical Android performance evidence.",
+        "representative_results": {
+          "GFX-01": {
+            "qualified": true,
+            "covered": "All11 hulls in targeted tests; courier and freighter low/high GL, orbitalport plus pad/hangar low/high GL. Original grouped service hardware and profile-controlled materials."
+          },
+          "GFX-02": {
+            "qualified": true,
+            "covered": "Rock, ice, atmospheric rock, genuine large streamed gas body orbital/approach GL. Bounded/grazing-faded detail, stable terrain lighting, camera-relative stable atmosphere rays, profile-scaled gas/shell geometry with no distance mesh swap."
+          }
+        },
+        "full_visual_overhaul_complete": false,
+        "remaining": [
+          "Full authored high-poly art/UV replacement for every ship and port",
+          "Detailed inhabited cities and settlements",
+          "Projected local ship shadows on celestial terrain; short-range cascades are intentionally excluded there for stability",
+          "Physical Samsung Android GPU/FPS/thermal validation",
+          "Seamless new terrain geometry refinement beyond existing canonical mesh"
+        ],
+        "same_pose_source_comparisons": {
+          "station-and-ship.png": {
+            "source_reference_file": "courier-port-high.png",
+            "camera_position": [
+              -20.7712135314941,
+              6.51013898849487,
+              -154.055862426758
+            ],
+            "camera_position_exactly_equal": true,
+            "same_profile": true,
+            "final_png_identical_to_source_reference": true
+          },
+          "rocky-approach.png": {
+            "source_reference_file": "rock-approach.png",
+            "camera_position": [
+              -186.047882080078,
+              -58.4436531066895,
+              -450.545745849609
+            ],
+            "camera_position_exactly_equal": true,
+            "same_profile": true,
+            "final_png_identical_to_source_reference": true
+          }
+        },
+        "all_runtime_resources_byte_identical_to_signed_apk": true,
+        "assets_verified": 230,
+        "pack_sha256": "0e2a9d5cf55d1b0f6194dc28912a20f0c5792e5c3fbc278c33fbfa7d6691556c",
+        "raw_proof_path": "/tmp/elite-0131/gl/proof.json",
+        "raw_proof_sha256": "8d5876a516fc327d9d46f6cd4ff9df1db6e0de1ac8b014e2a43c2557e766f22a",
+        "resource_equality_path": "/tmp/elite-0131/gl/resource-equality.json",
+        "resource_equality_sha256": "02714fb02886f97db06b423c7e5adae3c6178da18aa6b8564260dbcd2c3ac66e",
+        "representative_comparison_path": "/tmp/elite-0131/gfx/comparison-proof.json",
+        "representative_comparison_sha256": "b25c122953ace9f82a182c0bf1ddc2864166ced6c5fc1eb0a60c03ca64d57442",
+        "harness_path": "/tmp/elite-0131/capture-final-graphics.gd",
+        "harness_sha256": "eef03a163e025868633ab576e3a99dbd1430919f757ecf917a4b3569c1fc3375",
+        "binaries": {
+          "godot": {
+            "path": "/usr/local/bin/godot",
+            "sha256": "f64d4ed19fc9df9440321653fcc80df8c6e365ba7b6de0a29e2cfa9fa71bfeb3"
+          },
+          "Xorg": {
+            "path": "/usr/bin/Xorg",
+            "sha256": "bca1ceb412614f4e0cb13a68b5d78e86b32ac25f7f2f66b40de73517c8f239eb"
+          }
+        },
+        "notes": [
+          "Both final images visually inspected.",
+          "Unmodified shipped materials and geometry; only staged view camera/observer lighting as disclosed.",
+          "Actual ordinary departure is completed; the rocky image is a rendered viewpoint rather than a claimed physical flight to the surface.",
+          "No image compositing. Expected dummy-driver VSync warning only, no shader or engine errors."
+        ]
+      }
+    }
+  },
+  "files": {
+    "Elite-0.131.0-arm64.apk": {
+      "bytes": 37156532,
+      "sha256": "66058049a8b9dd601e20c6ae73ae43c1693d6bcf6afdcfae62f5fcabe13c189a"
+    },
+    "Elite-0.131.0-source.zip": {
+      "bytes": 14876423,
+      "sha256": "aa72ae337706dfd7ed75d882c98ac17fd95b8045b32ec8d276b132a1a24b0467"
+    },
+    "rocky-approach.png": {
+      "bytes": 858592,
+      "sha256": "a542e29241a12328f5d0af319dad007bc069cfa84b37e487501bc3734dbef2bd"
+    },
+    "station-and-ship.png": {
+      "bytes": 316560,
+      "sha256": "320fb2a409220b4b64a58e7f8b92a9b5bed13a7fd2c7355a30eaa85d24821d40"
+    }
+  }
+}
