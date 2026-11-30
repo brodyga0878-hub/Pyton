@@ -26,6 +26,21 @@ const SUPPORT_DELAY := 1.0
 const SUPPORT_CADENCE := 4.0
 const SUPPORT_DAMAGE := 12.0
 const SUPPORT_REACQUIRE := 2.4
+const CLASSIC := "classic"
+const FLANKER := "flanker"
+const SCREENED := "screened"
+const VARIED_SYSTEMS := [Catalog.VELAR_SYSTEM, Catalog.FRINGE_SYSTEM]
+const LOADOUTS := {
+	CLASSIC: {"id": CLASSIC, "name": "Рейдер «Галс»", "weapon": "Импульсный излучатель", "cadence": ATTACK_DELAY,
+		"damage": 6.0, "threat_range": THREAT_RANGE, "reaction_range": MISSILE_DEFENCE_RANGE,
+		"reacquire": REACQUIRE_DELAY, "shield": 0.0, "hardened": false, "transport_damage": 7.0},
+	FLANKER: {"id": FLANKER, "name": "Фланговый рейдер «Искра»", "weapon": "Скоростной излучатель", "cadence": 1.8,
+		"damage": 4.0, "threat_range": 250.0, "reaction_range": 190.0,
+		"reacquire": 0.6, "support_reacquire": 0.6, "shield": 0.0, "hardened": false, "transport_damage": 5.0},
+	SCREENED: {"id": SCREENED, "name": "Защищённый рейдер «Кольчуга»", "weapon": "Тяжёлый излучатель и щит", "cadence": 3.4,
+		"damage": 8.0, "threat_range": 180.0, "reaction_range": 100.0,
+		"reacquire": 1.2, "shield": 24.0, "hardened": true, "transport_damage": 9.0},
+}
 
 const TRANSPORT := [
 	[0.0, Vector3(86, 96, -55)],
@@ -70,6 +85,7 @@ var _beam_system := -1
 var _epoch := 0.0
 var _escort_support := {}
 var _support_beam := {}
+var _legacy_raids: Dictionary[int, int] = {}
 
 
 func contacts(sim: RefCounted) -> Array[Dictionary]:
@@ -79,6 +95,7 @@ func contacts(sim: RefCounted) -> Array[Dictionary]:
 	var system: int = sim.system_id
 	var epoch: float = sim.orbit_time
 	var phase := _phase(system, epoch)
+	var profile := _loadout(system, _cycle(system, epoch))
 	var raider := _raider(sim, port, phase, epoch)
 	var relief_at := _relief_phase(system, phase, epoch)
 	var transport_hull := 100.0 - _scheduled_damage("trader", system, phase, epoch)
@@ -91,12 +108,12 @@ func contacts(sim: RefCounted) -> Array[Dictionary]:
 		transport_stage = "approach"
 	var result: Array[Dictionary] = [
 		_contact(sim, port, phase, TRANSPORT, "trader", "Транспорт «Роса»", transport_stage, transport_hull, relief_at),
-		_contact(sim, port, phase, ESCORT, "patrol", "Эскорт «Грань»", escort_stage, 100.0, relief_at),
+		_contact(sim, port, phase, ESCORT, "patrol", "Эскорт «Грань»", escort_stage, 100.0, relief_at, profile),
 	]
 	if not raider.is_empty() and raider.hull > 0.0:
 		if raider.phase == "attack":
 			var at: Vector3 = raider.position
-			var threat := _airborne(sim) and at.distance_to(sim.position) <= THREAT_RANGE
+			var threat := _airborne(sim) and at.distance_to(sim.position) <= float(profile.threat_range)
 			var victim: Vector3 = sim.position if threat else result[0].position
 			raider.forward = at.direction_to(victim)
 		result.append(raider)
@@ -122,9 +139,10 @@ func status(sim: RefCounted) -> Dictionary:
 		return empty
 	var at: Vector3 = raider.position
 	raider.distance = at.distance_to(sim.position)
-	raider.danger = raider.phase == "attack" and raider.distance <= THREAT_RANGE and _airborne(sim)
+	var profile := _loadout(sim.system_id, _cycle(sim.system_id, epoch))
+	raider.danger = raider.phase == "attack" and raider.distance <= float(profile.threat_range) and _airborne(sim)
 	raider.missile_defence = raider.danger and not sim.combat.ordnance.threatening_missile(epoch, sim.system_id,
-		raider.id, at, MISSILE_DEFENCE_RANGE).is_empty()
+		raider.id, at, float(profile.reaction_range)).is_empty()
 	if raider.danger:
 		raider.forward = at.direction_to(sim.position)
 	return raider
@@ -186,10 +204,17 @@ func _take_hit(sim: RefCounted, amount: float) -> Dictionary:
 	var cycle := _cycle(system, epoch)
 	var phase := _phase(system, epoch)
 	var damage := _damage_record(system, cycle)
-	var total := minf(RAIDER_HULL, float(damage.get("damage", 0.0)) + amount)
-	var remaining := maxf(0.0, RAIDER_HULL - total - _scheduled_damage("raider", system, phase, epoch))
+	var profile := _loadout(system, cycle)
+	var maximum := RAIDER_HULL + float(profile.shield)
+	var previous := float(damage.get("damage", 0.0))
+	var scheduled := _scheduled_damage("raider", system, phase, epoch)
+	var absorbed := minf(amount, maxf(0.0, float(profile.shield) - previous - scheduled))
+	var total := minf(maximum, previous + amount)
+	var remaining := minf(RAIDER_HULL, maxf(0.0, maximum - total - scheduled))
 	_raider_damage[system] = {"cycle": cycle, "damage": total, "defeated": epoch if remaining <= 0.0 else -1.0}
 	if remaining > 0.0:
+		if absorbed > 0.0:
+			return {"ok": true, "event": "ambient_fire", "message": "Щит рейдера поглотил %.0f ед. Корпус %.0f%%." % [absorbed, remaining]}
 		return {"ok": true, "event": "ambient_fire", "message": "Попадание. Корпус рейдера %.0f%%." % remaining}
 	_clear_engagement()
 	return {"ok": true, "event": "ambient_victory", "message": "Рейдер обезврежен. Транспорт продолжает рейс.",
@@ -211,6 +236,7 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 		_clear_engagement()
 		return {}
 	var cycle := _cycle(system, epoch)
+	var profile := _loadout(system, cycle)
 	if _engaged_system != system or _engaged_cycle != cycle:
 		_escort_support.clear()
 		_engaged_system = system
@@ -221,19 +247,23 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 	if not support.is_empty():
 		return support
 	if target.missile_defence:
-		_next_attack = maxf(_next_attack, epoch + REACQUIRE_DELAY)
+		_next_attack = maxf(_next_attack, epoch + float(profile.reacquire))
 		return {}
 	if epoch < _next_attack:
 		return {}
-	_next_attack = epoch + ATTACK_DELAY
+	_next_attack = epoch + float(profile.cadence)
 	_enemy_beam = {"from": target.position, "to": sim.position,
 		"hostile": true, "expires": epoch + BEAM_DURATION}
 	# Home's familiar encounter stays unchanged. Other escorts respond only
 	# after this raider has actually fired at the player, never on proximity alone.
 	if system != Catalog.HOME_SYSTEM and _escort_support.is_empty():
 		_escort_support = {"system": system, "cycle": cycle, "ready_at": epoch + SUPPORT_DELAY}
-	return {"event": "ambient_enemy_hit", "message": "Рейдер обстрелял ваш корабль.",
-		"damage": 6.0, "source": target.position}
+	var result := {"event": "ambient_enemy_hit", "message": "Рейдер обстрелял ваш корабль.",
+		"damage": float(profile.damage), "source": target.position}
+	if profile.id != CLASSIC:
+		result["hardened"] = bool(profile.hardened)
+		result["message"] = "Фланговый рейдер открыл скоростной огонь." if profile.id == FLANKER else "Защищённый рейдер атаковал тяжёлым излучателем."
+	return result
 
 
 func _step_support(sim: RefCounted, target: Dictionary, epoch: float, cycle: int) -> Dictionary:
@@ -250,7 +280,8 @@ func _step_support(sim: RefCounted, target: Dictionary, epoch: float, cycle: int
 	var defeated: bool = hit.get("event", "") == "ambient_victory"
 	if not defeated:
 		_escort_support["ready_at"] = epoch + SUPPORT_CADENCE
-		_next_attack = maxf(_next_attack, epoch + SUPPORT_REACQUIRE)
+		var profile := _loadout(sim.system_id, cycle)
+		_next_attack = maxf(_next_attack, epoch + float(profile.get("support_reacquire", SUPPORT_REACQUIRE)))
 	_support_beam = {"from": source, "to": destination, "hostile": false, "expires": epoch + BEAM_DURATION}
 	return {"event": "ambient_support_victory" if defeated else "ambient_support_hit",
 		"message": "Эскорт отбил атаку. Транспорт продолжает рейс." if defeated else "Эскорт прикрыл ваш корабль и подавил огонь рейдера.",
@@ -291,22 +322,51 @@ func snapshot() -> Dictionary:
 		"engaged_cycle": _engaged_cycle, "next_attack": _next_attack}
 	if not _escort_support.is_empty():
 		saved["escort_support"] = _escort_support.duplicate()
+	if not _legacy_raids.is_empty():
+		var legacy := {}
+		for system: int in _legacy_raids:
+			legacy[str(system)] = _legacy_raids[system]
+		saved["legacy_raids"] = legacy
 	return saved
 
 
-func restore(raw: Variant, epoch: float, allow_support := true) -> bool:
+func restore(raw: Variant, epoch: float, allow_support := true, allow_loadouts := true) -> bool:
 	var has_support: bool = raw is Dictionary and raw.has("escort_support")
-	if not raw is Dictionary or raw.size() != 4 + int(has_support) or not raw.get("raider_damage") is Dictionary:
+	var has_legacy: bool = raw is Dictionary and raw.has("legacy_raids")
+	if not raw is Dictionary or raw.size() != 4 + int(has_support) + int(has_legacy) or not raw.get("raider_damage") is Dictionary:
 		return false
 	var engaged := _integer(raw.get("engaged_system"), -2)
 	var cycle := _integer(raw.get("engaged_cycle"), -2)
 	var next: Variant = raw.get("next_attack")
 	if not _number(next) or not is_finite(epoch) or epoch < 0.0 or engaged < -1 or engaged >= Catalog.AUTHORED_SYSTEM_COUNT:
 		return false
+	var legacy_raids: Dictionary[int, int] = {}
+	if has_legacy:
+		if not allow_loadouts or not raw.legacy_raids is Dictionary or raw.legacy_raids.size() > VARIED_SYSTEMS.size():
+			return false
+		for key: Variant in raw.legacy_raids:
+			if not key is String or not key.is_valid_int() or key != str(int(key)) or int(key) not in VARIED_SYSTEMS:
+				return false
+			var legacy_cycle := _integer(raw.legacy_raids[key], -1)
+			if legacy_cycle < 1 or legacy_cycle > _cycle(int(key), epoch):
+				return false
+			legacy_raids[int(key)] = legacy_cycle
+	elif not allow_loadouts:
+		# Keep old completed records as well as an underway raid, including
+		# unvisited systems. Only a not-yet-started cycle gains new equipment.
+		for system: int in VARIED_SYSTEMS:
+			var current := _cycle(system, epoch)
+			var phase := _phase(system, epoch)
+			var last_classic := current if phase >= APPROACH else current - 1
+			if last_classic >= 1:
+				legacy_raids[system] = last_classic
+	var maximum_delay := FIRST_ATTACK_DELAY
+	if engaged >= 0:
+		maximum_delay = maxf(maximum_delay, float(_profile_for(engaged, cycle, legacy_raids).cadence))
 	if engaged < 0:
 		if cycle != -1 or next != 0.0:
 			return false
-	elif cycle < 0 or cycle > _cycle(engaged, epoch) or next <= 0.0 or next > epoch + FIRST_ATTACK_DELAY + 0.000001:
+	elif cycle < 0 or cycle > _cycle(engaged, epoch) or next <= 0.0 or next > epoch + maximum_delay + 0.000001:
 		return false
 	var support := {}
 	if has_support:
@@ -332,7 +392,9 @@ func restore(raw: Variant, epoch: float, allow_support := true) -> bool:
 		var defeated: Variant = record.get("defeated")
 		if raid < 0 or raid > _cycle(system, epoch) or not _number(amount) or not _number(defeated):
 			return false
-		if amount <= 0.0 or amount > RAIDER_HULL or defeated < -1.0 or defeated > epoch:
+		var profile := _profile_for(system, raid, legacy_raids)
+		var health := RAIDER_HULL + float(profile.shield)
+		if amount <= 0.0 or amount > health or defeated < -1.0 or defeated > epoch:
 			return false
 		if defeated != -1.0:
 			var defeated_phase := _phase(system, defeated)
@@ -341,8 +403,8 @@ func restore(raw: Variant, epoch: float, allow_support := true) -> bool:
 			var volley_damage := 0.0
 			for shot: Array in NPC_BEAMS:
 				if shot[2] == "raider" and float(shot[0]) <= defeated_phase + 0.000001:
-					volley_damage += float(shot[3])
-			if float(amount) + volley_damage < RAIDER_HULL:
+					volley_damage += _volley_damage(shot, profile)
+			if float(amount) + volley_damage < health:
 				return false
 		damage[system] = {"cycle": raid, "damage": float(amount), "defeated": float(defeated)}
 	_raider_damage = damage
@@ -350,6 +412,7 @@ func restore(raw: Variant, epoch: float, allow_support := true) -> bool:
 	_engaged_cycle = cycle
 	_next_attack = float(next)
 	_escort_support = support
+	_legacy_raids = legacy_raids
 	_beam_system = -1
 	_epoch = epoch
 	_enemy_beam.clear()
@@ -363,13 +426,23 @@ func _raider(sim: RefCounted, port: int, phase: float, epoch: float) -> Dictiona
 		return {}
 	var system: int = sim.system_id
 	var damage := _damage_record(system, _cycle(system, epoch))
-	var hull := maxf(0.0, RAIDER_HULL - float(damage.get("damage", 0.0)) - _scheduled_damage("raider", system, phase, epoch))
+	var profile := _loadout(system, _cycle(system, epoch))
+	var received := float(damage.get("damage", 0.0)) + _scheduled_damage("raider", system, phase, epoch)
+	var hull := minf(RAIDER_HULL, maxf(0.0, RAIDER_HULL + float(profile.shield) - received))
 	var stage := "approach" if phase < RAID else ("attack" if phase < RETREAT else "retreat")
-	return _contact(sim, port, phase, RAIDER, "raider", "Рейдер «Галс»", stage, hull)
+	var contact := _contact(sim, port, phase, RAIDER, "raider", str(profile.name), stage, hull, -1.0, profile)
+	if profile.id != CLASSIC:
+		contact["shield"] = maxf(0.0, float(profile.shield) - received)
+		contact["shield_capacity"] = float(profile.shield)
+		contact["hardened_missiles"] = bool(profile.hardened)
+	return contact
 
 
-func _contact(sim: RefCounted, port: int, phase: float, path: Array, role: String, name: String, stage: String, hull: float, relief_at := -1.0) -> Dictionary:
-	var lane := _relief_lane(path, phase, relief_at) if relief_at >= 0.0 and phase < DEPARTURE else _lane(path, phase)
+func _contact(sim: RefCounted, port: int, phase: float, path: Array, role: String, name: String, stage: String, hull: float, relief_at := -1.0, profile: Dictionary = {}) -> Dictionary:
+	var variant := str(profile.get("id", CLASSIC))
+	var lane := _relief_lane(path, phase, relief_at, role, variant) if relief_at >= 0.0 and phase < DEPARTURE else _lane(path, phase)
+	if not profile.is_empty() and profile.id != CLASSIC and relief_at < 0.0:
+		lane = _formation_lane(lane, phase, role, str(profile.id))
 	var anchor: Vector3 = sim.target_position(port)
 	var drift: Vector3 = sim.target_velocity(port)
 	var sample := Traffic.clear_hulls(sim, anchor + lane.position, drift + lane.velocity, 28.0)
@@ -378,9 +451,52 @@ func _contact(sim: RefCounted, port: int, phase: float, path: Array, role: Strin
 	if relative_velocity.length_squared() > 0.001:
 		forward = relative_velocity.normalized()
 	var cycle := _cycle(int(sim.system_id), float(sim.orbit_time))
-	return {"id": "ambient-%s-%d-%d" % [role, sim.system_id, cycle], "name": name, "role": role, "cycle": cycle,
+	var contact := {"id": "ambient-%s-%d-%d" % [role, sim.system_id, cycle], "name": name, "role": role, "cycle": cycle,
 		"position": sample.position, "velocity": sample.velocity, "forward": forward,
 		"hull": hull, "phase": stage, "hostile": role == "raider", "ambient": true}
+	if not profile.is_empty() and profile.id != CLASSIC:
+		contact["variant"] = str(profile.id)
+		contact["formation"] = "flank" if profile.id == FLANKER else "screen"
+		contact["weapon"] = str(profile.weapon) if role == "raider" else "Прикрывающий излучатель"
+	return contact
+
+
+static func _formation_lane(lane: Dictionary, phase: float, role: String, variant: String) -> Dictionary:
+	var entering := clampf((phase - APPROACH) / (RAID - APPROACH), 0.0, 1.0)
+	var leaving := clampf((phase - RETREAT) / (DEPARTURE - RETREAT), 0.0, 1.0)
+	var rise := smoothstep(0.0, 1.0, entering)
+	var fall := 1.0 - smoothstep(0.0, 1.0, leaving)
+	var weight := rise * fall
+	var rate := 6.0 * entering * (1.0 - entering) * fall / (RAID - APPROACH) - rise * 6.0 * leaving * (1.0 - leaving) / (DEPARTURE - RETREAT)
+	var offset: Vector3
+	var drift: Vector3
+	if variant == SCREENED:
+		var transport := _lane(TRANSPORT, phase)
+		var spacing := Vector3(90, 28, -75) if role == "raider" else Vector3(-60, 32, -35)
+		offset = Vector3(transport.position) + spacing - Vector3(lane.position)
+		drift = Vector3(transport.velocity) - Vector3(lane.velocity)
+	else:
+		var angle := (phase - APPROACH) * 0.35
+		var side := 1.0 if role == "raider" else 0.72
+		offset = Vector3(96.0 * sin(angle), 20.0 * cos(angle * 0.6), -25.0 * cos(angle)) * side
+		drift = Vector3(33.6 * cos(angle), -4.2 * sin(angle * 0.6), 8.75 * sin(angle)) * side
+	return {"position": Vector3(lane.position) + offset * weight,
+		"velocity": Vector3(lane.velocity) + drift * weight + offset * rate, "forward": lane.forward}
+
+
+func _loadout(system: int, cycle: int) -> Dictionary:
+	return _profile_for(system, cycle, _legacy_raids)
+
+
+static func _profile_for(system: int, cycle: int, legacy: Dictionary) -> Dictionary:
+	if cycle >= 1 and cycle > int(legacy.get(system, 0)):
+		if system == Catalog.VELAR_SYSTEM: return LOADOUTS[FLANKER]
+		if system == Catalog.FRINGE_SYSTEM: return LOADOUTS[SCREENED]
+	return LOADOUTS[CLASSIC]
+
+
+static func _volley_damage(shot: Array, profile: Dictionary) -> float:
+	return float(profile.transport_damage) if shot[1] == "raider" else float(shot[3])
 
 
 static func _lane(path: Array, phase: float) -> Dictionary:
@@ -399,10 +515,12 @@ static func _lane(path: Array, phase: float) -> Dictionary:
 	return {"position": path.back()[1], "velocity": Vector3.ZERO, "forward": Vector3.FORWARD}
 
 
-static func _relief_lane(path: Array, phase: float, relief_at: float) -> Dictionary:
+static func _relief_lane(path: Array, phase: float, relief_at: float, role := "", variant := CLASSIC) -> Dictionary:
 	# Rejoin the ordinary course directly when an attack ends early. Retain
 	# position and velocity at diversion and merge without a jump in either.
 	var start := _lane(path, relief_at)
+	if variant != CLASSIC:
+		start = _formation_lane(start, relief_at, role, variant)
 	var finish := _lane(path, DEPARTURE)
 	var duration := DEPARTURE - relief_at
 	var progress := clampf((phase - relief_at) / duration, 0.0, 1.0)
@@ -422,12 +540,13 @@ func _relief_phase(system: int, phase: float, epoch: float) -> float:
 	var defeated := float(record.get("defeated", -1.0))
 	if defeated >= 0.0:
 		return _phase(system, defeated)
-	var hull := RAIDER_HULL - float(record.get("damage", 0.0))
+	var profile := _loadout(system, _cycle(system, epoch))
+	var hull := RAIDER_HULL + float(profile.shield) - float(record.get("damage", 0.0))
 	for shot: Array in NPC_BEAMS:
 		if phase < float(shot[0]):
 			break
 		if shot[2] == "raider":
-			hull -= float(shot[3])
+			hull -= _volley_damage(shot, profile)
 			if hull <= 0.0:
 				return float(shot[0])
 	return -1.0
@@ -437,13 +556,14 @@ func _scheduled_damage(role: String, system: int, phase: float, epoch: float) ->
 	var damage := _damage_record(system, _cycle(system, epoch))
 	var defeated := float(damage.get("defeated", -1.0))
 	var total := 0.0
+	var profile := _loadout(system, _cycle(system, epoch))
 	for shot: Array in NPC_BEAMS:
 		if phase < float(shot[0]):
 			break
 		if defeated >= 0.0 and epoch - phase + float(shot[0]) > defeated:
 			break
 		if shot[2] == role:
-			total += float(shot[3])
+			total += _volley_damage(shot, profile)
 	return total
 
 

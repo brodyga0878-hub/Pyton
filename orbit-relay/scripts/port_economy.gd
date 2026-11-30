@@ -341,10 +341,14 @@ static func _planetary_courier(port: int) -> Dictionary:
 	# Reject addresses outside the two reserved 81-port ranges before loading sites.
 	if not Catalog.is_procedural_port(port):
 		return {}
-	var upward := Catalog.is_streamed_surface_port(port)
+	var specialist: Array = Catalog.settlement_pair(Catalog.system_of_site(port)) if Catalog.is_settlement_port(port) else []
+	var upward := Catalog.is_streamed_surface_port(port) or Catalog.is_settlement_surface_port(port)
 	var surface_port := port if upward else Catalog.FIRST_STREAMED_SURFACE_PORT_SITE + port - Catalog.FIRST_STREAMED_PORT_SITE
 	var orbital_port := Catalog.FIRST_STREAMED_PORT_SITE + port - Catalog.FIRST_STREAMED_SURFACE_PORT_SITE if upward else port
-	if not Catalog.is_streamed_port(orbital_port) or not Catalog.is_streamed_surface_port(surface_port):
+	if specialist.size() == 2:
+		orbital_port = specialist[0]
+		surface_port = specialist[1]
+	elif not Catalog.is_streamed_port(orbital_port) or not Catalog.is_streamed_surface_port(surface_port):
 		return {}
 	var system := Catalog.system_of_site(port)
 	var pair := Catalog.ports_for(system)
@@ -362,7 +366,7 @@ static func _planetary_courier(port: int) -> Dictionary:
 	return {
 		"id": PLANETARY_DELIVERY_PREFIX + str(port), "origin": port,
 		"stops": [orbital_port if upward else surface_port], "reward": reward,
-		"title": "Груз на орбиту" if upward else "Доставка на планету",
+		"title": ("Приборные кассеты на орбиту" if upward else "Приборные кассеты в лунный институт") if not specialist.is_empty() else ("Груз на орбиту" if upward else "Доставка на планету"),
 		"cargo": str(payload.cargo), "duration": 270 if to_hangar else 240,
 	}
 

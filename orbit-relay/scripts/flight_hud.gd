@@ -11,7 +11,6 @@ const MiningRig := preload("res://scripts/mining_rig.gd")
 const Sector := preload("res://scripts/sector_catalog.gd")
 const Ground := preload("res://scripts/ground_port.gd")
 const Patrol := preload("res://scripts/patrol_encounter.gd")
-const MissionCalendar := preload("res://scripts/mission_calendar.gd")
 const FlightCamera := preload("res://scripts/flight_camera.gd")
 const Text := preload("res://scripts/flight_text.gd")
 const FlightScanner := preload("res://scripts/flight_scanner_view.gd")
@@ -1654,7 +1653,7 @@ func _sync_surface(sim: RefCounted, mining: RefCounted) -> void:
 
 func _sync_flight(sim: RefCounted, scoop_status: Dictionary, itinerary: Dictionary, patrol: Dictionary, fire: Dictionary, convoy: Dictionary, rendezvous: Dictionary, entry_site: int, surface: Dictionary, frame: Dictionary, jump: Dictionary, speed_hold: Dictionary) -> void:
 	if _jumping:
-		_sync_jump(jump)
+		_sync_jump(jump, sim)
 		return
 	var project_course := bool(sim.get("project_course"))
 	var convoy_course: bool = sim.convoy_course
@@ -1759,10 +1758,10 @@ func _sync_flight(sim: RefCounted, scoop_status: Dictionary, itinerary: Dictiona
 	var frame_label := "Ручной отсчёт" if sim.orbit_maneuver or not rendezvous.is_empty() else "Отсчёт"
 	_telemetry.text += "%s · %s" % [frame_label, _frame_caption(frame)]
 
-func _sync_jump(jump: Dictionary) -> void:
+func _sync_jump(jump: Dictionary, sim: RefCounted) -> void:
 	var destination := str(Sector.system(int(jump.destination)).name)
 	var remaining := ("%.1f" % float(jump.remaining)).replace(".", ",")
-	var arrival := MissionCalendar.stamp(float(jump.get("arrival_epoch", -1.0)))
+	var arrival: String = sim.calendar_stamp(float(jump.get("arrival_epoch", -1.0)))
 	var duration_seconds := ceili(float(jump.duration))
 	var duration := "%d мин %02d с" % [floori(duration_seconds / 60.0), duration_seconds % 60]
 	if duration_seconds < 60:

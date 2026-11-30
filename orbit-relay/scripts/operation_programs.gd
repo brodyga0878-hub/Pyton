@@ -7,6 +7,12 @@ const Catalog := preload("res://scripts/sector_catalog.gd")
 const Reconnaissance := preload("res://scripts/reconnaissance.gd")
 const Calendar := preload("res://scripts/mission_calendar.gd")
 const MERIDIAN := "meridian"
+const ACCORD := "accord"
+const ACCORD_SURFACE := Catalog.GROUND_BODY
+const ACCORD_CARGO := 4
+const ACCORD_TRUST := {"cooperate": {0: 3, 1: 2}, "supply": {0: -1, 1: 4}}
+const ACCORD_PAY := {"cooperate": 1100, "supply": 1240}
+const ACCORD_EVIDENCE := ["chosen_at", "orbit_at", "surface_at", "loaded_at", "delivered_at"]
 const OUTPOST := Catalog.LUNAR_OUTPOST_PORT
 const MERIDIAN_MOON := Reconnaissance.LUNAR_TARGET
 const MERIDIAN_TRUST := {"public": {0: 3, 1: 1}, "licensed": {0: -1, 1: 4}}
@@ -77,6 +83,29 @@ const PROGRAMS := {
 				"site": VELAR_PORT, "actions": [["report", "Передать Лиге", "at_site", "done_licensed"]]},
 			"done_public": {"text": "Диспетчеры Тихого порта открыли доступ к замерам. Обе фракции получили материалы, Содружество отметило ваш вклад."},
 			"done_licensed": {"text": "Створ выкупил замеры для Веларской лиги. Лига отметила ваш вклад, Содружество осталось без записи."},
+		},
+	},
+	ACCORD: {
+		"title": "Два берега", "issuer": HOME, "reward": 1100, "limit": 2700.0,
+		"nodes": {
+			"offer": {"text": "После завершения «Внешнего створа» или «Слепой поправки» Маяк-7 предлагает решить спор об аварийных мастерских. У каждой стороны свой план и свои требования к доверию.",
+				"actions": [["accept", "Обсудить соглашение", "issue_late", "choice"]]},
+			"choice": {"text": "Общий протокол требует замера у Янтаря и проверки прибора на Лазури. Лига вместо этого предлагает снабдить два своих депо. Это разные маршруты и разные постоянные условия обслуживания.",
+				"actions": [["cooperate", "Общий протокол", "accord_cooperate", "orbit"], ["supply", "Цепочка депо Лиги", "accord_supply", "procure"]]},
+			"orbit": {"text": "У Янтаря войдите в верхний слой на высоте 26–84 м от условного радиуса и уравняйте скорость до 5 м/с. Штатный автопилот приведёт в зону измерения; сборщик топлива не требуется.", "site": Catalog.GAS_GIANT_ID,
+				"actions": [["survey", "Записать контрольный проход", "accord_orbit", "surface"]]},
+			"surface": {"text": "Сядьте на Лазурь в системе Велар. Сверьте запись прохода с наземным прибором, затем верните оба замера в Перевал.", "site": ACCORD_SURFACE,
+				"actions": [["proof", "Сверить наземный прибор", "accord_surface", "public_report"]]},
+			"public_report": {"text": "Пришвартуйтесь в Перевале. Общий протокол откроет льготный ремонт в мастерских Перевала и Маяка-7: на 1 кр. дешевле за процент корпуса.", "site": 3,
+				"actions": [["report", "Ввести общий протокол", "at_site", "done_cooperate"]]},
+			"procure": {"text": "Купите 4 ед. электроники на обычном рынке и подтвердите комплект на Маяке-7. Это настоящий груз: он займёт трюм и будет передан в Створе.", "site": HOME,
+				"actions": [["load", "Подтвердить комплект · 4 электроники", "accord_load", "delivery"]]},
+			"delivery": {"text": "Доставьте 4 ед. электроники в Створ. Пока груз не передан, проданные или выброшенные контейнеры придётся заменить.", "site": VELAR_PORT,
+				"actions": [["deliver", "Передать 4 ед. электроники", "accord_deliver", "countersign"]]},
+			"countersign": {"text": "Посетите Гранитный причал и получите вторую подпись. Депо Створа и Гранитного причала будут заправлять ваш корабль на 1 кр. дешевле за единицу топлива.", "site": 11,
+				"actions": [["report", "Открыть цепочку депо", "at_site", "done_supply"]]},
+			"done_cooperate": {"text": "Общий протокол принят. Маяк-7 и Перевал постоянно уменьшают ваш тариф ремонта на 1 кр. за процент корпуса. Запись доступна после загрузки; маршруты Лиги остались независимыми."},
+			"done_supply": {"text": "Два депо снабжены и подписали соглашение. Створ и Гранитный причал постоянно уменьшают ваш тариф заправки на 1 кр. за единицу топлива. Мастерские Содружества сохранили прежние условия."},
 		},
 	},
 }
@@ -150,6 +179,16 @@ func status(sim: RefCounted, id: String) -> Dictionary:
 		elif stage != "offer" and not _terminal(stage):
 			var count := int(float(record.survey_at) >= 0.0) + int(float(record.proof_at) >= 0.0)
 			state.hint = "Контрольные замеры %d / 2" % count
+	if id == ACCORD:
+		var branch := str(record.get("branch", ""))
+		state.reward = int(ACCORD_PAY.get(branch, ACCORD_PAY.cooperate))
+		if stage == "choice":
+			var trust := _accord_standing(sim)
+			state.hint = "Доверие: Маяки %d, Лига %d. Общий протокол: минимум 1 / 0. Депо Лиги: минимум −2 / 1." % [trust[0], trust[1]]
+		elif stage == "offer" and not _accord_unlocked(sim):
+			state.hint = "Сначала завершите финал «Слепой поправки» или сдайте один из вариантов «Внешнего створа»."
+		elif stage in ["procure", "delivery"]:
+			state.hint = "Электроника в трюме: %d / %d." % [int(sim.mining.cargo_amount("circuits")), ACCORD_CARGO]
 	return state
 
 
@@ -186,6 +225,22 @@ func perform(sim: RefCounted, id: String, command: String) -> Dictionary:
 					record["proof_at"] = -1.0
 				"survey": record["survey_at"] = sim.orbit_time
 				"proof": record["proof_at"] = sim.orbit_time
+		if id == ACCORD:
+			match command:
+				"accept":
+					record["branch"] = ""
+					for field: String in ACCORD_EVIDENCE:
+						record[field] = -1.0
+				"cooperate", "supply":
+					record.branch = command
+					record.chosen_at = sim.orbit_time
+				"survey": record.orbit_at = sim.orbit_time
+				"proof": record.surface_at = sim.orbit_time
+				"load": record.loaded_at = sim.orbit_time
+				"deliver":
+					if not sim.mining.remove_cargo("circuits", ACCORD_CARGO):
+						return {}
+					record.delivered_at = sim.orbit_time
 		record.stage = step[3]
 		record.changed = sim.orbit_time
 		_records[id] = record
@@ -193,6 +248,8 @@ func perform(sim: RefCounted, id: String, command: String) -> Dictionary:
 		var receipt := _result("operation_paid" if payment > 0 else "operation_progress", message, payment)
 		if id == MERIDIAN and command == "report":
 			receipt["trust"] = MERIDIAN_TRUST[state.stage]
+		if id == ACCORD and command == "report":
+			receipt["trust"] = ACCORD_TRUST[str(record.branch)]
 		return receipt
 	return {}
 
@@ -265,15 +322,15 @@ func snapshot() -> Dictionary:
 	return {"disruptor": _disruptor, "records": _records.duplicate(true)}
 
 
-func restore(raw: Variant, epoch: float, allow_meridian := true) -> bool:
+func restore(raw: Variant, epoch: float, allow_meridian := true, allow_accord := true) -> bool:
 	if not raw is Dictionary or raw.size() != 2 or not raw.get("disruptor") is bool or not raw.get("records") is Dictionary:
 		return false
 	var records := {}
 	for id: Variant in raw.records:
-		if not PROGRAMS.has(id) or (id == MERIDIAN and not allow_meridian):
+		if not PROGRAMS.has(id) or (id == MERIDIAN and not allow_meridian) or (id == ACCORD and not allow_accord):
 			return false
 		var data: Variant = raw.records[id]
-		if not data is Dictionary or data.size() != (6 if id == MERIDIAN else 4) or not data.get("stage") is String:
+		if not data is Dictionary or data.size() != (10 if id == ACCORD else 6 if id == MERIDIAN else 4) or not data.get("stage") is String:
 			return false
 		var stage: String = data.stage
 		if stage == "offer" or (stage != "expired" and not PROGRAMS[id].nodes.has(stage)):
@@ -299,9 +356,74 @@ func restore(raw: Variant, epoch: float, allow_meridian := true) -> bool:
 		if id == MERIDIAN:
 			if not _restore_meridian_evidence(data, records[id]):
 				return false
+		if id == ACCORD:
+			if not _restore_accord_evidence(data, records[id]):
+				return false
 	_disruptor = raw.disruptor
 	_records = records
 	return true
+
+
+func accord_evidence_valid(story_finished_at: float, observation_time: Callable) -> bool:
+	var record: Dictionary = _records.get(ACCORD, {})
+	if record.is_empty():
+		return true
+	var meridian: Dictionary = _records.get(MERIDIAN, {})
+	var preceding := float(meridian.get("changed", -1.0)) if str(meridian.get("stage", "")) in ["done_public", "done_licensed"] else -1.0
+	if not ((story_finished_at >= 0.0 and story_finished_at <= float(record.started))
+			or (preceding >= 0.0 and preceding <= float(record.started))):
+		return false
+	return _has_observation(Catalog.GAS_GIANT_ID, float(record.orbit_at), observation_time) \
+		and _has_observation(ACCORD_SURFACE, float(record.surface_at), observation_time)
+
+
+func port_terms(site: int) -> Dictionary:
+	var result := {"repair_discount": 0, "fuel_discount": 0, "description": ""}
+	var stage := str(_records.get(ACCORD, {}).get("stage", ""))
+	if stage == "done_cooperate" and site in [HOME, 3]:
+		result.repair_discount = 1
+		result.description = "Общий протокол: ремонт на 1 кр. дешевле за процент корпуса."
+	elif stage == "done_supply" and site in [VELAR_PORT, 11]:
+		result.fuel_discount = 1
+		result.description = "Цепочка депо: заправка на 1 кр. дешевле за единицу топлива."
+	return result
+
+
+static func _restore_accord_evidence(data: Dictionary, record: Dictionary) -> bool:
+	if not data.get("branch") is String or data.branch not in ["", "cooperate", "supply"] \
+			or float(data.started) + float(PROGRAMS[ACCORD].limit) > Calendar.MAX_EPOCH:
+		return false
+	record.branch = data.branch
+	for key: String in ACCORD_EVIDENCE:
+		if not _number(data.get(key), -1.0, float(data.changed)):
+			return false
+		var at := float(data[key])
+		if at != -1.0 and (at < float(data.started) or at >= float(data.started) + float(PROGRAMS[ACCORD].limit)):
+			return false
+		record[key] = at
+	var chosen := float(record.chosen_at) >= 0.0
+	if chosen != (not str(record.branch).is_empty()):
+		return false
+	var orbit := float(record.orbit_at) >= 0.0
+	var surface := float(record.surface_at) >= 0.0
+	var loaded := float(record.loaded_at) >= 0.0
+	var delivered := float(record.delivered_at) >= 0.0
+	if (orbit and (record.branch != "cooperate" or record.orbit_at < record.chosen_at)) \
+			or (surface and (not orbit or record.surface_at < record.orbit_at)) \
+			or (loaded and (record.branch != "supply" or record.loaded_at < record.chosen_at)) \
+			or (delivered and (not loaded or record.delivered_at < record.loaded_at)):
+		return false
+	if data.stage == "expired":
+		return true
+	match str(data.stage):
+		"choice": return not chosen and not orbit and not surface and not loaded and not delivered
+		"orbit": return record.branch == "cooperate" and chosen and not orbit and not surface and not loaded and not delivered
+		"surface": return record.branch == "cooperate" and orbit and not surface and not loaded and not delivered
+		"public_report", "done_cooperate": return record.branch == "cooperate" and orbit and surface and not loaded and not delivered
+		"procure": return record.branch == "supply" and chosen and not orbit and not surface and not loaded and not delivered
+		"delivery": return record.branch == "supply" and loaded and not delivered and not orbit and not surface
+		"countersign", "done_supply": return record.branch == "supply" and loaded and delivered and not orbit and not surface
+	return false
 
 
 func lunar_evidence_valid(commissioned_at: float, observation_time: Callable) -> bool:
@@ -350,6 +472,24 @@ func _fact(sim: RefCounted, id: String, site: int, key: String) -> bool:
 	var issuing: bool = sim.docked == port and sim.station_services_available()
 	match key:
 		"issue": return issuing
+		"issue_late": return issuing and _accord_unlocked(sim) and sim.orbit_time + float(PROGRAMS[ACCORD].limit) <= Calendar.MAX_EPOCH
+		"accord_cooperate":
+			var trust := _accord_standing(sim)
+			return issuing and trust[0] >= 1 and trust[1] >= 0
+		"accord_supply":
+			var trust := _accord_standing(sim)
+			return issuing and trust[0] >= -2 and trust[1] >= 1
+		"accord_orbit":
+			var dossier: Dictionary = sim.body_dossier(site)
+			var altitude := float(dossier.range) - float(Catalog.site(site).radius)
+			return dossier.in_system and sim.docked < 0 and not sim.landed and sim.jump_seconds_left <= 0.0 \
+				and altitude >= 26.0 and altitude <= 84.0 and dossier.relative_speed <= 5.0 \
+				and (dossier.known or dossier.can_scan)
+		"accord_surface":
+			var dossier: Dictionary = sim.body_dossier(site)
+			return sim.landed_site == site and dossier.in_system and (dossier.known or dossier.can_scan)
+		"accord_load": return issuing and sim.mining.cargo_amount("circuits") >= ACCORD_CARGO
+		"accord_deliver": return sim.docked == VELAR_PORT and sim.station_services_available() and sim.mining.cargo_amount("circuits") >= ACCORD_CARGO
 		"issue_commissioned": return issuing and sim.station_operational(OUTPOST) \
 			and sim.orbit_time + float(PROGRAMS[MERIDIAN].limit) <= Calendar.MAX_EPOCH
 		"issue_unlocked": return issuing and sim.deliveries > 0
@@ -372,6 +512,16 @@ func _fact(sim: RefCounted, id: String, site: int, key: String) -> bool:
 			var dossier: Dictionary = sim.body_dossier(site)
 			return dossier.in_system and sim.landed and sim.landed_site == site and (dossier.can_scan or dossier.known)
 	return false
+
+
+func _accord_unlocked(sim: RefCounted) -> bool:
+	return str(_records.get(MERIDIAN, {}).get("stage", "")) in ["done_public", "done_licensed"] \
+		or float(sim.story.finale_snapshot().finished_at) >= 0.0
+
+
+static func _accord_standing(sim: RefCounted) -> Array[int]:
+	var factions: Array = sim.career.status().factions
+	return [int(factions[0].trust), int(factions[1].trust)]
 
 
 static func _terminal(stage: String) -> bool:

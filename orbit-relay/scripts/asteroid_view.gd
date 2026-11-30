@@ -118,7 +118,10 @@ func _rock_paint() -> ShaderMaterial:
 		_rock_shader = Shader.new()
 		_rock_shader.code = """
 shader_type spatial;
-render_mode diffuse_burley;
+// The huge body already casts no near-field shadow. Sampling the ship-sized
+// directional cascade here produces moving acne at orbital/approach scales.
+// Hulls and ports retain their shadows; terrain keeps direct/reflected light.
+render_mode diffuse_burley, shadows_disabled;
 uniform vec4 rock_color : source_color = vec4(0.48, 0.45, 0.42, 1.0);
 uniform vec4 seam_color : source_color = vec4(0.62, 0.48, 0.36, 1.0);
 uniform float bands_strength = 1.0;
@@ -130,6 +133,7 @@ uniform sampler2D surface_detail : filter_linear_mipmap, repeat_enable;
 uniform vec3 detail_offset = vec3(0.0);
 uniform float detail_near = 20.0;
 uniform float detail_far = 160.0;
+uniform float micro_normal_limit = 0.12;
 varying vec3 rock;
 varying vec3 rock_normal;
 void vertex() {
@@ -157,7 +161,9 @@ vec3 relief_normal(vec3 position, vec3 n, float height) {
 	float det = dot(dx, along_x);
 	vec3 gradient = (along_x * dFdx(height) + along_y * dFdy(height))
 		* sign(det) / max(abs(det), 0.00001);
-	gradient *= inversesqrt(max(1.0, dot(gradient, gradient) * 3.1));
+	// Large normal swings fight a directional shadow's receiver bias. Preserve
+	// resolved relief while bounding micro-facets to a few degrees of slope.
+	gradient *= min(1.0, micro_normal_limit / max(length(gradient), 0.00001));
 	return normalize(n - gradient);
 }
 void fragment() {
@@ -213,7 +219,9 @@ void fragment() {
 			relief += resolution * (fine.g - 0.5) * mix(0.066, 0.041, frost);
 			roughness += resolution * (fine.b - 0.5) * 0.09;
 		}
-		NORMAL = relief_normal(VERTEX, normalize(NORMAL), relief);
+		float normal_visibility = smoothstep(0.10, 0.46, clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0));
+		roughness += (1.0 - normal_visibility) * detail_visibility * 0.055;
+		NORMAL = relief_normal(VERTEX, normalize(NORMAL), relief * normal_visibility);
 	}
 	ALBEDO = stone;
 	METALLIC = 0.0;
@@ -233,6 +241,7 @@ void fragment() {
 	material.set_shader_parameter("detail_offset", Vector3(fposmod(_seed * 0.137, 1.0), fposmod(_seed * 0.319, 1.0), fposmod(_seed * 0.571, 1.0)))
 	material.set_shader_parameter("detail_near", clampf(_radius * 0.22, 14.0, 42.0))
 	material.set_shader_parameter("detail_far", clampf(_radius * 1.60, 96.0, 420.0))
+	material.set_shader_parameter("micro_normal_limit", 0.08 if _icy else 0.12)
 	return material
 
 

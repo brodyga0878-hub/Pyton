@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal destination_selected(site_id: int)
 signal orbit_requested(focus_id: int)
+signal gravity_model_requested(local: bool)
 signal rendezvous_requested(site_id: int, gap: int)
 signal rendezvous_finish_requested()
 signal survey_requested(site: int)
@@ -116,6 +117,7 @@ var _orbit_values: Dictionary[String, Label] = {}
 var _orbit_window: Label
 var _forecast_summary: Label
 var _forecast_horizon_button: Button
+var _gravity_model_button: Button
 var _forecast_horizon := 180.0
 var _orbit_note: Label
 var _orbit_button: Button
@@ -265,6 +267,9 @@ func _build_trajectory_panel(parent: PanelContainer) -> void:
 	_orbit_reference.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_forecast_horizon_button = _button(readout, "Прогноз: 3 мин · изменить", 44)
 	_forecast_horizon_button.pressed.connect(_cycle_forecast_horizon)
+	_gravity_model_button = _button(readout, "Поле: суммарное", 44)
+	_gravity_model_button.tooltip_text = "Меняет тяготение в режиме инерции и в прогнозе"
+	_gravity_model_button.pressed.connect(_request_gravity_model)
 	readout.add_child(HSeparator.new())
 	_orbit_values = _build_metrics(readout, ORBIT_METRICS)
 	readout.add_child(HSeparator.new())
@@ -782,6 +787,8 @@ func refresh_survey() -> void:
 		_survey_approach.text = "До центра %s\nОтносительная скорость %s" % [
 			_distance_label(range_to_center).replace(".", ","), _number_label(relative_speed, "м/с"),
 		]
+		if _survey_status.has("scanner_extension"):
+			_survey_approach.text += "\nДальность орбитального сканера · %d м" % roundi(float(_survey_status.scan_limit))
 	_survey_note.text = str(_survey_status.get("reason", "Выберите объект на карте."))
 	if known:
 		_survey_note.text = "Время наблюдения · %s" % _duration_label(float(_survey_status.recorded_at))
@@ -975,6 +982,16 @@ func _cycle_forecast_horizon() -> void:
 	_refresh_trajectory()
 
 
+func _request_gravity_model() -> void:
+	if is_open() and _trajectory_panel.visible and not _gravity_model_button.disabled:
+		gravity_model_requested.emit(not _flight.local_gravity)
+
+
+func refresh_gravity_model() -> void:
+	_forecast_cache.clear()
+	_refresh_trajectory()
+
+
 func _refresh_trajectory() -> void:
 	if _flight == null:
 		return
@@ -993,6 +1010,8 @@ func _refresh_trajectory() -> void:
 	_chart.system_forecast = forecast.points if moving_reference else PackedVector3Array()
 	_chart.forecast_impact = int(forecast.impact)
 	var maneuver: bool = status.maneuver
+	_gravity_model_button.text = "Поле: главное тело" if _flight.local_gravity else "Поле: суммарное"
+	_gravity_model_button.disabled = maneuver or _flight.jump_seconds_left > 0.0
 	for id: int in _focus_buttons:
 		var button := _focus_buttons[id]
 		button.disabled = maneuver
@@ -1148,7 +1167,8 @@ func _notification(what: int) -> void:
 func _button_at(point: Vector2) -> Button:
 	for button: Button in [
 		_select_button, _frame_button, _frame_rotation_button, _orbit_button, _rendezvous_action, _rendezvous_finish,
-		_scan_button, _view_button, _trajectory_button, _rendezvous_button, _survey_button, _close_button, _forecast_horizon_button,
+		_scan_button, _view_button, _trajectory_button, _rendezvous_button, _survey_button, _close_button,
+		_forecast_horizon_button, _gravity_model_button,
 	]:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
 			return button

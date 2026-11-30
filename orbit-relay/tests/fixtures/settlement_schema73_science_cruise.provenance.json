@@ -1,0 +1,18 @@
+{
+  "runtime_version": "0.130.0",
+  "schema": 73,
+  "source_commit": "88edf5be9b3c4f700be337e32154676fa759c57d",
+  "fixture_sha256": "16e24a303a80bdbf8f243eaab88ab3f106e3d5aa8d04d43e8c2e1d2db399a5d9",
+  "runtime_source_sha256": {
+    "scripts/flight_sim.gd": "404992195786dcf7ea0ed80b3c0a77bd14b5b6ed12f9faafe8b0f2fb7a6f1683",
+    "scripts/sector_catalog.gd": "c7d0ce99bd129785c5e8b433a950d4ae82919f17e4724dd4a3227e42c88f5c90",
+    "scripts/streamed_galaxy.gd": "6c4b7b95783a9ac2941872c5f0ca8ed45e2085160b4ca061e9b85aaf4aa4e8d7"
+  },
+  "construction": "Ordinary starter scan, paid jump to906953, then controlled collision-location fixture in formerly empty space at epoch42.3833333333335. Old runtime emits snapshot and separately accepts it with Flight.new().restore before writing. No new port ID or new dynamic research route exists in the saved state.",
+  "coordinate_reference": "Future research orbital station center at the same epoch; new catalog used only to select test coordinates.",
+  "runtime_sources_match_commit": {
+    "scripts/flight_sim.gd": true,
+    "scripts/sector_catalog.gd": true,
+    "scripts/streamed_galaxy.gd": true
+  }
+}

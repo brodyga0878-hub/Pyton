@@ -453,6 +453,46 @@ static func _append_recursive_moon(systems: Array[Dictionary], sites: Array[Dict
 	systems[0] = system
 
 
+static func _append_settlement(systems: Array[Dictionary], sites: Array[Dictionary], first: int, archetype: int) -> void:
+	var system := systems[0].duplicate()
+	var seed: int = system.seed
+	var research := archetype == 1
+	var profile := "research" if research else "industry"
+	var accent: Color = PORT_COLORS[3 if research else 1]
+	var radial := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 211))
+	# These two previously empty systems have no outer giant/companion. A
+	# circular 3000 m station band clears their complete old orbital envelopes.
+	sites.append({"name": ("Обсерватория %s" if research else "Ремонтный круг %s") % system.name,
+		"kind": "port", "center": Vector3(sites[0].center) + radial * 3000.0,
+		"orbit_parent": int(system.star), "orbital_elements": Vector3(0.0, 0.0, 17.0),
+		"radius": 32.0, "pad_offset": 8.0, "gate_offset": 70.0, "spin": -0.21 if research else 0.18,
+		"angle": TAU * _sample(seed, 212), "accent": accent, "specialty": profile,
+		"settlement_staff": Vector2i(36, 62) if research else Vector2i(140, 240)})
+	system.ports = [first]
+	system.targets = system.targets + [first]
+	var census := {"population": "Орбитальный промышленный узел", "economy": "Производство оборудования и ремонт судов",
+		"purpose": "Орбитальный ремонтный круг перерабатывает местное сырьё в оборудование. На рынке преобладает промышленное снабжение; ремонт стоит дешевле, чем на исследовательской станции."}
+	if research:
+		var moon := sites[3]
+		var moon_id := int(system.targets[3])
+		sites.append({"name": "Лунный институт %s" % system.name, "kind": "port", "port_class": "surface_hangar",
+			"ground_body": moon_id, "ground_direction": Vector3.UP,
+			"center": Vector3(moon.center) + Vector3.UP * float(moon.radius),
+			"radius": 12.0, "pad_offset": 0.0, "gate_offset": 66.0, "spin": 0.0, "angle": 0.0,
+			"accent": accent, "specialty": "research", "settlement_staff": Vector2i(24, 42)})
+		system.ports.append(first + 1)
+		system.targets.append(first + 1)
+		census = {"population": "Орбитальная обсерватория и наземный лунный институт", "economy": "Исследования, приборостроение и медицина",
+			"purpose": "Обсерватория связана с закрытым лунным институтом курьерскими рейсами. Грузовой шаттл доставляет компьютеры на поверхность, а оптические изделия — на орбиту. Оба порта ведут отдельные рынки и принимают приборные кассеты."}
+	census.make_read_only()
+	system.settlement_profile = census
+	system.description += " " + str(census.purpose)
+	for key: String in ["targets", "ports"]:
+		system[key].make_read_only()
+	system.make_read_only()
+	systems[0] = system
+
+
 static func _recursive_moon_seed(seed: int, orbit_normal: Vector3) -> int:
 	# Preserve the normal terrain/spin pipeline while selecting a pole close
 	# to the satellite's orbital normal. Its ground approach then misses the host.

@@ -13,7 +13,6 @@ const Sector := preload("res://scripts/sector_catalog.gd")
 const GalaxyChart := preload("res://scripts/galaxy_chart.gd")
 const Expedition := preload("res://scripts/expedition.gd")
 const Economy := preload("res://scripts/port_economy.gd")
-const MissionCalendar := preload("res://scripts/mission_calendar.gd")
 const SystemDossier := preload("res://scripts/system_dossier.gd")
 const NamedSystems := preload("res://scripts/named_systems.gd")
 const FactionFronts := preload("res://scripts/faction_fronts.gd")
@@ -518,7 +517,7 @@ func _refresh_travel_estimates(preview: Dictionary, available: bool) -> void:
 	_leg_times.visible = seconds > 0.0
 	if seconds <= 0.0:
 		return
-	_arrival.text = "Прибытие по расчёту · %s" % MissionCalendar.stamp(float(_flight.orbit_time) + seconds)
+	_arrival.text = "Прибытие по расчёту · %s" % _flight.calendar_stamp(float(_flight.orbit_time) + seconds)
 	var schedule := PackedStringArray()
 	for leg: Dictionary in preview.legs:
 		var origin := str(Sector.system(int(leg.origin)).name)

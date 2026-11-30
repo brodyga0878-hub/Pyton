@@ -25,13 +25,12 @@ const ShipSystems := preload("res://scripts/ship_systems.gd")
 const Crew := preload("res://scripts/crew.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Factions := preload("res://scripts/faction_fronts.gd")
-const Calendar := preload("res://scripts/mission_calendar.gd")
 const EQUIPMENT_SERVICES := ["mining_laser", "fragment_collector", "cargo_tractor", "hydrogen_scoop",
 	"fuel_pump", "range_drive", "surface_processor"]
 const MILITARY_SERVICES := ["military_drive", "military_refuel", "military_waste"]
 const DEFENSE_SERVICES := ["combat_shield", "combat_ecm", "combat_focus", "combat_repair", "combat_energy_pulse", "combat_maintenance", "combat_auto_repair"]
-const EXPEDITION_SERVICES := ["buy_rig", "sell_rig", "passenger_cabin"]
-const NAVIGATION_SERVICES := ["navigation_computer", "missile_telemetry", "radar_mapper", "hyperspace_analyzer", "jump_repair", "cloud_analyzer"]
+const EXPEDITION_SERVICES := ["buy_rig", "sell_rig", "passenger_cabin", "premium_cabin"]
+const NAVIGATION_SERVICES := ["navigation_computer", "missile_telemetry", "radar_mapper", "hyperspace_analyzer", "jump_repair", "cloud_analyzer", "survey_scanner"]
 const ORDNANCE_SERVICES := ["combat_launcher", "combat_missile_dart", "combat_missile_lance", "combat_ecm_advanced", "combat_decoy"]
 const FLIGHT_EQUIPMENT_BUTTON_HEIGHT := 46.0
 const CombatOrdnance := preload("res://scripts/combat_ordnance.gd")
@@ -374,6 +373,7 @@ func _build_rig_equipment() -> void:
 	_add_service("buy_rig", "Запасной автономный бур", "До трёх буров у одного пилота", _rig_equipment)
 	_add_service("sell_rig", "Продать запасной бур", "Выберите свободный бур в журнале", _rig_equipment)
 	_add_service("passenger_cabin", "Расширенная каюта", "4 места · Тихий порт и Иней", _rig_equipment)
+	_add_service("premium_cabin", "Салон дальних рейсов", "Премиум-рейсы · Тихий порт и Иней", _rig_equipment)
 
 
 func _refresh_rig_equipment() -> void:
@@ -383,6 +383,8 @@ func _refresh_rig_equipment() -> void:
 		labels.append(row.name + (" ◀" if row.selected else ""))
 	_rig_equipment_status.text = " · ".join(labels)
 	_refresh_service_buttons(EXPEDITION_SERVICES)
+	_service_row("passenger_cabin").visible = not _sim.ship.passenger_cabin
+	_service_row("premium_cabin").visible = _sim.ship.passenger_cabin
 	var buy: Button = _action_buttons["buy_rig"]
 	var sell: Button = _action_buttons["sell_rig"]
 	buy.text = "Все места заняты" if fleet.size() >= 3 else (
@@ -461,6 +463,8 @@ func _refresh_navigation() -> void:
 	_autopilot_button.disabled = not equipment.available
 	_autopilot_button.text = "Снять в отсек" if equipment.installed else "Установить"
 	_refresh_service_buttons(NAVIGATION_SERVICES)
+	_service_row("cloud_analyzer").visible = not _sim.ship.cloud_analyzer
+	_service_row("survey_scanner").visible = _sim.ship.cloud_analyzer
 	var computer: Dictionary = _sim.navigation_computer_status()
 	_action_buttons["navigation_computer"].text = "Снять в отсек" if computer.installed else "Установить"
 	var telemetry: Dictionary = _sim.missile_telemetry_status()
@@ -819,7 +823,7 @@ func _select_yard_page(page: YardPage) -> void:
 
 func _refresh_yard_offers() -> void:
 	var offers: Array[Dictionary] = _sim.shipyard_offers()
-	_yard_stock_hint.text = "Обновление предложения · %s." % Calendar.stamp(float(_sim.shipyard_restock_time()))
+	_yard_stock_hint.text = "Обновление предложения · %s." % _sim.calendar_stamp(float(_sim.shipyard_restock_time()))
 	for slot in range(_yard_rows.size()):
 		var row := _yard_rows[slot]
 		var offer := offers[slot] if slot < offers.size() else {}
@@ -1175,11 +1179,11 @@ func _refresh_berth() -> void:
 	_berth_rates.text = "Швартовка и стоянка бесплатны."
 	if rate > 0:
 		_berth_rates.text = "Вход %d кр. · Стоянка %d кр. за сутки\nСледующий счёт %s" % [
-			int(account.entry), rate, Calendar.stamp(float(account.next_bill))]
+			int(account.entry), rate, _sim.calendar_stamp(float(account.next_bill))]
 	var debt := int(account.debt)
 	_berth_due.text = "Задолженности нет."
 	if debt > 0:
-		var clearance := "Выход разрешён в долг" if account.overdue and account.cleared else "Выход закрыт" if account.overdue else "Отсрочка до %s" % Calendar.stamp(float(account.due))
+		var clearance := "Выход разрешён в долг" if account.overdue and account.cleared else "Выход закрыт" if account.overdue else "Отсрочка до %s" % _sim.calendar_stamp(float(account.due))
 		_berth_due.text = "%d кр. к оплате · %s" % [debt, clearance]
 	var payment := mini(debt, int(_sim.credits))
 	_berth_pay.disabled = not account.can_pay
@@ -1192,7 +1196,7 @@ func _refresh_berth() -> void:
 	if not receipt.is_empty():
 		var kind: String = {"entry": "Вход", "parking": "Стоянка", "payment": "Погашение счёта"}[receipt.kind]
 		_berth_receipt.text = "Квитанция · %s · %s · начислено %d кр., внесено %d кр." % [
-			Calendar.stamp(float(receipt.at)), kind, int(receipt.total), int(receipt.paid)]
+			_sim.calendar_stamp(float(receipt.at)), kind, int(receipt.total), int(receipt.paid)]
 	_berth_receipt.visible = not receipt.is_empty()
 	var foreign := PackedStringArray()
 	for row: Dictionary in account.other_debts:
@@ -1207,7 +1211,7 @@ func _refresh_berth() -> void:
 	_civic_receipt.text = ""
 	if not contribution.is_empty():
 		_civic_receipt.text = "Всего передано %d кр. · Последний взнос: %s, %s" % [int(civic.donated),
-			_sim.target_name(int(contribution.port)), Calendar.stamp(float(contribution.at))]
+			_sim.target_name(int(contribution.port)), _sim.calendar_stamp(float(contribution.at))]
 	_civic_receipt.visible = not contribution.is_empty()
 
 
@@ -1453,6 +1457,10 @@ func _add_service(action: String, title: String, detail: String, parent: VBoxCon
 	return row[0]
 
 
+func _service_row(action: String) -> Control:
+	return _action_buttons[action].get_parent().get_parent() as Control
+
+
 func _add_fuel_module(module: String, title: String, detail: String) -> void:
 	_add_service(module, title, detail, _mining)
 	var install := _action_buttons[module]
@@ -1543,6 +1551,7 @@ func _build_navigation() -> void:
 	_add_service("radar_mapper", "Радар-картограф", "Досье выбранного корабля на бортовом сканере", _navigation)
 	_add_service("hyperspace_analyzer", "Анализатор следов", "Читает назначение и время перехода", _navigation)
 	_add_service("cloud_analyzer", "Облачный спектрометр", "Измеряет слои атмосферы у цели. Установка в Створе и на Инее", _navigation)
+	_add_service("survey_scanner", "Орбитальный сканер", "+180 м к замеру · Створ и Иней", _navigation)
 	_add_service("jump_repair", "Ремонт гиперпривода", "Восстанавливает привод после аварийного перехода", _navigation)
 
 

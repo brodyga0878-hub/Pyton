@@ -5,6 +5,7 @@ signal career_requested(kind: String)
 signal story_requested(action: String)
 signal subscription_requested(id: String)
 signal calendar_wait_requested(epoch: float)
+signal calendar_mode_requested(watch: bool)
 signal operations_requested()
 signal rig_selected(slot: int)
 signal dismissed()
@@ -15,6 +16,8 @@ const Patrol = preload("res://scripts/patrol_encounter.gd")
 const MissionCalendar = preload("res://scripts/mission_calendar.gd")
 const NewsJournal = preload("res://scripts/news_journal.gd")
 const Story = preload("res://scripts/branching_story.gd")
+const StoryScene = preload("res://scripts/story_scene.gd")
+const Text = preload("res://scripts/flight_text.gd")
 const INK := Color("edf7f9")
 const MUTED := Color("adc0c9")
 const MINT := Color("a4e9d6")
@@ -23,19 +26,20 @@ const BORDER := Color("355360")
 const PATROL_STEPS := ["Найти источник сигнала", "Перехватить рейдера", "Вернуться с докладом"]
 const STORY_OPTION_COUNT := 4
 const STORY_DATES := {
-	"finished_at": "Кампания завершена", "verified_at": "Подтверждён замер",
-	"settled_at": "Переданы первые данные", "key_at": "Получен ключ",
-	"chosen_at": "Принято решение", "briefed_at": "Получен запрос",
+	"finished_at": "STORY_DATE_FINISHED", "verified_at": "STORY_DATE_VERIFIED",
+	"settled_at": "STORY_DATE_SETTLED", "key_at": "STORY_DATE_KEY",
+	"chosen_at": "STORY_DATE_CHOSEN", "briefed_at": "STORY_DATE_BRIEFED",
 }
 
 enum Page { WORK, PASSENGERS, RIG, CAREER, STORY, NEWS, CALENDAR }
 
 var _sim: RefCounted
 var _insets: MarginContainer
+var _journal_heading: Label
 var _location: Label
 var _clock_readout: Button
 var _calendar_page: HBoxContainer
-var _calendar_stamp: Label
+var _calendar_stamp: Button
 var _calendar_hint: Label
 var _calendar_wait: Button
 var _calendar_buttons: Array[Button] = []
@@ -95,6 +99,15 @@ var _career_choice := "dispatch"
 var _career_action_kind := "dispatch"
 var _order_title: Label
 var _story_title: Label
+var _story_sidebar: PanelContainer
+var _story_scene: StoryScene
+var _story_scene_caption: Label
+var _story_scroll: ScrollContainer
+var _story_scene_fit := true
+var _story_finger := -1
+var _story_touch_y := 0.0
+var _story_scroll_start := 0
+var _story_dragged := false
 var _story_branch: Label
 var _story_objective: Label
 var _story_route: Label
@@ -124,7 +137,8 @@ func build() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 18)
 	page.add_child(header)
-	_label(header, "Журнал заданий", 34, INK).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_journal_heading = _label(header, "", 34, INK)
+	_journal_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var context := VBoxContainer.new()
 	context.alignment = BoxContainer.ALIGNMENT_CENTER
 	context.add_theme_constant_override("separation", 2)
@@ -211,11 +225,12 @@ func open(sim: RefCounted) -> void:
 func refresh() -> void:
 	if not is_open():
 		return
-	_location.text = "Система «%s»" % Sector.system(_sim.system_id).name
+	_refresh_locale()
+	_location.text = Text.text("JOURNAL_SYSTEM") % Sector.system(_sim.system_id).name
 	var clock: Dictionary = _sim.clock_status()
 	_clock_readout.text = str(clock.stamp)
 	if clock.paused:
-		_clock_readout.text += " · Пауза"
+		_clock_readout.text += " · " + Text.text("JOURNAL_PAUSED")
 	_refresh_delivery()
 	_refresh_patrol()
 	_refresh_passengers()
@@ -232,6 +247,7 @@ func refresh() -> void:
 
 func close() -> void:
 	_touches.clear()
+	_story_finger = -1
 	if is_instance_valid(_news_page):
 		_news_page.reset()
 	if _calendar_page.visible:
@@ -355,16 +371,30 @@ func _build_career() -> void:
 
 
 func _build_story() -> void:
-	var card := _card(_story_page)
+	_story_page.add_theme_constant_override("separation", 14)
+	var sidebar := _card(_story_page)
+	_story_sidebar = sidebar.get_parent() as PanelContainer
+	_story_sidebar.size_flags_horizontal = Control.SIZE_FILL
+	_story_scene = StoryScene.new()
+	_story_scene.custom_minimum_size.y = 124.0
+	_story_scene.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sidebar.add_child(_story_scene)
+	_story_scene_caption = _label(sidebar, "", 17, MINT)
+	var panel := _card(_story_page)
+	_story_scroll = ScrollContainer.new()
+	_story_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_story_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(_story_scroll)
+	var card := VBoxContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_constant_override("separation", 8)
+	_story_scroll.add_child(card)
 	_story_title = _label(card, "", 29, INK)
 	_story_branch = _label(card, "", 19, AMBER)
-	_story_objective = _label(card, "", 22, INK)
-	_story_route = _label(card, "", 19, MINT)
-	_story_date = _label(card, "", 17, MUTED)
-	_spacer(card)
+	_story_objective = _label(card, "", 19, INK)
 	_story_choices = GridContainer.new()
-	_story_choices.add_theme_constant_override("h_separation", 16)
-	_story_choices.add_theme_constant_override("v_separation", 14)
+	_story_choices.add_theme_constant_override("h_separation", 12)
+	_story_choices.add_theme_constant_override("v_separation", 10)
 	card.add_child(_story_choices)
 	for _index in range(STORY_OPTION_COUNT):
 		var choice := VBoxContainer.new()
@@ -372,16 +402,25 @@ func _build_story() -> void:
 		choice.add_theme_constant_override("separation", 7)
 		_story_choices.add_child(choice)
 		var button := _button(choice, "")
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.pressed.connect(_request_story.bind(button))
 		var detail := _label(choice, "", 17, MUTED)
 		_story_options.append({"row": choice, "button": button, "detail": detail})
-	_add_follow_button(card, "story")
-	_operations_button = _button(card, "Особые операции")
+	_story_route = _label(card, "", 18, MINT)
+	_story_date = _label(card, "", 16, MUTED)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	panel.add_child(footer)
+	_add_follow_button(footer, "story")
+	_follow_buttons["story"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_operations_button = _button(footer, "")
+	_operations_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_operations_button.pressed.connect(func() -> void: operations_requested.emit())
 
 
 func _show_page(page: Page) -> void:
 	_touches.clear()
+	_story_finger = -1
 	_work_page.visible = page == Page.WORK
 	_passenger_page.visible = page == Page.PASSENGERS
 	_rig_page.visible = page == Page.RIG
@@ -409,9 +448,12 @@ func _build_calendar() -> void:
 	var heading := HBoxContainer.new()
 	card.add_child(heading)
 	_label(heading, "Ожидание по календарю", 24, INK).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_calendar_stamp = _label(heading, "", 21, MINT)
-	_calendar_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_calendar_stamp = _button(heading, "")
+	_calendar_stamp.custom_minimum_size.y = 44.0
+	_calendar_stamp.add_theme_font_size_override("font_size", 18)
+	_calendar_stamp.tooltip_text = "Переключить гражданский и вахтовый календарь"
 	_calendar_stamp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_calendar_stamp.pressed.connect(_request_calendar_mode)
 	var controls := GridContainer.new()
 	controls.columns = 4
 	controls.add_theme_constant_override("h_separation", 8)
@@ -428,6 +470,7 @@ func _build_calendar() -> void:
 	_calendar_wait = _button(card, "Ждать до выбранного времени")
 	_calendar_wait.custom_minimum_size.y = 44.0
 	_calendar_buttons.append(_calendar_wait)
+	_calendar_buttons.append(_calendar_stamp)
 	_calendar_wait.pressed.connect(func() -> void: calendar_wait_requested.emit(_calendar_epoch))
 
 
@@ -437,7 +480,7 @@ func _toggle_calendar() -> void:
 	if _calendar_page.visible:
 		_show_page(Page.WORK)
 	else:
-		_calendar_epoch = MissionCalendar.next_minute(_sim.orbit_time)
+		_calendar_epoch = MissionCalendar.next_minute(_sim.orbit_time, _sim.watch_calendar)
 		_show_page(Page.CALENDAR)
 		_refresh_calendar()
 
@@ -445,16 +488,23 @@ func _toggle_calendar() -> void:
 func _adjust_calendar(delta: int, month: bool) -> void:
 	if not is_open() or not _calendar_page.visible or _calendar_epoch < 0.0:
 		return
-	var adjusted := MissionCalendar.shift_month(_calendar_epoch, delta) if month else _calendar_epoch + delta
+	var adjusted := MissionCalendar.shift_month(_calendar_epoch, delta, _sim.watch_calendar) if month else _calendar_epoch + delta
 	_calendar_epoch = clampf(adjusted, _sim.orbit_time, MissionCalendar.MAX_EPOCH)
 	_refresh_calendar()
 
 
 func _refresh_calendar() -> void:
-	_calendar_stamp.text = MissionCalendar.stamp(_calendar_epoch) if _calendar_epoch >= 0.0 else "Достигнут предел календаря"
+	_calendar_stamp.text = _sim.calendar_stamp(_calendar_epoch) if _calendar_epoch >= 0.0 else "Предел календаря"
+	var mode := "Вахтовый календарь" if _sim.watch_calendar else "Гражданский календарь"
 	var status: Dictionary = _sim.calendar_wait_status(_calendar_epoch)
 	_calendar_wait.disabled = not status.allowed
-	_calendar_hint.text = "Время остановится на выбранной отметке или перед сроком задания." if status.allowed else str(status.reason)
+	_calendar_hint.text = "%s · нажмите на дату для смены.\n%s" % [mode,
+		"Время остановится на выбранной отметке или перед сроком задания." if status.allowed else str(status.reason)]
+
+
+func _request_calendar_mode() -> void:
+	if is_open() and _calendar_page.visible:
+		calendar_mode_requested.emit(not _sim.watch_calendar)
 
 
 func _refresh_rig() -> void:
@@ -562,7 +612,7 @@ func _refresh_delivery() -> void:
 	_delivery_time.visible = shown and timed
 	if _delivery_time.visible:
 		var remaining := ceili(float(itinerary.get("remaining", 0.0)))
-		_delivery_time.text = "Срок · %s" % MissionCalendar.stamp(float(itinerary.deadline))
+		_delivery_time.text = "Срок · %s" % _sim.calendar_stamp(float(itinerary.deadline))
 		if not expired:
 			_delivery_time.text += " · осталось %d с" % remaining
 		_delivery_time.add_theme_color_override("font_color", AMBER if expired or remaining <= 60 else MUTED)
@@ -670,7 +720,7 @@ func _refresh_passengers() -> void:
 	_passenger_status.visible = true
 	_passenger_status.text = "Срок истёк" if overdue else "Осталось %d с" % remaining
 	_passenger_status.add_theme_color_override("font_color", AMBER if overdue or remaining <= 60 else MINT)
-	_passenger_deadline.text = "Срок прибытия · %s" % MissionCalendar.stamp(float(status.deadline))
+	_passenger_deadline.text = "Срок прибытия · %s" % _sim.calendar_stamp(float(status.deadline))
 	_passenger_payment.text = "Аванс %d кр. · К получению %d кр." % [
 		int(status.advance), maxi(0, int(status.fare) - int(status.advance)),
 	]
@@ -745,7 +795,7 @@ func _refresh_career() -> void:
 			_dispatch_sponsor.text = "%s · %d кр." % [factions[issuer].name, int(dispatch.reward)]
 		if active:
 			var remaining := ceili(float(dispatch.remaining))
-			_dispatch_time.text = "Срок · %s · %d с" % [MissionCalendar.stamp(float(dispatch.deadline)), remaining]
+			_dispatch_time.text = "Срок · %s · %d с" % [_sim.calendar_stamp(float(dispatch.deadline)), remaining]
 			_dispatch_time.add_theme_color_override("font_color", AMBER if remaining <= 60 else MUTED)
 		else:
 			_dispatch_time.text = "На доставку · %d с" % int(dispatch.duration)
@@ -785,7 +835,7 @@ func _refresh_military_order(status: Dictionary, factions: Array) -> void:
 	if _dispatch_time.visible:
 		if active:
 			var left := ceili(float(order.remaining))
-			_dispatch_time.text = "Срок · %s · %d с" % [MissionCalendar.stamp(float(order.deadline)), left]
+			_dispatch_time.text = "Срок · %s · %d с" % [_sim.calendar_stamp(float(order.deadline)), left]
 			_dispatch_time.add_theme_color_override("font_color", AMBER if left <= 60 else MUTED)
 		else:
 			_dispatch_time.text = "На выполнение · %d с" % int(order.duration)
@@ -823,15 +873,24 @@ func _request_career() -> void:
 
 func _refresh_story() -> void:
 	var status: Dictionary = _sim.story_status()
+	var stage := str(status.stage)
+	var branch := str(status.branch)
+	if stage != _story_scene.stage or branch != _story_scene.branch:
+		_touches.clear()
+		_story_finger = -1
+		_story_scroll.scroll_vertical = 0
+	_story_scene.present(stage, branch)
+	_story_sidebar.visible = _story_scene_fit and stage != "locked"
+	_story_scene_caption.text = Text.text(_story_scene.caption_key())
 	_story_title.text = str(status.title)
 	_story_objective.text = str(status.objective)
-	_story_branch.text = str(Story.BRANCHES.get(status.branch, {}).get("name", ""))
+	_story_branch.text = Story.branch_text(branch, "name")
 	_story_branch.visible = not _story_branch.text.is_empty()
 	_story_date.text = ""
 	for field: String in STORY_DATES:
 		var epoch := float(status.get(field, -1.0))
 		if epoch >= 0.0:
-			_story_date.text = "%s · %s" % [STORY_DATES[field], MissionCalendar.stamp(epoch)]
+			_story_date.text = "%s · %s" % [Text.text(STORY_DATES[field]), _sim.calendar_stamp(epoch)]
 			break
 	_story_date.visible = not _story_date.text.is_empty()
 
@@ -855,15 +914,15 @@ func _refresh_story() -> void:
 	var system := Sector.system_of_site(target)
 	_story_route.visible = system >= 0
 	if _story_route.visible:
-		_story_route.text = "«%s» · %s" % [_sim.target_name(target), Sector.system(system).name]
+		_story_route.text = Text.text("STORY_ROUTE") % [_sim.target_name(target), Sector.system(system).name]
 	var caption := ""
 	if status.can_follow and system >= 0:
 		if system != _sim.system_id:
-			caption = "Проложить прыжок"
+			caption = Text.text("STORY_FOLLOW_JUMP")
 		elif target == _sim.landed_site:
-			caption = "Открыть атлас"
+			caption = Text.text("STORY_FOLLOW_ATLAS")
 		else:
-			caption = "Курс к порту" if Sector.is_port(target) else "К объекту"
+			caption = Text.text("STORY_FOLLOW_PORT" if Sector.is_port(target) else "STORY_FOLLOW_OBJECT")
 	_follow("story", caption)
 
 
@@ -873,7 +932,7 @@ func _request_story(button: Button) -> void:
 	var id := str(button.get_meta("story_action", ""))
 	var status: Dictionary = _sim.story_status()
 	for option: Dictionary in status.actions:
-		if option.id == id:
+		if option.id == id and bool(option.get("available", true)):
 			_touches.clear()
 			story_requested.emit(id)
 			return
@@ -905,6 +964,9 @@ func _input(event: InputEvent) -> void:
 	if _news_page.visible and _news_page.scroll_touch(event):
 		get_viewport().set_input_as_handled()
 		return
+	if _story_page.visible and _track_story_drag(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch:
 		var button: Button = _touches.get(event.index)
 		_touches.erase(event.index)
@@ -913,7 +975,7 @@ func _input(event: InputEvent) -> void:
 				var hit := _button_at(event.position)
 				if hit != null and hit not in _touches.values():
 					_touches[event.index] = hit
-			elif button != null and button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(event.position):
+			elif button != null and not button.disabled and _button_at(event.position) == button:
 				button.pressed.emit()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
@@ -921,6 +983,25 @@ func _input(event: InputEvent) -> void:
 		if held != null and not held.get_global_rect().has_point(event.position):
 			_touches.erase(event.index)
 		get_viewport().set_input_as_handled()
+
+
+func _track_story_drag(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		if event.index == _story_finger and (not event.pressed or event.canceled):
+			_story_finger = -1
+		elif event.pressed and not event.canceled and _story_finger < 0 and _story_scroll.get_global_rect().has_point(event.position):
+			_story_finger = event.index
+			_story_touch_y = event.position.y
+			_story_scroll_start = _story_scroll.scroll_vertical
+			_story_dragged = false
+	elif event is InputEventScreenDrag and event.index == _story_finger:
+		var shift: float = _story_touch_y - event.position.y
+		_story_dragged = _story_dragged or absf(shift) > 12.0
+		if _story_dragged:
+			_touches.erase(event.index)
+			_story_scroll.scroll_vertical = _story_scroll_start + roundi(shift)
+			return true
+	return false
 
 
 func _button_at(point: Vector2) -> Button:
@@ -938,8 +1019,18 @@ func _button_at(point: Vector2) -> Button:
 			if not button.disabled and button.get_global_rect().has_point(point):
 				return button
 		return null
-	if _operations_button.is_visible_in_tree() and _operations_button.get_global_rect().has_point(point):
-		return _operations_button
+	if _story_page.visible:
+		if _operations_button.get_global_rect().has_point(point):
+			return _operations_button
+		var follow: Button = _follow_buttons["story"]
+		if follow.visible and not follow.disabled and follow.get_global_rect().has_point(point):
+			return follow
+		if _story_scroll.get_global_rect().has_point(point):
+			for option in _story_options:
+				var button: Button = option.button
+				if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
+					return button
+		return null
 	for button: Button in _rig_slots:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
 			return button
@@ -948,10 +1039,6 @@ func _button_at(point: Vector2) -> Button:
 			return button
 	if _career_action.is_visible_in_tree() and not _career_action.disabled and _career_action.get_global_rect().has_point(point):
 		return _career_action
-	for option in _story_options:
-		var button: Button = option.button
-		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
-			return button
 	for button: Button in _follow_buttons.values():
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
 			return button
@@ -961,6 +1048,7 @@ func _button_at(point: Vector2) -> Button:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_touches.clear()
+		_story_finger = -1
 
 
 func _update_insets() -> void:
@@ -979,9 +1067,32 @@ func _update_insets() -> void:
 	_insets.add_theme_constant_override("margin_right", ceili(insets.z))
 	_insets.add_theme_constant_override("margin_bottom", ceili(insets.w))
 	var available := get_viewport().get_visible_rect().size.x - insets.x - insets.z
+	_story_scene_fit = available >= 660.0
+	_story_sidebar.custom_minimum_size.x = clampf(available * 0.28, 185.0, 292.0)
+	_story_sidebar.visible = _story_scene_fit and _story_scene.stage not in ["", "locked"]
 	var tab_width := 126.0 if available < 960.0 else 174.0
 	for tab: Button in [_work_tab, _passenger_tab, _rig_tab, _career_tab, _story_tab, _news_tab]:
 		tab.custom_minimum_size.x = tab_width
+	var compact := available < 960.0
+	_story_title.add_theme_font_size_override("font_size", 25 if compact else 29)
+	_story_objective.add_theme_font_size_override("font_size", 17 if compact else 19)
+	for option: Dictionary in _story_options:
+		var button: Button = option.button
+		button.add_theme_font_size_override("font_size", 15 if compact else 18)
+		button.custom_minimum_size.y = 48.0 if compact else 52.0
+
+
+func _refresh_locale() -> void:
+	_journal_heading.text = Text.text("JOURNAL_TITLE")
+	_close_button.text = Text.text("NAV_CLOSE")
+	_clock_readout.tooltip_text = Text.text("JOURNAL_CALENDAR")
+	_work_tab.text = Text.text("JOURNAL_WORK")
+	_passenger_tab.text = Text.text("JOURNAL_PASSENGERS")
+	_rig_tab.text = Text.text("JOURNAL_RIG")
+	_career_tab.text = Text.text("JOURNAL_CAREER")
+	_story_tab.text = Text.text("JOURNAL_STORY")
+	_news_tab.text = Text.text("JOURNAL_NEWS")
+	_operations_button.text = Text.text("JOURNAL_OPERATIONS")
 
 
 static func _card(parent: Control) -> VBoxContainer:

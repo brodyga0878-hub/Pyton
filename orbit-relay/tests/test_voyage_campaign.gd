@@ -139,12 +139,15 @@ func _finale() -> void:
 		return
 	if not await _cold_continue() or not await _story_open():
 		return
+	var debrief := "Резервный маршрут принят" if _mirror else "Коридор снова открыт"
 	_expect(_same_story(_game.flight.story_status(), ending) and _game.flight.credits == final_balance
 		and _game.flight.career_status().factions.map(func(faction: Dictionary) -> int: return int(faction.trust)) == final_trust
 		and _game._journal._story_objective.text == ending.objective and not _game._journal._story_choices.visible
+		and _game._journal._story_scene.stage == "complete" and _game._journal._story_scene.branch == branch
+		and _game._journal._story_scene_caption.text == debrief
 		and not _game._journal._follow_buttons["story"].visible
 		and not _game.flight.story_action("finale") and _game.flight.credits == final_balance,
-		"Cold startup preserves the visible conclusion and refuses a duplicate payment")
+		"Cold startup restores the matching debrief and refuses a duplicate payment")
 
 
 func _cold_continue() -> bool:
@@ -221,8 +224,14 @@ func _scan_story_site() -> bool:
 func _fly_to(site: int) -> bool:
 	if not await _depart_if_parked():
 		return false
+	var auto: Button = _game._hud._actions["autopilot"]
+	# The approach panel may prioritize requesting clearance over engaging autopilot.
+	var clearance: Button = _game._hud._actions["dock_clearance"]
+	if not auto.is_visible_in_tree() and clearance.is_visible_in_tree():
+		if not await _tap(clearance, "Request clearance through the approach controls"):
+			return false
 	if not _expect(_game.flight.target == site, "The selected destination survives departure") \
-			or not await _tap(_game._hud._actions["autopilot"], "Engage the onboard autopilot"):
+			or not await _tap(auto, "Engage the onboard autopilot"):
 		return false
 	return _advance_until(func() -> bool: return _game.flight.docked == site or _game.flight.landed_site == site,
 		190.0, "Fly to and arrive at «%s»" % _game.flight.target_name(site))

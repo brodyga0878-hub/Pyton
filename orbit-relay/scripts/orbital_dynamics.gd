@@ -10,6 +10,8 @@ const MIN_SOURCE_RADIUS := 0.001
 const MAX_CACHED_SYSTEMS := 8
 const MIN_COAST_STEP := 1.0 / 240.0
 const TRANSITION_COAST_STEP := 1.0 / 16.0
+const LOCAL_ACCELERATION_QUANTUM := 0.000001
+const LOCAL_COAST_STEP := 1.0 / 16.0
 
 
 class Attractor:
@@ -45,13 +47,24 @@ static func acceleration(sim: RefCounted, point: Vector3) -> Vector3:
 	return total
 
 
-static func acceleration_at_epoch(system: int, point: Vector3, epoch: float) -> Vector3:
+static func acceleration_at_epoch(system: int, point: Vector3, epoch: float, local := false) -> Vector3:
 	if not Catalog.is_system_id(system):
 		return Vector3.ZERO
 	var total := Vector3.ZERO
+	var strongest := Vector3.ZERO
+	var strength := 0.0
 	for source: Attractor in _sources_for(system):
 		var center: Vector3 = Orbit.sample(source.site, epoch).position
-		total += _source_acceleration(source, point, center)
+		var pull := _source_acceleration(source, point, center)
+		if local:
+			var score := pull.length_squared()
+			if score > strength:
+				strongest = pull
+				strength = score
+		else:
+			total += pull
+	if local:
+		return strongest.snapped(Vector3.ONE * LOCAL_ACCELERATION_QUANTUM)
 	return total
 
 

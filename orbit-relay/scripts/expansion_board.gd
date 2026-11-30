@@ -10,7 +10,6 @@ signal dismissed()
 const Sector = preload("res://scripts/sector_catalog.gd")
 const Economy = preload("res://scripts/port_economy.gd")
 const Factions = preload("res://scripts/faction_fronts.gd")
-const Calendar = preload("res://scripts/mission_calendar.gd")
 const INK := Color("edf7f9")
 const MUTED := Color("adc0c9")
 const MINT := Color("a4e9d6")
@@ -268,7 +267,7 @@ func _refresh_search() -> void:
 	_search_terms.text = "Выплачено %d кр." % int(status.paid) if int(status.paid) > 0 else "За сведения %d кр. · За возвращение +%d кр." % [int(status.reward), int(status.bonus)]
 	_search_deadline.visible = status.stage in ["clue", "inspect", "report"]
 	if _search_deadline.visible:
-		_search_deadline.text = "Сдать до %s" % Calendar.stamp(float(status.deadline))
+		_search_deadline.text = "Сдать до %s" % _sim.calendar_stamp(float(status.deadline))
 	_search_passenger.visible = status.aboard or status.show_pickup
 	if status.aboard:
 		_search_passenger.text = "%s на борту · занято одно место в каюте" % str(status.subject)

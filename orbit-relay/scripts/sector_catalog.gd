@@ -70,7 +70,12 @@ const FIRST_STREAMED_ROCKY_MOON_SITE := LUNAR_OUTPOST_PORT + 1
 const FIRST_STREAMED_RED_FAMILY_SITE := FIRST_STREAMED_ROCKY_MOON_SITE + StreamedGalaxy.ROCKY_MOON_COUNT
 const FIRST_RECURSIVE_MOON_SITE := FIRST_STREAMED_RED_FAMILY_SITE + StreamedGalaxy.RED_FAMILY_COUNT * 2
 const FIRST_RECURSIVE_PORT_SITE := FIRST_RECURSIVE_MOON_SITE + StreamedGalaxy.RECURSIVE_MOON_COUNT
-const SITE_ID_LIMIT := FIRST_RECURSIVE_PORT_SITE + StreamedGalaxy.RECURSIVE_PORT_COUNT
+const FIRST_SETTLEMENT_SITE := FIRST_RECURSIVE_PORT_SITE + StreamedGalaxy.RECURSIVE_PORT_COUNT
+const SETTLEMENT_INDUSTRIAL_SYSTEM := SYSTEM_COUNT + StreamedGalaxy.SETTLEMENT_ORDINALS[0]
+const SETTLEMENT_SCIENCE_SYSTEM := SYSTEM_COUNT + StreamedGalaxy.SETTLEMENT_ORDINALS[1]
+const RESEARCH_SETTLEMENT_SYSTEM := SETTLEMENT_SCIENCE_SYSTEM
+const PLANETARY_ROUTE_COUNT := StreamedGalaxy.PORT_COUNT + 1
+const SITE_ID_LIMIT := FIRST_SETTLEMENT_SITE + StreamedGalaxy.SETTLEMENT_SITE_COUNT
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -230,6 +235,8 @@ static var _astronomical_index := _index_astronomical_systems()
 static func site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if is_settlement_port(id):
+		return _streamed_for(system_of_site(id)).sites[3 if id == FIRST_SETTLEMENT_SITE else 4 + id - FIRST_SETTLEMENT_SITE - 1]
 	if is_recursive_surface_port(id):
 		return _streamed_for(system_of_site(id)).sites[6]
 	if is_recursive_moon(id):
@@ -336,15 +343,30 @@ static func is_recursive_moon(id: int) -> bool:
 
 
 static func is_recursive_surface_port(id: int) -> bool:
-	return id >= FIRST_RECURSIVE_PORT_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_RECURSIVE_PORT_SITE and id < FIRST_SETTLEMENT_SITE
+
+
+static func is_settlement_port(id: int) -> bool:
+	return id >= FIRST_SETTLEMENT_SITE and id < SITE_ID_LIMIT
+
+
+static func is_settlement_surface_port(id: int) -> bool:
+	return id == FIRST_SETTLEMENT_SITE + 2
+
+
+static func settlement_pair(system_id: int) -> Array[int]:
+	var result: Array[int] = []
+	if system_id == SETTLEMENT_SCIENCE_SYSTEM:
+		result.assign([FIRST_SETTLEMENT_SITE + 1, FIRST_SETTLEMENT_SITE + 2])
+	return result
 
 
 static func is_procedural_surface_port(id: int) -> bool:
-	return is_streamed_surface_port(id) or is_recursive_surface_port(id)
+	return is_streamed_surface_port(id) or is_recursive_surface_port(id) or is_settlement_surface_port(id)
 
 
 static func is_procedural_port(id: int) -> bool:
-	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id)
+	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id) or is_settlement_port(id)
 
 
 static func is_flyby(id: int) -> bool:
@@ -466,7 +488,9 @@ static func _streamed_for(id: int) -> Dictionary:
 		var recursive_site := FIRST_RECURSIVE_MOON_SITE + recursive_index if recursive_index >= 0 else -1
 		var recursive_port_index := StreamedGalaxy.recursive_port_index(ordinal)
 		var recursive_port := FIRST_RECURSIVE_PORT_SITE + recursive_port_index if recursive_port_index >= 0 else -1
-		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site, surface_port_site, gas_giant_site, gas_moon_site, rocky_site if id != LUNAR_OUTPOST_SYSTEM else -1, red_site, recursive_site, recursive_port)
+		var settlement_index := StreamedGalaxy.settlement_index(ordinal)
+		var settlement_site := FIRST_SETTLEMENT_SITE + settlement_index if settlement_index >= 0 else -1
+		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site, surface_port_site, gas_giant_site, gas_moon_site, rocky_site if id != LUNAR_OUTPOST_SYSTEM else -1, red_site, recursive_site, recursive_port, settlement_site)
 		if id == LUNAR_OUTPOST_SYSTEM:
 			_append_lunar_outpost(entry)
 			if rocky_site >= 0:
@@ -635,6 +659,8 @@ static func _index_generated_systems() -> Dictionary:
 static func system_of_site(id: int) -> int:
 	if not is_site_id(id):
 		return -1
+	if is_settlement_port(id):
+		return SETTLEMENT_INDUSTRIAL_SYSTEM if id == FIRST_SETTLEMENT_SITE else SETTLEMENT_SCIENCE_SYSTEM
 	if is_recursive_surface_port(id):
 		return SYSTEM_COUNT + StreamedGalaxy.red_family_ordinal((id - FIRST_RECURSIVE_PORT_SITE) * 2)
 	if is_recursive_moon(id):

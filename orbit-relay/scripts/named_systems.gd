@@ -66,6 +66,8 @@ static func generated_archive(system_id: int, operational_ports: Array) -> Array
 		var ports := PackedStringArray()
 		for port: int in operational_ports: ports.append(str(Catalog.site(port).name))
 		result.append("Действующие порты: " + ", ".join(ports) + ". Допуск к стыковке и доступные товары показывают службы выбранного порта.")
+	if Catalog.system(system_id).has("settlement_profile"):
+		result.append(str(Catalog.system(system_id).settlement_profile.purpose))
 	if counts.gas > 0: result.append("У газовых гигантов нет твёрдой посадочной поверхности. Для посадки и бурового модуля выбирайте каменистые тела и луны.")
 	return result
 

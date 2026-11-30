@@ -270,7 +270,7 @@ func restore(raw: Variant, epoch: float, legacy_frontier := false,
 	for index in range(restored.size(), ROUTES.size()):
 		restored.append(_empty_ship(index))
 	var encoded_planetary: Variant = raw.get("planetary") if include_planetary else {}
-	if not encoded_planetary is Dictionary or encoded_planetary.size() > Catalog.StreamedGalaxy.PORT_COUNT:
+	if not encoded_planetary is Dictionary or encoded_planetary.size() > Catalog.PLANETARY_ROUTE_COUNT:
 		return false
 	if not encoded_planetary.is_empty() and not known_planetary.is_valid():
 		return false
@@ -535,7 +535,9 @@ static func _planetary_route(system: int) -> Dictionary:
 	if not Catalog.is_extended_system(system):
 		return {}
 	var ports := Catalog.ports_for(system)
-	if ports.size() != 2 or not Catalog.is_streamed_port(ports[0]) or not Catalog.is_streamed_surface_port(ports[1]):
+	if ports.size() != 2:
+		return {}
+	if ports != Catalog.settlement_pair(system) and (not Catalog.is_streamed_port(ports[0]) or not Catalog.is_streamed_surface_port(ports[1])):
 		return {}
 	var goods: Array = PLANETARY_GOODS.get(Catalog.site(ports[1]).specialty, [])
 	return {} if goods.is_empty() else {"ports": ports, "goods": goods}

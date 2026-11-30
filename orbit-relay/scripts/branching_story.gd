@@ -1,7 +1,8 @@
 extends RefCounted
 ## Branching courier campaign. Both routes end with a field comparison and a handover.
 
-const TITLE := "Слепая поправка"
+const Text := preload("res://scripts/flight_text.gd")
+const TITLE := Text.MESSAGES.STORY_TITLE[0]
 const BRIEFING_PORTS := [0, 3]
 const ENTRY_SCAN := 8
 const AUDIT_BODY := 7
@@ -26,23 +27,35 @@ const FINALE := "finale"
 const BRANCHES := {
 	REGISTRY: {
 		"name": "Официальная проверка",
+		"name_en": "Official audit",
 		"detail": "Записать наблюдение Сланца и передать данные аудиторам порта «Перевал». Они закроют коридор до повторной настройки маяков.",
+		"detail_en": "Record an observation of Сланец and take the data to the auditors at Перевал. They will close the lane until the beacons are recalibrated.",
 		"credits": 640, "trust": {0: 4, 1: -1},
 		"ending": "Аудиторы приняли данные. Содружество Маяков закрыло опасный коридор до повторной настройки маяков.",
+		"ending_en": "The auditors accepted the data. The Beacon Commonwealth closed the unsafe lane pending recalibration.",
 		"verification_site": REGISTRY_VERIFICATION_SITE, "final_port": KEY_PORT, "final_credits": 580, "final_trust": {0: 2, 1: 2},
 		"verification_objective": "У закрытого коридора скопились суда. Сядьте на Лазурь и запишите наблюдение в атлас. Затем вернитесь в журнал и нажмите «Сверить замер».",
+		"verification_objective_en": "Ships are backing up at the closed lane. Land on Лазурь and record an atlas observation. Then select Verify observation in the journal.",
 		"handover_objective": "Пришвартуйтесь в порту «Створ» и передайте диспетчерам контрольный замер. Он поможет согласовать открытие коридора.",
+		"handover_objective_en": "Dock at Створ and give traffic control the check observation. They will use it to coordinate reopening the lane.",
 		"conclusion": "Диспетчеры Створа и Содружество Маяков сверили замеры и открыли коридор. Каждая сторона сохранит свою копию журнала наблюдений.",
+		"conclusion_en": "Traffic control at Створ and the Beacon Commonwealth compared observations and reopened the lane. Each side will keep a copy of the survey log.",
 	},
 	MIRROR: {
 		"name": "Независимый ретранслятор",
+		"name_en": "Independent relay",
 		"detail": "Забрать ключ в порту «Створ» и открыть резервный маршрут с Гранитного причала. Веларская лига опубликует поправку самостоятельно.",
+		"detail_en": "Collect the key at Створ and open the backup route from Гранитный причал. The Velar League will publish the correction independently.",
 		"credits": 820, "trust": {0: -2, 1: 4},
 		"ending": "Поправка опубликована. Веларская лига ведёт пилотов по резервному маршруту.",
+		"ending_en": "The correction is public. The Velar League is directing ships along the backup route.",
 		"verification_site": MIRROR_VERIFICATION_SITE, "final_port": MIRROR_FINAL_PORT, "final_credits": 720, "final_trust": {0: 1, 1: 3},
 		"verification_objective": "Проверьте данные ретранслятора. Сядьте на астероид «Рубец» и запишите наблюдение в атлас. Затем вернитесь в журнал и нажмите «Сверить замер».",
+		"verification_objective_en": "Check the relay data. Land on the asteroid Рубец and record an atlas observation. Then select Verify observation in the journal.",
 		"handover_objective": "Пришвартуйтесь в порту «Свод» и передайте диспетчерам контрольный замер. По этим данным они решат, вносить ли маршрут в открытый реестр.",
+		"handover_objective_en": "Dock at Свод and give traffic control the check observation. They will decide if the route can enter the public registry.",
 		"conclusion": "Диспетчеры Свода подтвердили независимый замер и внесли резервный маршрут в открытый реестр.",
+		"conclusion_en": "Traffic control at Свод confirmed the independent observation and added the backup route to the public registry.",
 	},
 }
 
@@ -58,45 +71,45 @@ var _finished_at := -1.0
 
 func status(port: int, deliveries: int, surveyed_sites: Array, landed_site := -1) -> Dictionary:
 	var view := {
-		"title": TITLE, "stage": "locked", "entry": _entry, "branch": _branch,
+		"title": Text.text("STORY_TITLE"), "stage": "locked", "entry": _entry, "branch": _branch,
 		"target": -1, "objective": "", "actions": [], "can_follow": false,
 	}
 	if _finished_at >= 0.0:
 		view.stage = "complete"
-		view.objective = BRANCHES[_branch].conclusion
+		view.objective = branch_text(_branch, "conclusion")
 	elif _settled_at >= 0.0:
 		var final_leg: Dictionary = BRANCHES[_branch]
 		if _verified_at < 0.0:
 			var site := int(final_leg.verification_site)
 			var ready := landed_site == site and site in surveyed_sites
-			_set_objective(view, "verify", final_leg.verification_objective, site, site if ready else -1,
-				[_action(VERIFY, "Сверить замер")])
+			_set_objective(view, "verify", branch_text(_branch, "verification_objective"), site, site if ready else -1,
+				[_action(VERIFY, Text.text("STORY_ACT_VERIFY"))])
 		else:
-			_set_objective(view, "finale", final_leg.handover_objective, int(final_leg.final_port), port,
-				[_action(FINALE, "Передать проверенный замер")])
+			_set_objective(view, "finale", branch_text(_branch, "handover_objective"), int(final_leg.final_port), port,
+				[_action(FINALE, Text.text("STORY_ACT_FINALE"))])
 	elif _briefed_at < 0.0:
 		if _entry_source(deliveries, surveyed_sites).is_empty():
-			view.objective = "Сдайте груз по контракту или запишите в атлас наблюдение кометы «Дымка»."
+			view.objective = Text.text("STORY_LOCKED")
 		else:
-			_set_objective(view, "offer", "Поступило сообщение об ошибке в координатах маяков. Свяжитесь с диспетчером в порту.",
+			_set_objective(view, "offer", Text.text("STORY_OFFER"),
 				port if port in BRIEFING_PORTS else AUDIT_PORT, port,
-				[_action(BRIEF, "Выслушать диспетчера")])
+				[_action(BRIEF, Text.text("STORY_ACT_BRIEF"))])
 	elif _branch.is_empty():
-		_set_objective(view, "choice", "Из-за ошибки в координатах маяков суда проходят опасно близко к Сланцу. Кому передать предупреждение?",
+		_set_objective(view, "choice", Text.text("STORY_CHOICE"),
 			port if port in BRIEFING_PORTS else AUDIT_PORT, port,
-			[_action(REGISTRY, BRANCHES[REGISTRY].name, BRANCHES[REGISTRY].detail),
-			_action(MIRROR, BRANCHES[MIRROR].name, BRANCHES[MIRROR].detail)])
+			[_action(REGISTRY, branch_text(REGISTRY, "name"), branch_text(REGISTRY, "detail")),
+			_action(MIRROR, branch_text(MIRROR, "name"), branch_text(MIRROR, "detail"))])
 	elif _branch == REGISTRY and AUDIT_BODY not in surveyed_sites:
-		_set_objective(view, "observe", "Подлетите к Сланцу и запишите наблюдение в атлас. В данных объекта нажмите «Сканировать».", AUDIT_BODY, port)
+		_set_objective(view, "observe", Text.text("STORY_OBSERVE"), AUDIT_BODY, port)
 	elif _branch == REGISTRY:
-		_set_objective(view, "report", "Пришвартуйтесь в порту «Перевал» и передайте данные наблюдения аудиторам.", AUDIT_PORT, port,
-			[_action(SUBMIT, "Подать официальный отчёт")])
+		_set_objective(view, "report", Text.text("STORY_REPORT"), AUDIT_PORT, port,
+			[_action(SUBMIT, Text.text("STORY_ACT_REPORT"))])
 	elif _key_at < 0.0:
-		_set_objective(view, "key", "Пришвартуйтесь в порту «Створ» и заберите у техника ключ от ретранслятора.", KEY_PORT, port,
-			[_action(COLLECT_KEY, "Взять ключ")])
+		_set_objective(view, "key", Text.text("STORY_KEY"), KEY_PORT, port,
+			[_action(COLLECT_KEY, Text.text("STORY_ACT_COLLECT"))])
 	else:
-		_set_objective(view, "publish", "Пришвартуйтесь на Гранитном причале и откройте резервный маршрут с помощью ключа.", MIRROR_PORT, port,
-			[_action(SUBMIT, "Открыть резервный маршрут")])
+		_set_objective(view, "publish", Text.text("STORY_PUBLISH"), MIRROR_PORT, port,
+			[_action(SUBMIT, Text.text("STORY_ACT_PUBLISH"))])
 	return view
 
 
@@ -193,30 +206,34 @@ func _apply_action(action: String, deliveries: int, surveyed_sites: Array, now: 
 		BRIEF:
 			_entry = _entry_source(deliveries, surveyed_sites)
 			_briefed_at = now
-			message = "Диспетчер подтвердил риск столкновения у Сланца. Выберите, кому сообщить об ошибке."
+			message = Text.text("STORY_RECEIPT_BRIEF")
 		REGISTRY, MIRROR:
 			_branch = action
 			_chosen_at = now
-			message = "Выбран план «%s»." % BRANCHES[_branch].name
+			message = Text.text("STORY_RECEIPT_CHOICE") % branch_text(_branch, "name")
 		COLLECT_KEY:
 			_key_at = now
-			message = "Ключ от ретранслятора сохранён в судовом журнале."
+			message = Text.text("STORY_RECEIPT_KEY")
 		SUBMIT:
 			_settled_at = now
 			var ending: Dictionary = BRANCHES[_branch]
 			credits = reward_for(action)
 			trust = ending.trust.duplicate()
-			message = "%s Начислено %d кр." % [ending.ending, credits]
+			message = Text.text("STORY_PAYMENT") % [branch_text(_branch, "ending"), credits]
 		VERIFY:
 			_verified_at = now
-			message = "Контрольный замер подтверждён. Передайте его диспетчерам."
+			message = Text.text("STORY_RECEIPT_VERIFY")
 		FINALE:
 			_finished_at = now
 			var ending: Dictionary = BRANCHES[_branch]
 			credits = reward_for(action)
 			trust = ending.final_trust.duplicate()
-			message = "%s Начислено %d кр." % [ending.conclusion, credits]
+			message = Text.text("STORY_PAYMENT") % [branch_text(_branch, "conclusion"), credits]
 	return {"action": action, "message": message, "credits": credits, "trust": trust}
+
+
+static func branch_text(branch: String, field: String) -> String:
+	return Text.field(BRANCHES.get(branch, {}), field)
 
 
 static func _entry_source(deliveries: int, surveyed_sites: Array) -> String:

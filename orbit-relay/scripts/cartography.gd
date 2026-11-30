@@ -11,6 +11,7 @@ const Economy := preload("res://scripts/port_economy.gd")
 const Dossier := preload("res://scripts/system_dossier.gd")
 
 const SCAN_CLEARANCE := 145.0
+const SCANNER_EXTENSION := 180.0
 const SCAN_SPEED_LIMIT := 34.0
 const MAX_EPOCH := 3155760000.0
 const GRAVITATIONAL_CONSTANT := 6.67430e-11
@@ -44,6 +45,9 @@ func body_status(sim: RefCounted, site_id: int) -> Dictionary:
 	status.scan_limit = float(site.radius) + SCAN_CLEARANCE
 	if Catalog.is_streamed_companion(site_id):
 		status.scan_limit = maxf(status.scan_limit, float(site.pad_offset) + 3.0)
+	if sim.ship.survey_scanner and (Catalog.is_gas_giant(site_id) or (Catalog.is_mine_site(site_id) and not Catalog.is_flyby(site_id))):
+		status["scanner_extension"] = SCANNER_EXTENSION
+		status.scan_limit += SCANNER_EXTENSION
 	if status.in_system:
 		status.range = sim.position.distance_to(sim.target_position(site_id))
 		status.relative_speed = sim.speed_relative_to(site_id)
@@ -276,7 +280,20 @@ static func _scan_reason(sim: RefCounted, status: Dictionary) -> String:
 		return "Сблизьтесь с объектом. Для сканирования до его центра должно быть не более %d м." % roundi(status.scan_limit)
 	if status.relative_speed > SCAN_SPEED_LIMIT:
 		return "Снизьте относительную скорость до %d м/с." % SCAN_SPEED_LIMIT
+	var extension := float(status.get("scanner_extension", 0.0))
+	if extension > 0.0 and float(status.range) > float(status.scan_limit) - extension and not _scan_path_clear(sim, int(status.site)):
+		return "Объект заслонён. Смените угол для дальнего сканирования."
 	return ""
+
+
+static func _scan_path_clear(sim: RefCounted, site_id: int) -> bool:
+	var center: Vector3 = sim.target_position(site_id)
+	var from_body := center.direction_to(sim.position)
+	var radius := float(Catalog.site(site_id).radius)
+	if Catalog.is_mine_site(site_id):
+		var local := Terrain.spin_basis(site_id, sim.orbit_time).transposed() * from_body
+		radius = maxf(radius, Terrain.radius_at(site_id, local))
+	return sim.combat_line_clear(sim.position, center + from_body * (radius + Terrain.CONTACT_CLEARANCE + 1.0))
 
 
 static func _body_data(sim: RefCounted, site_id: int, site: Dictionary, epoch: float) -> Dictionary:

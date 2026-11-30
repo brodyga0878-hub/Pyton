@@ -99,6 +99,7 @@ func _ready() -> void:
 	_map.build()
 	_map.destination_selected.connect(_select_destination)
 	_map.orbit_requested.connect(_map_orbit_action)
+	_map.gravity_model_requested.connect(_map_gravity_model)
 	_map.rendezvous_requested.connect(_map_rendezvous_action)
 	_map.rendezvous_finish_requested.connect(_map_rendezvous_finish)
 	_map.survey_requested.connect(_map_survey)
@@ -153,6 +154,7 @@ func _ready() -> void:
 	_journal.rig_selected.connect(_select_rig_slot)
 	_journal.subscription_requested.connect(_subscribe_news)
 	_journal.calendar_wait_requested.connect(_calendar_wait)
+	_journal.calendar_mode_requested.connect(_calendar_mode)
 	_journal.dismissed.connect(_close_journal)
 	add_child(_frontier)
 	_frontier.build()
@@ -1363,6 +1365,14 @@ func _map_orbit_action(focus_id: int) -> void:
 		_update_display(0.0)
 
 
+func _map_gravity_model(local: bool) -> void:
+	if _map.is_open() and flight.set_local_gravity(local):
+		_map.refresh_gravity_model()
+		_deliver_notice()
+		_save()
+		_update_display(0.0)
+
+
 func _map_rendezvous_action(site_id: int, gap: int) -> void:
 	if not _map.is_open():
 		return
@@ -1616,6 +1626,7 @@ func _passenger_action(action: String, destination: int) -> void:
 	var changed := false
 	match action:
 		"accept": changed = flight.passenger_accept(destination)
+		"accept_premium": changed = flight.passenger_accept(destination, true)
 		"discharge": changed = flight.passenger_discharge()
 		"repay": changed = flight.passenger_repay()
 	if changed:
@@ -1866,6 +1877,13 @@ func _calendar_wait(epoch: float) -> void:
 		_close_journal()
 	_deliver_notice()
 	_update_display(0.0)
+
+
+func _calendar_mode(watch: bool) -> void:
+	if _journal.is_open() and flight.set_watch_calendar(watch):
+		_journal.refresh()
+		_save()
+		_update_display(0.0)
 
 
 func _close_report() -> void:

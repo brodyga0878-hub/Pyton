@@ -50,6 +50,9 @@ const RED_FAMILY_COUNT := 32
 # The first half of the persistent red families receive a deeper satellite level.
 const RECURSIVE_MOON_COUNT := 16
 const RECURSIVE_PORT_COUNT := 8
+# Original near-home destinations: industrial orbital and paired lunar campus.
+const SETTLEMENT_ORDINALS := [905939, 905929]
+const SETTLEMENT_SITE_COUNT := 3
 const COMPANION_STRIDE := 24
 const FIRST_COMPANION_ORDINAL := 2
 const COMPANION_COUNT := (SYSTEMS + COMPANION_STRIDE - FIRST_COMPANION_ORDINAL - 1) / COMPANION_STRIDE
@@ -218,8 +221,12 @@ static func recursive_port_index(ordinal: int) -> int:
 	return index / 2 if index >= 0 and index % 2 == 0 else -1
 
 
+static func settlement_index(ordinal: int) -> int:
+	return SETTLEMENT_ORDINALS.find(ordinal)
+
+
 static func build_system(ordinal: int, first_site: int, moon_site := -1, companion_site := -1,
-		port_site := -1, surface_port_site := -1, gas_giant_site := -1, gas_moon_site := -1, rocky_moon_site := -1, red_family_site := -1, recursive_moon_site := -1, recursive_port_site := -1) -> Dictionary:
+		port_site := -1, surface_port_site := -1, gas_giant_site := -1, gas_moon_site := -1, rocky_moon_site := -1, red_family_site := -1, recursive_moon_site := -1, recursive_port_site := -1, settlement_site := -1) -> Dictionary:
 	var coordinates := address(ordinal)
 	var sector := Vector2i(coordinates.x, coordinates.y)
 	var seed := _seed(ordinal)
@@ -246,6 +253,8 @@ static func build_system(ordinal: int, first_site: int, moon_site := -1, compani
 		ProceduralSystems._append_red_family(systems, sites, red_family_site)
 	if recursive_moon_site >= 0 and red_family_site >= 0 and recursive_moon_index(ordinal) >= 0:
 		ProceduralSystems._append_recursive_moon(systems, sites, recursive_moon_site, recursive_port_site)
+	if settlement_site >= 0 and settlement_index(ordinal) >= 0:
+		ProceduralSystems._append_settlement(systems, sites, settlement_site, settlement_index(ordinal))
 	var system := systems[0]
 	if ordinal == 0:
 		var accent := Color("#b4d7ff")

@@ -19,7 +19,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_expect(Catalog.FIRST_RECURSIVE_MOON_SITE == 1764890044 and Catalog.FIRST_RECURSIVE_PORT_SITE == 1764890060
-		and Catalog.SITE_ID_LIMIT == 1764890068 and Catalog.GALAXY_SYSTEM_COUNT == 513937857,
+		and Catalog.FIRST_SETTLEMENT_SITE == 1764890068 and Catalog.GALAXY_SYSTEM_COUNT == 513937857,
 		"Sixteen moons and eight settlements append stable IDs without changing galaxy addresses")
 	_expect(not Catalog.is_recursive_moon(Catalog.FIRST_RECURSIVE_MOON_SITE - 1)
 		and not Catalog.is_recursive_moon(Catalog.FIRST_RECURSIVE_PORT_SITE)

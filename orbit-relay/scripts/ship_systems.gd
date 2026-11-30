@@ -17,9 +17,14 @@ const FUEL_PUMP_COST := 110
 const FUEL_PUMP_RESALE := 55
 const PASSENGER_CABIN_COST := 200
 const CLOUD_ANALYZER_COST := 380
+const PREMIUM_CABIN_COST := 420
+const SURVEY_SCANNER_COST := 310
 const PASSENGER_CABIN_MASS := 1.45
 const CLOUD_ANALYZER_MASS := 0.18
-const SPECIALIST_MODULES := ["passenger_cabin", "cloud_analyzer"]
+const PREMIUM_CABIN_MASS := 0.32
+const SURVEY_SCANNER_MASS := 0.24
+const SPECIALIST_MODULES := ["passenger_cabin", "cloud_analyzer", "premium_cabin", "survey_scanner"]
+const SPECIALIST_PREREQUISITES := {"premium_cabin": "passenger_cabin", "survey_scanner": "cloud_analyzer"}
 const RANGE_DRIVE_COST := 450
 const DRIVE_STANDARD := "standard"
 const DRIVE_RANGE := "range"
@@ -177,6 +182,8 @@ var fragment_collector := false
 var cargo_tractor := false
 var passenger_cabin := false
 var cloud_analyzer := false
+var premium_cabin := false
+var survey_scanner := false
 var hydrogen_scoop := true
 var fuel_pump := false
 var pump_mode := PUMP_OFF
@@ -353,6 +360,8 @@ func flight_mass(payload: int, jump_reserve := -1.0, waste := -1) -> float:
 	mass += CARGO_TRACTOR_MASS if cargo_tractor else 0.0
 	mass += PASSENGER_CABIN_MASS if passenger_cabin else 0.0
 	mass += CLOUD_ANALYZER_MASS if cloud_analyzer else 0.0
+	mass += PREMIUM_CABIN_MASS if premium_cabin else 0.0
+	mass += SURVEY_SCANNER_MASS if survey_scanner else 0.0
 	mass += 0.1 if fuel_pump else 0.0
 	mass -= SCOOP_MASS if not hydrogen_scoop else 0.0
 	mass -= AUTOPILOT_MASS if not autopilot_fitted else 0.0
@@ -486,6 +495,12 @@ func service_offer(action: String, unit_price: int, credits: int) -> Dictionary:
 		"cloud_analyzer":
 			cost = CLOUD_ANALYZER_COST
 			installed = cloud_analyzer
+		"premium_cabin":
+			cost = PREMIUM_CABIN_COST
+			installed = premium_cabin
+		"survey_scanner":
+			cost = SURVEY_SCANNER_COST
+			installed = survey_scanner
 		"hydrogen_scoop":
 			cost = SCOOP_COST
 			installed = hydrogen_scoop
@@ -506,7 +521,9 @@ func service_offer(action: String, unit_price: int, credits: int) -> Dictionary:
 		"military_waste":
 			units = mini(military_waste, floori(float(credits) / MILITARY_DISPOSAL_PRICE))
 			cost = _service_cost(units, MILITARY_DISPOSAL_PRICE)
-	return {"cost": cost, "units": units, "allowed": cost > 0 and cost <= credits and not installed, "installed": installed}
+	var prerequisite := str(SPECIALIST_PREREQUISITES.get(action, ""))
+	return {"cost": cost, "units": units, "allowed": cost > 0 and cost <= credits and not installed
+		and (prerequisite.is_empty() or bool(get(prerequisite))), "installed": installed}
 
 
 func buy(action: String, unit_price: int, credits: int) -> int:
@@ -538,6 +555,10 @@ func buy(action: String, unit_price: int, credits: int) -> int:
 			passenger_cabin = true
 		"cloud_analyzer":
 			cloud_analyzer = true
+		"premium_cabin":
+			premium_cabin = true
+		"survey_scanner":
+			survey_scanner = true
 		"hydrogen_scoop":
 			hydrogen_scoop = true
 		"fuel_pump":
@@ -591,12 +612,11 @@ func snapshot() -> Dictionary:
 	}
 	if cargo_tractor:
 		state["cargo_tractor"] = true
-	if passenger_cabin or cloud_analyzer:
-		var specialist := {}
-		if passenger_cabin:
-			specialist["passenger_cabin"] = true
-		if cloud_analyzer:
-			specialist["cloud_analyzer"] = true
+	var specialist := {}
+	for action: String in SPECIALIST_MODULES:
+		if bool(get(action)):
+			specialist[action] = true
+	if not specialist.is_empty():
 		state["specialist_modules"] = specialist
 	return state
 
@@ -607,7 +627,8 @@ func military_snapshot() -> Dictionary:
 
 func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel := false,
 		pre_shipyard := false, pre_orbital_mining := false, pre_fuel_equipment := false, pre_jump_drive := false,
-		pre_autopilot_equipment := false, military: Variant = null, can_destroy := false, allow_specialist := true) -> bool:
+		pre_autopilot_equipment := false, military: Variant = null, can_destroy := false,
+		allow_specialist := true, allow_specialist_upgrades := true) -> bool:
 	var fitted := false
 	var reserve := 0.0
 	var waste := 0
@@ -653,6 +674,8 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 			return false
 		for action: Variant in modules:
 			if not action is String or action not in SPECIALIST_MODULES or not modules[action] is bool or not modules[action]:
+				return false
+			if SPECIALIST_PREREQUISITES.has(action) and (not allow_specialist_upgrades or not modules.has(SPECIALIST_PREREQUISITES[action])):
 				return false
 		specialist = modules
 		fields = fields + ["specialist_modules"]
@@ -715,6 +738,8 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 	cargo_tractor = value.get("cargo_tractor", false)
 	passenger_cabin = specialist.has("passenger_cabin")
 	cloud_analyzer = specialist.has("cloud_analyzer")
+	premium_cabin = specialist.has("premium_cabin")
+	survey_scanner = specialist.has("survey_scanner")
 	hydrogen_scoop = value.get("hydrogen_scoop", true)
 	fuel_pump = value.get("fuel_pump", false)
 	pump_mode = value.get("pump_mode", PUMP_OFF)

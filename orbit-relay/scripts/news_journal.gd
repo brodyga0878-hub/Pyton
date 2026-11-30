@@ -6,7 +6,6 @@ signal subscription_requested(id: String)
 signal calendar_wait_requested(epoch: float)
 
 const Sector := preload("res://scripts/sector_catalog.gd")
-const Calendar := preload("res://scripts/mission_calendar.gd")
 const Periodicals := preload("res://scripts/periodicals.gd")
 const ARCHIVE_LIMIT := 12
 const PAGE_SIZE := 3
@@ -242,7 +241,7 @@ func _render_archive() -> void:
 		if not button.visible:
 			continue
 		var issue := _archive[index]
-		button.text = "%s\n%s" % [issue.stamp, issue.headline]
+		button.text = "%s\n%s" % [_sim.calendar_stamp(float(issue.published_at)), issue.headline]
 		button.set_pressed_no_signal(_edition_system == _archive_system and float(issue.published_at) == _published_at)
 	_archive_nav.visible = _archive.size() > visible_slots
 	_newer.disabled = _archive_start == 0
@@ -265,7 +264,7 @@ func _render_edition() -> void:
 		return
 	_article_index = clampi(_article_index, 0, articles.size() - 1)
 	var article: Dictionary = articles[_article_index]
-	_issue_stamp.text = _edition.stamp
+	_issue_stamp.text = _sim.calendar_stamp(float(_edition.published_at))
 	_article_title.text = article.title
 	_article_source.text = article.source
 	_article_text.text = article.text
@@ -291,9 +290,10 @@ func _render_calendar() -> void:
 		_subscription.disabled = not bool(_feed_status.can_subscribe)
 		_subscription.tooltip_text = str(_feed_status.reason)
 	var next_label := "Следующие сутки" if local else "Следующий выпуск"
-	_calendar.text = "%s · %s UTC" % [next_label, Calendar.stamp(_wait_until)] if _wait_until >= 0.0 else "Достигнут предел календаря."
+	var clock_suffix := " · вахтовое время" if _sim.watch_calendar else " UTC"
+	_calendar.text = "%s · %s%s" % [next_label, _sim.calendar_stamp(_wait_until), clock_suffix] if _wait_until >= 0.0 else "Достигнут предел календаря."
 	if not local and bool(_feed_status.active):
-		_calendar.text += "\nПодписка до %s UTC" % Calendar.stamp(float(_feed_status.until))
+		_calendar.text += "\nПодписка до %s%s" % [_sim.calendar_stamp(float(_feed_status.until)), clock_suffix]
 
 
 func _select_archive_slot(slot: int) -> void:

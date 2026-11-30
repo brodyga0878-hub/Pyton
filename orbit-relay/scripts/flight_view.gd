@@ -430,8 +430,10 @@ func set_visual_profile(profile: int) -> void:
 		_cargo_tractor_halo.visible = _visual_profile > 0
 	if _backdrop_material != null:
 		_backdrop_material.set_shader_parameter("cloud_quality", _visual_profile)
+		_set_gas_mesh_profile(_backdrop_planet)
 	for giant: Dictionary in _gas_giant_views.values():
 		giant.material.set_shader_parameter("cloud_quality", _visual_profile)
+		_set_gas_mesh_profile(giant.planet)
 	# A profile also applies to every newly loaded surface, star and NPC.
 	for body: Node3D in _surface_views.values():
 		body.set_visual_profile(_visual_profile)
@@ -443,6 +445,20 @@ func set_visual_profile(profile: int) -> void:
 		_atmosphere.set_visual_profile(_visual_profile)
 	if is_instance_valid(_hyper_transit):
 		_hyper_transit.set_profile(_visual_profile)
+
+
+func _set_gas_mesh_profile(planet: Node3D) -> void:
+	if not is_instance_valid(planet) or planet.get_child_count() == 0:
+		return
+	var globe: SphereMesh = planet.get_child(0).mesh
+	var segments: int = [48, 80, 128][_visual_profile]
+	var rings: int = [24, 40, 64][_visual_profile]
+	# One unchanged spherical surface throughout each approach. Tessellation
+	# changes only on an explicit quality selection, with no flight-distance pop.
+	if globe.radial_segments != segments:
+		globe.radial_segments = segments
+	if globe.rings != rings:
+		globe.rings = rings
 
 
 func select_camera_mode(mode: int) -> bool:
@@ -1732,6 +1748,47 @@ func _build_ground_port(ground: Node3D, enclosed: bool, accent: Color) -> void:
 		_box_batch(ground, paint, deck_marks)
 	_box_batch(ground, alloy, supports)
 	_box_batch(ground, markers, lights)
+	_build_ground_service_details(ground, enclosed, alloy, graphite, markers)
+
+
+func _build_ground_service_details(ground: Node3D, enclosed: bool, alloy: Material, graphite: Material, markers: Material) -> void:
+	# Facade hardware is below the pad or outside the hangar's open aperture.
+	# Its parent is the existing moving port frame; the physical berth is unchanged.
+	var perimeter := _fitting(ground, 0)
+	perimeter.name = "GroundServiceTier0"
+	var housings: Array = []
+	var lenses: Array = []
+	var face := Ground.HANGAR_TOP if enclosed else Ground.DECK_HEIGHT
+	for index in range(4):
+		var angle := PI * 0.25 + TAU * float(index) / 4.0
+		var radial := Vector3(cos(angle), sin(angle), 0.0)
+		housings.append([radial * 9.25 + Vector3(0, 0, face + 0.15), Vector3(0.56, 0.78, 0.31), angle])
+		lenses.append([radial * 9.25 + Vector3(0, 0, face + 0.32), Vector3(0.22, 0.53, 0.055), angle])
+	_box_batch(perimeter, graphite, housings)
+	_box_batch(perimeter, markers, lenses)
+	var service := _fitting(ground, 1)
+	service.name = "GroundServiceTier1"
+	var panels: Array = []
+	var insets: Array = []
+	var rails: Array = []
+	var vents: Array = []
+	for index in range(8):
+		var angle := TAU * (float(index) + 0.5) / 8.0
+		var radial := Vector3(cos(angle), sin(angle), 0.0)
+		var tangent := Vector3(-radial.y, radial.x, 0.0)
+		var at := radial * (10.45 if enclosed else 11.05) + Vector3(0, 0, face - 1.18)
+		panels.append([at, Vector3(0.46, 1.84, 1.22), angle])
+		insets.append([at + radial * 0.25, Vector3(0.045, 1.47, 0.90), angle])
+		for side: float in [-1.0, 1.0]:
+			rails.append([at + radial * 0.30 + tangent * side * 0.77, Vector3(0.12, 0.10, 1.08), angle])
+		for slot in range(4):
+			vents.append([at + radial * 0.32 + Vector3(0, 0, -0.33 + float(slot) * 0.22), Vector3(0.10, 1.30, 0.06), angle])
+	_box_batch(service, alloy, panels)
+	_box_batch(service, graphite, insets)
+	var detail := _fitting(ground, 2)
+	detail.name = "GroundServiceTier2"
+	_box_batch(detail, alloy, rails)
+	_box_batch(detail, graphite, vents)
 
 
 func _ground_hangar_shell(roof_z: float) -> ArrayMesh:
@@ -1981,6 +2038,63 @@ func _build_ship_model(hull_id: String) -> void:
 		_build_specialist_hull(profile)
 	else:
 		_build_ship()
+	_build_hull_service_details(profile)
+
+
+func _build_hull_service_details(profile: Dictionary) -> void:
+	var model: String = profile.get("model", "courier")
+	var anchor := Vector3(1.31, 0.13, 0.94)
+	var upper := 0.48
+	if model in ["freighter", "utility"]:
+		anchor = Vector3(2.34, -0.17, 1.23) if model == "freighter" else Vector3(2.48, -0.14, 1.06)
+		upper = 0.84
+	elif model == "hauler":
+		anchor = Vector3(2.29, 0.08, 1.98)
+		upper = 0.91
+	elif model == "interceptor":
+		anchor = Vector3(1.66, -0.02, 1.04)
+		upper = 0.25
+	elif model == "survey":
+		anchor = Vector3(0.97, 0.11, 1.05)
+		upper = 0.44
+	elif model == "specialist":
+		var engines: Vector3 = profile.engines
+		var pod: Vector2 = profile.pod
+		anchor = Vector3(engines.x, engines.y + pod.y * 0.48, maxf(0.68, engines.z * 0.63))
+		upper = float(profile.body.y) * 0.73
+	var alloy := _panel_finish(Color("#8d9da5"), 0.63, 0.42, Vector2(2, 2), true)
+	var graphite := _panel_finish(Color("#293b46"), 0.43, 0.65, Vector2(3, 2), true)
+	var markers := _light(Color("#8de3d5"))
+	var ports := _fitting(_ship, 0)
+	ports.name = "HullServiceTier0"
+	var covers: Array = []
+	var sockets: Array = []
+	var rails: Array = []
+	var panels: Array = []
+	var fins: Array = []
+	var lamps: Array = []
+	for side: float in [-1.0, 1.0]:
+		for end: float in [-0.52, 0.72]:
+			var at := Vector3(side * anchor.x, anchor.y, anchor.z * end)
+			covers.append([at, Vector3(0.19, 0.20, 0.32)])
+			sockets.append([at + Vector3(side * 0.102, 0, 0), Vector3(0.018, 0.105, 0.17)])
+		var at := Vector3(side * anchor.x * 0.53, upper, anchor.z * 0.53)
+		panels.append([at, Vector3(0.32, 0.07, 0.61)])
+		for edge: float in [-1.0, 1.0]:
+			rails.append([at + Vector3(edge * 0.18, 0.025, 0), Vector3(0.035, 0.07, 0.68)])
+		for slot in range(6):
+			fins.append([at + Vector3(0, 0.064, -0.24 + float(slot) * 0.095), Vector3(0.30, 0.045, 0.028)])
+		lamps.append([Vector3(side * anchor.x, anchor.y + 0.12, anchor.z * 0.72), Vector3(0.10, 0.025, 0.16)])
+	_box_batch(ports, alloy, covers)
+	_box_batch(ports, graphite, sockets)
+	var exchangers := _fitting(_ship, 1)
+	exchangers.name = "HullServiceTier1"
+	_box_batch(exchangers, graphite, panels)
+	_box_batch(exchangers, alloy, rails)
+	var detail := _fitting(_ship, 2)
+	detail.name = "HullServiceTier2"
+	_box_batch(detail, alloy, fins)
+	_box_batch(detail, markers, lamps)
 
 
 func _build_specialist_hull(profile: Dictionary) -> void:

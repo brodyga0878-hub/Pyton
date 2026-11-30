@@ -5,8 +5,8 @@ extends Node3D
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Atmosphere = preload("res://scripts/atmosphere.gd")
 const MAX_STREAKS := 22
-const SHELL_SEGMENTS := [32, 48, 64]
-const SHELL_RINGS := [18, 26, 34]
+const SHELL_SEGMENTS := [32, 56, 96]
+const SHELL_RINGS := [18, 30, 50]
 
 static var _air_shader: Shader
 static var _entry_shader: Shader
@@ -148,23 +148,26 @@ uniform float air_density = 1.0;
 uniform bool inside_volume = false;
 uniform int profile = 1;
 uniform float sun_half_width = 0.06;
-varying vec3 world_point;
+varying vec3 view_point;
 void vertex() {
-	world_point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Camera-relative interpolation avoids subtracting two distant world points
+	// along a thin atmosphere when a large planet is approached from orbit.
+	view_point = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
 	// Render one interface of the volume, including when the camera is inside.
 	if (FRONT_FACING == inside_volume) discard;
 	vec3 origin = CAMERA_POSITION_WORLD - body_center;
-	vec3 ray = normalize(world_point - CAMERA_POSITION_WORLD);
+	vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * view_point);
 	float outer = body_radius + air_height;
 	float b = dot(origin, ray);
-	float discriminant = b * b - dot(origin, origin) + outer * outer;
+	vec3 closest = origin - ray * b;
+	float discriminant = outer * outer - dot(closest, closest);
 	if (discriminant <= 0.0) discard;
 	float root = sqrt(discriminant);
 	float start = max(0.0, -b - root);
 	float finish = -b + root;
-	float ground = b * b - dot(origin, origin) + body_radius * body_radius;
+	float ground = body_radius * body_radius - dot(closest, closest);
 	if (ground > 0.0) {
 		float first_ground = -b - sqrt(ground);
 		if (first_ground > 0.0) finish = min(finish, first_ground);

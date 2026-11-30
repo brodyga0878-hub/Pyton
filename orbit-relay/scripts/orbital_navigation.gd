@@ -100,6 +100,7 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 		"integration_steps": 0, "integration_policy": "moving_body_adaptive_verlet_v1",
 	}
 	var system: int = sim.system_id
+	var local_gravity: bool = sim.local_gravity
 	var epoch: float = sim.orbit_time
 	var position: Vector3 = sim.position
 	var velocity: Vector3 = sim.velocity
@@ -125,8 +126,11 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 	var next_sample := sample_interval
 	var elapsed := 0.0
 	var points := PackedVector3Array([position])
+	var maximum_step := Dynamics.LOCAL_COAST_STEP if local_gravity else FORECAST_STEP
+	if local_gravity:
+		result.integration_policy = "dominant_body_quantized_verlet_v1"
 	while elapsed < duration - 0.0000001:
-		var delta := minf(duration - elapsed, Dynamics.coast_step_limit(system, position, velocity, epoch + elapsed, FORECAST_STEP))
+		var delta := minf(duration - elapsed, Dynamics.coast_step_limit(system, position, velocity, epoch + elapsed, maximum_step))
 		delta = minf(delta, Atmosphere.forecast_step_limit(system, position, velocity, epoch + elapsed, delta))
 		if delta <= 0.0:
 			break
@@ -134,13 +138,13 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 		result.integration_steps += 1
 		var future_centers := _centers_at(blockers, epoch + time)
 		var half_step := delta * 0.5
-		velocity += Dynamics.acceleration_at_epoch(system, position, epoch + time - delta) * half_step
+		velocity += Dynamics.acceleration_at_epoch(system, position, epoch + time - delta, local_gravity) * half_step
 		# Sample halfway through the coast step so a fast entry sees drag even
 		# if the segment starts just above the atmosphere.
 		var midpoint := position + velocity * half_step
 		velocity = Atmosphere.drag_at_epoch(system, midpoint, velocity, epoch + time - half_step, delta)
 		var next := position + velocity * delta
-		velocity += Dynamics.acceleration_at_epoch(system, next, epoch + time) * half_step
+		velocity += Dynamics.acceleration_at_epoch(system, next, epoch + time, local_gravity) * half_step
 		var contact := _swept_contact(blockers, previous_centers, future_centers, position, next, epoch + time - delta, delta)
 		if relative:
 			# Find the minimum within this integration step in the moving body's frame.

@@ -25,6 +25,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_midnight_and_freight()
 	await _test_civil_wait_picker()
+	await _test_watch_calendar()
 	var booked := _book_real_services()
 	if booked != null:
 		_test_service_deadlines(booked)
@@ -103,6 +104,65 @@ func _test_midnight_and_freight() -> void:
 			"The accelerated clock and normal clock agree across every due shipment at t=%.2f" % through)
 	_expect(resumed.clock_status().stamp == "03.01.2478 · 00:00:00",
 		"A full accelerated civil day reaches the following midnight with conserved cargo")
+
+
+func _test_watch_calendar() -> void:
+	const WATCH_MIDNIGHT := 43200.0
+	const LEAP_CENTURY := (50 * 365 + 12 + 59) * 86400.0 - WATCH_MIDNIGHT
+	_expect(Calendar.stamp(0.0, true) == "01.01.3250 · 12:00:00"
+		and Calendar.stamp(WATCH_MIDNIGHT - 0.001, true) == "01.01.3250 · 23:59:59"
+		and Calendar.stamp(WATCH_MIDNIGHT, true) == "02.01.3250 · 00:00:00",
+		"Watch time starts at noon and consistently rounds elapsed fractional seconds down")
+	_expect(Calendar.stamp(LEAP_CENTURY - 0.001, true) == "28.02.3300 · 23:59:59"
+		and Calendar.stamp(LEAP_CENTURY, true) == "29.02.3300 · 00:00:00"
+		and Calendar.stamp(LEAP_CENTURY + 86400.0, true) == "01.03.3300 · 00:00:00",
+		"The four-year watch cycle handles the leap day even at a century boundary")
+	var january := LEAP_CENTURY - 29.0 * 86400.0 + 45300.0
+	_expect(Calendar.stamp(january, true) == "31.01.3300 · 12:35:00"
+		and Calendar.shift_month(january, 1, true) == LEAP_CENTURY + 45300.0
+		and Calendar.next_minute(59.999, true) == 60.0,
+		"Calendar arithmetic clips to the last February date and aligns to the watch minute")
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(854, 480)
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var game := Main.instantiate()
+	viewport.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.flight = Flight.new()
+	game._handle_action("journal")
+	await process_frame
+	var journal: Node = game._journal
+	_tap(viewport, journal._clock_readout, "Open the ordinary date picker")
+	await process_frame
+	var mark: float = journal._calendar_epoch
+	var before: Dictionary = game.flight.snapshot()
+	_tap(viewport, journal._calendar_stamp, "Switch the calendar by tapping its date")
+	await process_frame
+	_expect(game.flight.watch_calendar and game.flight.orbit_time == 0.0
+		and game.flight.clock_status().next_midnight == WATCH_MIDNIGHT
+		and journal._calendar_epoch == mark and journal._calendar_stamp.text == "01.01.3250 · 12:00:18"
+		and viewport.get_visible_rect().encloses(journal._calendar_wait.get_global_rect()),
+		"The displayed calendar changes but the scheduled moment and usable 854px controls are preserved")
+	_tap(viewport, journal._calendar_wait, "Confirm the same time in the watch calendar")
+	game._physics_process(0.1)
+	var after: Dictionary = game.flight.snapshot()
+	var reloaded := Flight.new()
+	_expect(after.schema == 74 and reloaded.restore(after) and reloaded.watch_calendar
+		and reloaded.orbit_time == mark and reloaded.clock_status().stamp == "01.01.3250 · 12:00:18",
+		"The scheduled wait and chosen calendar survive cold loading without changing epoch")
+	_expect(after.credits == before.credits and reloaded.set_watch_calendar(false)
+		and reloaded.clock_status().stamp == "01.01.2478 · 23:59:00",
+		"Switching back shows the civilian date for the same flight and balance")
+	var legacy := after.duplicate(true)
+	legacy.schema = 73
+	_expect(not reloaded.restore(legacy), "The schema from before watch time cannot claim the new setting")
+	legacy.erase("watch_calendar")
+	_expect(reloaded.restore(legacy) and not reloaded.watch_calendar and reloaded.orbit_time == mark,
+		"An ordinary version 73 flight keeps the civil calendar and original time")
+	viewport.queue_free()
+	await process_frame
 
 
 func _book_real_services() -> Flight:

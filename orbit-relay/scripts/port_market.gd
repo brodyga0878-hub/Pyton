@@ -82,6 +82,11 @@ var _courier_reward: Label
 var _courier_hint: Label
 var _courier_button: Button
 var _passenger_offer_rows: Array[Dictionary] = []
+var _passenger_offer_panel: Control
+var _passenger_manifest_panel: Control
+var _passenger_class: Button
+var _premium_offers := false
+var _compact_passengers := false
 var _passenger_empty: Label
 var _passenger_manifest: Label
 var _passenger_route: Label
@@ -157,6 +162,7 @@ func open(sim: RefCounted) -> void:
 	_selected_good = "ore"
 	_quantity = 1
 	_group = 0
+	_premium_offers = false
 	show_trade_receipt("")
 	show()
 	_show_courier(false)
@@ -342,7 +348,13 @@ func _show_page(page: String) -> void:
 
 func _build_passengers() -> void:
 	var offers := _card(_passenger_page, 530.0, true)
-	_label(offers, "Рейсы из порта", 28, TEXT)
+	_passenger_offer_panel = offers.get_parent() as Control
+	var heading := _row(offers, 8)
+	var title := _label(heading, "Рейсы из порта", 28, TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_passenger_class = _button(heading, "Премиум", 42.0)
+	_passenger_class.pressed.connect(_switch_passenger_class)
 	_passenger_empty = _label(offers, "Из этого порта пока нет пассажирских рейсов.", 18, MUTED)
 	_passenger_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for index in range(PASSENGER_OFFER_COUNT):
@@ -369,6 +381,7 @@ func _build_passengers() -> void:
 	_spacer(offers)
 
 	var manifest := _card(_passenger_page, 414.0, false)
+	_passenger_manifest_panel = manifest.get_parent() as Control
 	_passenger_manifest = _label(manifest, "", 28, TEXT)
 	_passenger_route = _label(manifest, "", 20, TEXT)
 	_passenger_time = _label(manifest, "", 21, MINT)
@@ -388,9 +401,16 @@ func _build_passengers() -> void:
 
 func _refresh_passengers() -> void:
 	var status: Dictionary = _sim.passenger_status()
-	var offers: Array[Dictionary] = _sim.passenger_board()
+	var compact_manifest := _compact_passengers and bool(status.active)
+	_passenger_class.visible = status.premium_cabin and not compact_manifest
+	_premium_offers = _premium_offers and bool(status.premium_cabin)
+	_passenger_class.text = "Обычные" if _premium_offers else "Премиум"
+	var offers: Array[Dictionary] = _sim.passenger_board(_premium_offers)
+	if compact_manifest:
+		offers.clear()
 	_hold.text = "Места %d / %d" % [int(status.capacity) - int(status.free_seats), int(status.capacity)]
 	_passenger_empty.visible = offers.is_empty()
+	_passenger_empty.text = "Сначала завершите текущий рейс." if compact_manifest else "Из этого порта пока нет пассажирских рейсов."
 	for index in range(_passenger_offer_rows.size()):
 		var widgets := _passenger_offer_rows[index]
 		widgets.card.visible = index < offers.size()
@@ -401,10 +421,15 @@ func _refresh_passengers() -> void:
 		widgets.destination = int(offer.destination)
 		var interstellar: bool = Sector.system_of_site(widgets.destination) != _sim.system_id
 		widgets.route.text = _freight_port_name(widgets.destination, interstellar)
-		widgets.terms.text = "%s · срок %s" % [_passenger_count(int(offer.seats)), _eta(float(offer.duration))]
+		var kind := "Премиум · " if bool(offer.premium) else ""
+		widgets.terms.text = "%s%s · %s" % [kind, _passenger_count(int(offer.seats)), _eta(float(offer.duration))]
 		widgets.payment.text = "Аванс %d кр. · При высадке %d кр." % [int(offer.advance), int(offer.fare) - int(offer.advance)]
 		widgets.accept.disabled = not bool(offer.available)
 	_passenger_manifest.text = "На борту · %s" % _passenger_count(int(status.seats)) if status.active else "Свободных мест · %d" % int(status.free_seats)
+	if status.premium:
+		_passenger_manifest.text = "Премиум · " + _passenger_manifest.text
+	if compact_manifest:
+		_passenger_manifest.text = "%s · %s" % ["Премиум" if status.premium else "На борту", _passenger_count(int(status.seats))]
 	if int(status.rescue_seats) > 0:
 		_passenger_manifest.text += " · Ива Севрина на борту"
 	_passenger_route.visible = status.active
@@ -419,6 +444,11 @@ func _refresh_passengers() -> void:
 		_passenger_time.add_theme_color_override("font_color", AMBER if status.overdue else MINT)
 		_passenger_payment.text = ("К возврату %d кр. аванса" % int(status.advance)) if status.overdue \
 			else "Аванс %d кр. · При высадке %d кр." % [int(status.advance), int(status.fare) - int(status.advance)]
+		if compact_manifest:
+			_passenger_route.tooltip_text = _passenger_route.text
+			_passenger_route.text = "%s → %s" % [_sim.target_name(origin), _sim.target_name(destination)]
+			if not status.overdue:
+				_passenger_payment.text = "Аванс %d · Остаток %d кр." % [int(status.advance), int(status.fare) - int(status.advance)]
 	_passenger_reason.text = str(status.reason)
 	if status.canceling:
 		_passenger_reason.text += "\nПри отмене потребуется вернуть аванс."
@@ -427,6 +457,9 @@ func _refresh_passengers() -> void:
 	_passenger_reason.visible = (status.active or debt > 0) and not _passenger_reason.text.is_empty()
 	if debt > 0:
 		_passenger_ledger.text += "\nДолг по авансу %d кр." % debt
+	_passenger_ledger.visible = not compact_manifest
+	if compact_manifest and status.can_discharge and not status.canceling and not status.overdue:
+		_passenger_reason.hide()
 	_passenger_discharge_button.visible = status.active
 	_passenger_discharge_button.disabled = not status.can_discharge
 	_passenger_discharge_button.text = "Отменить рейс" if status.canceling else "Высадить пассажиров"
@@ -436,13 +469,20 @@ func _refresh_passengers() -> void:
 	_passenger_repay_button.text = "Внести %d кр." % payment if payment > 0 and payment < debt else "Погасить долг"
 
 
+func _switch_passenger_class() -> void:
+	if is_open() and _passenger_page.visible and _passenger_class.visible:
+		_touches.clear()
+		_premium_offers = not _premium_offers
+		_refresh_passengers()
+
+
 func _accept_passenger(index: int) -> void:
 	if not is_open() or not _passenger_page.visible:
 		return
 	var offer := _passenger_offer_rows[index]
 	if offer.card.visible and not offer.accept.disabled:
 		_touches.clear()
-		passenger_requested.emit("accept", offer.destination)
+		passenger_requested.emit("accept_premium" if _premium_offers else "accept", offer.destination)
 
 
 func _settle_passengers(action: String) -> void:
@@ -851,6 +891,27 @@ func _update_insets() -> void:
 	_insets.add_theme_constant_override("margin_top", ceili(insets.y))
 	_insets.add_theme_constant_override("margin_right", ceili(insets.z))
 	_insets.add_theme_constant_override("margin_bottom", ceili(insets.w))
+	var available := get_viewport().get_visible_rect().size.x - insets.x - insets.z
+	var compact := available < 990.0
+	_compact_passengers = compact or get_viewport().get_visible_rect().size.y - insets.y - insets.w < 500.0
+	_station.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
+	for button: Button in [_market_tab, _courier_tab, _passenger_tab, _freight_tab, _contact_tab]:
+		button.custom_minimum_size.x = 112.0 if compact else 145.0
+	_passenger_offer_panel.custom_minimum_size.x = 380.0 if compact else 530.0
+	_passenger_manifest_panel.custom_minimum_size.x = 322.0 if compact else 414.0
+	_passenger_offer_panel.get_child(0).add_theme_constant_override("separation", 5 if _compact_passengers else 9)
+	_passenger_manifest_panel.get_child(0).add_theme_constant_override("separation", 5 if _compact_passengers else 9)
+	_passenger_manifest.add_theme_font_size_override("font_size", 21 if _compact_passengers else 28)
+	_passenger_route.add_theme_font_size_override("font_size", 17 if _compact_passengers else 20)
+	for row: Dictionary in _passenger_offer_rows:
+		row.accept.custom_minimum_size.x = 98.0 if compact else 126.0
+		row.terms.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
+		row.route.add_theme_font_size_override("font_size", 17 if _compact_passengers else 22)
+		for label: Label in [row.terms, row.payment]:
+			label.add_theme_font_size_override("font_size", 14 if _compact_passengers else 16)
+		row.card.add_theme_stylebox_override("panel", _style(Color("112631"), BORDER, 9, 8 if _compact_passengers else 12))
+	if is_open() and _passenger_page.visible:
+		_refresh_passengers()
 
 
 func _button(parent: Container, caption: String, height: float, accent := false) -> Button:

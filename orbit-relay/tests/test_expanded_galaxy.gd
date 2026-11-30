@@ -196,9 +196,11 @@ func _test_coordinate_catalog() -> void:
 		var inhabited := Streamed.port_index(ordinal) >= 0
 		var has_giant := ordinal >= 37 and (ordinal - 37) % 96 == 0
 		var has_gas_moon := ordinal >= 37 and (ordinal - 37) % 384 == 0
-		var count := 3 + 2 * int(inhabited) + int(ordinal % 3 == 1) + int(ordinal % 24 == 2) + int(has_giant) + int(has_gas_moon) + int(Streamed.rocky_moon_index(ordinal) >= 0) + 2 * int(Streamed.red_family_index(ordinal) >= 0) + int(Streamed.recursive_moon_index(ordinal) >= 0) + int(Streamed.recursive_port_index(ordinal) >= 0)
+		var settlement := Streamed.settlement_index(ordinal)
+		var settlement_ports := 1 if settlement == 0 else 2 if settlement == 1 else 0
+		var count := settlement_ports + 3 + 2 * int(inhabited) + int(ordinal % 3 == 1) + int(ordinal % 24 == 2) + int(has_giant) + int(has_gas_moon) + int(Streamed.rocky_moon_index(ordinal) >= 0) + 2 * int(Streamed.red_family_index(ordinal) >= 0) + int(Streamed.recursive_moon_index(ordinal) >= 0) + int(Streamed.recursive_port_index(ordinal) >= 0)
 		_expect(Catalog.sector_coordinates(id) == sector and targets.size() == count
-			and Catalog.ports_for(id).size() == 2 * int(inhabited)
+			and Catalog.ports_for(id).size() == 2 * int(inhabited) + settlement_ports
 			and targets.all(func(site: int) -> bool: return Catalog.is_site_id(site) and Catalog.system_of_site(site) == id),
 			"Streamed targets have stable IDs and owners including near the edge")
 	_expect(not Catalog.is_system_id(Catalog.SYSTEM_ID_LIMIT) and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),
