@@ -1,0 +1,140 @@
+{
+  "name": "Elite",
+  "version": "0.132.0",
+  "status": "release_candidate",
+  "source_commit": "caa99507e50ac4bde261af607969c5c5dbfe9c4b",
+  "runtime_export_commit": "f6a74633b41e9ef06747758c467873e63de38de5",
+  "updated_objective_test": {
+    "change": "JSON-key reward validation fixture only",
+    "source_assertions": 52,
+    "apk_assertions": 52
+  },
+  "source_archive_files": 278,
+  "content": {
+    "save_schema": 74,
+    "previous_save_schema": 74,
+    "steps": [
+      {
+        "position": 1,
+        "audit": "W03",
+        "feature": "Разрешение астрономических ссылок и координат в адрес звезды",
+        "test": "test_stellar_waypoints",
+        "apk_assertions": 41,
+        "working_cycle": false
+      },
+      {
+        "position": 2,
+        "audit": "W13",
+        "feature": "Фактическая сводка с источниками, атмосферами и портами",
+        "test": "test_system_dossier",
+        "apk_assertions": 174,
+        "working_cycle": false
+      },
+      {
+        "position": 3,
+        "audit": "ECO-12",
+        "feature": "Декларативное JSON-описание операции «Сигнал подо льдом»",
+        "test": "test_objective_program",
+        "apk_assertions": 52,
+        "working_cycle": false
+      },
+      {
+        "position": 4,
+        "audit": "W24",
+        "feature": "Перенос баланса Commander 0x11 в отдельный именной рейс",
+        "test": "test_voyage_import",
+        "apk_assertions": 54,
+        "working_cycle": false
+      }
+    ],
+    "commander_0x11": {
+      "original_executable_cash_offset": "0x0114",
+      "unit": "signed_le32_decicredits",
+      "import_scope": "whole_nonnegative_balance_to_new_named_earth_voyage",
+      "authentic_save_fixture_available": false
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 98,
+      "partial": 2,
+      "absent": 2,
+      "criteria": "comparable playable cycles and separately identified DOS compatibility gaps",
+      "reassessed_working_rows": [],
+      "open_rows": [
+        "ECO-12",
+        "W03",
+        "W13",
+        "W24"
+      ]
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 157,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.131.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 100,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 121,
+      "assertions_reported": 79573,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 233,
+      "assertions": 40847,
+      "suites": {
+        "stellar_waypoints": 41,
+        "system_dossier": 174,
+        "objective_program": 52,
+        "voyage_import": 54,
+        "stellar_catalog": 39432,
+        "measured_star_search": 21,
+        "galactic_atlas": 77,
+        "solar_voyage": 16,
+        "operations": 38,
+        "late_campaign_accord": 44,
+        "reconnaissance": 123,
+        "voyage_campaign": 157,
+        "voyage_entry": 68,
+        "voyage_library": 34,
+        "android_report_share": 79,
+        "voyage_upgrade": 29,
+        "save_phases": 72,
+        "presentation": 245,
+        "calendar": 71,
+        "yard_hangar_view": 20
+      },
+      "runtime_upgrade": {
+        "from_version": "0.131.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0
+    }
+  },
+  "files": {
+    "Elite-0.132.0-arm64.apk": {
+      "bytes": 37181524,
+      "sha256": "988c2bd41b97c0c36d5c6655f6c5532e1ea3d577dcbf95febf7d7da13026c644"
+    },
+    "Elite-0.132.0-source.zip": {
+      "bytes": 14905316,
+      "sha256": "c7de97e29e84ef68fb6e9e543a4b4fd4372eaacb613504488039ffc6aa2b16fb"
+    }
+  }
+}
