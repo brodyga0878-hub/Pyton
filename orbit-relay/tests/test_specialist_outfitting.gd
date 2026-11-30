@@ -134,13 +134,16 @@ func _check_cabin_port_button() -> void:
 	pilot.set_autopilot(true)
 	if not _expect(_until(pilot, func() -> bool: return pilot.docked == 1, 130.0), "Dock at the actual cabin outfitter"):
 		return
-	var game := _open_services(pilot)
+	var game := _open_services(pilot, Vector2i(854, 480))
 	var viewport := game.get_viewport() as SubViewport
 	await process_frame
 	_tap(viewport, game._services._mining_toggle)
 	await process_frame
+	_tap(viewport, game._services._equipment_tabs[Services.EquipmentPage.RIGS])
+	await process_frame
 	var button: Button = game._services._action_buttons["passenger_cabin"]
-	_expect(button.is_visible_in_tree() and not button.disabled and viewport.get_visible_rect().encloses(button.get_global_rect()),
+	var safe := viewport.get_visible_rect().grow_individual(-24.0, -20.0, -24.0, -20.0)
+	_expect(button.is_visible_in_tree() and not button.disabled and safe.encloses(button.get_global_rect()),
 		"The cabin service retains a visible, accessible button in landscape")
 	_tap(viewport, button)
 	await process_frame
@@ -149,9 +152,9 @@ func _check_cabin_port_button() -> void:
 	await process_frame
 
 
-func _open_services(pilot: Flight) -> OutfittingGame:
+func _open_services(pilot: Flight, dimensions := Vector2i(1280, 720)) -> OutfittingGame:
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(1280, 720)
+	viewport.size = dimensions
 	viewport.own_world_3d = true
 	root.add_child(viewport)
 	var game := OutfittingGame.new()

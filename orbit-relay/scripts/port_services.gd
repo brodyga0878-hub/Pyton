@@ -27,10 +27,10 @@ const Economy := preload("res://scripts/port_economy.gd")
 const Factions := preload("res://scripts/faction_fronts.gd")
 const Calendar := preload("res://scripts/mission_calendar.gd")
 const EQUIPMENT_SERVICES := ["mining_laser", "fragment_collector", "cargo_tractor", "hydrogen_scoop",
-	"fuel_pump", "range_drive", "surface_processor", "passenger_cabin"]
+	"fuel_pump", "range_drive", "surface_processor"]
 const MILITARY_SERVICES := ["military_drive", "military_refuel", "military_waste"]
 const DEFENSE_SERVICES := ["combat_shield", "combat_ecm", "combat_focus", "combat_repair", "combat_energy_pulse", "combat_maintenance", "combat_auto_repair"]
-const RIG_SERVICES := ["buy_rig", "sell_rig"]
+const EXPEDITION_SERVICES := ["buy_rig", "sell_rig", "passenger_cabin"]
 const NAVIGATION_SERVICES := ["navigation_computer", "missile_telemetry", "radar_mapper", "hyperspace_analyzer", "jump_repair", "cloud_analyzer"]
 const ORDNANCE_SERVICES := ["combat_launcher", "combat_missile_dart", "combat_missile_lance", "combat_ecm_advanced", "combat_decoy"]
 const FLIGHT_EQUIPMENT_BUTTON_HEIGHT := 46.0
@@ -251,7 +251,7 @@ func build() -> void:
 	_add_equipment_tab(equipment_tabs, "Навигация", EquipmentPage.NAVIGATION)
 	_add_equipment_tab(equipment_tabs, "Боезапас", EquipmentPage.ORDNANCE)
 	_add_equipment_tab(equipment_tabs, "Военный привод", EquipmentPage.MILITARY)
-	_add_equipment_tab(equipment_tabs, "Буры", EquipmentPage.RIGS)
+	_add_equipment_tab(equipment_tabs, "Экспедиция", EquipmentPage.RIGS)
 	_mining = VBoxContainer.new()
 	_mining.add_theme_constant_override("separation", 4)
 	_equipment.add_child(_mining)
@@ -259,7 +259,6 @@ func build() -> void:
 	_add_service("fragment_collector", "Сборщик обломков", "Подбирает контейнеры и обломки при близком подходе", _mining)
 	_add_service("cargo_tractor", "Тяговый луч", "Захватывает груз и обломки с расстояния за счёт реактивного топлива", _mining)
 	_add_service("surface_processor", "Медлаборатория", "После посадки перерабатывает 2 ед. льда и 1 ед. зерна в 2 ед. медикаментов", _mining)
-	_add_service("passenger_cabin", "Расширенная каюта", "Четыре пассажирских места. Установка в Тихом порту и на Инее", _mining)
 	_add_fuel_module("hydrogen_scoop", "Сборщик водорода", "Наполняет канистры у звёзд и газовых гигантов")
 	_add_fuel_module("fuel_pump", "Топливный насос", "Переливает канистры в выбранный бак")
 	_build_drive_selection()
@@ -364,7 +363,7 @@ func _refresh_services() -> void:
 		_cargo_detail.text = "Ёмкость %d → %d ед." % [int(profile.cargo), int(profile.expanded_cargo)]
 	_refresh_service_buttons(_action_buttons.keys().filter(func(action: String) -> bool:
 		return action not in EQUIPMENT_SERVICES and action not in DEFENSE_SERVICES and action not in NAVIGATION_SERVICES \
-			and action not in ORDNANCE_SERVICES and action not in MILITARY_SERVICES and action not in RIG_SERVICES))
+			and action not in ORDNANCE_SERVICES and action not in MILITARY_SERVICES and action not in EXPEDITION_SERVICES))
 
 
 func _build_rig_equipment() -> void:
@@ -373,7 +372,8 @@ func _build_rig_equipment() -> void:
 	_equipment.add_child(_rig_equipment)
 	_rig_equipment_status = _label(_rig_equipment, "", 18, MINT)
 	_add_service("buy_rig", "Запасной автономный бур", "До трёх буров у одного пилота", _rig_equipment)
-	_add_service("sell_rig", "Продать запасной бур", "Выберите свободный запасной бур в журнале перед продажей", _rig_equipment)
+	_add_service("sell_rig", "Продать запасной бур", "Выберите свободный бур в журнале", _rig_equipment)
+	_add_service("passenger_cabin", "Расширенная каюта", "4 места · Тихий порт и Иней", _rig_equipment)
 
 
 func _refresh_rig_equipment() -> void:
@@ -382,7 +382,7 @@ func _refresh_rig_equipment() -> void:
 	for row: Dictionary in fleet:
 		labels.append(row.name + (" ◀" if row.selected else ""))
 	_rig_equipment_status.text = " · ".join(labels)
-	_refresh_service_buttons(RIG_SERVICES)
+	_refresh_service_buttons(EXPEDITION_SERVICES)
 	var buy: Button = _action_buttons["buy_rig"]
 	var sell: Button = _action_buttons["sell_rig"]
 	buy.text = "Все места заняты" if fleet.size() >= 3 else (
@@ -1282,8 +1282,6 @@ func is_open() -> bool:
 
 func _request_service(action: String) -> void:
 	var page := StationPage.SERVICES
-	if action in RIG_SERVICES and _equipment_page != EquipmentPage.RIGS:
-		return
 	if action in MILITARY_SERVICES:
 		page = StationPage.MINING
 		if _equipment_page != EquipmentPage.MILITARY:
@@ -1304,8 +1302,10 @@ func _request_service(action: String) -> void:
 		page = StationPage.MINING
 		if _equipment_page != EquipmentPage.DEFENSE:
 			return
-	if action in RIG_SERVICES:
+	elif action in EXPEDITION_SERVICES:
 		page = StationPage.MINING
+		if _equipment_page != EquipmentPage.RIGS:
+			return
 	if not is_open() or _fuel_only or _station_page != page or not _sim.service_offer(action).allowed:
 		return
 	# A purchase can change the price shown for another service.
@@ -1722,6 +1722,13 @@ func _update_insets() -> void:
 	_insets.add_theme_constant_override("margin_top", ceili(insets.y))
 	_insets.add_theme_constant_override("margin_right", ceili(insets.z))
 	_insets.add_theme_constant_override("margin_bottom", ceili(insets.w))
+	var compact := get_viewport().get_visible_rect().size.x - insets.x - insets.z < 900.0
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
+	for button: Button in [_crew_toggle, _yard_toggle, _customs_toggle, _berth_toggle, _mining_toggle, _close_button]:
+		button.custom_minimum_size.x = 78.0 if compact else 104.0
+		button.add_theme_font_size_override("font_size", 14 if compact else 17)
+	for tab: Button in _equipment_tabs.values():
+		tab.add_theme_font_size_override("font_size", 14 if compact else 17)
 
 
 static func _decimal(value: float) -> String:
