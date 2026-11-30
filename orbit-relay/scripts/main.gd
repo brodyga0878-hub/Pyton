@@ -1020,8 +1020,10 @@ func _import_voyage_file(path: String) -> void:
 	elif result.error != OK:
 		if result.format == "json":
 			_voyages.notify("Не удалось загрузить сохранение Elite из JSON. Проверьте выбранный файл.")
-			return
-		_voyages.notify("Не удалось прочитать рейс из ZIP. Проверьте выбранный файл.")
+		elif result.format == "zip":
+			_voyages.notify("Не удалось прочитать рейс из ZIP. Проверьте выбранный файл.")
+		else:
+			_voyages.notify("Формат файла не распознан. Выберите отчёт ZIP, сохранение Elite JSON или файл Commander.")
 	else:
 		_replace_voyage(candidate, "Рейс восстановлен из JSON." if result.format == "json" else "Рейс восстановлен из отчёта ZIP.")
 

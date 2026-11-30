@@ -203,6 +203,14 @@ func _test_report_restore() -> void:
 		await _choose_report(game, broken_path)
 		_expect(menu.is_open() and "Не удалось прочитать" in menu._status.text and game.flight.snapshot() == outgoing,
 			"Selecting a damaged archive leaves the live voyage available")
+	var unidentified_path := "user://voyage-test-unknown"
+	var unidentified := FileAccess.open(unidentified_path, FileAccess.WRITE)
+	if _expect(unidentified != null, "Create a selected file with an unrecognized format"):
+		unidentified.store_buffer(PackedByteArray([12, 44, 10, 20]))
+		unidentified.close()
+		await _choose_report(game, unidentified_path)
+		_expect(menu.is_open() and "Формат файла не распознан" in menu._status.text and game.flight.snapshot() == outgoing,
+			"The chooser reports an unknown file by its actual status without changing the voyage")
 	_expect(FileAccess.get_file_as_bytes(Session.SAVE_PATH) == primary_before
 		and FileAccess.get_file_as_bytes(Session.BACKUP_PATH) == backup_before,
 		"Failed imports keep the primary and backup identical on disk")
