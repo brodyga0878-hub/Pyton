@@ -10,9 +10,9 @@ const MAX_ACTIONS := 32
 const MAX_TEXT := 16384
 const MAX_REWARD := 100000
 const MAX_BALANCE := 1000000000
-const FACTS := ["issue_unlocked", "survey", "free", "at_site"]
-const COMMANDS := ["accept", "survey", "research", "safety", "report"]
-const EFFECTS := ["record_observation"]
+const FACTS := ["issue_unlocked", "survey", "free", "at_site", "buy_tool", "issue_tool", "can_disrupt"]
+const COMMANDS := ["accept", "survey", "research", "safety", "report", "buy", "disable"]
+const EFFECTS := ["record_observation", "install_disruptor", "record_disruption"]
 
 var _definition: Dictionary = {}
 var _last_error := ""
@@ -75,13 +75,14 @@ func plan(stage: String, command: String, facts: Dictionary, balance: int) -> Di
 			if not bool(facts.get(fact, false)):
 				return {}
 		var credits := int(action.get("credits", 0))
-		if balance > MAX_BALANCE - credits:
+		var cost := int(action.get("cost", 0))
+		if balance < cost or balance > MAX_BALANCE - credits:
 			return {}
 		var trust := {}
 		for faction: String in action.get("trust", {}):
 			trust[int(faction)] = int(action.trust[faction])
-		return {"action": command, "next": str(action.next), "credits": credits, "trust": trust,
-			"effects": Array(action.get("effects", [])).duplicate(true)}
+		return {"action": command, "next": str(action.next), "credits": credits - cost, "trust": trust,
+			"setup": bool(action.get("setup", false)), "effects": Array(action.get("effects", [])).duplicate(true)}
 	return {}
 
 
@@ -96,6 +97,9 @@ func _validate(raw: Variant) -> bool:
 	if not raw.nodes is Dictionary or raw.nodes.is_empty() or raw.nodes.size() > MAX_NODES or not raw.nodes.has("offer"):
 		return _fail("Invalid bounded objective graph")
 	var action_count := 0
+	var setup_count := 0
+	var disruption_objective := false
+	var equipped_admission := false
 	var text_size: int = str(raw.title).length()
 	for id: Variant in raw.nodes:
 		if not _token(id) or id == "expired":
@@ -117,7 +121,7 @@ func _validate(raw: Variant) -> bool:
 			return _fail("Invalid bounded action list")
 		var seen := {}
 		for action: Variant in node.actions:
-			if not action is Dictionary or not _keys(action, ["id", "label", "when", "next"], ["effects", "credits", "trust"]):
+			if not action is Dictionary or not _keys(action, ["id", "label", "when", "next"], ["effects", "credits", "trust", "cost", "setup"]):
 				return _fail("Unsupported action fields")
 			if not action.id is String or action.id not in COMMANDS or seen.has(action.id) or not _text(action.label, 96) \
 					or not _token(action.next) or not raw.nodes.has(action.next) or not raw.nodes[action.next] is Dictionary:
@@ -130,20 +134,43 @@ func _validate(raw: Variant) -> bool:
 			if "record_observation" in action.get("effects", []):
 				if action.id != "survey" or not "survey" in action.when or not node.has("site"):
 					return _fail("Observation effects require a physical survey condition")
-			if not _integer(action.get("credits", 0), 0, MAX_REWARD) or not action.get("trust", {}) is Dictionary:
+			if "record_disruption" in action.get("effects", []):
+				if action.id != "disable" or not "can_disrupt" in action.when or not node.has("site"):
+					return _fail("Installation evidence requires a physical disruption condition")
+				disruption_objective = true
+			elif action.id == "disable":
+				return _fail("Disabling requires explicit installation evidence")
+			if id == "offer" and action.id == "accept" and "issue_tool" in action.when:
+				equipped_admission = true
+			if not _integer(action.get("credits", 0), 0, MAX_REWARD) or not _integer(action.get("cost", 0), 0, MAX_REWARD) \
+					or not action.get("trust", {}) is Dictionary or not action.get("setup", false) is bool:
 				return _fail("Unsupported reward")
 			var trust: Dictionary = action.get("trust", {})
 			for faction: Variant in trust:
 				if not faction is String or faction not in ["0", "1"] or not _integer(trust[faction], -10, 10):
 					return _fail("Unsupported faction reward")
+			var setup := bool(action.get("setup", false))
+			var installs: bool = "install_disruptor" in action.get("effects", [])
+			if setup:
+				# Only one idempotent equipment setup may remain at the offer.
+				# Its host fact includes the persistent not-installed check.
+				if id != "offer" or action.id != "buy" or action.next != "offer" or not "buy_tool" in action.when \
+						or action.get("effects", []) != ["install_disruptor"] or int(action.get("cost", 0)) <= 0 \
+						or int(action.get("credits", 0)) != 0 or not trust.is_empty():
+					return _fail("Unsupported equipment setup")
+				setup_count += 1
+			elif installs or int(action.get("cost", 0)) != 0 or action.id == "buy":
+				return _fail("Equipment effects and costs require guarded setup")
 			if int(action.get("credits", 0)) > 0 or not trust.is_empty():
 				if action.id != "report" or not "at_site" in action.when or not node.has("site") \
 						or not Catalog.is_port(int(node.site)) or not raw.nodes[action.next].get("terminal", false):
 					return _fail("Awards require a physical handover into a terminal objective")
 			action_count += 1
 			text_size += str(action.label).length()
-	if action_count > MAX_ACTIONS or text_size > MAX_TEXT:
+	if action_count > MAX_ACTIONS or text_size > MAX_TEXT or setup_count > 1:
 		return _fail("Program exceeds resource budget")
+	if disruption_objective and not equipped_admission:
+		return _fail("Installation objectives require equipped admission")
 	var active := {}
 	var visited := {}
 	if not _visit_graph("offer", raw.nodes, active, visited) or visited.size() != raw.nodes.size():
@@ -163,6 +190,8 @@ static func _visit_graph(id: String, nodes: Dictionary, active: Dictionary, visi
 		return true
 	active[id] = true
 	for action: Dictionary in nodes[id].get("actions", []):
+		if action.get("setup", false):
+			continue
 		if not _visit_graph(str(action.next), nodes, active, visited):
 			return false
 	active.erase(id)

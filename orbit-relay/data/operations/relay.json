@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "relay",
+  "title": "Тихая решётка",
+  "issuer": 10,
+  "limit": 1100,
+  "nodes": {
+    "offer": {
+      "text": "Веларская лига предлагает вывести из строя нелегальный передатчик возле Просеки.",
+      "actions": [
+        {"id":"buy","label":"Установить глушитель · 120 кр.","when":["buy_tool"],"next":"offer","setup":true,"cost":120,"effects":["install_disruptor"]},
+        {"id":"accept","label":"Принять задание","when":["issue_tool"],"next":"neutralize"}
+      ]
+    },
+    "neutralize": {
+      "text": "Подойдите к передатчику на расстояние до 180 м и наведите на него нос. Для работы глушителя нужна прямая видимость.",
+      "site": 13,
+      "actions": [{"id":"disable","label":"Заглушить установку","when":["can_disrupt"],"next":"report","effects":["record_disruption"]}]
+    },
+    "report": {
+      "text": "Передатчик отключён. Сдайте запись в порту «Створ».",
+      "site": 10,
+      "actions": [{"id":"report","label":"Сдать запись об отключении","when":["at_site"],"next":"done","credits":860}]
+    },
+    "done": {"terminal":true,"text":"Помехи исчезли. Веларская лига приняла запись и выплатила награду."}
+  }
+}

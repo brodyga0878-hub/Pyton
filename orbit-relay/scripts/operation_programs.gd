@@ -6,6 +6,8 @@ const RELAY_ID := "operation-quiet-array"
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const ObjectiveProgram := preload("res://scripts/objective_program.gd")
 const SIGNAL_MANIFEST := "res://data/operations/signal.json"
+const RELAY_MANIFEST := "res://data/operations/relay.json"
+const AUTHORED_MANIFESTS := {"signal": SIGNAL_MANIFEST, "relay": RELAY_MANIFEST}
 const Reconnaissance := preload("res://scripts/reconnaissance.gd")
 const Calendar := preload("res://scripts/mission_calendar.gd")
 const MERIDIAN := "meridian"
@@ -24,7 +26,6 @@ const VELAR := 1
 const VELAR_PORT := 10
 const SLATE := 7
 const RELAY_ANCHOR := 13
-const TOOL_PRICE := 120
 const COURIER_HULL := 72.0
 const BUILTIN_PROGRAMS := {
 	"courier": {
@@ -36,19 +37,6 @@ const BUILTIN_PROGRAMS := {
 			"report": {"text": "РК-408 перехвачен. Сдайте отчёт на Маяке-7.", "site": HOME,
 				"actions": [["report", "Сдать отчёт о перехвате", "at_site", "done"]]},
 			"done": {"text": "Отчёт о перехвате РК-408 принят. Награда выплачена."},
-		},
-	},
-	"relay": {
-		"title": "Тихая решётка", "issuer": VELAR_PORT, "reward": 860, "limit": 1100.0,
-		"nodes": {
-			"offer": {"text": "Веларская лига предлагает вывести из строя нелегальный передатчик возле Просеки.",
-				"actions": [["buy", "Установить глушитель · 120 кр.", "buy_tool", "offer"],
-					["accept", "Принять задание", "issue_tool", "neutralize"]]},
-			"neutralize": {"text": "Подойдите к передатчику на расстояние до 180 м и наведите на него нос. Для работы глушителя нужна прямая видимость.", "site": RELAY_ANCHOR,
-				"actions": [["disable", "Заглушить установку", "can_disrupt", "report"]]},
-			"report": {"text": "Передатчик отключён. Сдайте запись в порту «Створ».", "site": VELAR_PORT,
-				"actions": [["report", "Сдать запись об отключении", "at_site", "done"]]},
-			"done": {"text": "Помехи исчезли. Веларская лига приняла запись и выплатила награду."},
 		},
 	},
 	MERIDIAN: {
@@ -95,7 +83,7 @@ const BUILTIN_PROGRAMS := {
 	},
 }
 
-static var _scripted_signal := ObjectiveProgram.new()
+static var _scripted_programs: Dictionary = {}
 static var PROGRAMS: Dictionary = _build_programs()
 
 var _records: Dictionary = {}
@@ -104,32 +92,39 @@ var _disruptor := false
 
 static func _build_programs() -> Dictionary:
 	var programs: Dictionary = BUILTIN_PROGRAMS.duplicate(true)
-	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(SIGNAL_MANIFEST))
-	if not raw is Dictionary or str(raw.get("id", "")) != "signal" or not _scripted_signal.install(raw):
-		push_error("Authored signal operation rejected: " + _scripted_signal.error_message())
-		programs["signal"] = {"title": "Сигнал подо льдом", "issuer": HOME, "limit": 1500.0, "reward": 0,
-			"nodes": {"offer": {"text": "Описание операции недоступно.", "actions": []}}}
-	else:
-		programs["signal"] = _scripted_signal.presentation()
+	for id: String in AUTHORED_MANIFESTS:
+		var engine := ObjectiveProgram.new()
+		var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(str(AUTHORED_MANIFESTS[id])))
+		if not raw is Dictionary or str(raw.get("id", "")) != id or not engine.install(raw):
+			push_error("Authored operation rejected (%s): %s" % [id, engine.error_message()])
+			programs[id] = {"title": id, "issuer": HOME, "limit": 1500.0, "reward": 0,
+				"nodes": {"offer": {"text": "Описание операции недоступно.", "actions": []}}}
+		else:
+			programs[id] = engine.presentation()
+		_scripted_programs[id] = engine
 	return programs
 
 
-static func declarative_status() -> Dictionary:
-	var definition := _scripted_signal.definition()
+static func declarative_status(id := "signal") -> Dictionary:
+	var engine: RefCounted = _scripted_programs.get(id)
+	if engine == null:
+		return {"ready": false, "id": id, "error": "Unknown authored operation"}
+	var definition: Dictionary = engine.definition()
 	var action_count := 0
 	for node: Dictionary in definition.get("nodes", {}).values():
 		action_count += node.get("actions", []).size()
 	return {"ready": not definition.is_empty(), "id": definition.get("id", ""),
 		"schema": definition.get("schema", -1), "nodes": definition.get("nodes", {}).size(), "actions": action_count,
 		"max_nodes": ObjectiveProgram.MAX_NODES, "max_actions": ObjectiveProgram.MAX_ACTIONS,
-		"max_reward": ObjectiveProgram.MAX_REWARD, "error": _scripted_signal.error_message()}
+		"max_reward": ObjectiveProgram.MAX_REWARD, "error": engine.error_message()}
 
 
-func _declarative_plan(sim: RefCounted, stage: String, site: int, command: String) -> Dictionary:
+func _declarative_plan(sim: RefCounted, id: String, stage: String, site: int, command: String) -> Dictionary:
 	var facts := {}
 	for fact: String in ObjectiveProgram.FACTS:
-		facts[fact] = _fact(sim, "signal", site, fact)
-	return _scripted_signal.plan(stage, command, facts, int(sim.credits))
+		facts[fact] = _fact(sim, id, site, fact)
+	var engine: RefCounted = _scripted_programs.get(id)
+	return engine.plan(stage, command, facts, int(sim.credits)) if engine != null else {}
 
 
 func deadline() -> float:
@@ -182,7 +177,7 @@ func status(sim: RefCounted, id: String) -> Dictionary:
 		var window := 360.0 if id == "courier" and stage == "intercept" else float(program.limit)
 		state.time = maxf(0.0, float(record.started) + window - float(sim.orbit_time))
 	for step: Array in node.get("actions", []):
-		var allowed := not _declarative_plan(sim, stage, int(state.site), str(step[0])).is_empty() if id == "signal" else _fact(sim, id, state.site, step[2])
+		var allowed := not _declarative_plan(sim, id, stage, int(state.site), str(step[0])).is_empty() if AUTHORED_MANIFESTS.has(id) else _fact(sim, id, state.site, step[2])
 		var option := {"id": step[0], "name": step[1], "enabled": allowed}
 		if step[0] != "buy" or not _disruptor:
 			state.actions.append(option)
@@ -222,17 +217,17 @@ func perform(sim: RefCounted, id: String, command: String) -> Dictionary:
 	if state.is_empty() or (state.stage != "offer" and state.time <= 0.0):
 		return {}
 	var node: Dictionary = program.nodes.get(state.stage, {})
-	var scripted := id == "signal"
-	var plan := _declarative_plan(sim, str(state.stage), int(state.site), command) if scripted else {}
+	var scripted := AUTHORED_MANIFESTS.has(id)
+	var plan := _declarative_plan(sim, id, str(state.stage), int(state.site), command) if scripted else {}
 	for step: Array in node.get("actions", []):
 		if step[0] != command:
 			continue
 		var allowed := not plan.is_empty() if scripted else _fact(sim, id, state.site, step[2])
 		if not allowed:
 			continue
-		if command == "buy":
+		if scripted and "install_disruptor" in plan.effects:
 			_disruptor = true
-			return _result("operation_equipment", "Глушитель установлен.", -TOOL_PRICE)
+			return _result("operation_equipment", "Глушитель установлен.", int(plan.credits))
 		var records_observation: bool = "record_observation" in plan.get("effects", []) if scripted else command in ["survey", "proof"]
 		if records_observation:
 			var dossier: Dictionary = sim.body_dossier(state.site)
@@ -525,7 +520,7 @@ func _fact(sim: RefCounted, id: String, site: int, key: String) -> bool:
 			and sim.orbit_time + float(PROGRAMS[MERIDIAN].limit) <= Calendar.MAX_EPOCH
 		"issue_unlocked": return issuing and sim.deliveries > 0
 		"at_site": return sim.docked == site and sim.station_services_available()
-		"buy_tool": return issuing and not _disruptor and sim.credits >= TOOL_PRICE
+		"buy_tool": return issuing and not _disruptor
 		"issue_tool": return issuing and _disruptor and sim.factions.owner(sim.system_id) == 1
 		"free": return sim.jump_seconds_left <= 0.0
 		"survey":

@@ -1017,11 +1017,7 @@ func _import_voyage_file(path: String) -> void:
 	var candidate := Flight.new()
 	var result := VoyageImport.load_file(path, candidate.restore)
 	if result.format == "commander":
-		var profile: Dictionary = result.commander
-		if profile.has("balance_credits"):
-			_voyages.offer_commander_copy(str(profile.pilot), int(profile.balance_credits), int(profile.balance_decicredits))
-		else:
-			_voyages.notify("Контрольная сумма DOS Commander совпала. Отрицательный баланс нельзя перенести в новый рейс.")
+		_voyages.show_commander_preview(result.commander)
 	elif result.error == ERR_UNAVAILABLE:
 		_voyages.notify("В этом отчёте есть только журнал. Выберите ZIP с состоянием рейса.")
 	elif result.error != OK:

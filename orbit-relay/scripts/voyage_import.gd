@@ -15,8 +15,18 @@ const COMMANDER_SIGNATURE := 0x8b264593
 const COMMANDER_FILE_LIMIT := 1024 * 1024
 const COMMANDER_PHYSICS_BYTES := 0x984a
 const COMMANDER_GAME_BYTES := 0x556a
+const COMMANDER_PLAYER_SLOT_OFFSET := 0x00c0
 const COMMANDER_BALANCE_OFFSET := 0x0114
+const COMMANDER_COMBAT_POINTS_OFFSET := 0x019c
+const COMMANDER_FEDERAL_POINTS_OFFSET := 0x01a0
+const COMMANDER_IMPERIAL_POINTS_OFFSET := 0x01a4
 const COMMANDER_PILOT_OFFSET := 0x5552
+const COMMANDER_OBJECT_TABLE_OFFSET := 0x74
+const COMMANDER_OBJECT_BYTES := 0x152
+const COMMANDER_OBJECT_MODEL_OFFSET := 0x82
+const COMMANDER_OBJECT_SLOT_OFFSET := 0x86
+const COMMANDER_OBJECT_CONTROL_OFFSET := 0x87
+const COMMANDER_PLAYER_CONTROL := 3
 const DECICREDITS_PER_CREDIT := 10
 @warning_ignore("integer_division")
 const MAX_COMMANDER_CREDITS := 0x7fffffff / DECICREDITS_PER_CREDIT
@@ -77,11 +87,21 @@ static func inspect_commander(bytes: PackedByteArray) -> Dictionary:
 		candidates += 1
 		if candidates > 32:
 			return {}
-		var game := _commander_game_block(bytes, start, checksum_at)
-		if not game.is_empty():
+		var blocks := _commander_blocks(bytes, start, checksum_at)
+		if not blocks.is_empty():
+			var game: PackedByteArray = blocks.game
 			var profile := {"version": COMMANDER_VERSION, "bytes": bytes.size(), "core_offset": start,
 				"physics_bytes": COMMANDER_PHYSICS_BYTES, "game_bytes": COMMANDER_GAME_BYTES,
-				"pilot": _commander_pilot(game)}
+				"pilot": _commander_pilot(game),
+				"rank_points": {
+					"combat": game.decode_s32(COMMANDER_COMBAT_POINTS_OFFSET),
+					"federal": game.decode_u32(COMMANDER_FEDERAL_POINTS_OFFSET),
+					"imperial": game.decode_u32(COMMANDER_IMPERIAL_POINTS_OFFSET),
+				},
+			}
+			var model := _commander_model(game.decode_s32(COMMANDER_PLAYER_SLOT_OFFSET), blocks.physics)
+			if model >= 0:
+				profile["model_id"] = model
 			var balance := game.decode_s32(COMMANDER_BALANCE_OFFSET)
 			if balance >= 0:
 				profile["balance_decicredits"] = balance
@@ -91,7 +111,7 @@ static func inspect_commander(bytes: PackedByteArray) -> Dictionary:
 	return {}
 
 
-static func _commander_game_block(bytes: PackedByteArray, start: int, checksum_at: int) -> PackedByteArray:
+static func _commander_blocks(bytes: PackedByteArray, start: int, checksum_at: int) -> Dictionary:
 	var decoded := bytes.slice(start, checksum_at)
 	var checksum := COMMANDER_SCRAMBLE_SEED
 	for index in range(0, decoded.size(), 2):
@@ -100,17 +120,31 @@ static func _commander_game_block(bytes: PackedByteArray, start: int, checksum_a
 		var signed_word := word if word < 0x8000 else word - 0x10000
 		checksum = ((checksum + signed_word) * 2) & 0xffffffff
 	if decoded.decode_u32(0) != COMMANDER_VERSION or checksum != bytes.decode_u32(checksum_at):
-		return PackedByteArray()
-	var physics := _commander_rle(decoded, 4, COMMANDER_PHYSICS_BYTES)
+		return {}
+	var physics := _commander_rle(decoded, 4, COMMANDER_PHYSICS_BYTES, true)
 	if physics.is_empty():
-		return PackedByteArray()
+		return {}
 	var game := _commander_rle(decoded, int(physics.end) + COMMANDER_FIXED_BYTES, COMMANDER_GAME_BYTES, true)
 	if game.is_empty():
-		return PackedByteArray()
+		return {}
 	var flags := _commander_rle(decoded, int(game.end), COMMANDER_FLAGS_BYTES)
 	if flags.is_empty() or int(flags.end) + int(flags.end) % 2 != decoded.size():
-		return PackedByteArray()
-	return game.data
+		return {}
+	return {"game": game.data, "physics": physics.data}
+
+
+static func _commander_model(slot: int, physics: PackedByteArray) -> int:
+	if slot < 0:
+		return -1
+	var start := COMMANDER_OBJECT_TABLE_OFFSET + slot * COMMANDER_OBJECT_BYTES
+	if start + COMMANDER_OBJECT_BYTES > physics.size():
+		return -1
+	# A slot echo and the player control tag distinguish the active hull from
+	# inactive, oversized or non-player entries in the saved physics table.
+	if physics[start + COMMANDER_OBJECT_SLOT_OFFSET] != slot \
+			or physics[start + COMMANDER_OBJECT_CONTROL_OFFSET] != COMMANDER_PLAYER_CONTROL:
+		return -1
+	return physics.decode_u32(start + COMMANDER_OBJECT_MODEL_OFFSET)
 
 
 static func _commander_rle(bytes: PackedByteArray, offset: int, length: int, capture := false) -> Dictionary:

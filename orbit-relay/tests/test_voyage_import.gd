@@ -75,6 +75,16 @@ func _test_json_and_commander() -> void:
 		and core.get("pilot") == "TALVEX" and core.get("balance_decicredits") == 43129
 		and core.get("balance_credits") == 4312,
 		"Recognize the checked Commander tail behind an opaque mission prefix in a synthetic format fixture")
+	_expect(core.get("rank_points") == {"combat": -12, "federal": 0x80000035, "imperial": 1250}
+		and core.get("model_id") == 43,
+		"Read signed combat points, unsigned military points and the active player model from separate blocks")
+	for profile: Dictionary in [
+		VoyageImport.inspect_commander(_commander_fixture(false, 43129, "TALVEX", 2)),
+		VoyageImport.inspect_commander(_commander_fixture(false, 43129, "TALVEX", 3, 115)),
+		VoyageImport.inspect_commander(_commander_fixture(false, 43129, "TALVEX", 3, 17, 18)),
+	]:
+		_expect(profile.get("balance_credits") == 4312 and not profile.has("model_id"),
+			"An unrelated, out-of-range or mismatched physics object cannot be shown as the player's model")
 	var input := _directory.path_join("legacy-pilot")
 	var writer := FileAccess.open(input, FileAccess.WRITE)
 	writer.store_buffer(bytes)
@@ -122,8 +132,9 @@ func _test_commander_copy() -> void:
 	await process_frame
 	var menu: Node = game._voyages
 	_expect(menu._pending_action == "commander_copy" and menu._name_field.text == "Commander · TALVEX"
-		and "4312,9" in menu._prompt.text and viewport.get_visible_rect().encloses(menu._accept.get_global_rect()),
-		"Preview names the transferable balance and keeps mobile confirmation on screen")
+		and "4312,9" in menu._prompt.text and "Федерация 2147483701" in menu._prompt.text
+		and "код корпуса 43" in menu._prompt.text and viewport.get_visible_rect().encloses(menu._accept.get_global_rect()),
+		"The narrow preview displays source counters and model separately from the transferable balance")
 	_tap(viewport, menu._cancel)
 	await process_frame
 	_expect(menu._pending_action.is_empty() and Library.list_slots() == slots_before and _saved_files() == autosaves,
@@ -185,13 +196,23 @@ func _tap(viewport: SubViewport, button: Button) -> void:
 		viewport.push_input(event, true)
 
 
-func _commander_fixture(malformed: bool, balance := 43129, pilot := "TALVEX") -> PackedByteArray:
+func _commander_fixture(malformed: bool, balance := 43129, pilot := "TALVEX", control_tag := 3,
+		player_slot := 17, slot_echo := 17) -> PackedByteArray:
 	var core := PackedByteArray([17, 0, 0, 0])
 	for block: int in [0x984a, 0x556a, 0x51]:
 		var expanded := PackedByteArray()
 		expanded.resize(block)
+		if block == 0x984a:
+			var object_start := 0x74 + 17 * 0x152
+			expanded.encode_u32(object_start + 0x82, 43)
+			expanded[object_start + 0x86] = slot_echo
+			expanded[object_start + 0x87] = control_tag
 		if block == 0x556a:
+			expanded.encode_s32(0x00c0, player_slot)
 			expanded.encode_s32(0x0114, balance)
+			expanded.encode_s32(0x019c, -12)
+			expanded.encode_u32(0x01a0, 0x80000035)
+			expanded.encode_u32(0x01a4, 1250)
 			var encoded := pilot.to_utf8_buffer()
 			for i in range(encoded.size()):
 				expanded[0x5552 + i] = encoded[i]

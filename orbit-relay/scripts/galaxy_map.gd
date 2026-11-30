@@ -7,6 +7,8 @@ signal hyperspace_track_requested()
 signal hyperspace_analysis_requested(id: String)
 signal route_cancel_requested()
 signal galaxy_scan_requested()
+signal star_reference_exported(text: String, clipboard_copied: bool)
+signal briefing_exported(text: String, clipboard_copied: bool)
 signal dismissed()
 
 const Sector := preload("res://scripts/sector_catalog.gd")
@@ -67,6 +69,12 @@ var _atlas_button: Button
 var _astronomy_button: Button
 var _star_search: LineEdit
 var _star_reference: Label
+var _star_search_row: HBoxContainer
+var _star_copy_button: Button
+var _reference_explicit_system := -1
+var _reference_explicit_query := ""
+var _last_export_reference := ""
+var _last_export_copied := false
 var _sun_button: Button
 var _mode_label: Label
 var _projection_button: Button
@@ -104,6 +112,9 @@ var _dossier_briefing_source: Label
 var _dossier_briefing_bodies: Label
 var _dossier_briefing_environment: Label
 var _dossier_briefing_support: Label
+var _dossier_briefing_actions: HBoxContainer
+var _dossier_briefing_copy: Button
+var _dossier_briefing_feedback: Label
 var _scroll_touch := -1
 var _catalog_buttons: Array[Button] = []
 var _system_buttons: Dictionary[int, Button] = {}
@@ -287,13 +298,24 @@ func _build_chart(parent: HBoxContainer) -> void:
 	_mode_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mode_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_mode_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_star_search_row = HBoxContainer.new()
+	_star_search_row.add_theme_constant_override("separation", 7)
+	column.add_child(_star_search_row)
 	_star_search = LineEdit.new()
 	_star_search.placeholder_text = "Найти звезду: Проксима, Сириус, HIP 70890"
 	_star_search.max_length = 256
 	_star_search.custom_minimum_size.y = 42
 	_star_search.clear_button_enabled = true
-	column.add_child(_star_search)
+	_star_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_star_search_row.add_child(_star_search)
+	_star_copy_button = _button(_star_search_row, "Копировать", 44)
+	_star_copy_button.custom_minimum_size.x = 124
+	_star_copy_button.tooltip_text = "Скопировать проверенную каталожную ссылку на показанную звезду"
+	_star_copy_button.pressed.connect(_copy_star_reference)
 	_star_search.text_changed.connect(func(_text: String) -> void:
+		_reference_explicit_system = -1
+		_reference_explicit_query = ""
+		_last_export_reference = ""
 		_sector_focus = -1
 		_system_page = 0
 		if _flight != null: refresh())
@@ -402,6 +424,9 @@ func open(sim: RefCounted) -> void:
 	_atlas = false
 	_astronomy = false
 	_star_search.text = ""
+	_reference_explicit_system = -1
+	_reference_explicit_query = ""
+	_last_export_reference = ""
 	_campaign_candidate = -1
 	_campaign_atlas = false
 	_directory = false
@@ -686,6 +711,7 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 	_atlas_button.set_pressed_no_signal(_atlas)
 	_astronomy_button.set_pressed_no_signal(_astronomy)
 	_star_search.visible = _astronomy
+	_star_search_row.visible = _astronomy
 	_refresh_star_reference()
 	_mode_label.text = "Окрестности Солнца · звёздный каталог HYG" if _astronomy else "Мир кампании"
 	_mode_label.tooltip_text = "Положения и имена звёзд из HYG. Планетные орбиты и полёт моделируются игрой." if _astronomy else "Карта маршрутов и систем кампании. Откройте «Млечный Путь» для звёздного каталога."
@@ -737,12 +763,12 @@ func _refresh_atlas_caption() -> void:
 
 func _refresh_star_reference() -> void:
 	_star_reference.visible = _astronomy
+	_star_copy_button.visible = _astronomy
 	if not _astronomy:
 		return
-	var reference := StellarWaypoint.for_system(_candidate) if _star_search.text.strip_edges().is_empty() else StellarWaypoint.resolve(_star_search.text)
-	var ambiguous_query: bool = reference.status == "ambiguous"
-	if reference.status in ["ambiguous", "not_found"] and _system_buttons.has(_candidate):
-		reference = StellarWaypoint.for_system(_candidate)
+	var reference := _display_star_reference()
+	var ambiguous_query: bool = reference.get("query_ambiguous", false)
+	_refresh_reference_copy(reference)
 	if reference.status != "resolved":
 		_star_reference.text = str(reference.get("reason", "Уточните звёздную запись."))
 		_star_reference.tooltip_text = 'Идентификаторы HIP/HD/HR/HYG или ссылка вида {"catalog":"HIP","id":70890}. Несколько компонентов выбираются отдельно.'
@@ -758,6 +784,56 @@ func _refresh_star_reference() -> void:
 		readiness = "Запись доступна для расчёта маршрута." if _flight.system_known(id) else "Для маршрута откройте систему радиосканом возле корабля."
 	_star_reference.text = ("Несколько компонентов; выбрана запись: " if ambiguous_query else "") + "%s · %s\n%s · %.4f пк%s\nJ2000.0 · %s" % [reference.name, reference.identifier, coordinates, float(reference.distance_pc), equatorial, readiness]
 	_star_reference.tooltip_text = str(reference.footer) + "\nСсылка на эту запись: " + str(reference.canonical_reference)
+
+
+func _display_star_reference() -> Dictionary:
+	var query := _star_search.text
+	var reference := StellarWaypoint.for_system(_candidate) if query.strip_edges().is_empty() else StellarWaypoint.resolve(query)
+	if reference.status in ["ambiguous", "not_found"] and _reference_explicit_system == _candidate 			and _reference_explicit_query == query and _listed_systems().has(_candidate):
+		var selected := StellarWaypoint.for_system(_candidate)
+		selected["query_ambiguous"] = reference.status == "ambiguous"
+		return selected
+	return reference
+
+
+static func _validated_reference_text(reference: Dictionary) -> String:
+	if reference.get("status", "") != "resolved" or not reference.has("system_id"):
+		return ""
+	var text := str(reference.get("canonical_reference", ""))
+	var verified := StellarWaypoint.resolve(text)
+	return text if verified.status == "resolved" and verified.system_id == reference.system_id else ""
+
+
+func _refresh_reference_copy(reference: Dictionary) -> void:
+	var text := _validated_reference_text(reference)
+	_star_copy_button.disabled = text.is_empty()
+	_star_copy_button.text = "Скопировано" if not text.is_empty() and text == _last_export_reference and _last_export_copied else "Копировать"
+	if text.is_empty():
+		_star_copy_button.tooltip_text = "Сначала укажите точную запись или выберите компоненту из списка."
+	elif text == _last_export_reference and not _last_export_copied:
+		_star_copy_button.tooltip_text = "Буфер обмена недоступен. Ссылка на запись: " + text
+	else:
+		_star_copy_button.tooltip_text = "Скопировать ссылку без координат и игрового состояния: " + text
+
+
+func _copy_star_reference() -> void:
+	if not is_open() or not _astronomy:
+		return
+	# Recheck live input on release: a cached button must never copy a stale component.
+	var reference := _display_star_reference()
+	var text := _validated_reference_text(reference)
+	if text.is_empty():
+		_refresh_reference_copy(reference)
+		return
+	_clear_touches()
+	var available := DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
+	if available:
+		DisplayServer.clipboard_set(text)
+	_last_export_reference = text
+	_last_export_copied = available
+	_refresh_reference_copy(reference)
+	star_reference_exported.emit(text, available)
+
 
 func _refresh_scanner() -> void:
 	var scan: Dictionary = _flight.galaxy_scan_status()
@@ -999,14 +1075,24 @@ func _build_dossier(parent: Control) -> void:
 	_dossier_archive_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dossier_archive_text = _dossier_text(archive)
 	var briefing := _dossier_pages[DossierPage.BRIEFING]
-	_label(briefing, "Источники и охват", 17, MINT)
+	_label(briefing, SystemDossier.BRIEFING_HEADERS.source, 17, MINT)
 	_dossier_briefing_source = _dossier_text(briefing)
-	_label(briefing, "Состав системы", 17, MINT)
+	_label(briefing, SystemDossier.BRIEFING_HEADERS.bodies, 17, MINT)
 	_dossier_briefing_bodies = _dossier_text(briefing)
-	_label(briefing, "Атмосфера и подлёт", 17, MINT)
+	_label(briefing, SystemDossier.BRIEFING_HEADERS.environment, 17, MINT)
 	_dossier_briefing_environment = _dossier_text(briefing)
-	_label(briefing, "Поддержка полёта", 17, MINT)
+	_label(briefing, SystemDossier.BRIEFING_HEADERS.support, 17, MINT)
 	_dossier_briefing_support = _dossier_text(briefing)
+	_dossier_briefing_actions = HBoxContainer.new()
+	_dossier_briefing_actions.add_theme_constant_override("separation", 8)
+	_dossier_layout.add_child(_dossier_briefing_actions)
+	_dossier_briefing_copy = _button(_dossier_briefing_actions, "Копировать сводку", 44)
+	_dossier_briefing_copy.add_theme_font_size_override("font_size", 15)
+	_dossier_briefing_copy.pressed.connect(_copy_briefing)
+	_dossier_briefing_feedback = _label(_dossier_briefing_actions, "", 14, MINT)
+	_dossier_briefing_feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dossier_briefing_feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_dossier_briefing_feedback.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 
 func _refresh_dossier() -> void:
@@ -1067,72 +1153,32 @@ func _refresh_dossier() -> void:
 
 
 func _refresh_briefing(briefing: Dictionary) -> void:
-	_dossier_briefing_source.text = "Сводка появится после радиосканирования системы."
-	_dossier_briefing_bodies.text = "Ожидаются сведения о телах."
-	_dossier_briefing_environment.text = "Ожидаются данные для подхода."
-	_dossier_briefing_support.text = "Ожидаются сведения о службах."
-	if briefing.is_empty():
-		return
-	var catalog: Dictionary = briefing.catalog
-	match str(briefing.source):
-		"hyg":
-			_dossier_briefing_source.text = "%s · %s · %s" % [catalog.catalog, catalog.catalog_id, catalog.epoch]
-			var distance := float(catalog.get("distance_ly", 0.0))
-			if is_finite(distance) and distance > 0.0:
-				_dossier_briefing_source.text += "\nОт Солнца · %s св. л." % _briefing_decimal(distance)
-			var spectral := str(catalog.get("spectral_class", ""))
-			if not spectral.is_empty():
-				_dossier_briefing_source.text += "\nСпектральный класс · " + spectral
-			_dossier_briefing_bodies.text = "Запись описывает отдельную звезду или компоненту. Сведения о планетах в HYG отсутствуют."
-		"solar":
-			_dossier_briefing_source.text = "Справочные данные NASA и JPL · %s\nМасштаб полёта и параметры входа заданы в симуляции." % str(catalog.get("epoch", ""))
-		"generated":
-			_dossier_briefing_source.text = "Процедурная система кампании. Тела и параметры для полёта рассчитаны генератором."
-		_:
-			_dossier_briefing_source.text = "Система кампании. Тела и параметры для полёта заданы авторами."
-	if briefing.source != "hyg":
-		var bodies: Dictionary = briefing.bodies
-		_dossier_briefing_bodies.text = "Звёзды %d · твёрдые планеты %d · гиганты %d\nСпутники %d · астероиды %d · кометы %d" % [
-			int(briefing.star_count), int(bodies.planet), int(bodies.gas), int(bodies.moon), int(bodies.asteroid), int(bodies.comet),
-		]
-		if int(bodies.dwarf) > 0:
-			_dossier_briefing_bodies.text += "\nКарликовые планеты %d" % int(bodies.dwarf)
-	if not bool(briefing.known_in_flight):
-		_dossier_briefing_environment.text = "Данные для рейса откроются после радиосканирования."
-		_dossier_briefing_support.text = "Координаты доступны для просмотра. Для планирования прыжка выполните радиоскан в зоне обнаружения."
-		return
-	var environment := PackedStringArray()
-	if briefing.climates.is_empty():
-		environment.append("Атмосферные слои в модели отсутствуют.")
-	else:
-		environment.append("Параметры модели полёта · высота слоя, условная плотность и множитель нагрева.")
-		for layer: Dictionary in briefing.climates:
-			environment.append("%s%s\nСлой %s м · плотность %s · нагрев ×%s" % [
-				layer.name, " · " + str(layer.label) if not str(layer.label).is_empty() else "",
-				_decimal(float(layer.height)), _briefing_decimal(float(layer.density)), _briefing_decimal(float(layer.entry_heat_factor)),
-			])
-	environment.append("Тела для посадки вне площадок · %d" % int(briefing.solid_surfaces))
-	_dossier_briefing_environment.text = "\n\n".join(environment)
-	var support := PackedStringArray()
-	for port: Dictionary in briefing.support:
-		var location: String = {"orbit": "орбитальный док", "pad": "площадка", "hangar": "наземный ангар"}[port.kind]
-		if not str(port.parent).is_empty():
-			location += " · " + str(port.parent)
-		var services := PackedStringArray()
-		if port.refuel:
-			services.append("заправка")
-		if port.repair:
-			services.append("ремонт")
-		support.append("%s · %s%s" % [port.name, location, "\n" + " и ".join(services) if not services.is_empty() else ""])
-	if support.is_empty():
-		support.append("Действующих игровых портов нет.")
-	if not briefing.hydrogen.is_empty():
-		support.append("Сбор H₂ при установленном сборщике · %s" % ", ".join(briefing.hydrogen))
-	_dossier_briefing_support.text = "\n\n".join(support)
+	var sections := SystemDossier.briefing_sections(briefing)
+	_dossier_briefing_source.text = sections.source
+	_dossier_briefing_bodies.text = sections.bodies
+	_dossier_briefing_environment.text = sections.environment
+	_dossier_briefing_support.text = sections.support
+	_dossier_briefing_copy.disabled = briefing.is_empty()
+	_dossier_briefing_feedback.text = ""
+	var finger: Variant = _touches.find_key(_dossier_briefing_copy)
+	if finger is int:
+		_touches.erase(finger)
 
 
-static func _briefing_decimal(value: float) -> String:
-	return ("%.2f" % value).replace(".", ",")
+func _copy_briefing() -> void:
+	if not is_open() or not _dossier_briefing_copy.is_visible_in_tree() or _dossier_briefing_copy.disabled:
+		return
+	var dossier := SystemDossier.read(_flight, _candidate)
+	var text := SystemDossier.portable_briefing(dossier.get("briefing", {}))
+	if text.is_empty():
+		_refresh_briefing({})
+		return
+	var copied := DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
+	if copied:
+		DisplayServer.clipboard_set(text)
+	_dossier_briefing_feedback.text = "Скопировано" if copied else "Буфер недоступен"
+	_dossier_briefing_feedback.add_theme_color_override("font_color", MINT if copied else MUTED)
+	briefing_exported.emit(text, copied)
 
 
 func _dossier_customs_warning(system: Dictionary) -> String:
@@ -1206,6 +1252,8 @@ func _set_dossier_page(index: int) -> void:
 	for page in range(_dossier_pages.size()):
 		_dossier_pages[page].visible = index == page
 		_dossier_tabs[page].set_pressed_no_signal(index == page)
+	_dossier_briefing_actions.visible = index == DossierPage.BRIEFING
+	_dossier_briefing_feedback.text = ""
 	_dossier_scroll.scroll_vertical = 0
 	_scroll_touch = -1
 
@@ -1272,6 +1320,9 @@ func _select_system(id: int) -> void:
 			_dossier_scroll.scroll_vertical = 0
 			_route_scroll.scroll_vertical = 0
 		_candidate = id
+		if _astronomy:
+			_reference_explicit_system = id
+			_reference_explicit_query = _star_search.text
 		_page_for_candidate()
 		_clear_touches()
 		refresh()
@@ -1442,11 +1493,14 @@ func _button_at(point: Vector2) -> Button:
 	for tab in _dossier_tabs:
 		if tab.is_visible_in_tree() and tab.get_global_rect().has_point(point):
 			return tab
+	if (_dossier_briefing_copy.is_visible_in_tree() and not _dossier_briefing_copy.disabled
+			and _dossier_briefing_copy.get_global_rect().has_point(point)):
+		return _dossier_briefing_copy
 	for button: Button in [
 		_plan_button, _cancel_route_button, _jump_button, _emergency_button, _echo_track, _echo_analyze,
 		_dossier_button, _close_button,
 		_scope_button, _atlas_button, _astronomy_button, _sun_button, _projection_button, _drag_button, _ship_button, _core_button,
-		_zoom_in_button, _zoom_out_button,
+		_zoom_in_button, _zoom_out_button, _star_copy_button,
 		_scan_button, _previous_page_button, _next_page_button, _directory_button
 	]:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):

@@ -17,6 +17,7 @@ const BINARY := Catalog.BINARY_SYSTEM
 var _viewport: SubViewport
 var _checks := 0
 var _failures := 0
+var _exports: Array[Dictionary] = []
 
 
 func _initialize() -> void:
@@ -27,13 +28,16 @@ func _run() -> void:
 	var flight := Flight.new()
 	var hidden := Dossier.read(flight, BINARY)
 	_expect(not hidden.known and not hidden.has("stars") and not hidden.has("population")
-		and not hidden.has("authority") and not hidden.has("briefing") and hidden.goods.is_empty(),
+		and not hidden.has("authority") and not hidden.has("briefing") and hidden.goods.is_empty()
+		and Dossier.portable_briefing(hidden.get("briefing", {})).is_empty(),
 		"The hidden campaign system keeps its components, briefing and political profile private")
 	_viewport = SubViewport.new()
 	_viewport.size = Vector2i(1280, 720)
 	root.add_child(_viewport)
 	var map := GalaxyMap.new()
 	_viewport.add_child(map)
+	map.briefing_exported.connect(func(text: String, copied: bool) -> void:
+		_exports.append({"text": text, "copied": copied}))
 	map.open(flight)
 	await process_frame
 	await _test_known_systems(flight, map)
@@ -104,6 +108,25 @@ func _test_known_systems(flight: Flight, map: GalaxyMap) -> void:
 			_expect(not str(first.spectral_class).is_empty() and Dossier.read(flight, system).stars[0] == first,
 				"A discovered procedural system has a stable catalog class")
 	_expect(spectra.size() > 1, "The generator's discovered systems exhibit distinct recorded spectral classes")
+	_tap(map._dossier_tabs[GalaxyMap.DossierPage.BRIEFING], "Open the binary flight briefing")
+	await process_frame
+	var before := _exports.size()
+	var position := map._dossier_briefing_copy.get_global_rect().get_center()
+	_touch_at(position, true)
+	map._select_system(HOME)
+	_touch_at(position, false)
+	_expect(_exports.size() == before and map._dossier_briefing_feedback.text.is_empty(),
+		"A held copy action is discarded if the selected briefing changes")
+	var authored := _copy_from_map(map, "Copy the newly selected campaign system")
+	_expect(authored.begins_with("Сводка системы · Гелион") and "заправка и ремонт" in authored
+		and "Маяк-7" in authored and "HYG Database" not in authored and "Элиора" not in authored,
+		"The copied flight briefing belongs to the current selection and lists the actual services")
+	_tap(map._dossier_tabs[GalaxyMap.DossierPage.OVERVIEW], "Return from the briefing to overview")
+	await process_frame
+	var exports_before_close := _exports.size()
+	map._copy_briefing()
+	_expect(not map._dossier_briefing_copy.is_visible_in_tree() and _exports.size() == exports_before_close,
+		"Only the briefing tab can export its text")
 
 
 func _test_frontier_trade(flight: Flight, map: GalaxyMap) -> void:
@@ -168,6 +191,10 @@ func _test_briefing(map: GalaxyMap) -> void:
 		and red.climates[0].height == atmosphere.height and red.climates[0].density == atmosphere.density
 		and red.climates[0].entry_heat_factor == atmosphere.heat_factor and red.climates[0].label == atmosphere.label,
 		"The declared generated climate comes from the actual entry model")
+	var red_text := Dossier.portable_briefing(red)
+	_expect(red_text.begins_with("Сводка системы · " + str(red.name)) and "Процедурная система" in red_text
+		and "Разреженная сухая" in red_text and "Лицензия" not in red_text,
+		"A generated briefing discloses simulated origin and delivers the actual model parameters")
 	map.close()
 	map.open(flight)
 	await process_frame
@@ -207,6 +234,14 @@ func _test_briefing(map: GalaxyMap) -> void:
 			and "Сведения о планетах в HYG отсутствуют" in map._dossier_briefing_bodies.text
 			and "радиоскан" in map._dossier_briefing_support.text,
 			"A public stellar record exposes its source without exposing gameplay information or unlocking routes")
+		var before_copy := flight.snapshot()
+		var star_report := _copy_from_map(map, "Copy the public stellar briefing")
+		_expect(star_report.begins_with("Сводка системы · Капелла") and str(public_brief.catalog.catalog_id) in star_report
+			and str(public_brief.catalog.epoch) in star_report and str(public_brief.catalog.source_url) in star_report
+			and str(public_brief.catalog.license) in star_report and str(public_brief.catalog.license_url) in star_report
+			and "радиоскан" in star_report and "Атмосфера и подлёт\n" not in star_report
+			and "Поддержка полёта\n" not in star_report and flight.snapshot() == before_copy,
+			"The public export carries the exact dataset and license with no flight data or discovery side effects")
 
 	flight.start_solar_voyage()
 	map.close()
@@ -224,6 +259,12 @@ func _test_briefing(map: GalaxyMap) -> void:
 		and "Венера" in map._dossier_briefing_environment.text and "нагрев ×1,35" in map._dossier_briefing_environment.text
 		and "Действующих игровых портов нет." in map._dossier_briefing_support.text,
 		"The operational Solar briefing lists its modeled atmospheres and hydrogen sources without inventing ports")
+	var solar_report := _copy_from_map(map, "Copy the operational Solar briefing")
+	_expect(solar_report.begins_with("Сводка системы · Sol / Солнечная система\n")
+		and "Параметры модели полёта" in solar_report and "Венера\nСлой" in solar_report
+		and "нагрев ×1,35" in solar_report and "Действующих игровых портов нет." in solar_report
+		and "Сбор H₂" in solar_report and solar.catalog.sources.all(func(link: String) -> bool: return link in solar_report),
+		"The complete Solar text identifies simulated entry and available support, with every reference link")
 	if compact:
 		var screen := _viewport.get_visible_rect()
 		var scroll := map._dossier_scroll.get_global_rect()
@@ -233,6 +274,9 @@ func _test_briefing(map: GalaxyMap) -> void:
 		await process_frame
 		_expect(map._dossier_scroll.scroll_vertical > 0 and map._candidate == Catalog.SOLAR_SYSTEM,
 			"A real touch drag scrolls the compact briefing without selecting another target")
+		_expect(screen.encloses(map._dossier_briefing_copy.get_global_rect())
+			and _copy_from_map(map, "Copy again after scrolling the compact briefing") == solar_report,
+			"Copy remains on screen and exports the whole briefing after scrolling")
 
 
 func _drag_briefing(from: Vector2, delta: Vector2) -> void:
@@ -251,18 +295,37 @@ func _drag_briefing(from: Vector2, delta: Vector2) -> void:
 	_viewport.push_input(press, true)
 
 
+func _copy_from_map(map: GalaxyMap, description: String) -> String:
+	var count := _exports.size()
+	_tap(map._dossier_briefing_copy, description)
+	if not _expect(_exports.size() == count + 1, "The explicit touch delivers one text export"):
+		return ""
+	var result: Dictionary = _exports.back()
+	var text := str(result.text)
+	var clipboard := DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
+	_expect(not text.is_empty() and result.copied == clipboard
+		and map._dossier_briefing_feedback.text == ("Скопировано" if clipboard else "Буфер недоступен")
+		and (not clipboard or DisplayServer.clipboard_get() == text),
+		"The visible feedback matches actual clipboard availability and contents")
+	return text
+
+
 func _tap(button: Button, description: String) -> void:
 	if not _expect(button != null and button.is_visible_in_tree() and not button.disabled, description):
 		return
 	var point := button.get_global_rect().get_center()
 	if not _expect(_viewport.get_visible_rect().has_point(point), "%s stays in the viewport" % description):
 		return
-	for pressed: bool in [true, false]:
-		var touch := InputEventScreenTouch.new()
-		touch.index = 10
-		touch.position = point
-		touch.pressed = pressed
-		_viewport.push_input(touch, true)
+	_touch_at(point, true)
+	_touch_at(point, false)
+
+
+func _touch_at(point: Vector2, pressed: bool) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.index = 10
+	touch.position = point
+	touch.pressed = pressed
+	_viewport.push_input(touch, true)
 
 
 func _expect(condition: bool, description: String) -> bool:

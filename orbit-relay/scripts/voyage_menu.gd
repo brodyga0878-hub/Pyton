@@ -148,15 +148,26 @@ func notify(message: String) -> void:
 	_status.visible = not message.is_empty()
 
 
-func offer_commander_copy(pilot: String, credits: int, balance_decicredits: int) -> void:
+func show_commander_preview(profile: Dictionary) -> void:
 	if not is_open() or not _pending_action.is_empty():
 		return
-	if _slot_names.size() >= Library.MAX_SLOTS:
-		notify(Library.error_message(ERR_UNAVAILABLE))
+	var points: Dictionary = profile.rank_points
+	var ranks := "Очки DOS (справочно) · бой %d · Федерация %d · Империя %d" % [
+		int(points.combat), int(points.federal), int(points.imperial),
+	]
+	if profile.has("model_id"):
+		ranks += " · код корпуса %d" % int(profile.model_id)
+	if not profile.has("balance_credits"):
+		notify("Отрицательный баланс DOS. Перенос суммы в новый рейс недоступен.\n" + ranks)
 		return
+	if _slot_names.size() >= Library.MAX_SLOTS:
+		notify(Library.error_message(ERR_UNAVAILABLE) + "\n" + ranks)
+		return
+	var pilot := str(profile.pilot)
+	var credits := int(profile.balance_credits)
 	var label := "Commander" if pilot.is_empty() else "Commander · %s" % pilot
-	var prompt := "Баланс DOS %d,%d кр. Создать именную копию нового рейса у Земли с %d кр.? Переносится только баланс." % [
-		credits, balance_decicredits % 10, credits,
+	var prompt := "Баланс DOS %d,%d кр. В именную копию рейса у Земли переносится %d кр.\n%s" % [
+		credits, int(profile.balance_decicredits) % 10, credits, ranks,
 	]
 	notify("")
 	_begin_pending("commander_copy", "", prompt, "Создать копию", label)
