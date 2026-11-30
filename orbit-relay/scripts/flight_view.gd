@@ -320,7 +320,7 @@ func _load_sector(id: int) -> void:
 	_system_id = id
 	_star_id = Catalog.star_for(id)
 	_gas_giant_id = Catalog.gas_giant_for(id)
-	camera.far = 400000.0 if id == Catalog.SOLAR_SYSTEM else 8000.0
+	camera.far = 400000.0 if id == Catalog.SOLAR_SYSTEM else (16000.0 if Catalog.system(id).has("companion_planet") else 8000.0)
 	_backdrop_planet = null
 	_backdrop_material = null
 	_backdrop_halo_material = null
@@ -1580,6 +1580,7 @@ func _build_station(station: Node3D, index: int, accent: Color) -> void:
 	_ring(station, glow, Vector3(0, 0, 1.95), 5.8, 0.16, 56)
 	_ring(station, graphite, Vector3(0, 0, -6.65), 8.0, 0.7, 56)
 	_build_dock_fittings(station, ceramic, graphite, glow)
+	_build_station_structure(station, ceramic, graphite, glow)
 	if index in [3, 10]:
 		_build_ring_station(station, glow)
 		return
@@ -1621,6 +1622,52 @@ func _build_station(station: Node3D, index: int, accent: Color) -> void:
 		_box_batch(station, _solar_cells(), plates)
 	_box_batch(station, graphite, stripes)
 	_box_batch(station, glow, lamps)
+
+
+func _build_station_structure(station: Node3D, ceramic: Material, graphite: Material, glow: Material) -> void:
+	# These original fittings stay outside the open bay. They inherit the station's
+	# actual orbital pose and roll, and add no lights, colliders or approach gates.
+	var beacons := _fitting(station, 0)
+	beacons.name = "StationStructureTier0"
+	var housings: Array = []
+	var lenses: Array = []
+	for index in range(4):
+		var angle := TAU * float(index) / 4.0
+		var radial := Vector3(cos(angle), sin(angle), 0.0)
+		housings.append([radial * 6.82 + Vector3(0, 0, 2.95), Vector3(0.62, 0.88, 1.20), angle])
+		lenses.append([radial * 6.82 + Vector3(0, 0, 3.58), Vector3(0.29, 0.57, 0.065), angle])
+		if index == 1:
+			# A double upper key identifies the rotating frame without flashing.
+			lenses.append([radial * 6.82 + Vector3(0, 0, 3.67), Vector3(0.13, 0.93, 0.055), angle])
+	_box_batch(beacons, graphite, housings)
+	_box_batch(beacons, glow, lenses)
+	var modules := _fitting(station, 1)
+	modules.name = "StationStructureTier1"
+	var cabins: Array = []
+	var backs: Array = []
+	var frames: Array = []
+	var windows: Array = []
+	var ribs: Array = []
+	for index in range(8):
+		var angle := TAU * (float(index) + 0.5) / 8.0
+		var radial := Vector3(cos(angle), sin(angle), 0.0)
+		var tangent := Vector3(-radial.y, radial.x, 0.0)
+		# Shallow service cassettes remain within the existing 9.1m core envelope.
+		cabins.append([radial * 8.24 + Vector3(0, 0, -4.35), Vector3(0.90, 1.76, 2.85), angle])
+		backs.append([radial * 8.74 + Vector3(0, 0, -4.35), Vector3(0.13, 1.46, 2.41), angle])
+		for side: float in [-1.0, 1.0]:
+			frames.append([radial * 8.78 + tangent * side * 0.71 + Vector3(0, 0, -4.35), Vector3(0.16, 0.11, 2.65), angle])
+			for slot in range(3):
+				windows.append([radial * 8.83 + tangent * side * 0.37 + Vector3(0, 0, -5.14 + float(slot) * 0.72), Vector3(0.045, 0.41, 0.29), angle])
+		for slot in range(4):
+			ribs.append([radial * 8.91 + Vector3(0, 0, -5.36 + float(slot) * 0.68), Vector3(0.12, 1.32, 0.075), angle])
+	_box_batch(modules, ceramic, cabins)
+	_box_batch(modules, graphite, backs)
+	var detail := _fitting(station, 2)
+	detail.name = "StationStructureTier2"
+	_box_batch(detail, ceramic, frames)
+	_box_batch(detail, glow, windows)
+	_box_batch(detail, graphite, ribs)
 
 
 func _build_dock_fittings(station: Node3D, ceramic: Material, graphite: Material, glow: Material) -> void:
@@ -2344,6 +2391,7 @@ uniform vec3 palette_low : source_color = vec3(0.09, 0.27, 0.37);
 uniform vec3 palette_high : source_color = vec3(0.77, 0.58, 0.40);
 uniform sampler2D cloud_detail : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform int cloud_quality = 1;
+uniform float cloud_radius = 870.0;
 uniform float weather_phase = 0.0;
 uniform float pattern_phase = 0.0;
 uniform float band_scale = 1.0;
@@ -2363,23 +2411,34 @@ void fragment() {
 	float breakup = 0.0;
 	float wisps = 0.0;
 	float cloud_shadow = 0.0;
+	float cloud_crown = 0.0;
+	float view_angle = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
 	if (cloud_quality > 0) {
 		// Integer repeats and full-tile phase wraps meet across the sphere seam.
 		// Fade noise into the continuous latitude bands at the two poles.
 		float polar_fade = smoothstep(0.012, 0.12, min(UV.y, 1.0 - UV.y));
 		vec2 bands_uv = vec2(UV.x * 4.0 + weather_phase + pattern_phase, UV.y * 13.0);
 		bands_uv += vec2(p.y * 0.12, sin(p.x * 6.0 + p.z * 7.0) * 0.18);
+		// Cloud structure resolves continuously during approach. At the limb,
+		// compressed filaments blend into the broad belts instead of sparkling.
+		float resolved = (1.0 - smoothstep(0.045, 0.22, length(fwidth(bands_uv))))
+			* smoothstep(0.025, 0.23, view_angle);
+		float close_clouds = 1.0 - smoothstep(cloud_radius * 0.22, cloud_radius * 1.65, length(VERTEX));
 		vec3 storm = texture(cloud_detail, bands_uv).rgb;
 		float fold = storm.r * 0.61 + storm.g * 0.39;
 		warp += (storm.g - 0.5) * 2.72 * polar_fade;
-		breakup = (fold - 0.5) * 0.32 * polar_fade;
-		wisps = smoothstep(0.48, 0.66, storm.b + (fold - 0.5) * 0.17) * polar_fade * 0.24;
-		cloud_shadow = (1.0 - smoothstep(0.33, 0.53, fold)) * polar_fade;
+		breakup = (fold - 0.5) * 0.32 * polar_fade * resolved;
+		wisps = smoothstep(0.48, 0.66, storm.b + (fold - 0.5) * 0.17) * polar_fade * 0.24 * resolved;
+		cloud_shadow = (1.0 - smoothstep(0.33, 0.53, fold)) * polar_fade * resolved;
+		cloud_crown = smoothstep(0.54, 0.76, storm.g * 0.72 + storm.b * 0.28)
+			* close_clouds * resolved * polar_fade;
 		if (cloud_quality > 1) {
 			vec2 fine_uv = vec2(UV.x * 9.0 - weather_phase * 2.0 + pattern_phase, UV.y * 24.0) + storm.rg * 0.13;
 			vec3 fine = texture(cloud_detail, fine_uv).rgb;
-			breakup += (fine.r - 0.5) * 0.19 * polar_fade;
-			wisps += smoothstep(0.50, 0.76, fine.g * 0.76 + storm.b * 0.31) * polar_fade * 0.31;
+			float fine_resolved = resolved * (1.0 - smoothstep(0.045, 0.20, length(fwidth(fine_uv))));
+			breakup += (fine.r - 0.5) * 0.19 * polar_fade * fine_resolved;
+			wisps += smoothstep(0.50, 0.76, fine.g * 0.76 + storm.b * 0.31) * polar_fade * 0.31 * fine_resolved;
+			cloud_crown *= 1.0 + (fine.g - 0.5) * close_clouds * 0.38;
 		}
 	}
 	float ribbons = sin(latitude * 26.0 + warp);
@@ -2399,10 +2458,14 @@ void fragment() {
 	vec3 bands = mix(low, high, m);
 	bands = mix(bands, high * vec3(1.16, 1.12, 1.07), wisps * (0.38 + 0.62 * m));
 	bands *= 1.0 - cloud_shadow * 0.24;
+	bands = mix(bands, high * vec3(1.19, 1.15, 1.09), cloud_crown * 0.23);
+	if (cloud_quality > 0) {
+		float limb_blend = (1.0 - smoothstep(0.025, 0.23, view_angle)) * 0.32;
+		bands = mix(bands, mix(low, high, 0.58), limb_blend);
+	}
 	float solar_altitude = dot(p, light_direction);
 	float sunlit = smoothstep(-0.12, 0.13, solar_altitude);
 	float day = sunlit * (0.26 + 0.74 * sqrt(max(0.0, solar_altitude)));
-	float view_angle = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
 	float rim = pow(1.0 - view_angle, 3.4);
 	vec3 haze = fringe ? vec3(0.56, 0.63, 0.28) : (cool ? vec3(0.26, 0.44, 0.70) : vec3(0.17, 0.36, 0.44));
 	float twilight = sunlit * (1.0 - smoothstep(0.05, 0.48, solar_altitude));
@@ -2417,6 +2480,7 @@ void fragment() {
 	material.set_shader_parameter("cool", cool)
 	material.set_shader_parameter("fringe", fringe)
 	material.set_shader_parameter("physical_atmosphere", physical)
+	material.set_shader_parameter("cloud_radius", sphere.radius)
 	material.set_shader_parameter("cloud_detail", preload("res://assets/materials/cloud_bands.png"))
 	if site.has("gas_palette_low"):
 		var accent: Color = site.accent

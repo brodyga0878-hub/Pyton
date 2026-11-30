@@ -7,7 +7,7 @@ const Orbit = preload("res://scripts/orbit_ephemeris.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
 const Ground = preload("res://scripts/ground_port.gd")
 const Atmosphere = preload("res://scripts/atmosphere.gd")
-const MAX_FORECAST_SECONDS := 240.0
+const MAX_FORECAST_SECONDS := 900.0
 const FORECAST_STEP := 0.25
 const MAX_POINTS := 128
 const MIN_RADIUS := 0.001
@@ -97,6 +97,7 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 	var result := {
 		"points": PackedVector3Array(), "relative_points": PackedVector3Array(), "focus_id": -1,
 		"seconds": 0.0, "impact": -1, "closest_distance": -1.0, "closest_seconds": -1.0,
+		"integration_steps": 0, "integration_policy": "moving_body_adaptive_verlet_v1",
 	}
 	var system: int = sim.system_id
 	var epoch: float = sim.orbit_time
@@ -120,12 +121,16 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 	var closest_squared := position.distance_squared_to(focus_start) if relative else INF
 	var closest_time := 0.0
 	var duration := minf(horizon, MAX_FORECAST_SECONDS)
-	var steps := ceili(duration / FORECAST_STEP)
-	var sample_every := ceili(float(steps) / (MAX_POINTS - 1))
-	var delta := duration / steps
+	var sample_interval := duration / (MAX_POINTS - 1)
+	var next_sample := sample_interval
+	var elapsed := 0.0
 	var points := PackedVector3Array([position])
-	for step in range(1, steps + 1):
-		var time := step * delta
+	while elapsed < duration - 0.0000001:
+		var delta := minf(duration - elapsed, Dynamics.coast_step_limit(system, position, velocity, epoch + elapsed, FORECAST_STEP))
+		if delta <= 0.0:
+			break
+		var time := elapsed + delta
+		result.integration_steps += 1
 		var future_centers := _centers_at(blockers, epoch + time)
 		var half_step := delta * 0.5
 		velocity += Dynamics.acceleration_at_epoch(system, position, epoch + time - delta) * half_step
@@ -163,7 +168,10 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 			break
 		position = next
 		previous_centers = future_centers
-		if step % sample_every == 0 or step == steps:
+		elapsed = time
+		if time >= next_sample - 0.0000001 or time >= duration - 0.0000001:
+			while next_sample <= time + 0.0000001:
+				next_sample += sample_interval
 			points.append(position)
 			if relative:
 				relative_points.append(_relative_position(position, focus_id, focus_start, epoch + time))

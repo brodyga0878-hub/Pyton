@@ -403,7 +403,7 @@ func build() -> void:
 	_button(commands, "dock_sync", "Крен дока")
 	_actions["dock_sync"].tooltip_text = "Следовать вращению кольца по крену (F5). Курс, сдвиг и тяга остаются под вашим управлением."
 	_actions["dock_sync"].hide()
-	_button(commands, "gear", "Шасси")
+	_button(commands, "gear", Text.text("GEAR_CONTROL"))
 	var gear_button: Button = _actions["gear"]
 	gear_button.name = "LandingGear"
 	gear_button.custom_minimum_size.x = 118.0
@@ -476,14 +476,14 @@ func build() -> void:
 	aim_lock.add_theme_color_override("font_color", CYAN)
 	aim_lock.tooltip_text = Text.text("AIM_LOCK_TOOLTIP")
 	aim_lock.hide()
-	_button(_combat_tools, "fire", "Огонь")
+	_button(_combat_tools, "fire", Text.text("COMBAT_FIRE"))
 	var fire_button: Button = _actions["fire"]
 	fire_button.size_flags_stretch_ratio = 1.35
 	fire_button.add_theme_color_override("font_color", ALERT)
 	fire_button.add_theme_stylebox_override("normal", _box(Color("482b32"), ALERT, 9, 7.0))
 	fire_button.add_theme_stylebox_override("hover", _box(Color("633c45"), ALERT, 9, 7.0))
 	fire_button.add_theme_stylebox_override("pressed", _box(Color("78505a"), ALERT, 9, 7.0))
-	_button(_combat_tools, "ecm", "РЭБ")
+	_button(_combat_tools, "ecm", Text.text("COMBAT_ECM"))
 	var ecm: Button = _actions["ecm"]
 	ecm.add_theme_color_override("font_color", AMBER)
 	ecm.add_theme_stylebox_override("normal", _box(Color("443323"), AMBER, 9, 7.0))
@@ -923,7 +923,7 @@ func _sync_surface_guidance(status: Dictionary, gear: Dictionary) -> void:
 	_surface_alignment.text = ("Скорость %.1f м/с · нос %.1f°" % [float(status.relative_speed), float(status.aim_error_deg)]).replace(".", ",")
 	_surface_alignment.add_theme_color_override("font_color", CYAN if status.aim_ok else AMBER)
 	_surface_ready.text = "Высота %s · Скорость %s · Уклон %s · Нос %s" % ["✓" if status.height_ok else "—", "✓" if status.speed_ok else "—", "✓" if status.slope_ok else "—", "✓" if status.aim_ok else "—"]
-	_surface_gear.text = str(gear.text)
+	_surface_gear.text = _gear_readout(gear)
 	_surface_gear.add_theme_color_override("font_color", CYAN if gear.locked else AMBER)
 
 func _sync_gear(gear: Dictionary, shown: bool) -> void:
@@ -934,10 +934,18 @@ func _sync_gear(gear: Dictionary, shown: bool) -> void:
 		return
 	var moving := (float(gear.progress) != (1.0 if gear.deployed else 0.0))
 	var percentage := floori(100.0 * float(gear.progress))
-	button.text = "Шасси %d%%" % percentage if moving else "Шасси"
+	button.text = Text.text("GEAR_PROGRESS") % percentage if moving else Text.text("GEAR_CONTROL")
 	button.add_theme_color_override("font_color", CYAN if gear.locked else AMBER)
-	var hint := "Убрать шасси (Y)" if gear.deployed else "Выпустить шасси (Y)"
-	button.tooltip_text = "%s\n%s" % [gear.text, gear.reason if _gear_blocked else hint]
+	var hint := Text.text("GEAR_RETRACT_HINT" if gear.deployed else "GEAR_EXTEND_HINT")
+	button.tooltip_text = "%s\n%s" % [_gear_readout(gear), gear.reason if _gear_blocked else hint]
+
+func _gear_readout(gear: Dictionary) -> String:
+	if gear.locked:
+		return Text.text("GEAR_LOCKED")
+	if gear.deployed or float(gear.progress) > 0.0:
+		var key := "GEAR_EXTENDING" if gear.deployed else "GEAR_RETRACTING"
+		return Text.text(key) % floori(float(gear.progress) * 100.0)
+	return Text.text("GEAR_STOWED")
 
 func _sync_approach_commands(status: Dictionary, gear: Dictionary, automatic: bool, ground: bool) -> void:
 	var active := _input_enabled and not status.is_empty()
@@ -957,15 +965,16 @@ func _sync_approach_commands(status: Dictionary, gear: Dictionary, automatic: bo
 	var landing_gear: Button = _actions["gear"]
 	landing_gear.visible = ground and not automatic and not bool(gear.locked)
 	if landing_gear.visible:
-		landing_gear.text = "Выпуск · %d%%" % floori(float(gear.progress) * 100.0) if gear.deployed else "Выпустить шасси"
+		landing_gear.text = Text.text("GEAR_APPROACH_PROGRESS") % floori(float(gear.progress) * 100.0) \
+			if gear.deployed else Text.text("GEAR_EXTEND")
 		if gear.deployed:
-			landing_gear.tooltip_text = "Дождитесь фиксации шасси."
+			landing_gear.tooltip_text = Text.text("GEAR_WAIT")
 			_gear_blocked = true
 	var available := int(_actions["dock_clearance"].visible) + int(roll_sync.visible) + int(landing_gear.visible and not _gear_blocked)
 	var autopilot: Button = _actions["autopilot"]
 	autopilot.visible = automatic or (_approach_dock_blocked and available < 2)
 	if automatic:
-		autopilot.text = "Остановить авто"
+		autopilot.text = Text.text("AUTOPILOT_STOP_APPROACH")
 
 func _build_flight_modes() -> void:
 	_flight_modes = HBoxContainer.new()
@@ -1068,7 +1077,7 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	fire_button.visible = (forward_aim and not parked and not _jumping
 		and (_turret_control or mission_fire or ambient.get("fire_visible", false) or not sim.combat_lock_id().is_empty()))
 	var fire: Dictionary = sim.fire_status(weapon_pose) if fire_button.visible else {}
-	fire_button.tooltip_text = "Удерживайте для огня · X — одиночный выстрел" if fire.get("ok", false) else str(fire.get("reason", ""))
+	fire_button.tooltip_text = Text.text("COMBAT_FIRE_HINT") if fire.get("ok", false) else str(fire.get("reason", ""))
 	if not fire_button.visible and _fire_held:
 		release_fire()
 	var aim_lock: Button = _actions["aim_lock"]
@@ -1316,12 +1325,12 @@ func _sync_combat(status: Dictionary) -> void:
 	_combat_readout.visible = bool(status.get("visible", false)) or incoming
 	ecm.visible = incoming and bool(status.get("ecm_fitted", false))
 	_ecm_blocked = not bool(status.get("ecm_ok", false))
-	ecm.tooltip_text = str(status.get("ecm_reason", "")) if _ecm_blocked else "Сбить приближающуюся ракету"
+	ecm.tooltip_text = str(status.get("ecm_reason", "")) if _ecm_blocked else Text.text("COMBAT_ECM_HINT")
 	_sync_ordnance(status.get("missile", {}), status.get("decoy", {}), status.get("pulse", {}))
 	if not _combat_readout.visible:
 		return
 	var heat := clampi(roundi(float(status.heat)), 0, 100)
-	_combat_weapon.text = "%s · нагрев %d%%" % [str(status.name), heat]
+	_combat_weapon.text = Text.text("COMBAT_HEAT") % [str(status.name), heat]
 	var heat_color := AMBER if heat >= 65 else INK
 	if str(status.get("fire_blocked", "")).begins_with("Перегрев"):
 		heat_color = ALERT
@@ -1330,7 +1339,8 @@ func _sync_combat(status: Dictionary) -> void:
 	var shield_max := maxf(0.0, float(status.shield_max))
 	var shield := clampf(float(status.shield), 0.0, shield_max)
 	_combat_shield.visible = shield_max > 0.0
-	_combat_shield_status.text = "Щит %d / %d ед." % [roundi(shield), roundi(shield_max)] if _combat_shield.visible else "Щит 0 ед."
+	_combat_shield_status.text = Text.text("COMBAT_SHIELD") % [roundi(shield), roundi(shield_max)] \
+		if _combat_shield.visible else Text.text("COMBAT_SHIELD_EMPTY")
 	if _combat_shield.visible:
 		_combat_shield.value = shield / shield_max
 		var shield_color := CYAN if _combat_shield.value >= 0.35 else AMBER
@@ -1340,10 +1350,10 @@ func _sync_combat(status: Dictionary) -> void:
 	var damaged := str(status.get("damaged", ""))
 	_combat_damage.visible = not damaged.is_empty()
 	if _combat_damage.visible:
-		_combat_damage.text = "Повреждено устройство РЭБ" if damaged == "ecm" else "Повреждён лазер «Нить»"
+		_combat_damage.text = Text.text("COMBAT_ECM_DAMAGED" if damaged == "ecm" else "COMBAT_LASER_DAMAGED")
 	_projectile_alert.visible = incoming
 	if incoming:
-		_projectile_alert.text = "Приближается ракета · %d м" % ceili(float(status.projectile_distance))
+		_projectile_alert.text = Text.text("COMBAT_INCOMING") % ceili(float(status.projectile_distance))
 
 func _sync_remote_rig(status: Dictionary, docked: bool, landed: bool) -> void:
 	_rig_status = status
@@ -1528,6 +1538,10 @@ func _entry_guidance(entry: Dictionary, too_fast: bool) -> Color:
 		if too_fast:
 			_guidance.text = "Критический нагрев. Снизьте скорость до %d м/с." % int(entry.safe_speed)
 		return ALERT
+	var thermal: Dictionary = entry.get("thermal_guidance", {})
+	if thermal.get("action", "") in ["cool", "climb", "slow"]:
+		_guidance.text = str(thermal.hint)
+		return AMBER
 	if too_fast:
 		_guidance.text = "Снизьте скорость до %d м/с для безопасного входа." % int(entry.safe_speed)
 		return AMBER
@@ -2013,6 +2027,8 @@ func apply_interface_language() -> void:
 	_update_navigation_switches()
 	_actions["aim_lock"].text = Text.text("AIM_LOCK")
 	_actions["aim_lock"].tooltip_text = Text.text("AIM_LOCK_TOOLTIP")
+	_actions["fire"].text = Text.text("COMBAT_FIRE")
+	_actions["ecm"].text = Text.text("COMBAT_ECM")
 	_actions["comms"].text = Text.text("LINK_SHORTCUT")
 	_actions["comms_contact"].text = Text.text("LINK_SHORTCUT")
 	_show_scanner(_scanner_panel.visible)
@@ -2131,19 +2147,19 @@ func _sync_ordnance(missile: Dictionary, decoy: Dictionary, pulse: Dictionary) -
 	decoy_button.visible = count > 0 or bool(decoy.get("active", false))
 	var pulse_button: Button = _actions["energy_pulse"]
 	pulse_button.visible = int(pulse.get("count", 0)) > 0 or bool(pulse.get("active", false))
-	pulse_button.text = "Импульс %d" % int(pulse.get("count", 0))
+	pulse_button.text = Text.text("COMBAT_PULSE_STOCK") % int(pulse.get("count", 0))
 	pulse_button.tooltip_text = str(pulse.get("reason", ""))
 	_pulse_blocked = not bool(pulse.get("ready", false))
 	_ordnance_tools.visible = fire_button.visible or decoy_button.visible or pulse_button.visible
 	_missile_next_blocked = int(missile.get("next_slot", -1)) < 0
 	_missile_blocked = not bool(missile.get("ready", false))
 	_decoy_blocked = not bool(decoy.get("ready", false))
-	next_button.text = "Место %d" % (armed + 1) if armed >= 0 else "Пусто"
-	next_button.tooltip_text = "Следующее заряженное место (])"
-	fire_button.text = "Пуск %d" % loaded
-	fire_button.tooltip_text = str(missile.get("reason", "")) if _missile_blocked else "Пуск «%s» (Z)" % missile.name
-	decoy_button.text = "Ловушка %d" % count
-	decoy_button.tooltip_text = str(decoy.get("reason", "")) if _decoy_blocked else "Выбросить ложную цель ([)"
+	next_button.text = Text.text("COMBAT_MISSILE_SLOT") % (armed + 1) if armed >= 0 else Text.text("COMBAT_MISSILE_EMPTY")
+	next_button.tooltip_text = Text.text("COMBAT_MISSILE_NEXT")
+	fire_button.text = Text.text("COMBAT_MISSILE_STOCK") % loaded
+	fire_button.tooltip_text = str(missile.get("reason", "")) if _missile_blocked else Text.text("COMBAT_MISSILE_HINT") % missile.name
+	decoy_button.text = Text.text("COMBAT_DECOY_STOCK") % count
+	decoy_button.tooltip_text = str(decoy.get("reason", "")) if _decoy_blocked else Text.text("COMBAT_DECOY_HINT")
 
 
 func _refresh_disabled_actions() -> void:

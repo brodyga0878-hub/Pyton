@@ -12,7 +12,10 @@ const MAX_ARCHIVE := 32
 const MAX_TEXT := 480
 const MAX_KEY := 96
 const SURVEY_KIND := "survey_observed"
+const FREIGHT_KIND := "freight_delivery"
 const MAX_SURVEY_REPORTS := 16
+const MAX_FREIGHT_REPORTS := 16
+const TOPIC_LIMITS := {SURVEY_KIND: MAX_SURVEY_REPORTS, FREIGHT_KIND: MAX_FREIGHT_REPORTS}
 const FIELDS := ["id", "kind", "system", "at", "published_at", "text", "related", "action"]
 const HEADLINES := {
 	"expedition_accepted": "Открыта программа разведки",
@@ -31,6 +34,7 @@ const HEADLINES := {
 	"story_registry_finale": "Открыт проверенный коридор",
 	"story_mirror_finale": "Резервный маршрут внесён в реестр",
 	SURVEY_KIND: "В атлас внесено новое наблюдение",
+	FREIGHT_KIND: "Груз принят по накладной",
 }
 
 var _reports := {}
@@ -49,11 +53,11 @@ func record(id: String, kind: String, system: int, at: float, report: String, re
 	var published := _release_time(at, source)
 	_reports[id] = {"id": id, "kind": kind, "system": system, "at": at,
 		"published_at": published, "text": report, "related": related, "action": action}
-	if kind == SURVEY_KIND:
-		var surveys := _reports.values().filter(func(entry: Dictionary) -> bool: return entry.kind == SURVEY_KIND)
-		if surveys.size() > MAX_SURVEY_REPORTS:
-			surveys.sort_custom(_newest_first)
-			_reports.erase(surveys[-1].id)
+	if TOPIC_LIMITS.has(kind):
+		var reports := _reports.values().filter(func(entry: Dictionary) -> bool: return entry.kind == kind)
+		if reports.size() > int(TOPIC_LIMITS[kind]):
+			reports.sort_custom(_newest_first)
+			_reports.erase(reports[-1].id)
 	if _reports.size() > MAX_REPORTS:
 		_reports.erase(_oldest_report())
 	return _reports.has(id)
@@ -136,22 +140,25 @@ func snapshot() -> Dictionary:
 	return {"reports": _reports.values().duplicate(true)}
 
 
-func restore(raw: Variant, epoch: float, allow_survey_news := true) -> bool:
+func restore(raw: Variant, epoch: float, allow_survey_news := true, allow_freight_news := true) -> bool:
 	if not _valid_epoch(epoch) or not raw is Dictionary or raw.size() != 1:
 		return false
 	var reports: Variant = raw.get("reports")
 	if not reports is Array or reports.size() > MAX_REPORTS:
 		return false
 	var loaded := {}
-	var survey_count := 0
+	var topic_counts := {}
 	for report: Variant in reports:
 		if not report is Dictionary or report.size() != FIELDS.size() or not report.has_all(FIELDS):
 			return false
 		if not _valid_fields(report.id, report.kind, report.system, report.at, report.text, report.related, report.action):
 			return false
-		if report.kind == SURVEY_KIND:
-			survey_count += 1
-			if not allow_survey_news or survey_count > MAX_SURVEY_REPORTS:
+		var kind: String = report.kind
+		if (kind == SURVEY_KIND and not allow_survey_news) or (kind == FREIGHT_KIND and not allow_freight_news):
+			return false
+		if TOPIC_LIMITS.has(kind):
+			topic_counts[kind] = int(topic_counts.get(kind, 0)) + 1
+			if int(topic_counts[kind]) > int(TOPIC_LIMITS[kind]):
 				return false
 		if loaded.has(report.id) or float(report.at) > epoch or not _number(report.published_at):
 			return false

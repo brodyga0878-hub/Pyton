@@ -121,7 +121,7 @@ func _test_binary_voyage() -> void:
 	var destination := -1
 	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
 		var reachable := flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel()
-		if reachable and Catalog.is_extended_system(candidate) and Catalog.stars_for(candidate).size() == 2 and Catalog.ports_for(candidate).is_empty():
+		if reachable and Catalog.is_extended_system(candidate) and StreamedGalaxy.companion_index(candidate - Catalog.SYSTEM_COUNT) >= 0 and Catalog.stars_for(candidate).size() == 2 and Catalog.ports_for(candidate).is_empty():
 			destination = candidate
 			break
 	if not _expect(destination >= 0 and not flight.system_known(destination) and not flight.plan_jump(destination),

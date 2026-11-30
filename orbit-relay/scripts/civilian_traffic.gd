@@ -22,6 +22,10 @@ const REACQUIRE_DELAY := 0.9
 const BEAM_DURATION := 0.18
 const RAIDER_HULL := 100.0
 const SHOT_DAMAGE := 24.0
+const SUPPORT_DELAY := 1.0
+const SUPPORT_CADENCE := 4.0
+const SUPPORT_DAMAGE := 12.0
+const SUPPORT_REACQUIRE := 2.4
 
 const TRANSPORT := [
 	[0.0, Vector3(86, 96, -55)],
@@ -64,6 +68,8 @@ var _enemy_beam := {}
 var _player_beam := {}
 var _beam_system := -1
 var _epoch := 0.0
+var _escort_support := {}
+var _support_beam := {}
 
 
 func contacts(sim: RefCounted) -> Array[Dictionary]:
@@ -94,6 +100,10 @@ func contacts(sim: RefCounted) -> Array[Dictionary]:
 			var victim: Vector3 = sim.position if threat else result[0].position
 			raider.forward = at.direction_to(victim)
 		result.append(raider)
+		if _support_local(system, _cycle(system, epoch)) and _airborne(sim):
+			result[1].phase = "cover"
+			result[1].forward = Vector3(result[1].position).direction_to(raider.position)
+			result[1]["target"] = raider.id
 	return result
 
 
@@ -202,10 +212,14 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 		return {}
 	var cycle := _cycle(system, epoch)
 	if _engaged_system != system or _engaged_cycle != cycle:
+		_escort_support.clear()
 		_engaged_system = system
 		_engaged_cycle = cycle
 		_next_attack = epoch + FIRST_ATTACK_DELAY
 		return {"event": "ambient_engaged", "message": "Рейдер взял ваш корабль на прицел."}
+	var support := _step_support(sim, target, epoch, cycle)
+	if not support.is_empty():
+		return support
 	if target.missile_defence:
 		_next_attack = maxf(_next_attack, epoch + REACQUIRE_DELAY)
 		return {}
@@ -214,15 +228,44 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 	_next_attack = epoch + ATTACK_DELAY
 	_enemy_beam = {"from": target.position, "to": sim.position,
 		"hostile": true, "expires": epoch + BEAM_DURATION}
+	# Home's familiar encounter stays unchanged. Other escorts respond only
+	# after this raider has actually fired at the player, never on proximity alone.
+	if system != Catalog.HOME_SYSTEM and _escort_support.is_empty():
+		_escort_support = {"system": system, "cycle": cycle, "ready_at": epoch + SUPPORT_DELAY}
 	return {"event": "ambient_enemy_hit", "message": "Рейдер обстрелял ваш корабль.",
 		"damage": 6.0, "source": target.position}
+
+
+func _step_support(sim: RefCounted, target: Dictionary, epoch: float, cycle: int) -> Dictionary:
+	if not _support_local(sim.system_id, cycle) or epoch < float(_escort_support.ready_at):
+		return {}
+	var escort := _by_role(contacts(sim), "patrol")
+	if escort.is_empty() or escort.hull <= 0.0 or not target.hostile \
+			or Vector3(escort.position).distance_to(target.position) > BEAM_RANGE \
+			or not sim.combat_line_clear(escort.position, target.position):
+		return {}
+	var source: Vector3 = escort.position
+	var destination: Vector3 = target.position
+	var hit := _take_hit(sim, SUPPORT_DAMAGE)
+	var defeated: bool = hit.get("event", "") == "ambient_victory"
+	if not defeated:
+		_escort_support["ready_at"] = epoch + SUPPORT_CADENCE
+		_next_attack = maxf(_next_attack, epoch + SUPPORT_REACQUIRE)
+	_support_beam = {"from": source, "to": destination, "hostile": false, "expires": epoch + BEAM_DURATION}
+	return {"event": "ambient_support_victory" if defeated else "ambient_support_hit",
+		"message": "Эскорт отбил атаку. Транспорт продолжает рейс." if defeated else "Эскорт прикрыл ваш корабль и подавил огонь рейдера.",
+		"target": target.id, "source": source, "support_damage": SUPPORT_DAMAGE}
+
+
+func _support_local(system: int, cycle: int) -> bool:
+	return not _escort_support.is_empty() and int(_escort_support.system) == system and int(_escort_support.cycle) == cycle
 
 
 func beams(sim: RefCounted = null) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var epoch := _epoch if sim == null else float(sim.orbit_time)
 	if sim == null or sim.system_id == _beam_system:
-		for effect: Dictionary in [_enemy_beam, _player_beam]:
+		for effect: Dictionary in [_enemy_beam, _player_beam, _support_beam]:
 			if float(effect.get("expires", 0.0)) > epoch:
 				result.append({"from": effect.from, "to": effect.to, "hostile": effect.hostile})
 	if sim == null:
@@ -244,12 +287,16 @@ func snapshot() -> Dictionary:
 	var damage := {}
 	for system: int in _raider_damage:
 		damage[str(system)] = _raider_damage[system].duplicate()
-	return {"raider_damage": damage, "engaged_system": _engaged_system,
+	var saved := {"raider_damage": damage, "engaged_system": _engaged_system,
 		"engaged_cycle": _engaged_cycle, "next_attack": _next_attack}
+	if not _escort_support.is_empty():
+		saved["escort_support"] = _escort_support.duplicate()
+	return saved
 
 
-func restore(raw: Variant, epoch: float) -> bool:
-	if not raw is Dictionary or raw.size() != 4 or not raw.get("raider_damage") is Dictionary:
+func restore(raw: Variant, epoch: float, allow_support := true) -> bool:
+	var has_support: bool = raw is Dictionary and raw.has("escort_support")
+	if not raw is Dictionary or raw.size() != 4 + int(has_support) or not raw.get("raider_damage") is Dictionary:
 		return false
 	var engaged := _integer(raw.get("engaged_system"), -2)
 	var cycle := _integer(raw.get("engaged_cycle"), -2)
@@ -261,6 +308,15 @@ func restore(raw: Variant, epoch: float) -> bool:
 			return false
 	elif cycle < 0 or cycle > _cycle(engaged, epoch) or next <= 0.0 or next > epoch + FIRST_ATTACK_DELAY + 0.000001:
 		return false
+	var support := {}
+	if has_support:
+		var encoded: Variant = raw.escort_support
+		if not allow_support or not encoded is Dictionary or encoded.size() != 3 \
+				or _integer(encoded.get("system"), -1) != engaged or engaged <= Catalog.HOME_SYSTEM \
+				or _integer(encoded.get("cycle"), -1) != cycle or not _number(encoded.get("ready_at")) \
+				or encoded.ready_at <= 0.0 or encoded.ready_at > epoch + SUPPORT_CADENCE + 0.000001:
+			return false
+		support = {"system": engaged, "cycle": cycle, "ready_at": float(encoded.ready_at)}
 	var damage := {}
 	for key: Variant in raw.raider_damage:
 		if not key is String or not key.is_valid_int():
@@ -293,10 +349,12 @@ func restore(raw: Variant, epoch: float) -> bool:
 	_engaged_system = engaged
 	_engaged_cycle = cycle
 	_next_attack = float(next)
+	_escort_support = support
 	_beam_system = -1
 	_epoch = epoch
 	_enemy_beam.clear()
 	_player_beam.clear()
+	_support_beam.clear()
 	return true
 
 
@@ -398,12 +456,14 @@ func _clear_engagement() -> void:
 	_engaged_system = -1
 	_engaged_cycle = -1
 	_next_attack = 0.0
+	_escort_support.clear()
 
 
 func _sync_beams(system: int, epoch: float) -> void:
 	if system != _beam_system:
 		_enemy_beam.clear()
 		_player_beam.clear()
+		_support_beam.clear()
 		_beam_system = system
 	_epoch = epoch
 

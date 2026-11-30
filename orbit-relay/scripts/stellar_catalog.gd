@@ -11,6 +11,73 @@ const SOURCE_LICENSE := "CC-BY-SA-4.0"
 const LOCAL_RADIUS := 220.0
 const LOCAL_GRAVITY_PARAMETER := 8000.0
 const SECTOR_SIZE := 8.0
+const SEARCH_ALIASES := {
+	70666: ["Проксима", "Проксима Центавра", "Proxima"],
+	71456: ["Альфа Центавра", "Альфа Центавра A", "Alpha Centauri A", "α Cen A"],
+	71453: ["Альфа Центавра B", "Alpha Centauri B", "Толиман", "α Cen B"],
+	87665: ["Звезда Барнарда", "Барнард", "Barnard"],
+	32263: ["Сириус", "Сириус A", "Sirius A"],
+	118720: ["Вольф 359", "Wolf359"],
+	53879: ["Лаланд 21185", "Lalande21185"],
+	16496: ["Эпсилон Эридана", "Epsilon Eridani"],
+	8087: ["Тау Кита", "Tau Ceti"],
+}
+static var _search_entries: Array[Dictionary] = []
+
+
+static func aliases_at(index: int) -> PackedStringArray:
+	var aliases := PackedStringArray()
+	if index < 0 or index >= COUNT:
+		return aliases
+	var row: Array = Data.ROWS[index]
+	for field: int in [Data.NAME, Data.LABEL, Data.PROPER, Data.BAYER_FLAMSTEED, Data.GLIESE]:
+		var label := str(row[field]).strip_edges()
+		if not label.is_empty() and label not in aliases:
+			aliases.append(label)
+	aliases.append("HYG %d" % int(row[Data.HYG_ID]))
+	aliases.append("HYG-4.1:%d" % int(row[Data.HYG_ID]))
+	for pair: Array in [["HIP", Data.HIP], ["HD", Data.HD], ["HR", Data.HR]]:
+		if int(row[pair[1]]) > 0:
+			aliases.append("%s %d" % [pair[0], int(row[pair[1]])])
+	for label: String in SEARCH_ALIASES.get(int(row[Data.HYG_ID]), []):
+		if label not in aliases: aliases.append(label)
+	return aliases
+
+
+static func normalize_search(value: String) -> String:
+	var result := ""
+	for character: String in value.to_lower().replace("ё", "е").strip_edges():
+		if character not in [" ", "\t", "-", "_", ".", "'", "’", ":"]:
+			result += character
+	return result
+
+
+static func search(query: String, limit := 32) -> Array[int]:
+	var result: Array[int] = []
+	if query.length() > 96 or limit <= 0:
+		return result
+	var key := normalize_search(query)
+	if key.is_empty(): return result
+	if _search_entries.is_empty():
+		for index in range(COUNT):
+			var keys := PackedStringArray()
+			for alias: String in aliases_at(index): keys.append(normalize_search(alias))
+			_search_entries.append({"index": index, "keys": keys})
+	var matches: Array[Dictionary] = []
+	for entry: Dictionary in _search_entries:
+		var rank := 3
+		for alias: String in entry.keys:
+			if alias == key: rank = 0
+			elif alias.begins_with(key): rank = mini(rank, 1)
+			elif key in alias: rank = mini(rank, 2)
+		if rank < 3: matches.append({"index": int(entry.index), "rank": rank})
+	matches.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.rank != b.rank: return a.rank < b.rank
+		var left := float(Data.ROWS[a.index][Data.DISTANCE_PC])
+		var right := float(Data.ROWS[b.index][Data.DISTANCE_PC])
+		return a.index < b.index if left == right else left < right)
+	for match_record: Dictionary in matches.slice(0, mini(limit, 100)): result.append(match_record.index)
+	return result
 
 
 static func position_at(index: int) -> Vector3:

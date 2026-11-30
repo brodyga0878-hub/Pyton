@@ -988,15 +988,17 @@ func _trace_voyage_start() -> void:
 func _open_voyage_file() -> void:
 	var native_available := DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
 	if OS.has_feature("android") and not native_available:
-		_voyages.notify("На этом устройстве системный выбор ZIP недоступен.")
+		_voyages.notify("На этом устройстве системный выбор файла недоступен.")
 		return
 	if _voyage_picker == null:
 		_voyage_picker = FileDialog.new()
-		_voyage_picker.title = "Выбрать отчёт о рейсе"
+		_voyage_picker.title = "Выбрать отчёт или сохранение"
 		_voyage_picker.access = FileDialog.ACCESS_FILESYSTEM
 		_voyage_picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		_voyage_picker.use_native_dialog = native_available
 		_voyage_picker.add_filter("*.zip", "Отчёт ZIP", "application/zip")
+		_voyage_picker.add_filter("*.json", "Сохранение Elite", "application/json")
+		_voyage_picker.add_filter("*", "Все файлы для диагностики", "*/*")
 		_voyage_picker.size = Vector2i(850, 480)
 		_voyage_picker.file_selected.connect(_import_voyage_file)
 		add_child(_voyage_picker)
@@ -1010,13 +1012,18 @@ func _import_voyage_file(path: String) -> void:
 	if not _voyages.is_open():
 		return
 	var candidate := Flight.new()
-	var result := VoyageImport.load_report(path, candidate.restore)
-	if result == ERR_UNAVAILABLE:
+	var result := VoyageImport.load_file(path, candidate.restore)
+	if result.format == "commander":
+		_voyages.notify("Найден блок DOS Commander 0x%02X. Контрольная сумма совпала. Доступна диагностика блока, перенос рейса пока не поддерживается." % int(result.commander.version))
+	elif result.error == ERR_UNAVAILABLE:
 		_voyages.notify("В этом отчёте есть только журнал. Выберите ZIP с состоянием рейса.")
-	elif result != OK:
+	elif result.error != OK:
+		if result.format == "json":
+			_voyages.notify("Не удалось загрузить сохранение Elite из JSON. Проверьте выбранный файл.")
+			return
 		_voyages.notify("Не удалось прочитать рейс из ZIP. Проверьте выбранный файл.")
 	else:
-		_replace_voyage(candidate, "Рейс восстановлен из отчёта ZIP.")
+		_replace_voyage(candidate, "Рейс восстановлен из JSON." if result.format == "json" else "Рейс восстановлен из отчёта ZIP.")
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1829,9 +1836,9 @@ func _select_rig_slot(slot: int) -> void:
 func _comms_action(action: String) -> void:
 	if not _comms.is_open():
 		return
-	flight.comms_action(action, _comms.contact_id())
+	var accepted := flight.comms_action(action, _comms.contact_id())
 	_deliver_notice()
-	_comms.refresh()
+	_comms.command_finished(accepted)
 	_update_display(0.0)
 
 

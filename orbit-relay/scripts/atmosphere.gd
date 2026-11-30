@@ -157,6 +157,61 @@ static func entry_band(site: int, relative_speed: float, shield_factor := 1.0) -
 		"heat_limit": HEAT_SAFE_TARGET, "reference": "nominal_radius", "policy": "equilibrium_heat_only"}
 
 
+static func entry_guidance(site: int, relative_speed: float, nominal_altitude: float, vertical_speed: float,
+		current_heat: float, shield_factor := 1.0) -> Dictionary:
+	var result := {"available": false, "action": "unavailable", "hint": "", "in_corridor": false,
+		"reference": "nominal_radius", "shield_recommended": false, "projected_heat": current_heat}
+	if profile(site).is_empty():
+		result.action = "vacuum"
+		return result
+	for value: float in [relative_speed, nominal_altitude, vertical_speed, current_heat, shield_factor]:
+		if not is_finite(value):
+			return result
+	if relative_speed < 0.0 or current_heat < 0.0 or current_heat > 100.0 or shield_factor <= 0.0:
+		return result
+	var band := entry_band(site, relative_speed, shield_factor)
+	if not band.available:
+		return result
+	var layer := profile(site)
+	var height := float(layer.height)
+	var future_altitude := maxf(0.0, nominal_altitude + minf(vertical_speed, 0.0) * 5.0)
+	var depth := _depth(future_altitude, height)
+	# Five-second constant worst-depth estimate, including retained hull heat.
+	# This advisory deliberately shares Flight's heating/cooling response rates.
+	var target := heat_target(relative_speed, float(layer.density) * depth * depth, site) * shield_factor
+	var response := 0.90 if target > current_heat else 0.30
+	var projected := lerpf(current_heat, target, 1.0 - exp(-response * 5.0))
+	var shielded_band := entry_band(site, relative_speed, 0.52)
+	var needs_shield := shield_factor >= 1.0 and nominal_altitude < float(band.minimum_altitude) \
+		and nominal_altitude >= float(shielded_band.minimum_altitude)
+	var boundary_eta := (nominal_altitude - float(band.minimum_altitude)) / -vertical_speed if vertical_speed < -0.001 else INF
+	var descending_out := boundary_eta >= 0.0 and boundary_eta < 5.0
+	var thermal_safe := nominal_altitude >= float(band.minimum_altitude) and current_heat < HEAT_SAFE_TARGET \
+		and projected <= HEAT_SAFE_TARGET and not descending_out
+	result.merge({"available": true, "band": band, "thermal_class": thermal_profile(site).id,
+		"safe_speed": safe_entry_speed(site, shield_factor), "projected_heat": projected,
+		"projection_seconds": 5.0, "shielded": shield_factor < 1.0, "shield_recommended": needs_shield,
+		"in_corridor": thermal_safe and nominal_altitude <= height, "boundary_seconds": boundary_eta,
+		"shielded_minimum_altitude": shielded_band.minimum_altitude,
+		"policy": "thermal_advisory_not_terrain_clearance"}, true)
+	if current_heat >= HEAT_SAFE_TARGET:
+		result.action = "cool"
+		result.hint = "Корпус горячий: выйдите выше плотного слоя и дождитесь охлаждения."
+	elif nominal_altitude < 0.0 or descending_out:
+		result.action = "climb"
+		result.hint = "Прекратите снижение: скоро выйдете из теплового коридора."
+	elif not thermal_safe:
+		result.action = "slow"
+		result.hint = "Снизьте скорость до %d м/с или поднимитесь выше %.1f м от условного радиуса." % [roundi(result.safe_speed), band.minimum_altitude]
+	else:
+		result.action = "hold"
+		result.hint = "Тепловой коридор соблюдён. Контролируйте рельеф и вертикальную скорость." if nominal_altitude <= height \
+			else "Перед входом проверьте скорость и температуру корпуса."
+	if needs_shield:
+		result.hint += " Установка теплозащиты в порту расширит коридор."
+	return result
+
+
 static func _depth(altitude: float, height: float) -> float:
 	return clampf((height - altitude) / height, 0.0, 1.0)
 

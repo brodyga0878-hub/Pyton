@@ -4,64 +4,68 @@ extends RefCounted
 const Law := preload("res://scripts/law_network.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Freight := preload("res://scripts/npc_freight.gd")
+const Text := preload("res://scripts/flight_text.gd")
 const EMERGENCY_FUEL := 6.0
 const TRANSFER_RANGE := 260.0
 
 
 static func status(sim: RefCounted, network: RefCounted, id: String, receipt: String) -> Dictionary:
-	var selected := _contact(sim, id)
+	var contacts := _contacts(sim)
+	var selected := _contact(contacts, id)
+	var channels: Array[String] = [""]
+	for contact: Dictionary in contacts:
+		channels.append(str(contact.id))
+	var available: bool = sim.jump_seconds_left <= 0.0 and (id.is_empty() or not selected.is_empty())
+	var signal_data := _signal_data(sim, selected)
 	var law: Dictionary = sim.law_status()
 	var station: bool = sim.station_services_available()
 	var patrol: Dictionary = network.contact(sim)
 	var in_radio_range: bool = not patrol.is_empty() and sim.position.distance_to(patrol.position) <= Law.RADIO_RANGE
-	var authorized: bool = (station or in_radio_range) and int(law.authority) >= 0 and sim.jump_seconds_left <= 0.0
+	var authorized: bool = (station or in_radio_range) and int(law.authority) >= 0 and available
 	var customs: Dictionary = sim.customs.status(int(law.authority))
 	var debt := int(law.debt) + int(customs.debt)
-	if authorized and (int(law.wanted) > 0 or debt > 0 or law.detained) \
-			and (selected.is_empty() or id == Law.PATROL_ID or law.detained):
-		return _law_status(sim, law, station, debt, receipt)
+	if (authorized and (int(law.wanted) > 0 or debt > 0 or law.detained)
+			and (selected.is_empty() or id == Law.PATROL_ID or law.detained)):
+		var authority := _law_status(sim, law, station, debt, receipt)
+		authority.merge({"available": true, "channels": channels, "signal": signal_data})
+		return authority
 	var commands: Array[Dictionary] = []
-	var title := str(selected.get("name", "Диспетчерская связь"))
-	var detail := "Выберите корабль в списке целей или вызовите помощь."
-	if not selected.is_empty():
-		detail = "Канал открыт · дистанция %.0f м." % sim.position.distance_to(selected.position)
-	elif not id.is_empty():
-		detail = "Выбранный контакт вне зоны связи."
-	var radio: bool = not selected.is_empty() and sim.jump_seconds_left <= 0.0
-	var port := _route_port(sim, selected)
-	commands.append(_command("report", "Запросить данные", radio, "Выберите корабль в пределах 1,8 км."))
-	commands.append(_command("route", "Маршрут к порту", radio and not selected.get("hostile", false) and port >= 0,
-		"Нужны дружественный корабль в зоне связи и действующий порт."))
-	var aid: bool = network.distress_available(sim.orbit_time) and _airborne(sim) and sim.ship.fuel < EMERGENCY_FUEL \
-		and not _responder(sim).is_empty()
-	commands.append(_command("distress", "Вызвать помощь", aid,
-		"Нужны топливо ниже 6 ед., дружественный корабль в пределах 260 м и пауза 360 с между запросами."))
-	return {"title": title, "summary": detail, "receipt": receipt, "actions": commands}
+	var title := str(selected.get("name", Text.text("LINK_DISPATCH")))
+	var detail := Text.text("LINK_DISPATCH_DETAIL") if id.is_empty() and available else Text.text("LINK_TARGET_LOST")
+	if not signal_data.is_empty():
+		detail = Text.text("LINK_SHIP_SIGNAL") % [signal_data.role, signal_data.range, signal_data.closing, signal_data.hull]
+	var radio: bool = not selected.is_empty()
+	var port := _route_port(sim, selected) if radio and not selected.get("hostile", false) else -1
+	commands.append(_command("report", "LINK_REPORT", radio, "LINK_REPORT_RANGE"))
+	commands.append(_command("route", "LINK_ROUTE", port >= 0, "LINK_ROUTE_REQUIRED"))
+	var aid: bool = (available and network.distress_available(sim.orbit_time) and _airborne(sim) and sim.ship.fuel < EMERGENCY_FUEL
+		and not _responder(sim, contacts).is_empty())
+	commands.append(_command("distress", "LINK_DISTRESS", aid, "LINK_DISTRESS_REQUIRED"))
+	return {"title": title, "summary": detail, "receipt": receipt, "actions": commands,
+		"available": available, "channels": channels, "signal": signal_data}
 
 
 static func _law_status(sim: RefCounted, law: Dictionary, station: bool, debt: int, receipt: String) -> Dictionary:
 	var commands: Array[Dictionary] = []
-	var detail := "Розыск %d · взыскания %d кр." % [int(law.wanted), debt]
+	var detail := Text.text("LINK_WANTED") % [int(law.wanted), debt]
 	if not str(law.last_name).is_empty():
-		detail += "\nПоследняя запись: %s." % str(law.last_name)
+		detail += "\n" + (Text.text("LINK_LAST_CASE") % str(law.last_name))
 	if law.phase == "challenge":
-		detail += " Срок ответа %d с." % ceili(float(law.remaining))
+		detail += " " + (Text.text("LINK_ANSWER_TIME") % ceili(float(law.remaining)))
 	if law.detained:
-		detail += " Освобождение через %d с или после урегулирования." % ceili(maxf(0.0, float(law.release_at) - sim.orbit_time))
+		detail += " " + (Text.text("LINK_RELEASE_TIME") % ceili(maxf(0.0, float(law.release_at) - sim.orbit_time)))
 	var negotiation: bool = law.phase == "negotiation" or station
 	if not station:
-		commands.append(_command("answer", "Ответить дозору", bool(law.can_answer), "Данные уже переданы."))
-	commands.append(_command("pay", "Оплатить взыскания", negotiation and debt > 0 and sim.credits > 0,
-		"Для оплаты нужны средства и открытые переговоры."))
+		commands.append(_command("answer", "LINK_ANSWER", bool(law.can_answer), "LINK_ALREADY_ANSWERED"))
+	commands.append(_command("pay", "LINK_PAY", negotiation and debt > 0 and sim.credits > 0, "LINK_PAY_REQUIRED"))
 	if int(law.wanted) > 0:
-		commands.append(_command("contest", "Оспорить", negotiation and not law.appealed,
-			"Возражение доступно один раз после ответа или в порту."))
-		commands.append(_command("bribe", "Предложить 120 кр.", negotiation and not law.bribed and sim.credits >= 120,
-			"Недостаточно средств или предложение уже сделано."))
-	commands.append(_command("release", "Закрыть дело" if not law.detained else "Освободиться",
+		commands.append(_command("contest", "LINK_CONTEST", negotiation and not law.appealed, "LINK_CONTEST_REQUIRED"))
+		commands.append(_command("bribe", "LINK_BRIBE", negotiation and not law.bribed and sim.credits >= 120,
+			"LINK_BRIBE_REQUIRED"))
+	commands.append(_command("release", "LINK_RELEASE" if law.detained else "LINK_SETTLE",
 		negotiation and ((bool(law.detained) and sim.orbit_time >= float(law.release_at)) or (int(law.wanted) > 0 and debt == 0)),
-		"Погасите взыскания или дождитесь окончания задержания."))
-	return {"title": "Служба порядка · %s" % str(law.name), "summary": detail, "receipt": receipt, "actions": commands}
+		"LINK_RELEASE_REQUIRED"))
+	return {"title": Text.text("LINK_LAW") % str(law.name), "summary": detail, "receipt": receipt, "actions": commands}
 
 
 static func execute(sim: RefCounted, network: RefCounted, action: String, id: String) -> Dictionary:
@@ -88,33 +92,57 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 		"bribe": return network.bribe(owner, sim.credits, sim.orbit_time)
 		"release": return network.release(owner, int(customs.debt), sim.orbit_time)
 		"report":
-			var contact := _contact(sim, id)
+			var contact := _contact(_contacts(sim), id)
 			var motion: Vector3 = contact.velocity
-			var reply := "Принимаю только опознавательные запросы." if contact.get("hostile", false) else "Могу передать координаты порта."
+			var reply := Text.text("LINK_HOSTILE_REPLY" if contact.get("hostile", false) else "LINK_PORT_REPLY")
 			var shipment: Dictionary = contact.get("freight", {})
 			if shipment.get("planetary", false) or shipment.get("id", "") == Freight.LUNAR_ROUTE_ID:
-				var cargo := "%s · %d ед." % [Economy.good_name(shipment.good), shipment.amount] if shipment.amount > 0 else "Трюм пуст."
-				reply = "Пункт назначения «%s». %s" % [sim.target_name(int(shipment.destination)), cargo]
-			return _response("comms_report", "«%s». Скорость %.0f м/с, корпус %.0f%%. %s" % [
+				var cargo := Text.text("LINK_CARGO_AMOUNT") % [Economy.good_name(shipment.good), shipment.amount] \
+					if shipment.amount > 0 else Text.text("LINK_CARGO_EMPTY")
+				reply = Text.text("LINK_SHIPMENT") % [sim.target_name(int(shipment.destination)), cargo]
+			return _response("comms_report", Text.text("LINK_SHIP_REPLY") % [
 				contact.name, motion.length(), float(contact.get("hull", 100.0)), reply])
 		"route":
-			var port := _route_port(sim, _contact(sim, id))
-			return _response("comms_route", "В навигацию передан курс на «%s»." % sim.target_name(port)) if sim.select_target(port) else {}
+			var port := _route_port(sim, _contact(_contacts(sim), id))
+			return _response("comms_route", Text.text("LINK_ROUTE_REPLY") % sim.target_name(port)) if sim.select_target(port) else {}
 		"distress":
-			var helper := _responder(sim)
+			var helper := _responder(sim, _contacts(sim))
 			if not helper.is_empty() and network.note_distress(sim.orbit_time):
 				var amount: float = sim.ship.add_fuel(EMERGENCY_FUEL - sim.ship.fuel)
-				return _response("comms_distress", "«%s» передал %.1f ед. аварийного топлива прямо в бак." % [helper.name, amount])
+				return _response("comms_distress", Text.text("LINK_DISTRESS_REPLY") % [helper.name, amount])
 	return {}
 
 
-static func _contact(sim: RefCounted, id: String) -> Dictionary:
-	if id.is_empty() or sim.jump_seconds_left > 0.0:
+static func _contacts(sim: RefCounted) -> Array[Dictionary]:
+	var contacts: Array[Dictionary] = []
+	if sim.jump_seconds_left <= 0.0:
+		for candidate: Dictionary in sim.traffic_contacts():
+			if sim.position.distance_squared_to(candidate.position) <= Law.RADIO_RANGE * Law.RADIO_RANGE:
+				contacts.append(candidate)
+	return contacts
+
+
+static func _contact(contacts: Array[Dictionary], id: String) -> Dictionary:
+	if not id.is_empty():
+		for candidate: Dictionary in contacts:
+			if candidate.id == id:
+				return candidate
+	return {}
+
+
+static func _signal_data(sim: RefCounted, contact: Dictionary) -> Dictionary:
+	if contact.is_empty():
 		return {}
-	for candidate: Dictionary in sim.traffic_contacts():
-		if candidate.id == id and sim.position.distance_to(candidate.position) <= Law.RADIO_RANGE:
-			return candidate
-	return {}
+	var offset: Vector3 = contact.position - sim.position
+	var local: Vector3 = sim.attitude().transposed() * offset
+	var relative: Vector3 = contact.velocity - sim.velocity
+	var role := String(contact.get("role", "ship")).to_upper()
+	var role_key := "SCANNER_" + role
+	return {
+		"range": offset.length(), "closing": -relative.dot(offset.normalized()),
+		"hull": float(contact.get("hull", 100.0)), "direction": local.normalized(),
+		"role": Text.text(role_key if Text.MESSAGES.has(role_key) else "SCANNER_SHIP"),
+	}
 
 
 static func _route_port(sim: RefCounted, contact: Dictionary) -> int:
@@ -139,12 +167,12 @@ static func _airborne(sim: RefCounted) -> bool:
 	return sim.docked < 0 and not sim.landed and sim.jump_seconds_left <= 0.0 and sim.ship.hull > 1.0
 
 
-static func _responder(sim: RefCounted) -> Dictionary:
+static func _responder(sim: RefCounted, contacts: Array[Dictionary]) -> Dictionary:
 	if not _airborne(sim):
 		return {}
 	var result := {}
 	var range_limit := TRANSFER_RANGE
-	for contact: Dictionary in sim.traffic_contacts():
+	for contact: Dictionary in contacts:
 		if contact.id == Law.PATROL_ID or contact.get("hostile", false) or contact.role not in ["patrol", "trader"]:
 			continue
 		var distance: float = sim.position.distance_to(contact.position)
@@ -155,7 +183,7 @@ static func _responder(sim: RefCounted) -> Dictionary:
 
 
 static func _command(id: String, label: String, enabled: bool, reason: String) -> Dictionary:
-	return {"id": id, "label": label, "enabled": enabled, "reason": "" if enabled else reason}
+	return {"id": id, "label": Text.text(label), "enabled": enabled, "reason": "" if enabled else Text.text(reason)}
 
 
 static func _response(event: String, message: String) -> Dictionary:

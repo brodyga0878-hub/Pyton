@@ -18,6 +18,7 @@ func _run() -> void:
 	_test_settled_rates()
 	_test_deadline_stop()
 	_test_takeoff_and_cold_load()
+	_test_inertial_128()
 	await _test_time_button()
 	for failure: String in _failures:
 		printerr(failure)
@@ -86,6 +87,26 @@ func _test_takeoff_and_cold_load() -> void:
 	air.update(STEP, Vector2.ZERO, 0.0, false, false)
 	_expect(air.time_scale == 1 and air.time_status().max_rate <= 16,
 		"Entering the approach safety envelope stops high-rate coasting before collision")
+
+
+func _test_inertial_128() -> void:
+	var flight := Flight.new()
+	if not _expect(flight.passenger_accept(1), "Prepare a fare deadline before entering fast inertial coast"):
+		return
+	var stop: float = float(flight.passenger_status().deadline) - Flight.FAST_WAIT_DEADLINE_MARGIN
+	flight._advance_background_clock(stop - 1.25)
+	flight._launch()
+	flight.position = Vector3(310, 4000, 8500)
+	flight.velocity = Vector3(0, 0, -7.0)
+	flight.set_flight_assist(false)
+	_expect(flight.time_status().max_rate == 128 and flight.cycle_time_scale() and flight.cycle_time_scale()
+		and flight.cycle_time_scale() and flight.cycle_time_scale() and flight.time_scale == 128,
+		"Only an unassisted and unobstructed coast enables the added step")
+	var at := flight.position
+	_tick(flight, 0.1)
+	_expect(flight.orbit_time == stop and flight.time_scale == 1 and not flight.passenger_status().overdue
+		and flight.position.distance_to(at) > 7.0 and flight.ship.hull == 100.0,
+		"High-rate inertial travel advances real motion and stops precisely before the mission deadline")
 
 
 func _test_time_button() -> void:

@@ -10,6 +10,7 @@ const NAV := "navigation"
 const FRONTIER := "frontier"
 const DISPATCH := "dispatch"
 const SCIENCE := "science"
+const CARGO := "cargo"
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -22,6 +23,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_publication()
 	_test_science_edition()
+	_test_cargo_edition()
 	_test_calendar_wait()
 	await _test_touch()
 	for failure: String in _failures:
@@ -36,7 +38,7 @@ func _test_publication() -> void:
 	flight.credits = 180
 	var offers := flight.news_publications()
 	var budget := flight.credits
-	_expect(offers.size() == 4 and offers[0].days == 1 and offers[1].days == 2 and offers[2].days == 7
+	_expect(offers.size() == 5 and offers[0].days == 1 and offers[1].days == 2 and offers[2].days == 7
 		and offers[0].next < offers[3].next and offers[3].next < offers[1].next and offers[1].next < offers[2].next,
 		"Each editor has a distinct recurring date and price")
 	_expect(flight.news_publication_archive(NAV).is_empty() and flight.news_publication_issue(NAV, 0.0).is_empty(),
@@ -83,7 +85,7 @@ func _test_publication() -> void:
 func _test_science_edition() -> void:
 	var flight := Flight.new()
 	flight.credits = 90
-	var publication: Dictionary = flight.news_publications().back()
+	var publication: Dictionary = flight.news_publications()[3]
 	var release := float(publication.next)
 	flight._advance_background_clock(release - 80.0)
 	if not _expect(flight.subscribe_news(SCIENCE) and flight.credits == 62 and flight.survey_action(flight.docked),
@@ -105,6 +107,44 @@ func _test_science_edition() -> void:
 		"The paid science feed and its issue survive a cold save")
 	saved.schema = 70
 	_expect(not cold.restore(saved), "A legacy schema cannot introduce the new science entitlement and article")
+
+
+func _test_cargo_edition() -> void:
+	var flight := Flight.new()
+	flight.credits = 100
+	var publication: Dictionary = flight.news_publications().back()
+	var release := float(publication.next)
+	if not _expect(publication.id == CARGO and publication.days == 3 and publication.price == 36
+		and flight.news_publication_archive(CARGO).is_empty() and flight.subscribe_news(CARGO)
+		and flight.credits == 64 and not flight.subscribe_news(CARGO) and flight.news_publication_archive(SCIENCE).is_empty(),
+		"The fifth independent paid edition has its own calendar and charges only once"):
+		return
+	flight._advance_background_clock(release - 240.0)
+	if not _expect(flight.contract_action() and Fixture.depart(flight), "Take an actual delivery contract before the next cargo issue"):
+		return
+	var port := flight.contract_destination
+	flight.set_autopilot(true)
+	for _frame in range(100 * 60):
+		if flight.docked == port or not flight.autopilot:
+			break
+		_tick(flight, Fixture.STEP)
+	if not _expect(flight.docked == port and flight.contract_action() and flight.deliveries == 1
+		and flight.news_publication_issue(CARGO, release).is_empty(), "Fly and unload the cargo before the issue is printed"):
+		return
+	if not _expect(flight.wait_on_calendar(release), "Wait for the cargo desk on its actual release clock"):
+		return
+	_tick(flight, 1.0)
+	var issue := flight.news_publication_issue(CARGO, release)
+	_expect(issue.get("articles", []).size() == 2 and issue.articles[1].kind == Flight.SectorNews.FREIGHT_KIND
+		and issue.articles[1].id == "freight-1" and issue.articles[1].text.contains(flight.target_name(port)),
+		"The dated desk receives the actual unloading event and prints its receiving port")
+	var baseline := flight.snapshot()
+	var cold := Flight.new()
+	_expect(cold.restore(baseline) and cold.news_publication_issue(CARGO, release) == issue,
+		"Reload reconstructs the cargo article and the independent paid term")
+	var old := baseline.duplicate(true)
+	old.schema = 71
+	_expect(not cold.restore(old), "Older saves cannot introduce the new freight edition")
 
 
 func _test_calendar_wait() -> void:
@@ -166,6 +206,12 @@ func _test_touch() -> void:
 	await process_frame
 	_expect(model.encloses(page._feed_buttons[SCIENCE].get_global_rect()) and page._subscription.visible
 		and page._archive_title.text == "Обсерватория", "The fifth touch tab fits and opens its own subscription")
+	_tap(viewport, page._feed_buttons[CARGO])
+	await process_frame
+	_expect(model.encloses(page._feed_buttons[CARGO].get_global_rect()) and page._subscription.visible
+		and page._archive_title.text == "Маршрутный лист"
+		and not page._feed_buttons[CARGO].get_global_rect().intersects(page._feed_buttons[SCIENCE].get_global_rect()),
+		"All six editions remain independently tappable in a short landscape window")
 	_tap(viewport, page._feed_buttons[NAV])
 	await process_frame
 	_expect(model.encloses(page._wait.get_global_rect()) and model.encloses(page._issue_buttons[0].get_global_rect()),

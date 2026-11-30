@@ -28,6 +28,7 @@ func _run() -> void:
 	_test_featured_hulls()
 	_test_specialty_hulls()
 	_test_scout_hull()
+	_test_endurance_tender()
 	_test_hull_ratings()
 	_test_upgrade_and_travel()
 	_test_flight_characteristics()
@@ -91,7 +92,7 @@ func _test_rotating_stock() -> void:
 	flight.credits = 7000
 	var survey := ShipSystems.SURVEY_HULL
 	var tug := ShipSystems.UTILITY_HULL
-	_expect(ShipSystems.hull_ids().size() == 10 and not flight.shipyard_swap(survey)
+	_expect(ShipSystems.hull_ids().size() == 11 and not flight.shipyard_swap(survey)
 		and not flight.shipyard_swap(tug) and flight.credits == 7000,
 		"The wider hull catalogue does not let a pilot buy what this shift has not listed")
 	flight.update(Flight.SHIPYARD_STOCK_SECONDS * 2.0, Vector2.ZERO, 0.0, false, false)
@@ -256,6 +257,55 @@ func _test_scout_route_after_swap(pilot: Flight) -> void:
 	var scout_slot := str(pilot.shipyard_storage()[0].id)
 	_expect(pilot.shipyard_action("switch", scout_slot) and pilot.ship.hull_id == ShipSystems.SCOUT_HULL
 		and pilot.cancel_route() and pilot.mining.insert_cargo("ore", 8), "Switch back to the owned scout and recover the original accepted cargo")
+
+
+func _test_endurance_tender() -> void:
+	var pilot := _at_port(VELAR_PORT)
+	if not _expect(pilot != null, "Prepare the real Velar yard for the endurance tender"):
+		return
+	pilot.credits = 16000
+	var id := ShipSystems.TENDER_HULL
+	_expect(not pilot.shipyard_offer(id).purchase_ok, "The expedition tender is not sold before its scheduled shift")
+	pilot.update(7.0 * Flight.SHIPYARD_STOCK_SECONDS, Vector2.ZERO, 0.0, false, false)
+	var quote := pilot.shipyard_offer(id)
+	if not _expect(quote.purchase_ok and quote.price == 3580 and pilot.shipyard_offers()[1].id == id
+		and pilot.shipyard_action("purchase", id) and pilot.credits == 12420,
+		"The Velar yard sells the original expedition tender at its unchanged public price"):
+		return
+	_expect(pilot.ship.cargo_capacity() == 38 and pilot.ship.crew_required() == 1
+		and pilot.combat.ordnance.slots.size() == 4 and not pilot.dock_action(),
+		"A real specialist berth, cargo limit and four weapon rails accompany the purchased hull")
+	var utility := ShipSystems.new()
+	utility.swap_hull(ShipSystems.UTILITY_HULL)
+	var old_fuel := utility.fuel
+	var new_fuel := pilot.ship.fuel
+	utility.burn(1.0, 1.0, false)
+	pilot.ship.burn(1.0, 1.0, false)
+	_expect(new_fuel - pilot.ship.fuel < old_fuel - utility.fuel
+		and pilot.ship.thrust_acceleration(Vector3.RIGHT, 0).x > utility.thrust_acceleration(Vector3.RIGHT, 0).x
+		and pilot.ship.speed_factor() < utility.speed_factor(),
+		"Endurance and stronger lateral thrust have a measurable lower-speed tradeoff")
+	var applicants := pilot.crew_candidates()
+	if not _expect(not applicants.is_empty() and pilot.crew_hire(int(applicants[0].id))
+		and pilot.service_action("cargo") and pilot.service_action("fuel_pump")
+		and pilot.service_action("combat_launcher") and pilot.service_action("combat_missile_dart")
+		and pilot.mining.cargo_capacity == 54 and pilot.ship.fuel_pump,
+		"A hired crew and normal yard inventory equip the tender and expand its working hold"):
+		return
+	var cold := Flight.new()
+	if not _expect(cold.restore(JSON.parse_string(JSON.stringify(pilot.snapshot())))
+		and cold.ship.hull_id == id and cold.ship.crew_required() == 1 and cold.crew_status().count == 1 and cold.shipyard_storage().size() == 1
+		and cold.ship.fuel_pump and cold.combat.ordnance.loaded_count() == 1,
+		"Cold restart keeps the crewed tender, real inventory and parked former hull"):
+		return
+	if _expect(Fixture.depart(cold) and cold.select_target(VELAR_PORT), "The hired expedition crew permits normal departure"):
+		cold.set_autopilot(true)
+		for _frame in range(120 * 60):
+			if cold.docked == VELAR_PORT or not cold.autopilot:
+				break
+			_tick(cold)
+		_expect(cold.docked == VELAR_PORT and cold.ship.hull == 100.0,
+			"The endurance tender can physically return and dock after a normal flight")
 
 
 func _test_hull_ratings() -> void:

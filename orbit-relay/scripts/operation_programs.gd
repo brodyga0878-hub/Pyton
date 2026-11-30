@@ -3,6 +3,14 @@ extends RefCounted
 
 const COURIER_ID := "operation-red-kite-408"
 const RELAY_ID := "operation-quiet-array"
+const Catalog := preload("res://scripts/sector_catalog.gd")
+const Reconnaissance := preload("res://scripts/reconnaissance.gd")
+const Calendar := preload("res://scripts/mission_calendar.gd")
+const MERIDIAN := "meridian"
+const OUTPOST := Catalog.LUNAR_OUTPOST_PORT
+const MERIDIAN_MOON := Reconnaissance.LUNAR_TARGET
+const MERIDIAN_TRUST := {"public": {0: 3, 1: 1}, "licensed": {0: -1, 1: 4}}
+const MERIDIAN_PAY := {"public": 780, "licensed": 940}
 const HOME := 0
 const VELAR := 1
 const VELAR_PORT := 10
@@ -52,6 +60,25 @@ const PROGRAMS := {
 			"done": {"text": "Помехи исчезли. Веларская лига приняла запись и выплатила награду."},
 		},
 	},
+	MERIDIAN: {
+		"title": "Внешний створ", "issuer": OUTPOST, "reward": 780, "limit": 1550.0,
+		"nodes": {
+			"offer": {"text": "После ввода «Инея» диспетчеры проверяют внешний створ. Им нужны два контрольных замера в одной системе.",
+				"actions": [["accept", "Взять заказ", "issue_commissioned", "orbit"]]},
+			"orbit": {"text": "Сравняйте скорость с газовым гигантом и запишите контрольный замер. На большой скорости показания ненадёжны.",
+				"actions": [["survey", "Записать орбитальный замер", "orbit_survey", "surface"]]},
+			"surface": {"text": "Сядьте на ледяной спутник. Сверьте орбитальный замер с неподвижным прибором на поверхности.",
+				"site": MERIDIAN_MOON, "actions": [["proof", "Подтвердить наземный замер", "surface_proof", "choice"]]},
+			"choice": {"text": "Тихий порт внесёт створ в общую карту за 780 кр. Створ предлагает 940 кр. за исключительную запись Веларской лиги. Содружество против закрытого доступа.",
+				"actions": [["public", "Открытая карта", "free", "public"], ["licensed", "Лицензия Лиги", "free", "licensed"]]},
+			"public": {"text": "Передайте оба замера диспетчерам Тихого порта для открытой публикации.", "site": Reconnaissance.LUNAR_PORT,
+				"actions": [["report", "Передать для открытой карты", "at_site", "done_public"]]},
+			"licensed": {"text": "Передайте оба замера диспетчерам Створа. Запись получит Веларская лига.",
+				"site": VELAR_PORT, "actions": [["report", "Передать Лиге", "at_site", "done_licensed"]]},
+			"done_public": {"text": "Диспетчеры Тихого порта открыли доступ к замерам. Обе фракции получили материалы, Содружество отметило ваш вклад."},
+			"done_licensed": {"text": "Створ выкупил замеры для Веларской лиги. Лига отметила ваш вклад, Содружество осталось без записи."},
+		},
+	},
 }
 
 var _records: Dictionary = {}
@@ -96,6 +123,10 @@ func status(sim: RefCounted, id: String) -> Dictionary:
 		"text": str(node.get("text", "Срок операции истёк.")), "time": 0.0,
 		"site": int(node.get("site", program.issuer if stage == "offer" else -1)),
 		"actions": [], "contact": {}, "hint": ""}
+	if id == MERIDIAN and stage == "orbit":
+		state.site = Catalog.gas_giant_for(Catalog.LUNAR_OUTPOST_SYSTEM)
+	elif id == MERIDIAN and stage == "offer" and not sim.station_operational(OUTPOST):
+		state.site = -1
 	if stage == "expired":
 		state.site = program.issuer
 		state.actions = [{"id": "renew", "name": "Взять новое поручение",
@@ -112,6 +143,13 @@ func status(sim: RefCounted, id: String) -> Dictionary:
 	if id == "relay" and stage == "neutralize":
 		state.contact = relay(sim)
 		state.hint = disruption_hint(sim)
+	if id == MERIDIAN:
+		state.reward = _meridian_reward(stage)
+		if stage == "orbit":
+			state.hint = "Можно записать контрольное показание." if state.actions[0].enabled else sim.body_dossier(state.site).reason
+		elif stage != "offer" and not _terminal(stage):
+			var count := int(float(record.survey_at) >= 0.0) + int(float(record.proof_at) >= 0.0)
+			state.hint = "Контрольные замеры %d / 2" % count
 	return state
 
 
@@ -132,20 +170,30 @@ func perform(sim: RefCounted, id: String, command: String) -> Dictionary:
 		if command == "buy":
 			_disruptor = true
 			return _result("operation_equipment", "Глушитель установлен.", -TOOL_PRICE)
-		if command == "survey":
+		if command in ["survey", "proof"]:
 			var dossier: Dictionary = sim.body_dossier(state.site)
 			if not dossier.known and not sim.survey_action(state.site):
 				return {}
-		var payment := int(program.reward) if command == "report" else 0
+		var payment := int(state.reward) if command == "report" else 0
 		if int(sim.credits) > 1000000000 - payment:
 			return {}
 		var record: Dictionary = _records.get(id, {"started": sim.orbit_time, "stage": "", "changed": sim.orbit_time,
 			"hull": COURIER_HULL if id == "courier" else 0.0})
+		if id == MERIDIAN:
+			match command:
+				"accept":
+					record["survey_at"] = -1.0
+					record["proof_at"] = -1.0
+				"survey": record["survey_at"] = sim.orbit_time
+				"proof": record["proof_at"] = sim.orbit_time
 		record.stage = step[3]
 		record.changed = sim.orbit_time
 		_records[id] = record
 		var message := str(program.nodes[record.stage].text)
-		return _result("operation_paid" if payment > 0 else "operation_progress", message, payment)
+		var receipt := _result("operation_paid" if payment > 0 else "operation_progress", message, payment)
+		if id == MERIDIAN and command == "report":
+			receipt["trust"] = MERIDIAN_TRUST[state.stage]
+		return receipt
 	return {}
 
 
@@ -217,15 +265,15 @@ func snapshot() -> Dictionary:
 	return {"disruptor": _disruptor, "records": _records.duplicate(true)}
 
 
-func restore(raw: Variant, epoch: float) -> bool:
+func restore(raw: Variant, epoch: float, allow_meridian := true) -> bool:
 	if not raw is Dictionary or raw.size() != 2 or not raw.get("disruptor") is bool or not raw.get("records") is Dictionary:
 		return false
 	var records := {}
 	for id: Variant in raw.records:
-		if not PROGRAMS.has(id):
+		if not PROGRAMS.has(id) or (id == MERIDIAN and not allow_meridian):
 			return false
 		var data: Variant = raw.records[id]
-		if not data is Dictionary or data.size() != 4 or not data.get("stage") is String:
+		if not data is Dictionary or data.size() != (6 if id == MERIDIAN else 4) or not data.get("stage") is String:
 			return false
 		var stage: String = data.stage
 		if stage == "offer" or (stage != "expired" and not PROGRAMS[id].nodes.has(stage)):
@@ -248,9 +296,53 @@ func restore(raw: Variant, epoch: float) -> bool:
 		if stage.begins_with("done") and float(data.changed) >= float(data.started) + window:
 			return false
 		records[id] = {"stage": stage, "started": float(data.started), "changed": float(data.changed), "hull": float(data.hull)}
+		if id == MERIDIAN:
+			if not _restore_meridian_evidence(data, records[id]):
+				return false
 	_disruptor = raw.disruptor
 	_records = records
 	return true
+
+
+func lunar_evidence_valid(commissioned_at: float, observation_time: Callable) -> bool:
+	var record: Dictionary = _records.get(MERIDIAN, {})
+	if record.is_empty():
+		return true
+	if commissioned_at < 0.0 or float(record.started) < commissioned_at:
+		return false
+	var giant := Catalog.gas_giant_for(Catalog.LUNAR_OUTPOST_SYSTEM)
+	return _has_observation(giant, float(record.survey_at), observation_time) \
+		and _has_observation(MERIDIAN_MOON, float(record.proof_at), observation_time)
+
+
+static func _has_observation(site: int, evidence_at: float, observation_time: Callable) -> bool:
+	if evidence_at < 0.0:
+		return true
+	var scanned_at := float(observation_time.call(site))
+	return scanned_at >= 0.0 and scanned_at <= evidence_at
+
+
+static func _restore_meridian_evidence(data: Dictionary, record: Dictionary) -> bool:
+	if float(data.started) + float(PROGRAMS[MERIDIAN].limit) > Calendar.MAX_EPOCH:
+		return false
+	for key: String in ["survey_at", "proof_at"]:
+		if not _number(data.get(key), -1.0, float(data.changed)):
+			return false
+		var at := float(data[key])
+		if at != -1.0 and (at < float(data.started) or at >= float(data.started) + float(PROGRAMS[MERIDIAN].limit)):
+			return false
+		record[key] = at
+	var surveyed := float(record.survey_at) >= 0.0
+	var proofed := float(record.proof_at) >= 0.0
+	if proofed and (not surveyed or float(record.proof_at) < float(record.survey_at)):
+		return false
+	if data.stage == "expired":
+		return true
+	return surveyed == (data.stage != "orbit") and proofed == (data.stage not in ["orbit", "surface"])
+
+
+static func _meridian_reward(stage: String) -> int:
+	return int(MERIDIAN_PAY.get(stage.trim_prefix("done_"), MERIDIAN_PAY.public))
 
 
 func _fact(sim: RefCounted, id: String, site: int, key: String) -> bool:
@@ -258,6 +350,8 @@ func _fact(sim: RefCounted, id: String, site: int, key: String) -> bool:
 	var issuing: bool = sim.docked == port and sim.station_services_available()
 	match key:
 		"issue": return issuing
+		"issue_commissioned": return issuing and sim.station_operational(OUTPOST) \
+			and sim.orbit_time + float(PROGRAMS[MERIDIAN].limit) <= Calendar.MAX_EPOCH
 		"issue_unlocked": return issuing and sim.deliveries > 0
 		"at_site": return sim.docked == site and sim.station_services_available()
 		"buy_tool": return issuing and not _disruptor and sim.credits >= TOOL_PRICE
@@ -270,6 +364,13 @@ func _fact(sim: RefCounted, id: String, site: int, key: String) -> bool:
 			return dossier.known and dossier.in_system and sim.jump_seconds_left <= 0.0 and sim.docked < 0 \
 				and (sim.landed_site == site or (dossier.range <= dossier.scan_limit and dossier.relative_speed <= 34.0))
 		"can_disrupt": return disruption_hint(sim).is_empty()
+		"orbit_survey":
+			var dossier: Dictionary = sim.body_dossier(site)
+			return dossier.in_system and sim.docked < 0 and not sim.landed and sim.jump_seconds_left <= 0.0 \
+				and (dossier.can_scan or (dossier.known and dossier.range <= dossier.scan_limit and dossier.relative_speed <= 34.0))
+		"surface_proof":
+			var dossier: Dictionary = sim.body_dossier(site)
+			return dossier.in_system and sim.landed and sim.landed_site == site and (dossier.can_scan or dossier.known)
 	return false
 
 

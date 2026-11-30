@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Economy := preload("res://scripts/port_economy.gd")
+const Operations := preload("res://scripts/operation_programs.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
 const Fixture := preload("res://tests/flight_fixture.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
@@ -343,6 +344,7 @@ func _test_lunar_commission(flight: Flight) -> void:
 	_test_lunar_civilian_freight(cold, commissioned_at)
 	_test_lunar_calendar(cold, port)
 	_test_instruments_courier(cold, port)
+	_test_meridian(cold)
 
 
 func _test_lunar_civilian_freight(flight: Flight, commissioned_at: float) -> void:
@@ -350,7 +352,7 @@ func _test_lunar_civilian_freight(flight: Flight, commissioned_at: float) -> voi
 	var legacy := flight.snapshot()
 	legacy.schema = 68
 	legacy.news.reports = legacy.news.reports.filter(
-		func(report: Dictionary) -> bool: return report.kind != Flight.SectorNews.SURVEY_KIND)
+		func(report: Dictionary) -> bool: return report.kind not in [Flight.SectorNews.SURVEY_KIND, Flight.SectorNews.FREIGHT_KIND])
 	legacy.freight.ships.resize(8)
 	legacy.freight.frontier_epochs.resize(2)
 	var migrated := Flight.new()
@@ -566,6 +568,102 @@ func _fly_courier_leg(flight: Flight, destination: int, port: int) -> bool:
 	return fare > 0 and reserve >= fare and flight.jump_target == destination and Fixture.depart(flight) \
 		and _make_jump(flight, destination, 25.0) and flight.target == port \
 		and flight.ship.active_jump_fuel() == reserve - fare and _dock_at(flight, port)
+
+
+func _test_meridian(commissioned: Flight) -> void:
+	var id := Operations.MERIDIAN
+	var giant := Catalog.gas_giant_for(LUNAR_SYSTEM)
+	var active := _lunar_checkpoint(commissioned)
+	if not _check(active != null and not Flight.new().operation_action(id, "accept")
+		and active.operation_action(id, "accept") and active.operation_status(id).site == giant
+		and not active.operation_action(id, "proof") and not active.operation_action(id, "report"),
+		"The commissioned port issues the two-reading job, while an ordinary port and premature proof are denied"):
+		return
+	if not _check(active.service_action("refuel") and active.service_action("jump_refuel")
+		and active.operation_action(id, "follow") and Fixture.depart(active),
+		"Equip the actual commissioned voyage and depart on the new giant's course"):
+		return
+	active.set_autopilot(true)
+	var ready := func() -> bool:
+		return bool(active.operation_status(id).actions[0].enabled)
+	if not _check(_advance_until(active, ready, 170.0) and active.operation_action(id, "survey")
+		and active.body_dossier(giant).known and active.operation_status(id).stage == "surface"
+		and active.operation_status(id).site == LUNAR_SITE and not active.operation_action(id, "proof"),
+		"The first proof requires a real slow orbital approach and does not accept airborne ground proof (%s)" % active.status_message):
+		return
+	active.set_autopilot(false)
+	var orbit_snapshot := active.snapshot()
+	var forged := orbit_snapshot.duplicate(true)
+	forged.cartography.scans = forged.cartography.scans.filter(func(row: Dictionary) -> bool: return int(row.site) != giant)
+	var cold := _lunar_checkpoint(active)
+	if not _check(cold != null and cold.operation_status(id).stage == "surface"
+		and not cold.restore(forged) and cold.snapshot() == orbit_snapshot
+		and cold.operation_action(id, "follow") and cold.target == LUNAR_SITE,
+		"Reload preserves the first proof but rejects saved mission data without its giant observation"):
+		return
+	cold.set_autopilot(true)
+	if not _check(_advance_until(cold, func() -> bool: return cold.landed_site == LUNAR_SITE, 170.0)
+		and cold.operation_action(id, "proof") and cold.operation_status(id).stage == "choice"
+		and not cold.operation_action(id, "proof"), "The second proof requires a real landing and can be collected once"):
+		return
+	var expired := _lunar_checkpoint(cold)
+	if _check(expired != null, "Save both proofs before the endpoint decision"):
+		var balance := expired.credits
+		_advance_lunar_to(expired, expired.orbit_time + float(expired.operation_status(id).time))
+		_check(expired.operation_status(id).stage == "expired" and expired.credits == balance
+			and not expired.operation_action(id, "licensed"), "The same original calendar expires an undelivered investigation")
+	var old := cold.snapshot()
+	old.schema = 71
+	old.news.reports = old.news.reports.filter(func(report: Dictionary) -> bool: return report.kind != Flight.SectorNews.FREIGHT_KIND)
+	_check(not Flight.new().restore(old), "A file from before schema 72 cannot claim the two-point mission")
+	_test_meridian_settlement(cold, "public", LUNAR_ISSUER)
+	_test_meridian_settlement(cold, "licensed", Operations.VELAR_PORT)
+
+
+func _test_meridian_settlement(checkpoint: Flight, branch: String, port: int) -> void:
+	var flight := _lunar_checkpoint(checkpoint)
+	var id := Operations.MERIDIAN
+	var other := "licensed" if branch == "public" else "public"
+	var destination := Catalog.system_of_site(port)
+	if not _check(flight != null and flight.operation_action(id, branch) and not flight.operation_action(id, other)
+		and not flight.operation_action(id, "report") and flight.operation_status(id).site == port,
+		"The selected %s branch has its own dock and cannot switch recipients or pay early" % branch):
+		return
+	var preflight := _lunar_checkpoint(flight)
+	if not _check(preflight != null and preflight.operation_status(id).stage == branch
+		and preflight.dock_action(), "The irreversible choice survives a cold restart before takeoff"):
+		return
+	flight = preflight
+	if not _check(flight.lunar_action("dock") and _advance_until(flight, func() -> bool: return flight.docked == Operations.OUTPOST, 310.0),
+		"Leave the icy moon and reach the operational port on reserve thrust for refuelling"):
+		return
+	for _leg in range(3):
+		if flight.service_offer("refuel").allowed:
+			flight.service_action("refuel")
+		if flight.service_offer("jump_refuel").allowed:
+			flight.service_action("jump_refuel")
+		if not _check(flight.operation_action(id, "follow") and flight.jump_target >= 0 and Fixture.depart(flight),
+			"The operation's course starts a real departure toward the %s desk" % branch):
+			return
+		var next := flight.jump_target
+		var stop := port if next == destination else int(Catalog.system(next).arrival_port)
+		if not _check(_make_jump(flight, next, 25.0) and _dock_at(flight, stop), "Jump and dock normally for the %s delivery" % branch):
+			return
+		if flight.docked == port:
+			break
+	var balance := flight.credits
+	var standing: Array = flight.career.status().factions
+	var payout := int(Operations.MERIDIAN_PAY[branch])
+	var trust: Dictionary = Operations.MERIDIAN_TRUST[branch]
+	var settled := _check(flight.docked == port and flight.operation_action(id, "report")
+		and flight.credits == balance + payout and flight.operation_status(id).stage == "done_" + branch
+		and not flight.operation_action(id, "report"), "Only the %s endpoint pays its %d-credit award once" % [branch, payout])
+	var reloaded := _lunar_checkpoint(flight)
+	if settled:
+		_check(reloaded != null and not reloaded.operation_action(id, "report") and reloaded.credits == balance + payout
+			and reloaded.career.status().factions[0].trust == standing[0].trust + trust[0]
+			and reloaded.career.status().factions[1].trust == standing[1].trust + trust[1],
+			"The %s payout and two faction consequences persist without repetition" % branch)
 
 
 func _test_touch() -> void:

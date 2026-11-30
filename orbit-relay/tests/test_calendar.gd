@@ -24,6 +24,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_midnight_and_freight()
+	await _test_civil_wait_picker()
 	var booked := _book_real_services()
 	if booked != null:
 		_test_service_deadlines(booked)
@@ -223,6 +224,43 @@ func _test_touch(booked: Flight) -> void:
 	_expect(not flight.time_paused and hud._clock.text == "02.01.2478\n00:00:00"
 		and flight.freight_status(NEXT_PORT)[0].last_delivered == Freight.CAPACITY,
 		"Resuming via touch crosses the first midnight and unloads freight through scene physics")
+	viewport.queue_free()
+	await process_frame
+
+
+func _test_civil_wait_picker() -> void:
+	var leap := float(Time.get_unix_time_from_datetime_string("2480-01-31T12:34:56") - Calendar.START_UNIX)
+	var ordinary := float(Time.get_unix_time_from_datetime_string("2500-01-31T12:34:56") - Calendar.START_UNIX)
+	_expect(Calendar.stamp(Calendar.shift_month(leap, 1)) == "29.02.2480 · 12:34:56"
+		and Calendar.stamp(Calendar.shift_month(ordinary, 1)) == "28.02.2500 · 12:34:56"
+		and Calendar.next_minute(0.0) == 18.0 and Calendar.next_minute(Calendar.MAX_EPOCH) == -1.0,
+		"The selectable civil month clamps leap and ordinary February and uses the actual minute boundary")
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(854, 480)
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var game := Main.instantiate()
+	viewport.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.flight = Flight.new()
+	game._handle_action("journal")
+	await process_frame
+	var journal: Node = game._journal
+	_tap(viewport, journal._clock_readout, "Open the civil date selector from the actual journal clock")
+	await process_frame
+	_expect(journal._calendar_page.visible and journal._calendar_stamp.text == "01.01.2478 · 23:59:00",
+		"The picker starts at the first following in-game minute")
+	_tap(viewport, journal._calendar_buttons[7], "Move the selected time one minute ahead")
+	await process_frame
+	_expect(journal._calendar_stamp.text == "02.01.2478 · 00:00:00"
+		and viewport.get_visible_rect().encloses(journal._calendar_wait.get_global_rect()),
+		"Date rollover and wait control stay readable in a narrow phone layout")
+	_tap(viewport, journal._calendar_wait, "Confirm the exact date through the actual wait button")
+	game._physics_process(0.2)
+	_expect(not journal.is_open() and game.flight.orbit_time == MIDNIGHT
+		and game.flight.time_scale == 1 and game.flight.clock_status().stamp == "02.01.2478 · 00:00:00",
+		"The live flight stops at the selected minute, on the next civil day")
 	viewport.queue_free()
 	await process_frame
 

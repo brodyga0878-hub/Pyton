@@ -149,6 +149,10 @@ func _touch() -> void:
 	await process_frame
 	_expect(game._operations_panel.is_open() and not game._journal.is_open(),
 		"The operations board opens from the normal touch journal")
+	_tap(viewport, game._operations_panel._buttons.tab_meridian)
+	await process_frame
+	_expect(game._operations_panel._title.text == "Внешний створ" and game._operations_panel._buttons.accept.disabled
+		and not game._operations_panel._buttons.follow.visible, "The new operation is visible by touch but gated before commissioning")
 	_tap(viewport, game._operations_panel._buttons.tab_courier)
 	await process_frame
 	_tap(viewport, game._operations_panel._buttons.accept)

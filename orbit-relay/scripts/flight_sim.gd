@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 71
+const SAVE_SCHEMA := 72
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -89,7 +89,7 @@ const SHIPYARD_SPECIALTY_STOCK := {
 }
 const TIME_SCALES := [1, 4, 16]
 const SETTLED_TIME_SCALES := [1, 4, 16, 64, 256, 1024]
-const COAST_TIME_SCALES := [1, 4, 16, 64]
+const COAST_TIME_SCALES := [1, 4, 16, 64, 128]
 const COAST_TIME_STEP := 0.125
 const FAST_WAIT_STEP := 4.0
 const FAST_WAIT_DEADLINE_MARGIN := 15.0
@@ -428,8 +428,10 @@ func time_status() -> Dictionary:
 		var radius := Catalog.SCOOP_OUTER + STAR_WARP_MARGIN if Catalog.is_star(id) else float(Catalog.site(id).radius) + FRAME_MARGIN
 		if position.distance_squared_to(target_position(id)) <= radius * radius:
 			return {"allowed": false, "reason": "Рядом «%s»" % target_name(id)}
-	return {"allowed": true, "reason": "",
-		"max_rate": COAST_TIME_SCALES[-1] if _fast_coast_available() else TIME_SCALES[-1]}
+	var maximum: int = TIME_SCALES[-1]
+	if _fast_coast_available():
+		maximum = 64 if flight_assist else COAST_TIME_SCALES[-1]
+	return {"allowed": true, "reason": "", "max_rate": maximum}
 
 
 func _fast_coast_available() -> bool:
@@ -456,8 +458,8 @@ func cycle_time_scale() -> bool:
 	var rates := TIME_SCALES
 	if int(availability.max_rate) == SETTLED_TIME_SCALES[-1]:
 		rates = SETTLED_TIME_SCALES
-	elif int(availability.max_rate) == COAST_TIME_SCALES[-1]:
-		rates = COAST_TIME_SCALES
+	elif int(availability.max_rate) > TIME_SCALES[-1]:
+		rates = COAST_TIME_SCALES.slice(0, COAST_TIME_SCALES.find(int(availability.max_rate)) + 1)
 	_calendar_wait_until = -1.0
 	time_scale = rates[(rates.find(time_scale) + 1) % rates.size()]
 	_announce("time_scale", "Скорость времени ×%d." % time_scale)
@@ -861,8 +863,8 @@ func orbit_status(focus_id := -1) -> Dictionary:
 	return result
 
 
-func orbit_forecast(focus_id := -1) -> Dictionary:
-	return Navigation.forecast(self, 180.0, _orbit_focus(focus_id))
+func orbit_forecast(focus_id := -1, horizon := 180.0) -> Dictionary:
+	return Navigation.forecast(self, horizon, _orbit_focus(focus_id))
 
 
 func rendezvous_status(site_id := -1, gap := 150) -> Dictionary:
@@ -1194,6 +1196,10 @@ func contract_action() -> bool:
 			return false
 		credits += reward
 		deliveries += 1
+		news.record("freight-%d" % deliveries, SectorNews.FREIGHT_KIND, system_id, orbit_time,
+			"Порт «%s» принял груз «%s». Сведения о завершении рейса внесены в накладную." % [
+				target_name(docked), _current_contract()[0],
+			])
 		career.note_delivery(_contract_issuer)
 		_contract_issuer = -1
 		contract_stage = 2
@@ -2331,7 +2337,11 @@ func operation_marker() -> Dictionary:
 
 func operation_action(id: String, action: String) -> bool:
 	if action != "follow":
-		return _apply_service_result(_operations.perform(self, id, action))
+		var result := _operations.perform(self, id, action)
+		var accepted := _apply_service_result(result)
+		if accepted and result.has("trust"):
+			career.note_story_result(result.trust)
+		return accepted
 	var status := operation_status(id)
 	if status.is_empty() or int(status.site) < 0 or docked == int(status.site):
 		return false
@@ -2617,6 +2627,8 @@ func _shipyard_stock() -> Array[String]:
 			return [ShipSystems.STARTER_HULL, SHIPYARD_SPECIALTY_STOCK[docked]]
 		if featured == 2 and docked == 0:
 			return [ShipSystems.STARTER_HULL, ShipSystems.SCOUT_HULL]
+		if featured == 2 and docked == 10:
+			return [ShipSystems.STARTER_HULL, ShipSystems.TENDER_HULL]
 		if featured == 0 or featured == 3:
 			var interceptor := exploration_yard == (featured == 0)
 			return [ShipSystems.STARTER_HULL, ShipSystems.INTERCEPTOR_HULL if interceptor else ShipSystems.HAULER_HULL]
@@ -4522,6 +4534,9 @@ func atmosphere_status() -> Dictionary:
 		"heat_reduction": ShipSystems.HEAT_SHIELD_REDUCTION if ship.heat_shield else 0,
 		"level": _entry_heat_level(), "safe_speed": Atmosphere.safe_entry_speed(int(air.site), ship.entry_heat_factor()),
 	})
+	if air.near or air.inside:
+		air.thermal_guidance = Atmosphere.entry_guidance(int(air.site), float(air.relative_speed), float(air.altitude),
+			float(air.vertical_speed), entry_heat, ship.entry_heat_factor())
 	air.altitude = altitude
 	return air
 
@@ -5273,7 +5288,7 @@ func update(delta: float, steer: Vector2, bank: float, boost_requested: bool, br
 		else:
 			_step(delta * time_scale, steer, bank, boost_requested, brake, manual_input, traverse)
 		return
-	if time_scale == COAST_TIME_SCALES[-1]:
+	if time_scale > TIME_SCALES[-1]:
 		_advance_fast_coast(delta)
 		return
 	var steps := maxi(1, ceili(delta * time_scale / MAX_FLIGHT_STEP - 0.000001))
@@ -5286,14 +5301,15 @@ func update(delta: float, steer: Vector2, bank: float, boost_requested: bool, br
 
 
 func _advance_fast_coast(real_delta: float) -> void:
-	var remaining := real_delta * COAST_TIME_SCALES[-1]
+	var remaining := real_delta * time_scale
 	while remaining > 0.000001:
 		var availability := time_status()
-		if int(availability.get("max_rate", 1)) <= TIME_SCALES[-1]:
+		if int(availability.get("max_rate", 1)) < time_scale:
 			reset_time_scale()
 			_announce("time_normal", "Время ×1. Запас для безопасного дрейфа закончился.")
 			return
-		var step := minf(minf(remaining, COAST_TIME_STEP), _fast_wait_stop_epoch() - orbit_time)
+		var limit := Dynamics.coast_step_limit(system_id, position, velocity, orbit_time, COAST_TIME_STEP)
+		var step := minf(minf(remaining, limit), _fast_wait_stop_epoch() - orbit_time)
 		if step <= 0.0:
 			reset_time_scale()
 			return
@@ -6315,6 +6331,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_red_family := schema < 72
 	var pre_rocky_moon := schema < 71
 	var pre_lunar_freight := schema < 69
 	var pre_lunar_outpost := schema < 68
@@ -6487,6 +6504,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.LUNAR_OUTPOST_PORT
 		elif pre_rocky_moon:
 			site_limit = Catalog.LUNAR_OUTPOST_PORT + 1
+		elif pre_red_family:
+			site_limit = Catalog.FIRST_STREAMED_RED_FAMILY_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -6652,10 +6671,10 @@ func restore(state: Dictionary) -> bool:
 		_record_story_news(restored_news, restored_story, BranchingStory.BRIEF)
 		_record_story_news(restored_news, restored_story, str(restored_story.snapshot().branch))
 		_record_story_news(restored_news, restored_story, BranchingStory.SUBMIT)
-	elif not restored_news.restore(state.get("news"), restored_epoch, schema >= 71):
+	elif not restored_news.restore(state.get("news"), restored_epoch, schema >= 71, schema >= 72):
 		return false
 	var restored_periodicals := Periodicals.new()
-	if schema >= 51 and not restored_periodicals.restore(state.get("periodicals"), restored_epoch, schema >= 71):
+	if schema >= 51 and not restored_periodicals.restore(state.get("periodicals"), restored_epoch, schema >= 71, schema >= 72):
 		return false
 	var restored_position := saved_position
 	var restored_velocity := Vector3(state.velocity[0], state.velocity[1], state.velocity[2])
@@ -6663,7 +6682,8 @@ func restore(state: Dictionary) -> bool:
 	var restored_port_account := PortAccount.new()
 	var restored_civic := CivicReputation.new()
 	var restored_operations := OperationPrograms.new()
-	if schema >= 51 and not restored_operations.restore(state.get("operations"), restored_epoch):
+	if schema >= 51 and (not restored_operations.restore(state.get("operations"), restored_epoch, schema >= 72)
+			or not restored_operations.lunar_evidence_valid(restored_expedition.lunar.commissioned_at(), restored_cartography.observation_time)):
 		return false
 	var restored_reconnaissance := Reconnaissance.new()
 	if schema >= 50:
@@ -6724,6 +6744,9 @@ func restore(state: Dictionary) -> bool:
 		return false
 	if schema < 71 and (restored_ship.hull_id == ShipSystems.SCOUT_HULL or restored_hangar.rows().any(
 			func(row: Dictionary) -> bool: return row.hull == ShipSystems.SCOUT_HULL)):
+		return false
+	if schema < 72 and (restored_ship.hull_id == ShipSystems.TENDER_HULL or restored_hangar.rows().any(
+			func(row: Dictionary) -> bool: return row.hull == ShipSystems.TENDER_HULL)):
 		return false
 	if (restored_ship.hull == 0.0) != restored_escape.active:
 		return false
@@ -7025,7 +7048,7 @@ func restore(state: Dictionary) -> bool:
 	var restored_ambient := CivilianTraffic.new()
 	if not pre_ambient_traffic:
 		var ambient_state: Variant = state.get("ambient")
-		if not restored_ambient.restore(ambient_state, restored_epoch):
+		if not restored_ambient.restore(ambient_state, restored_epoch, schema >= 72):
 			return false
 		var engaged := int(ambient_state.engaged_system)
 		if engaged != -1 and (engaged != restored_system or restored_dock >= 0 or restored_landing >= 0 or not restored_transit.is_empty()):
@@ -7133,6 +7156,22 @@ func restore(state: Dictionary) -> bool:
 			restored_position = gate + Vector3.BACK * float(Catalog.site(overlap).gate_offset)
 			restored_velocity = Vector3.ZERO
 	var restored_in_flight := restored_dock < 0 and restored_landing < 0
+	if pre_red_family and restored_in_flight and Catalog.is_extended_system(restored_system):
+		var family := Catalog.system(restored_system)
+		var secondary := int(family.get("red_companion", -1))
+		var planet := int(family.get("companion_planet", -1))
+		if secondary >= 0 and _inside_hull(restored_position, secondary, restored_epoch):
+			var stellar := Orbit.sample(secondary, restored_epoch)
+			var outward: Vector3 = stellar.position.direction_to(restored_position)
+			if outward.is_zero_approx():
+				outward = Vector3.BACK
+			restored_position = stellar.position + outward * (Catalog.SCOOP_OUTER + 12.0)
+			restored_velocity = stellar.velocity
+		if planet >= 0 and _inside_hull(restored_position, planet, restored_epoch):
+			var body := Orbit.sample(planet, restored_epoch)
+			var offset := _approach_axis(planet, restored_epoch) * float(Catalog.site(planet).gate_offset)
+			restored_position = body.position + offset
+			restored_velocity = body.velocity + Terrain.spin_velocity(planet, offset)
 	if pre_streamed_gas and restored_in_flight and Catalog.is_extended_system(restored_system):
 		var giant := Catalog.gas_giant_for(restored_system)
 		if Catalog.is_streamed_gas_giant(giant) and _inside_hull(restored_position, giant, restored_epoch):

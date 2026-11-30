@@ -56,8 +56,11 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 16)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var archive := _column(340.0, 0.68)
-	var feeds := _row(archive)
-	feeds.add_theme_constant_override("separation", 5)
+	var feeds := GridContainer.new()
+	feeds.columns = 3
+	feeds.add_theme_constant_override("h_separation", 5)
+	feeds.add_theme_constant_override("v_separation", 5)
+	archive.add_child(feeds)
 	_feed_button(feeds, "", "Местные")
 	for id: String in Periodicals.FEEDS:
 		_feed_button(feeds, id, Periodicals.FEEDS[id].label)

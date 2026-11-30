@@ -28,12 +28,18 @@ const STORY_DATES := {
 	"chosen_at": "Принято решение", "briefed_at": "Получен запрос",
 }
 
-enum Page { WORK, PASSENGERS, RIG, CAREER, STORY, NEWS }
+enum Page { WORK, PASSENGERS, RIG, CAREER, STORY, NEWS, CALENDAR }
 
 var _sim: RefCounted
 var _insets: MarginContainer
 var _location: Label
-var _clock_readout: Label
+var _clock_readout: Button
+var _calendar_page: HBoxContainer
+var _calendar_stamp: Label
+var _calendar_hint: Label
+var _calendar_wait: Button
+var _calendar_buttons: Array[Button] = []
+var _calendar_epoch := -1.0
 var _delivery_title: Label
 var _delivery_step: Label
 var _delivery_cargo: Label
@@ -126,9 +132,11 @@ func build() -> void:
 	_location = _label(context, "", 19, MINT)
 	_location.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_clock_readout = _label(context, "", 17, MUTED)
-	_clock_readout.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_clock_readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clock_readout = _button(context, "")
+	_clock_readout.custom_minimum_size = Vector2(0.0, 38.0)
+	_clock_readout.add_theme_font_size_override("font_size", 16)
+	_clock_readout.tooltip_text = "Выбрать дату ожидания"
+	_clock_readout.pressed.connect(_toggle_calendar)
 	_close_button = _button(header, "Закрыть")
 	_close_button.custom_minimum_size.x = 128.0
 	_close_button.pressed.connect(func() -> void: dismissed.emit())
@@ -180,6 +188,10 @@ func build() -> void:
 	_news_page.story_requested.connect(_show_page.bind(Page.STORY))
 	_news_page.subscription_requested.connect(subscription_requested.emit)
 	_news_page.calendar_wait_requested.connect(calendar_wait_requested.emit)
+	_calendar_page = HBoxContainer.new()
+	_calendar_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(_calendar_page)
+	_build_calendar()
 	_show_page(Page.WORK)
 	get_viewport().size_changed.connect(_update_insets)
 	_update_insets()
@@ -214,12 +226,16 @@ func refresh() -> void:
 		_refresh_story()
 	if _news_page.visible:
 		_news_page.refresh(_sim)
+	if _calendar_page.visible:
+		_refresh_calendar()
 
 
 func close() -> void:
 	_touches.clear()
 	if is_instance_valid(_news_page):
 		_news_page.reset()
+	if _calendar_page.visible:
+		_show_page(Page.WORK)
 	_sim = null
 	hide()
 
@@ -372,6 +388,7 @@ func _show_page(page: Page) -> void:
 	_career_page.visible = page == Page.CAREER
 	_story_page.visible = page == Page.STORY
 	_news_page.visible = page == Page.NEWS
+	_calendar_page.visible = page == Page.CALENDAR
 	_work_tab.set_pressed_no_signal(_work_page.visible)
 	_passenger_tab.set_pressed_no_signal(_passenger_page.visible)
 	_rig_tab.set_pressed_no_signal(_rig_page.visible)
@@ -384,6 +401,60 @@ func _show_page(page: Page) -> void:
 		_refresh_story()
 	if _news_page.visible and is_open():
 		_news_page.refresh(_sim)
+
+
+func _build_calendar() -> void:
+	var card := _card(_calendar_page)
+	card.add_theme_constant_override("separation", 8)
+	var heading := HBoxContainer.new()
+	card.add_child(heading)
+	_label(heading, "Ожидание по календарю", 24, INK).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_calendar_stamp = _label(heading, "", 21, MINT)
+	_calendar_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_calendar_stamp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var controls := GridContainer.new()
+	controls.columns = 4
+	controls.add_theme_constant_override("h_separation", 8)
+	controls.add_theme_constant_override("v_separation", 8)
+	card.add_child(controls)
+	for option: Array in [["− месяц", -1, true], ["+ месяц", 1, true], ["− сутки", -86400, false],
+			["+ сутки", 86400, false], ["− час", -3600, false], ["+ час", 3600, false],
+			["− мин", -60, false], ["+ мин", 60, false]]:
+		var button := _button(controls, str(option[0]))
+		button.custom_minimum_size.y = 42.0
+		button.pressed.connect(_adjust_calendar.bind(int(option[1]), bool(option[2])))
+		_calendar_buttons.append(button)
+	_calendar_hint = _label(card, "", 18, MUTED)
+	_calendar_wait = _button(card, "Ждать до выбранного времени")
+	_calendar_wait.custom_minimum_size.y = 44.0
+	_calendar_buttons.append(_calendar_wait)
+	_calendar_wait.pressed.connect(func() -> void: calendar_wait_requested.emit(_calendar_epoch))
+
+
+func _toggle_calendar() -> void:
+	if not is_open():
+		return
+	if _calendar_page.visible:
+		_show_page(Page.WORK)
+	else:
+		_calendar_epoch = MissionCalendar.next_minute(_sim.orbit_time)
+		_show_page(Page.CALENDAR)
+		_refresh_calendar()
+
+
+func _adjust_calendar(delta: int, month: bool) -> void:
+	if not is_open() or not _calendar_page.visible or _calendar_epoch < 0.0:
+		return
+	var adjusted := MissionCalendar.shift_month(_calendar_epoch, delta) if month else _calendar_epoch + delta
+	_calendar_epoch = clampf(adjusted, _sim.orbit_time, MissionCalendar.MAX_EPOCH)
+	_refresh_calendar()
+
+
+func _refresh_calendar() -> void:
+	_calendar_stamp.text = MissionCalendar.stamp(_calendar_epoch) if _calendar_epoch >= 0.0 else "Достигнут предел календаря"
+	var status: Dictionary = _sim.calendar_wait_status(_calendar_epoch)
+	_calendar_wait.disabled = not status.allowed
+	_calendar_hint.text = "Время остановится на выбранной отметке или перед сроком задания." if status.allowed else str(status.reason)
 
 
 func _refresh_rig() -> void:
@@ -855,11 +926,18 @@ func _input(event: InputEvent) -> void:
 func _button_at(point: Vector2) -> Button:
 	if _close_button.get_global_rect().has_point(point):
 		return _close_button
+	if _clock_readout.get_global_rect().has_point(point):
+		return _clock_readout
 	for tab: Button in [_work_tab, _passenger_tab, _rig_tab, _career_tab, _story_tab, _news_tab]:
 		if tab.is_visible_in_tree() and tab.get_global_rect().has_point(point):
 			return tab
 	if _news_page.visible:
 		return _news_page.button_at(point)
+	if _calendar_page.visible:
+		for button: Button in _calendar_buttons:
+			if not button.disabled and button.get_global_rect().has_point(point):
+				return button
+		return null
 	if _operations_button.is_visible_in_tree() and _operations_button.get_global_rect().has_point(point):
 		return _operations_button
 	for button: Button in _rig_slots:

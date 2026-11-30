@@ -39,6 +39,8 @@ static func read(sim: RefCounted, system_id: int) -> Dictionary:
 		dossier["astronomy"] = astronomy
 		if dossier.archive.is_empty():
 			dossier.archive = _astronomical_archive(astronomy)
+	elif dossier.archive.is_empty() and Catalog.is_generated_system(system_id):
+		dossier.archive = Named.generated_archive(system_id, dossier.ports)
 	dossier.population_range = Named.population(dossier.ports)
 	var local_profile: Array = CORE_PROFILES.get(system_id, [])
 	if not local_profile.is_empty():

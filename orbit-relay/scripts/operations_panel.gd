@@ -3,8 +3,8 @@ extends "res://scripts/recon_panel.gd"
 signal operation_requested(id: String, action: String)
 
 const Catalog := preload("res://scripts/sector_catalog.gd")
-const TITLES := {"signal": "Подлёдный сигнал", "courier": "Перехват РК-408", "relay": "Тихая решётка"}
-const COMMANDS := ["accept", "buy", "survey", "research", "safety", "disable", "report", "renew", "follow"]
+const TITLES := {"signal": "Подлёдный сигнал", "courier": "Перехват РК-408", "relay": "Тихая решётка", "meridian": "Внешний створ"}
+const COMMANDS := ["accept", "buy", "survey", "proof", "research", "safety", "disable", "public", "licensed", "report", "renew", "follow"]
 
 var _selected := "signal"
 

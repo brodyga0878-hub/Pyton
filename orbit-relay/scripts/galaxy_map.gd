@@ -61,6 +61,7 @@ var _dossier_button: Button
 var _scope_button: Button
 var _atlas_button: Button
 var _astronomy_button: Button
+var _star_search: LineEdit
 var _sun_button: Button
 var _mode_label: Label
 var _projection_button: Button
@@ -268,6 +269,16 @@ func _build_chart(parent: HBoxContainer) -> void:
 	_mode_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mode_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_mode_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_star_search = LineEdit.new()
+	_star_search.placeholder_text = "Найти звезду: Проксима, Сириус, HIP 70890"
+	_star_search.max_length = 96
+	_star_search.custom_minimum_size.y = 42
+	_star_search.clear_button_enabled = true
+	column.add_child(_star_search)
+	_star_search.text_changed.connect(func(_text: String) -> void:
+		_sector_focus = -1
+		_system_page = 0
+		if _flight != null: refresh())
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", 7)
 	column.add_child(tools)
@@ -367,6 +378,7 @@ func open(sim: RefCounted) -> void:
 	_sector_focus = -1
 	_atlas = false
 	_astronomy = false
+	_star_search.text = ""
 	_campaign_candidate = -1
 	_campaign_atlas = false
 	_directory = false
@@ -581,6 +593,8 @@ func _page_for_candidate() -> void:
 
 
 func _listed_systems() -> Array[int]:
+	if _astronomy and not _star_search.text.strip_edges().is_empty():
+		return Sector.find_measured_systems(_star_search.text, 100)
 	if _astronomy and _sector_focus < 0:
 		if _astronomy_by_distance.is_empty():
 			var solar := Sector.system_position3(Sector.SOLAR_SYSTEM)
@@ -641,6 +655,7 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 	_scope_button.text = "Обзор" if _sector_focus >= 0 else "Сектор"
 	_atlas_button.set_pressed_no_signal(_atlas)
 	_astronomy_button.set_pressed_no_signal(_astronomy)
+	_star_search.visible = _astronomy
 	_mode_label.text = "Окрестности Солнца · звёздный каталог HYG" if _astronomy else "Мир кампании"
 	_mode_label.tooltip_text = "Положения и имена звёзд из HYG. Планетные орбиты и полёт моделируются игрой." if _astronomy else "Карта маршрутов и систем кампании. Откройте «Млечный Путь» для звёздного каталога."
 	_core_button.text = "К центру" if _astronomy else "К ядру"

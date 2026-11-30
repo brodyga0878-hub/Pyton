@@ -383,6 +383,36 @@ static func _append_streamed_rocky_moon(systems: Array[Dictionary], sites: Array
 	systems[0] = system
 
 
+static func _append_red_family(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
+	var system := systems[0].duplicate()
+	var seed: int = system.seed
+	var primary: Vector3 = sites[0].center
+	var ray := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 181)).rotated(Vector3.RIGHT, 0.29)
+	var center := primary + ray * 6500.0
+	sites.append({"name": "%s B" % system.name, "kind": "star", "center": center,
+		"orbit_parent": int(system.star), "orbital_elements": Vector3(0.0, 0.0, 24.0),
+		"radius": 132.0, "star_clearance": 164.0, "pad_offset": 310.0, "gate_offset": 470.0,
+		"mu": 2000.0, "stellar_heat": 0.70, "accent": Color("#ff9e80"), "spectral_class": "M V"})
+	var planet_ray := Vector3.BACK.rotated(Vector3.UP, TAU * _sample(seed, 182)).rotated(Vector3.RIGHT, -0.38)
+	var radius := lerpf(72.0, 84.0, _sample(seed, 183))
+	sites.append({"name": "%s B I" % system.name, "kind": "planet", "center": center + planet_ray * 1000.0,
+		"orbit_parent": id, "orbital_elements": Vector3(0.0, 360.0 * _sample(seed, 184), -28.0),
+		"radius": radius, "pad_offset": radius, "gate_offset": radius + 95.0,
+		"seed": seed ^ 0x2AF8D1, "surface_color": Color("#8f7767"), "accent": MINERAL_COLORS[0],
+		"resource": "ore", "reserve": 180, "drill_seconds": 11.0})
+	system.stars = [int(system.star), id]
+	system.red_companion = id
+	system.companion_planet = id + 1
+	system.targets = system.targets + [id, id + 1]
+	system.mines = system.mines + [id + 1]
+	system.survey_sites = system.survey_sites + [id, id + 1]
+	for key: String in ["stars", "targets", "mines", "survey_sites"]:
+		system[key].make_read_only()
+	system.description += " Широкая красная звезда-спутник имеет собственную каменистую планету."
+	system.make_read_only()
+	systems[0] = system
+
+
 static func _append_streamed_companion(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
 	var system := systems[0].duplicate()
 	var primary: Vector3 = sites[0].center

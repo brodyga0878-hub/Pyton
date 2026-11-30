@@ -13,7 +13,7 @@ func expect(ok: bool, label: String) -> bool:
  if not ok:failures.append(label);printerr(label)
  return ok
 func run() -> void:
- expect(S.ROCKY_MOON_COUNT == 64 and C.FIRST_STREAMED_ROCKY_MOON_SITE == 1764889916 and C.SITE_ID_LIMIT == 1764889980 and C.STREAMED_SYSTEM_LIMIT == 513933476 and C.GALAXY_SYSTEM_COUNT == 513937857,"The finite new family appends64 dense body IDs without changing a single star-system address or count")
+ expect(S.ROCKY_MOON_COUNT == 64 and C.FIRST_STREAMED_ROCKY_MOON_SITE == 1764889916 and C.FIRST_STREAMED_RED_FAMILY_SITE == 1764889980 and C.STREAMED_SYSTEM_LIMIT == 513933476 and C.GALAXY_SYSTEM_COUNT == 513937857,"The finite new family appends64 dense body IDs without changing a single star-system address or count")
  expect(not C.is_streamed_rocky_moon(C.LUNAR_OUTPOST_PORT) and C.site(C.LUNAR_OUTPOST_PORT).name == "Иней" and not C.is_site_id(C.SITE_ID_LIMIT) and S.rocky_moon_ordinal(-1) == -1 and S.rocky_moon_ordinal(64) == -1 and S.rocky_moon_index(37) == -1,"Historical outpost and invalid endpoints remain outside the new bank")
  for index in range(64):
   var ordinal := S.rocky_moon_ordinal(index)

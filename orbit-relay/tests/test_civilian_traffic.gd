@@ -10,6 +10,12 @@ const Session := preload("res://scripts/session_io.gd")
 const STEP := Fixture.STEP
 const ACTIVE_SAVE := "user://ambient-active.json"
 const VICTORY_SAVE := "user://ambient-victory.json"
+const COVER_SAVE := "user://ambient-cover.json"
+
+class CoverFlight extends Flight:
+	var deny_cover := false
+	func combat_line_clear(start: Vector3, finish: Vector3) -> bool:
+		return false if deny_cover and finish.distance_to(position) > 1.0 else super.combat_line_clear(start, finish)
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -25,6 +31,7 @@ func _run() -> void:
 	_test_cockpit_encounter()
 	_test_sector_arrivals()
 	_test_mission_precedence()
+	_test_escort_cover()
 	print("Autonomous traffic integration: %d checks, %d failures" % [_checks, _failures.size()])
 	for failure: String in _failures:
 		printerr(failure)
@@ -255,6 +262,99 @@ func _test_mission_precedence() -> void:
 	_expect(flight.fire_action() and flight.patrol.enemy_hull == mission_hull - 24.0
 		and flight.ambient_status().hull == ambient.hull,
 		"Normal firing hits the explicit encounter while leaving the unrelated nearby raid unchanged")
+
+
+func _test_escort_cover() -> void:
+	var pilot := CoverFlight.new()
+	var state := pilot.snapshot()
+	var berth := pilot.docking_position(10)
+	state.system_id = Catalog.VELAR_SYSTEM
+	state.target = 10
+	state.docked = 10
+	state.position = [berth.x, berth.y, berth.z]
+	if not _expect(pilot.restore(state) and Fixture.launch(pilot), "Launch through the ordinary Velar berth before the local raid"):
+		return
+	_set_epoch(pilot, 48.2)
+	var hostile := pilot.ambient_status()
+	if not _expect(hostile.hostile, "The second system has its own real scheduled hostile"):
+		return
+	pilot.position = hostile.position + Vector3.UP * 100.0
+	pilot.velocity = Vector3.ZERO
+	if not _expect(_until(pilot, func() -> bool: return pilot.status_event == "ambient_enemy_hit", 4.0)
+		and pilot.ship.hull == 94.0 and pilot.ambient.snapshot().has("escort_support"),
+		"Only an actual hostile hit on the player requests independent escort support"):
+		return
+	var first_hit := pilot.orbit_time
+	var raider_hull: float = pilot.ambient_status().hull
+	var trader_hull: float = _ambient_contact(pilot, "trader").hull
+	pilot.deny_cover = true
+	_set_epoch(pilot, first_hit + Civilian.SUPPORT_DELAY + 0.1)
+	_expect(pilot.ambient_status().hull == raider_hull and pilot.ship.hull == 94.0,
+		"The escort cannot damage a target through an obstructed firing line")
+	var attack_before: float = pilot.ambient.snapshot().next_attack
+	pilot.deny_cover = false
+	if not _expect(_until(pilot, func() -> bool: return pilot.status_event == "ambient_support_hit", 0.2),
+		"The nearby escort fires as soon as its timed real target becomes unobstructed"):
+		return
+	_expect(pilot.ambient_status().hull == raider_hull - Civilian.SUPPORT_DAMAGE
+		and _ambient_contact(pilot, "trader").hull == trader_hull and pilot.ship.hull == 94.0,
+		"Independent escort damage hits the hostile without harming either friendly ship")
+	var cover := _ambient_contact(pilot, "patrol")
+	_expect(cover.phase == "cover" and cover.target == pilot.ambient_status().id
+		and Vector3(cover.forward).dot(Vector3(cover.position).direction_to(pilot.ambient_status().position)) > 0.999,
+		"The actual escort turns toward its selected raider instead of following a decorative route alone")
+	_expect(pilot.combat_beams().any(func(beam: Dictionary) -> bool:
+		return not beam.hostile and Vector3(beam.from).distance_to(cover.position) < 0.1)
+		and float(pilot.ambient.snapshot().next_attack) > attack_before,
+		"A separately visible friendly beam suppresses the raider's next hostile firing time")
+	var cold := Flight.new()
+	if not _expect(Session.save_state(pilot.snapshot(), COVER_SAVE) == OK and cold.restore(Session.load_state(COVER_SAVE))
+		and cold.ambient.snapshot() == pilot.ambient.snapshot() and cold.ambient_status().hull == pilot.ambient_status().hull,
+		"The real disk archive preserves escort readiness, hostile damage and attack timing"):
+		return
+	_test_cover_victory(cold)
+	var raw := pilot.ambient.snapshot()
+	_expect(not Civilian.new().restore(raw, pilot.orbit_time, false), "Older schemas cannot introduce the new escort assistance state")
+	var baseline := cold.ambient.snapshot()
+	var forged := raw.duplicate(true)
+	forged.escort_support["ready_at"] = pilot.orbit_time + Civilian.SUPPORT_CADENCE + 1.0
+	_expect(not cold.ambient.restore(forged, pilot.orbit_time) and cold.ambient.snapshot() == baseline,
+		"Forged future support clocks are rejected atomically")
+	forged = raw.duplicate(true)
+	forged.escort_support["system"] = Catalog.HOME_SYSTEM
+	_expect(not cold.ambient.restore(forged, pilot.orbit_time) and cold.ambient.snapshot() == baseline,
+		"Support cannot be reassigned to the unchanged home encounter")
+	var deadline: float = pilot.ambient.snapshot().escort_support.ready_at
+	_set_epoch(pilot, deadline - 0.1)
+	var before: float = pilot.ambient_status().hull
+	_expect(_until(pilot, func() -> bool: return pilot.status_event == "ambient_support_hit", 0.3)
+		and pilot.ambient_status().hull == before - Civilian.SUPPORT_DAMAGE,
+		"The escort's second independently timed volley applies its own damage after reload")
+	for path: String in [COVER_SAVE, COVER_SAVE + ".previous"]:
+		if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _test_cover_victory(checkpoint: Flight) -> void:
+	var pilot := Flight.new()
+	if not _expect(pilot.restore(checkpoint.snapshot()), "Resume a separate checkpoint for the allied finishing volley"):
+		return
+	var target := pilot.ambient_status()
+	var impact := pilot.ambient.missile_hit(pilot, str(target.id), 56.0)
+	_aim(pilot, pilot.ambient_status().position)
+	if not _expect(impact.event == "ambient_fire" and pilot.fire_action() and pilot.ambient_status().hull == 8.0,
+		"An actual heavy missile impact and player pulse leave the selected hostile vulnerable"):
+		return
+	var balance := pilot.credits
+	if not _expect(_until(pilot, func() -> bool: return pilot.status_event == "ambient_support_victory", 4.5)
+		and not pilot.ambient_status().hostile and _ambient_contact(pilot, "raider").is_empty(),
+		"The independently firing escort can finish its real target and remove the hostile actor"):
+		return
+	_expect(pilot.credits == balance and _ambient_contact(pilot, "trader").phase == "relief"
+		and not pilot.ambient.snapshot().has("escort_support"),
+		"An allied finish releases the transport, clears its timer and cannot mint a player kill reward")
+	var cold := Flight.new()
+	_expect(cold.restore(JSON.parse_string(JSON.stringify(pilot.snapshot()))) and not cold.ambient_status().hostile,
+		"Cold loading an allied victory does not revive the defeated hostile")
 
 
 func _jump(flight: Flight, destination: int) -> bool:

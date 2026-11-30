@@ -2,6 +2,7 @@ extends RefCounted
 ## Hand-written histories and permanent staffing ranges for the inhabited core.
 
 const Catalog := preload("res://scripts/sector_catalog.gd")
+const Orbit := preload("res://scripts/orbit_ephemeris.gd")
 
 const IDS := [Catalog.HOME_SYSTEM, Catalog.VELAR_SYSTEM, Catalog.FRINGE_SYSTEM,
 	Catalog.HEATHER_SYSTEM, Catalog.LIMIT_SYSTEM, Catalog.BINARY_SYSTEM]
@@ -34,6 +35,39 @@ const PERMANENT_STAFF := {
 	Catalog.FRINGE_ARRIVAL_PORT: Vector2i(160, 300), Catalog.FRINGE_SECOND_PORT: Vector2i(220, 410),
 	Catalog.HEATHER_PORT: Vector2i(44, 94), Catalog.LIMIT_PORT: Vector2i(38, 84),
 }
+
+
+static func generated_archive(system_id: int, operational_ports: Array) -> Array[String]:
+	var counts := {"star": 0, "planet": 0, "moon": 0, "asteroid": 0, "comet": 0, "gas": 0}
+	var resources := PackedStringArray()
+	var hierarchy := PackedStringArray()
+	var primary := Catalog.star_for(system_id)
+	for id: int in Catalog.targets_for(system_id):
+		var site := Catalog.site(id)
+		var kind := str(site.get("kind", ""))
+		if counts.has(kind): counts[kind] += 1
+		if Catalog.is_mine_site(id):
+			var resource := str({"ore": "руда", "crystal": "кристаллы", "ice": "лёд"}.get(site.get("resource", ""), ""))
+			if not resource.is_empty() and resource not in resources: resources.append(resource)
+		if kind == "port" or id == primary: continue
+		var period := Orbit.period(id)
+		if period <= 0.0: continue
+		var parent := Orbit.orbit_parent(id)
+		if parent < 0: parent = primary
+		hierarchy.append("%s → %s; период модели %.1f с." % [site.name, Catalog.site(parent).name, period])
+	var result: Array[String] = ["Структура системы и навигация"]
+	result.append("Авторский процедурный мир. Размеры, периоды и расстояния ниже относятся к игровой модели; это не запись наблюдательного астрономического каталога.")
+	result.append("Звёзд: %d; каменистых планет: %d; лун: %d; астероидов: %d; комет: %d; газовых гигантов: %d." % [counts.star, counts.planet, counts.moon, counts.asteroid, counts.comet, counts.gas])
+	if not hierarchy.is_empty(): result.append("Родители орбит:\n" + "\n".join(hierarchy))
+	if not resources.is_empty(): result.append("Ресурсы, отмеченные в каталоге: " + ", ".join(resources) + ". Текущий остаток залежи проверяется при обследовании и добыче.")
+	if operational_ports.is_empty():
+		result.append("Действующих портов нет. Рассчитайте обратный прыжок заранее; сборщик водорода работает у отмеченных звёзд" + (" и в верхних слоях газовых гигантов." if counts.gas > 0 else "."))
+	else:
+		var ports := PackedStringArray()
+		for port: int in operational_ports: ports.append(str(Catalog.site(port).name))
+		result.append("Действующие порты: " + ", ".join(ports) + ". Допуск к стыковке и доступные товары показывают службы выбранного порта.")
+	if counts.gas > 0: result.append("У газовых гигантов нет твёрдой посадочной поверхности. Для посадки и бурового модуля выбирайте каменистые тела и луны.")
+	return result
 
 
 static func population(ports: Array) -> Vector2i:

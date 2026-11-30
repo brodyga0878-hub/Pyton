@@ -64,6 +64,7 @@ const EXPLORER_HULL := "horizon"
 const MINER_HULL := "quartz"
 const ESCORT_HULL := "bastion"
 const SCOUT_HULL := "lumen"
+const TENDER_HULL := "anchor"
 const MAX_CARGO_CAPACITY := 80
 const TRADE_IN_PERCENT := 68
 const HULLS := {
@@ -134,6 +135,14 @@ const HULLS := {
 		"crew_required": 0, "missile_rails": 4, "speed_factor": 1.18, "accel_factor": 1.14, "burn_factor": 0.78,
 		"model": "specialist", "model_name": "LumenHull", "paint": Color("#878dc4"),
 		"body": Vector3(0.42, 0.30, 2.35), "engines": Vector3(1.15, -0.02, 1.65), "pod": Vector2(0.20, 0.18)},
+	TENDER_HULL: {"id": TENDER_HULL, "name": "Тендер «Опора»",
+		"description": "Рабочий корабль для длинных экспедиций с одним специалистом. Экономичные двигатели и мощная боковая тяга оплачены низкой скоростью и высокой ценой.",
+		"price": 3580, "cargo": 38, "expanded_cargo": 54, "dry_mass": 62.0, "roll_rate": 1.12,
+		"thrust_positive": Vector3(3720.0, 3650.0, 1660.0), "thrust_negative": Vector3(3820.0, 3480.0, 2020.0),
+		"crew_required": 1, "missile_rails": 4, "speed_factor": 0.82, "accel_factor": 0.79, "burn_factor": 0.72,
+		"model": "specialist", "model_name": "AnchorHull", "paint": Color("#c8ab72"), "wide_camera": true,
+		"chase": Vector3(0.0, 3.9, 12.2),
+		"body": Vector3(0.88, 0.58, 1.85), "engines": Vector3(2.12, -0.24, 1.34), "pod": Vector2(0.47, 0.38)},
 }
 const LEGACY_SAVE_FIELDS := ["fuel", "tank_upgraded", "eco_upgraded"]
 const PRE_SHIELD_SAVE_FIELDS := ["fuel", "tank_upgraded", "eco_upgraded", "hull", "cargo_upgraded"]

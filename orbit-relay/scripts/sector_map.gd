@@ -115,6 +115,8 @@ var _frame_rotation_button: Button
 var _orbit_values: Dictionary[String, Label] = {}
 var _orbit_window: Label
 var _forecast_summary: Label
+var _forecast_horizon_button: Button
+var _forecast_horizon := 180.0
 var _orbit_note: Label
 var _orbit_button: Button
 var _close_button: Button
@@ -261,6 +263,8 @@ func _build_trajectory_panel(parent: PanelContainer) -> void:
 	_orbit_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_orbit_reference = _label(readout, "", 16, MUTED)
 	_orbit_reference.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_forecast_horizon_button = _button(readout, "Прогноз: 3 мин · изменить", 44)
+	_forecast_horizon_button.pressed.connect(_cycle_forecast_horizon)
 	readout.add_child(HSeparator.new())
 	_orbit_values = _build_metrics(readout, ORBIT_METRICS)
 	readout.add_child(HSeparator.new())
@@ -953,13 +957,21 @@ func _request_rendezvous_finish() -> void:
 		rendezvous_finish_requested.emit()
 
 
+func _cycle_forecast_horizon() -> void:
+	var horizons := [180.0, 600.0, 900.0]
+	_forecast_horizon = horizons[(horizons.find(_forecast_horizon) + 1) % horizons.size()]
+	_forecast_horizon_button.text = "Прогноз: %d мин · изменить" % roundi(_forecast_horizon / 60.0)
+	_forecast_cache.clear()
+	_refresh_trajectory()
+
+
 func _refresh_trajectory() -> void:
 	if _flight == null:
 		return
 	if not _forecast_cache.has(_orbit_focus):
 		_forecast_cache[_orbit_focus] = {
 			"status": _flight.orbit_status(_orbit_focus),
-			"forecast": _flight.orbit_forecast(_orbit_focus),
+			"forecast": _flight.orbit_forecast(_orbit_focus, _forecast_horizon),
 		}
 	var entry := _forecast_cache[_orbit_focus]
 	var status: Dictionary = entry.status
@@ -1126,7 +1138,7 @@ func _notification(what: int) -> void:
 func _button_at(point: Vector2) -> Button:
 	for button: Button in [
 		_select_button, _frame_button, _frame_rotation_button, _orbit_button, _rendezvous_action, _rendezvous_finish,
-		_scan_button, _view_button, _trajectory_button, _rendezvous_button, _survey_button, _close_button,
+		_scan_button, _view_button, _trajectory_button, _rendezvous_button, _survey_button, _close_button, _forecast_horizon_button,
 	]:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
 			return button

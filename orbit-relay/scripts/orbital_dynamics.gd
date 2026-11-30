@@ -8,6 +8,8 @@ const GAS_FULL_GRAVITY_RADII := 2.4
 const GAS_FIELD_RADII := 3.0
 const MIN_SOURCE_RADIUS := 0.001
 const MAX_CACHED_SYSTEMS := 8
+const MIN_COAST_STEP := 1.0 / 240.0
+const TRANSITION_COAST_STEP := 1.0 / 16.0
 
 
 class Attractor:
@@ -15,12 +17,14 @@ class Attractor:
 	var radius: float
 	var mu: float
 	var localized: bool
+	var smooth_curvature: bool
 
-	func _init(site_id: int, source_radius: float, gravity: float, local_field := false) -> void:
+	func _init(site_id: int, source_radius: float, gravity: float, local_field := false, c2_field := false) -> void:
 		site = site_id
 		radius = source_radius
 		mu = gravity
 		localized = local_field
+		smooth_curvature = c2_field
 
 
 # Local flight and trajectory prediction share the sources for the system they sample.
@@ -58,8 +62,38 @@ static func _source_acceleration(source: Attractor, point: Vector3, center: Vect
 		var relative_radius := point.distance_to(center) / source.radius
 		if relative_radius >= GAS_FIELD_RADII:
 			return Vector3.ZERO
-		weight -= smoothstep(GAS_FULL_GRAVITY_RADII, GAS_FIELD_RADII, relative_radius)
+		weight = field_weight(relative_radius, source.smooth_curvature)
 	return point_acceleration(point, center, source.mu * weight, source.radius)
+
+
+static func field_weight(relative_radius: float, smooth_curvature := false) -> float:
+	if not smooth_curvature:
+		return 1.0 - smoothstep(GAS_FULL_GRAVITY_RADII, GAS_FIELD_RADII, relative_radius)
+	var t := clampf((relative_radius - GAS_FULL_GRAVITY_RADII) / (GAS_FIELD_RADII - GAS_FULL_GRAVITY_RADII), 0.0, 1.0)
+	# New streamed giants join the old full well and zero field with continuous
+	# first AND second derivatives. Old authored wells keep their exact taper.
+	return 1.0 - t * t * t * (10.0 + t * (-15.0 + 6.0 * t))
+
+
+static func coast_step_limit(system: int, point: Vector3, velocity: Vector3, epoch: float, maximum := 0.25) -> float:
+	if not Catalog.is_system_id(system) or not point.is_finite() or not velocity.is_finite() \
+			or not is_finite(epoch) or not is_finite(maximum) or maximum <= 0.0:
+		return 0.0
+	var limit := maximum
+	for source: Attractor in _sources_for(system):
+		if not source.localized:
+			continue
+		var state := Orbit.sample(source.site, epoch)
+		var distance := point.distance_to(state.position)
+		var speed := velocity.distance_to(state.velocity)
+		# Include motion during the proposed step, so a fast pass cannot jump
+		# straight over a moving transition shell before refinement starts.
+		if distance > source.radius * GAS_FIELD_RADII + speed * maximum:
+			continue
+		var width := source.radius * (GAS_FIELD_RADII - GAS_FULL_GRAVITY_RADII)
+		var crossing := width / (32.0 * maxf(speed, 0.001))
+		limit = minf(limit, maxf(MIN_COAST_STEP, minf(TRANSITION_COAST_STEP, crossing)))
+	return limit
 
 
 static func point_acceleration(point: Vector3, center: Vector3, mu: float, min_radius: float) -> Vector3:
@@ -84,6 +118,6 @@ static func _sources_for(system_id: int) -> Array[Attractor]:
 			continue
 		var mu := gravity_parameter(site_id)
 		if mu > 0.0:
-			sources.append(Attractor.new(site_id, Catalog.site(site_id).radius, mu, Catalog.is_gas_giant(site_id)))
+			sources.append(Attractor.new(site_id, Catalog.site(site_id).radius, mu, Catalog.is_gas_giant(site_id), Catalog.is_streamed_gas_giant(site_id)))
 	_attractors[system_id] = sources
 	return sources

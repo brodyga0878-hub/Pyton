@@ -20,6 +20,7 @@ func _run() -> void:
 	if _expect(DirAccess.make_dir_absolute(_directory) == OK, "Create an isolated directory"):
 		_test_report_roundtrip()
 		_test_invalid_reports()
+		_test_json_and_commander()
 		for path: String in DirAccess.get_files_at(_directory):
 			DirAccess.remove_absolute(_directory.path_join(path))
 		DirAccess.remove_absolute(_directory)
@@ -50,6 +51,65 @@ func _test_report_roundtrip() -> void:
 		"Import only reads the selected archive and leaves the active save and backup untouched")
 	_expect(VoyageImport.load_report(archive, func(_state: Dictionary) -> int: return 1) == ERR_INVALID_DATA,
 		"Acceptance must be an explicit bool from the validator")
+
+
+func _test_json_and_commander() -> void:
+	var flight := Flight.new()
+	flight.credits = 502
+	var raw := _directory.path_join("standalone-save")
+	if not _expect(SessionIO.save_state(flight.snapshot(), raw) == OK, "Write a real unwrapped Elite save"):
+		return
+	var cold := Flight.new()
+	var before := _saved_files()
+	var result := VoyageImport.load_file(raw, cold.restore)
+	_expect(result.format == "json" and result.error == OK and cold.credits == 502 and _saved_files() == before,
+		"Detect the selected standalone JSON by content and validate the restored flight without writing active slots")
+	var bytes := _commander_fixture(false)
+	var core := VoyageImport.inspect_commander(bytes)
+	_expect(core.get("version") == 17 and core.get("core_offset") == 20
+		and core.get("physics_bytes") == 0x984a and core.get("game_bytes") == 0x556a,
+		"Recognize the checked Commander tail behind an opaque mission prefix in a synthetic format fixture")
+	var input := _directory.path_join("legacy-pilot")
+	var writer := FileAccess.open(input, FileAccess.WRITE)
+	writer.store_buffer(bytes)
+	writer.close()
+	var checks_before := _validator_calls
+	result = VoyageImport.load_file(input, _validator)
+	_expect(result.format == "commander" and result.error == ERR_UNAVAILABLE and _validator_calls == checks_before
+		and _saved_files() == before, "Legacy diagnosis cannot submit or replace a flight")
+	bytes[-1] ^= 0x10
+	_expect(VoyageImport.inspect_commander(bytes).is_empty()
+		and VoyageImport.inspect_commander(_commander_fixture(true)).is_empty(),
+		"A bad checksum or an impossible zero run cannot be diagnosed as a valid core")
+
+
+func _commander_fixture(malformed: bool) -> PackedByteArray:
+	var core := PackedByteArray([17, 0, 0, 0])
+	for block: int in [0x984a, 0x556a, 0x51]:
+		var remaining := block
+		while remaining > 0:
+			var count := mini(256, remaining)
+			core.append(0)
+			core.append(255 if malformed and block == 0x51 else count - 1)
+			remaining -= count
+		if block == 0x984a:
+			var fixed := PackedByteArray()
+			fixed.resize(320)
+			fixed[9] = 238
+			core.append_array(fixed)
+	if core.size() % 2 != 0:
+		core.append(0)
+	var seal := 0x12354582
+	for index in range(0, core.size(), 2):
+		var original := core.decode_s16(index)
+		core.encode_u16(index, (original ^ seal) & 0xffff)
+		seal = (2 * (seal + original)) & 0xffffffff
+	var wrapped := PackedByteArray()
+	wrapped.resize(20)
+	wrapped.append_array(core)
+	wrapped.resize(wrapped.size() + 4)
+	wrapped.encode_u32(wrapped.size() - 4, seal)
+	return wrapped
 
 
 func _test_invalid_reports() -> void:

@@ -7,11 +7,13 @@ const TERM_DAYS := 7
 const ARCHIVE_LIMIT := 12
 const MAX_EVENT_ARTICLES := 8
 const SCIENCE := "science"
+const CARGO := "cargo"
 const FEEDS := {
 	"navigation": {"name": "Вахтенный журнал", "label": "Вахта", "days": 1, "hour": 0, "price": 24, "topic": "story_"},
 	"frontier": {"name": "Рубежный вестник", "label": "Рубежи", "days": 2, "hour": 12, "price": 32, "topic": "expedition_"},
 	"dispatch": {"name": "Сводка патрулей", "label": "Патрули", "days": 7, "hour": 18, "price": 42, "topic": "war_"},
 	SCIENCE: {"name": "Обсерватория", "label": "Наука", "days": 1, "hour": 6, "price": 28, "topic": "survey_"},
+	CARGO: {"name": "Маршрутный лист", "label": "Грузы", "days": 3, "hour": 15, "price": 36, "topic": "freight_"},
 }
 const EDITORIALS := {
 	"navigation": [
@@ -33,6 +35,11 @@ const EDITORIALS := {
 		["Следующий проход над луной", "Сверяйте прогноз сближения в кадре спутника. Время и минимальная дистанция учитывают его движение за время пролёта."],
 		["Тепловой коридор", "Сравните скорость входа с безопасной оценкой в приборе. У плотных атмосфер одна и та же скорость может давать разный нагрев."],
 		["Парные спутники", "Лёд и породы около одного гиганта дают разные ресурсы. Перед посадкой проверьте досье конкретного спутника и его скорость относительно корабля."],
+	],
+	CARGO: [
+		["Цепочка накладных", "При промежуточной сверке отметьте следующий порт. Оплата кругового рейса поступает после сдачи груза в конечном пункте."],
+		["Запас на оба плеча", "Перед вылетом по срочной накладной проверьте запас топлива на обратное плечо. Срок доставки продолжает идти во время стоянки и прыжка."],
+		["Приём груза после смены власти", "Диспетчер принимает накладную на действующем причале. Правила открытой торговли могут измениться раньше, чем вы прибудете в соседнюю систему."],
 	],
 }
 
@@ -107,7 +114,7 @@ func snapshot() -> Dictionary:
 	return _paid_until.duplicate()
 
 
-func restore(raw: Variant, epoch: float, allow_science := true) -> bool:
+func restore(raw: Variant, epoch: float, allow_science := true, allow_cargo := true) -> bool:
 	if not raw is Dictionary or raw.size() > FEEDS.size():
 		return false
 	var restored: Dictionary[String, float] = {}
@@ -116,7 +123,7 @@ func restore(raw: Variant, epoch: float, allow_science := true) -> bool:
 		var value: Variant = raw[key]
 		if not key is String or not FEEDS.has(key) or not (value is int or value is float):
 			return false
-		if key == SCIENCE and not allow_science:
+		if (key == SCIENCE and not allow_science) or (key == CARGO and not allow_cargo):
 			return false
 		if not is_finite(float(value)) or float(value) < TERM_DAYS * Calendar.SECONDS_PER_DAY or float(value) > cap:
 			return false
