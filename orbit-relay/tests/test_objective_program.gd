@@ -98,7 +98,7 @@ func _test_validation_and_plans() -> void:
 	item.nodes.research.actions[0]["trust"] = {"0":11}
 	invalid.append(item)
 	item = _manifest()
-	item.nodes.scan.actions[0].credits = 1
+	item.nodes.scan.actions[0]["credits"] = 1
 	invalid.append(item)
 	item = _manifest()
 	item.nodes.research.actions[0].when = ["free"]
