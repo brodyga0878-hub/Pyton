@@ -1,0 +1,146 @@
+{
+  "name": "Elite",
+  "version": "0.130.0",
+  "status": "release_candidate",
+  "source_commit": "bddc6c45e714ccbf52632aa6db0bcba66210fa9b",
+  "source_archive_files": 260,
+  "content": {
+    "save_schema": 73,
+    "previous_save_schema": 72,
+    "steps": [
+      {
+        "position": 1,
+        "audit": "W08",
+        "feature": "Шестнадцать лун и восемь действующих наземных поселений",
+        "test": "test_recursive_settlements",
+        "apk_assertions": 177,
+        "working_cycle": false
+      },
+      {
+        "position": 2,
+        "audit": "W21",
+        "feature": "Ускорение 10000× на стоянке и 256× в безопасном инерционном дрейфе",
+        "test": "test_time_warp",
+        "apk_assertions": 33,
+        "working_cycle": true
+      },
+      {
+        "position": 3,
+        "audit": "ENV-01",
+        "feature": "Три атмосферных профиля на шестнадцати планетах",
+        "test": "test_atmosphere_families",
+        "apk_assertions": 138,
+        "working_cycle": true
+      },
+      {
+        "position": 4,
+        "audit": "ECO-07",
+        "feature": "Расширенная пассажирская каюта и облачный спектрометр",
+        "test": "test_specialist_outfitting",
+        "apk_assertions": 18,
+        "working_cycle": false
+      },
+      {
+        "position": 5,
+        "audit": "CBT-09",
+        "feature": "Дальнобойный рейдер и штурмовой рейдер с восстанавливаемым щитом",
+        "test": "test_patrol_loadouts",
+        "apk_assertions": 39,
+        "working_cycle": false
+      },
+      {
+        "position": 6,
+        "audit": "MED-03",
+        "feature": "Анимированные сеансы связи станции, дозора и судна",
+        "test": "test_flight_comms_view",
+        "apk_assertions": 37,
+        "working_cycle": false
+      }
+    ],
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 88,
+      "partial": 11,
+      "absent": 3,
+      "criteria": "comparable playable cycles and separately identified DOS compatibility gaps",
+      "reassessed_working_rows": [
+        "W21",
+        "ENV-01"
+      ]
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 155,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.129.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 97,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 113,
+      "assertions_reported": 78980,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 226,
+      "assertions": 1493,
+      "suites": {
+        "cargo_console": 27,
+        "specialist_outfitting": 18,
+        "recursive_settlements": 177,
+        "atmosphere_families": 138,
+        "time_warp": 33,
+        "patrol_loadouts": 39,
+        "flight_comms_view": 37,
+        "sector_voyage": 129,
+        "long_coast_field": 37,
+        "red_companion_families": 135,
+        "ship_hangar": 39,
+        "missing_person": 45,
+        "maintenance_tactics": 59,
+        "civilian_traffic": 59,
+        "law_comms": 24,
+        "news_subscriptions": 41,
+        "hyperspace": 65,
+        "save_phases": 72,
+        "android_report_share": 79,
+        "voyage_import": 45,
+        "voyage_upgrade": 29,
+        "combat_survival": 42,
+        "approach_hud": 32,
+        "calendar": 60,
+        "heat_shield": 32
+      },
+      "runtime_upgrade": {
+        "from_version": "0.129.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0
+    }
+  },
+  "files": {
+    "Elite-0.130.0-arm64.apk": {
+      "bytes": 37119511,
+      "sha256": "ac32d8d9c7101132f35781bab0b35b2272da22f3212576afd5b5ec31d6a1ffad"
+    },
+    "Elite-0.130.0-source.zip": {
+      "bytes": 14812361,
+      "sha256": "180ac938150aac478de82a8b499bd4fe56b94b8ed8853758338c5d37a17df129"
+    }
+  }
+}
