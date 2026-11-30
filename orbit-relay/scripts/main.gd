@@ -179,6 +179,7 @@ func _ready() -> void:
 	add_child(_voyages)
 	_voyages.build()
 	_voyages.action_requested.connect(_voyage_action)
+	_voyages.commander_copy_requested.connect(_create_commander_copy)
 	_build_report_panel()
 	_apply_presentation()
 	_update_display(0.0)
@@ -1016,7 +1017,11 @@ func _import_voyage_file(path: String) -> void:
 	var candidate := Flight.new()
 	var result := VoyageImport.load_file(path, candidate.restore)
 	if result.format == "commander":
-		_voyages.notify("Найден блок DOS Commander 0x%02X. Контрольная сумма совпала. Доступна диагностика блока, перенос рейса пока не поддерживается." % int(result.commander.version))
+		var profile: Dictionary = result.commander
+		if profile.has("balance_credits"):
+			_voyages.offer_commander_copy(str(profile.pilot), int(profile.balance_credits), int(profile.balance_decicredits))
+		else:
+			_voyages.notify("Контрольная сумма DOS Commander совпала. Отрицательный баланс нельзя перенести в новый рейс.")
 	elif result.error == ERR_UNAVAILABLE:
 		_voyages.notify("В этом отчёте есть только журнал. Выберите ZIP с состоянием рейса.")
 	elif result.error != OK:
@@ -1028,6 +1033,19 @@ func _import_voyage_file(path: String) -> void:
 			_voyages.notify("Формат файла не распознан. Выберите отчёт ZIP, сохранение Elite JSON или файл Commander.")
 	else:
 		_replace_voyage(candidate, "Рейс восстановлен из JSON." if result.format == "json" else "Рейс восстановлен из отчёта ZIP.")
+
+
+func _create_commander_copy(name: String, credits: int) -> void:
+	if not _voyages.is_open() or credits < 0 or credits > VoyageImport.MAX_COMMANDER_CREDITS:
+		return
+	var candidate := Flight.new()
+	candidate.start_solar_voyage()
+	candidate.credits = credits
+	var result := VoyageLibrary.create_slot(name, candidate.snapshot())
+	if result.ok:
+		_voyages.finish_commander_copy()
+	_show_voyage_library_result(int(result.get("error", OK if result.ok else FAILED)),
+		"Именная копия создана. Выберите её в списке рейсов.")
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1042,7 +1060,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if event.physical_keycode == KEY_ESCAPE:
 			_voyages.handle_back()
 		elif event.physical_keycode == KEY_F8:
-			_open_report()
+			_voyages._request_action("report")
 		return
 	if _report.visible:
 		if event.physical_keycode == KEY_ESCAPE:

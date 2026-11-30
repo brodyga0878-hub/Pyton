@@ -23,6 +23,7 @@ const SEARCH_ALIASES := {
 	8087: ["Тау Кита", "Tau Ceti"],
 }
 static var _search_entries: Array[Dictionary] = []
+static var _reference_keys: Dictionary[String, Array] = {}
 
 
 static func aliases_at(index: int) -> PackedStringArray:
@@ -58,11 +59,7 @@ static func search(query: String, limit := 32) -> Array[int]:
 		return result
 	var key := normalize_search(query)
 	if key.is_empty(): return result
-	if _search_entries.is_empty():
-		for index in range(COUNT):
-			var keys := PackedStringArray()
-			for alias: String in aliases_at(index): keys.append(normalize_search(alias))
-			_search_entries.append({"index": index, "keys": keys})
+	_ensure_search_entries()
 	var matches: Array[Dictionary] = []
 	for entry: Dictionary in _search_entries:
 		var rank := 3
@@ -77,6 +74,93 @@ static func search(query: String, limit := 32) -> Array[int]:
 		var right := float(Data.ROWS[b.index][Data.DISTANCE_PC])
 		return a.index < b.index if left == right else left < right)
 	for match_record: Dictionary in matches.slice(0, mini(limit, 100)): result.append(match_record.index)
+	return result
+
+
+static func _ensure_search_entries() -> void:
+	if not _search_entries.is_empty():
+		return
+	for index in range(COUNT):
+		var keys := PackedStringArray()
+		for alias: String in aliases_at(index):
+			var key := normalize_search(alias)
+			keys.append(key)
+			if not _reference_keys.has(key):
+				_reference_keys[key] = []
+			if _reference_keys[key].is_empty() or _reference_keys[key].back() != index:
+				_reference_keys[key].append(index)
+		_search_entries.append({"index": index, "keys": keys})
+
+
+static func resolve_reference(text: String) -> Dictionary:
+	var result := {"status": "empty", "matches": [], "is_reference": false, "reason": "Введите название или каталожный номер звезды."}
+	var query := text.strip_edges()
+	if query.is_empty():
+		return result
+	if query.length() > 256 or "\n" in query or "\r" in query:
+		result.status = "invalid"
+		result.reason = "Ссылка должна быть одной строкой длиной до 256 знаков."
+		return result
+	if query.begins_with("{") or query.begins_with("["):
+		result.is_reference = true
+		var parser := JSON.new()
+		var parsed := parser.parse(query)
+		var object: Variant = parser.data if parsed == OK else null
+		if not object is Dictionary or object.size() != 2 or not object.has_all(["catalog", "id"]) or not object.catalog is String:
+			result.status = "invalid"
+			result.reason = "Ссылка принимает только поля catalog и id; координаты не импортируются."
+			return result
+		var number: Variant = object.id
+		if not (number is int or number is float) or not is_finite(float(number)) or float(number) != floorf(float(number)) or number <= 0 or number > 2147483647:
+			result.status = "invalid"
+			result.reason = "Номер звезды должен быть положительным целым числом."
+			return result
+		var catalog := str(object.catalog).to_upper()
+		if catalog not in ["HIP", "HD", "HR", "HYG", "HYG-4.1"]:
+			result.status = "invalid"
+			result.reason = "Поддерживаются только HIP, HD, HR и HYG-4.1."
+			return result
+		query = ("HYG-4.1:%d" if catalog in ["HYG", "HYG-4.1"] else catalog + " %d") % int(number)
+	elif query.length() > 96:
+		result.status = "invalid"
+		result.reason = "Название или номер ограничены 96 знаками."
+		return result
+	else:
+		var upper := query.to_upper()
+		for prefix: String in ["HYG-4.1:", "HIP", "HD", "HR", "HYG"]:
+			if not upper.begins_with(prefix):
+				continue
+			result.is_reference = true
+			var suffix := query.substr(prefix.length())
+			var digits := suffix.strip_edges()
+			if not prefix.ends_with(":") and (digits.begins_with(":") or suffix.begins_with("-")):
+				digits = digits.substr(1).strip_edges()
+			var valid := not digits.is_empty() and digits.length() <= 10
+			for character: String in digits:
+				valid = valid and character >= "0" and character <= "9"
+			if not valid or digits.to_int() <= 0 or digits.to_int() > 2147483647:
+				result.status = "invalid"
+				result.reason = "После обозначения каталога нужен целый номер без дроби или дополнительных полей."
+				return result
+			query = ("HYG-4.1:%d" if prefix.begins_with("HYG") else prefix + " %d") % digits.to_int()
+			break
+	var key := normalize_search(query)
+	# A generic Alpha Centauri label does not select a component silently.
+	# These are references to the existing A/B records, not a new system.
+	var matches: Array[int] = []
+	if key in [normalize_search("Альфа Центавра"), "alphacentauri", "alphacen", "αcen"]:
+		for hyg: int in [71456, 71453]:
+			var index := index_for_hyg(hyg)
+			if index >= 0:
+				matches.append(index)
+	else:
+		_ensure_search_entries()
+		matches.assign(_reference_keys.get(key, []))
+	result.matches = matches
+	result.status = "resolved" if matches.size() == 1 else "ambiguous" if matches.size() > 1 else "not_found"
+	result.reason = "Каталожная запись определена." if matches.size() == 1 else "Найдено несколько звёздных записей: укажите компоненту или HIP/HYG." if matches.size() > 1 else "Точной записи нет. Уточните название или каталожный номер."
+	if matches.size() == 1:
+		result.canonical_reference = JSON.stringify({"catalog": "HYG-4.1", "id": hyg_id_at(matches[0])})
 	return result
 
 

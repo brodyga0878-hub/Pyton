@@ -4,6 +4,9 @@ const Catalog := preload("res://scripts/sector_catalog.gd")
 const Procedural := preload("res://scripts/procedural_systems.gd")
 const Factions := preload("res://scripts/faction_fronts.gd")
 const Named := preload("res://scripts/named_systems.gd")
+const Atmosphere := preload("res://scripts/atmosphere.gd")
+const Economy := preload("res://scripts/port_economy.gd")
+const Ground := preload("res://scripts/ground_port.gd")
 
 # The chart colours of authored stars are independent of their spectral class.
 const AUTHORED_SPECTRA := {
@@ -26,12 +29,15 @@ const CORE_PROFILES := {
 
 static func read(sim: RefCounted, system_id: int) -> Dictionary:
 	var dossier: Dictionary = sim.system_dossier(system_id)
+	var system := Catalog.system(system_id)
+	var astronomy := physical_metadata(system.get("astronomy", {}))
 	if not dossier.known:
+		if Catalog.is_astronomical_system(system_id) and not astronomy.is_empty():
+			dossier.briefing = _briefing(system_id, system, astronomy, [], false)
 		return dossier
 	dossier.stars = _stars(system_id)
-	var system := Catalog.system(system_id)
 	dossier.archive = system.get("archive", Named.ARCHIVE.get(system_id, []))
-	var astronomy := physical_metadata(system.get("astronomy", {}))
+	dossier.briefing = _briefing(system_id, system, astronomy, dossier.ports, true)
 	for field: String in ["scale_notice", "ephemeris_notice"]:
 		if system.has(field) or astronomy.has(field):
 			dossier[field] = str(system.get(field, astronomy.get(field, "")))
@@ -60,6 +66,61 @@ static func read(sim: RefCounted, system_id: int) -> Dictionary:
 	var owner := int(control.owner)
 	dossier.regime = "Советы портов" if owner == 0 else "Концессионная администрация Лиги" if owner == 1 else ""
 	return dossier
+
+
+static func _briefing(system_id: int, system: Dictionary, astronomy: Dictionary, ports: Array,
+		known_in_flight: bool) -> Dictionary:
+	var source := "authored"
+	if system_id == Catalog.SOLAR_SYSTEM:
+		source = "solar"
+	elif Catalog.is_astronomical_system(system_id):
+		source = "hyg"
+	elif Catalog.is_generated_system(system_id):
+		source = "generated"
+	var counts := {"planet": 0, "dwarf": 0, "moon": 0, "gas": 0, "asteroid": 0, "comet": 0}
+	var solid_surfaces := 0
+	var hydrogen: Array[String] = []
+	for id: int in system.targets:
+		var target := Catalog.site(id)
+		var kind := str(target.get("kind", ""))
+		if source == "solar" and target.get("astronomy", {}).get("type", "") == "Карликовая планета":
+			kind = "dwarf"
+		if counts.has(kind):
+			counts[kind] += 1
+		if known_in_flight and Catalog.is_mine_site(id):
+			solid_surfaces += 1
+		if known_in_flight and kind in ["star", "gas"]:
+			hydrogen.append(str(target.name))
+	var climates: Array[Dictionary] = []
+	if known_in_flight:
+		for id: int in Atmosphere.source_sites(system_id):
+			var layer := Atmosphere.profile(id)
+			if layer.is_empty():
+				continue
+			var thermal := Atmosphere.thermal_profile(id)
+			climates.append({"id": id, "name": str(Catalog.site(id).name), "height": float(layer.height),
+				"density": float(layer.density), "entry_heat_factor": float(thermal.heat_factor),
+				"label": str(layer.get("label", ""))})
+	return {
+		"source": source, "known_in_flight": known_in_flight, "catalog": astronomy,
+		"star_count": system.get("stars", [system.star]).size(), "bodies": counts,
+		"solid_surfaces": solid_surfaces, "climates": climates,
+		"support": _port_support(ports), "hydrogen": hydrogen,
+	}
+
+
+static func _port_support(ports: Array) -> Array[Dictionary]:
+	var services: Array[Dictionary] = []
+	for id: int in ports:
+		var site := Catalog.site(id)
+		var kind := "orbit"
+		var parent := int(site.get("orbit_parent", -1))
+		if Ground.is_port(id):
+			kind = "hangar" if Ground.is_hangar(id) else "pad"
+			parent = Ground.body(id)
+		services.append({"id": id, "name": str(site.name), "kind": kind, "parent": str(Catalog.site(parent).get("name", "")),
+			"refuel": Catalog.refuel_price(id) > 0, "repair": Economy.repair_price(id) > 0})
+	return services
 
 
 static func _astronomical_archive(astronomy: Dictionary) -> Array[String]:

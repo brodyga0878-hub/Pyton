@@ -4,6 +4,8 @@ extends RefCounted
 const COURIER_ID := "operation-red-kite-408"
 const RELAY_ID := "operation-quiet-array"
 const Catalog := preload("res://scripts/sector_catalog.gd")
+const ObjectiveProgram := preload("res://scripts/objective_program.gd")
+const SIGNAL_MANIFEST := "res://data/operations/signal.json"
 const Reconnaissance := preload("res://scripts/reconnaissance.gd")
 const Calendar := preload("res://scripts/mission_calendar.gd")
 const MERIDIAN := "meridian"
@@ -24,24 +26,7 @@ const SLATE := 7
 const RELAY_ANCHOR := 13
 const TOOL_PRICE := 120
 const COURIER_HULL := 72.0
-const PROGRAMS := {
-	"signal": {
-		"title": "Сигнал подо льдом", "issuer": HOME, "reward": 510, "limit": 1500.0,
-		"nodes": {
-			"offer": {"text": "Диспетчер Маяка-7 просит проверить подлёдный сигнал на Сланце. Задание доступно после первой доставки.",
-				"actions": [["accept", "Принять экспедицию", "issue_unlocked", "scan"]]},
-			"scan": {"text": "Подойдите к Сланцу и нажмите «Выполнить замер», чтобы записать подлёдный сигнал.", "site": SLATE,
-				"actions": [["survey", "Выполнить замер", "survey", "choice"]]},
-			"choice": {"text": "Кому передать данные? Исследователи ждут в порту «Створ», портовая служба — на Маяке-7.",
-				"actions": [["research", "Научной станции", "free", "research"], ["safety", "Портовой службе", "free", "safety"]]},
-			"research": {"text": "Доставьте запись подлёдного сигнала исследователям в порту «Створ».", "site": VELAR_PORT,
-				"actions": [["report", "Сдать запись исследователям", "at_site", "done_research"]]},
-			"safety": {"text": "Доставьте запись подлёдного сигнала портовой службе Маяка-7.", "site": HOME,
-				"actions": [["report", "Сдать запись портовой службе", "at_site", "done_safety"]]},
-			"done_research": {"text": "Подлёдный сигнал внесён в научный каталог Створа."},
-			"done_safety": {"text": "Портовая служба Маяка-7 взяла район подлёдного сигнала под наблюдение."},
-		},
-	},
+const BUILTIN_PROGRAMS := {
 	"courier": {
 		"title": "Красный коршун · РК-408", "issuer": HOME, "reward": 740, "limit": 960.0,
 		"nodes": {
@@ -110,8 +95,41 @@ const PROGRAMS := {
 	},
 }
 
+static var _scripted_signal := ObjectiveProgram.new()
+static var PROGRAMS: Dictionary = _build_programs()
+
 var _records: Dictionary = {}
 var _disruptor := false
+
+
+static func _build_programs() -> Dictionary:
+	var programs: Dictionary = BUILTIN_PROGRAMS.duplicate(true)
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(SIGNAL_MANIFEST))
+	if not raw is Dictionary or str(raw.get("id", "")) != "signal" or not _scripted_signal.install(raw):
+		push_error("Authored signal operation rejected: " + _scripted_signal.error_message())
+		programs["signal"] = {"title": "Сигнал подо льдом", "issuer": HOME, "limit": 1500.0, "reward": 0,
+			"nodes": {"offer": {"text": "Описание операции недоступно.", "actions": []}}}
+	else:
+		programs["signal"] = _scripted_signal.presentation()
+	return programs
+
+
+static func declarative_status() -> Dictionary:
+	var definition := _scripted_signal.definition()
+	var action_count := 0
+	for node: Dictionary in definition.get("nodes", {}).values():
+		action_count += node.get("actions", []).size()
+	return {"ready": not definition.is_empty(), "id": definition.get("id", ""),
+		"schema": definition.get("schema", -1), "nodes": definition.get("nodes", {}).size(), "actions": action_count,
+		"max_nodes": ObjectiveProgram.MAX_NODES, "max_actions": ObjectiveProgram.MAX_ACTIONS,
+		"max_reward": ObjectiveProgram.MAX_REWARD, "error": _scripted_signal.error_message()}
+
+
+func _declarative_plan(sim: RefCounted, stage: String, site: int, command: String) -> Dictionary:
+	var facts := {}
+	for fact: String in ObjectiveProgram.FACTS:
+		facts[fact] = _fact(sim, "signal", site, fact)
+	return _scripted_signal.plan(stage, command, facts, int(sim.credits))
 
 
 func deadline() -> float:
@@ -164,7 +182,8 @@ func status(sim: RefCounted, id: String) -> Dictionary:
 		var window := 360.0 if id == "courier" and stage == "intercept" else float(program.limit)
 		state.time = maxf(0.0, float(record.started) + window - float(sim.orbit_time))
 	for step: Array in node.get("actions", []):
-		var option := {"id": step[0], "name": step[1], "enabled": _fact(sim, id, state.site, step[2])}
+		var allowed := not _declarative_plan(sim, stage, int(state.site), str(step[0])).is_empty() if id == "signal" else _fact(sim, id, state.site, step[2])
+		var option := {"id": step[0], "name": step[1], "enabled": allowed}
 		if step[0] != "buy" or not _disruptor:
 			state.actions.append(option)
 	if id == "courier" and stage == "intercept":
@@ -203,17 +222,27 @@ func perform(sim: RefCounted, id: String, command: String) -> Dictionary:
 	if state.is_empty() or (state.stage != "offer" and state.time <= 0.0):
 		return {}
 	var node: Dictionary = program.nodes.get(state.stage, {})
+	var scripted := id == "signal"
+	var plan := _declarative_plan(sim, str(state.stage), int(state.site), command) if scripted else {}
 	for step: Array in node.get("actions", []):
-		if step[0] != command or not _fact(sim, id, state.site, step[2]):
+		if step[0] != command:
+			continue
+		var allowed := not plan.is_empty() if scripted else _fact(sim, id, state.site, step[2])
+		if not allowed:
 			continue
 		if command == "buy":
 			_disruptor = true
 			return _result("operation_equipment", "Глушитель установлен.", -TOOL_PRICE)
-		if command in ["survey", "proof"]:
+		var records_observation: bool = "record_observation" in plan.get("effects", []) if scripted else command in ["survey", "proof"]
+		if records_observation:
 			var dossier: Dictionary = sim.body_dossier(state.site)
 			if not dossier.known and not sim.survey_action(state.site):
 				return {}
-		var payment := int(state.reward) if command == "report" else 0
+		var payment := 0
+		if scripted:
+			payment = int(plan.credits)
+		elif command == "report":
+			payment = int(state.reward)
 		if int(sim.credits) > 1000000000 - payment:
 			return {}
 		var record: Dictionary = _records.get(id, {"started": sim.orbit_time, "stage": "", "changed": sim.orbit_time,
@@ -241,11 +270,13 @@ func perform(sim: RefCounted, id: String, command: String) -> Dictionary:
 					if not sim.mining.remove_cargo("circuits", ACCORD_CARGO):
 						return {}
 					record.delivered_at = sim.orbit_time
-		record.stage = step[3]
+		record.stage = str(plan.next) if scripted else step[3]
 		record.changed = sim.orbit_time
 		_records[id] = record
 		var message := str(program.nodes[record.stage].text)
 		var receipt := _result("operation_paid" if payment > 0 else "operation_progress", message, payment)
+		if scripted and not plan.trust.is_empty():
+			receipt["trust"] = plan.trust
 		if id == MERIDIAN and command == "report":
 			receipt["trust"] = MERIDIAN_TRUST[state.stage]
 		if id == ACCORD and command == "report":

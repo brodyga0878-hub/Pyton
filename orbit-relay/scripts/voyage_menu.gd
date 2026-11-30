@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 signal action_requested(action: String, slot_id: String, name: String)
+signal commander_copy_requested(name: String, credits: int)
 
 const Library := preload("res://scripts/voyage_library.gd")
 const CHANGE_NOTICE := "При переключении автосохранение изменится. Для отдельного хранения сохраните именную копию."
@@ -34,6 +35,7 @@ var _backup_available := false
 var _selected_slot := ""
 var _pending_action := ""
 var _pending_slot := ""
+var _commander_credits := -1
 var _touch_index := -1
 var _touch_button: Button
 var _touch_field := false
@@ -144,6 +146,27 @@ func notify(message: String) -> void:
 	build()
 	_status.text = message
 	_status.visible = not message.is_empty()
+
+
+func offer_commander_copy(pilot: String, credits: int, balance_decicredits: int) -> void:
+	if not is_open() or not _pending_action.is_empty():
+		return
+	if _slot_names.size() >= Library.MAX_SLOTS:
+		notify(Library.error_message(ERR_UNAVAILABLE))
+		return
+	var label := "Commander" if pilot.is_empty() else "Commander · %s" % pilot
+	var prompt := "Баланс DOS %d,%d кр. Создать именную копию нового рейса у Земли с %d кр.? Переносится только баланс." % [
+		credits, balance_decicredits % 10, credits,
+	]
+	notify("")
+	_begin_pending("commander_copy", "", prompt, "Создать копию", label)
+	_commander_credits = credits
+
+
+func finish_commander_copy() -> void:
+	if _pending_action == "commander_copy":
+		_clear_pending()
+		_sync()
 
 
 func handle_back() -> bool:
@@ -300,11 +323,11 @@ func _begin_pending(action: String, slot_id: String, prompt: String, label: Stri
 	_pending_slot = slot_id
 	_prompt.text = prompt
 	_accept.text = label
-	_name_field.visible = action == "create" or action == "rename"
+	_name_field.visible = action in ["create", "rename", "commander_copy"]
 	_name_field.text = existing_name
 	_accept.disabled = _name_field.visible and existing_name.is_empty()
 	_sync()
-	if _name_field.visible:
+	if _name_field.visible and action != "commander_copy":
 		_name_field.select_all()
 		_focus_name()
 	else:
@@ -317,6 +340,9 @@ func _accept_pending() -> void:
 	var action := _pending_action
 	var slot_id := _pending_slot
 	var name := _name_field.text.strip_edges() if _name_field.visible else ""
+	if action == "commander_copy":
+		commander_copy_requested.emit(name, _commander_credits)
+		return
 	_clear_pending()
 	_sync()
 	_emit_action(action, slot_id, name)
@@ -337,6 +363,7 @@ func _clear_pending() -> void:
 		_name_field.release_focus()
 	_pending_action = ""
 	_pending_slot = ""
+	_commander_credits = -1
 	_name_field.hide()
 
 

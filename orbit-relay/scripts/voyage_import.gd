@@ -1,6 +1,6 @@
 extends RefCounted
-## Reads a diagnostic ZIP into a caller-supplied flight validator.
-## The caller owns the candidate flight and any decision to save it.
+## Reads Elite saves and previews known fields from a DOS Commander block.
+## Only the caller can create or activate a flight.
 
 const ReportShare := preload("res://scripts/android_report_share.gd")
 const SessionIO := preload("res://scripts/session_io.gd")
@@ -15,6 +15,11 @@ const COMMANDER_SIGNATURE := 0x8b264593
 const COMMANDER_FILE_LIMIT := 1024 * 1024
 const COMMANDER_PHYSICS_BYTES := 0x984a
 const COMMANDER_GAME_BYTES := 0x556a
+const COMMANDER_BALANCE_OFFSET := 0x0114
+const COMMANDER_PILOT_OFFSET := 0x5552
+const DECICREDITS_PER_CREDIT := 10
+@warning_ignore("integer_division")
+const MAX_COMMANDER_CREDITS := 0x7fffffff / DECICREDITS_PER_CREDIT
 const COMMANDER_FLAGS_BYTES := 0x51
 const COMMANDER_FIXED_BYTES := 256 + 64
 const COMMANDER_MIN_CORE := 4 + COMMANDER_FIXED_BYTES + 6
@@ -72,13 +77,21 @@ static func inspect_commander(bytes: PackedByteArray) -> Dictionary:
 		candidates += 1
 		if candidates > 32:
 			return {}
-		if _commander_core_valid(bytes, start, checksum_at):
-			return {"version": COMMANDER_VERSION, "bytes": bytes.size(), "core_offset": start,
-				"physics_bytes": COMMANDER_PHYSICS_BYTES, "game_bytes": COMMANDER_GAME_BYTES}
+		var game := _commander_game_block(bytes, start, checksum_at)
+		if not game.is_empty():
+			var profile := {"version": COMMANDER_VERSION, "bytes": bytes.size(), "core_offset": start,
+				"physics_bytes": COMMANDER_PHYSICS_BYTES, "game_bytes": COMMANDER_GAME_BYTES,
+				"pilot": _commander_pilot(game)}
+			var balance := game.decode_s32(COMMANDER_BALANCE_OFFSET)
+			if balance >= 0:
+				profile["balance_decicredits"] = balance
+				@warning_ignore("integer_division")
+				profile["balance_credits"] = balance / DECICREDITS_PER_CREDIT
+			return profile
 	return {}
 
 
-static func _commander_core_valid(bytes: PackedByteArray, start: int, checksum_at: int) -> bool:
+static func _commander_game_block(bytes: PackedByteArray, start: int, checksum_at: int) -> PackedByteArray:
 	var decoded := bytes.slice(start, checksum_at)
 	var checksum := COMMANDER_SCRAMBLE_SEED
 	for index in range(0, decoded.size(), 2):
@@ -87,28 +100,48 @@ static func _commander_core_valid(bytes: PackedByteArray, start: int, checksum_a
 		var signed_word := word if word < 0x8000 else word - 0x10000
 		checksum = ((checksum + signed_word) * 2) & 0xffffffff
 	if decoded.decode_u32(0) != COMMANDER_VERSION or checksum != bytes.decode_u32(checksum_at):
-		return false
-	var offset := _commander_rle_end(decoded, 4, COMMANDER_PHYSICS_BYTES)
-	if offset < 0:
-		return false
-	offset = _commander_rle_end(decoded, offset + COMMANDER_FIXED_BYTES, COMMANDER_GAME_BYTES)
-	if offset < 0:
-		return false
-	offset = _commander_rle_end(decoded, offset, COMMANDER_FLAGS_BYTES)
-	return offset >= 0 and offset + offset % 2 == decoded.size()
+		return PackedByteArray()
+	var physics := _commander_rle(decoded, 4, COMMANDER_PHYSICS_BYTES)
+	if physics.is_empty():
+		return PackedByteArray()
+	var game := _commander_rle(decoded, int(physics.end) + COMMANDER_FIXED_BYTES, COMMANDER_GAME_BYTES, true)
+	if game.is_empty():
+		return PackedByteArray()
+	var flags := _commander_rle(decoded, int(game.end), COMMANDER_FLAGS_BYTES)
+	if flags.is_empty() or int(flags.end) + int(flags.end) % 2 != decoded.size():
+		return PackedByteArray()
+	return game.data
 
 
-static func _commander_rle_end(bytes: PackedByteArray, offset: int, length: int) -> int:
-	while length > 0 and offset < bytes.size():
+static func _commander_rle(bytes: PackedByteArray, offset: int, length: int, capture := false) -> Dictionary:
+	var unpacked := PackedByteArray()
+	if capture:
+		unpacked.resize(length)
+	var written := 0
+	while written < length and offset < bytes.size():
 		var value := bytes[offset]
 		offset += 1
-		length -= 1
+		if capture:
+			unpacked[written] = value
+		written += 1
 		if value == 0:
-			if offset >= bytes.size() or int(bytes[offset]) > length:
-				return -1
-			length -= int(bytes[offset])
+			if offset >= bytes.size() or written + int(bytes[offset]) > length:
+				return {}
+			written += int(bytes[offset])
 			offset += 1
-	return offset if length == 0 else -1
+	return {"end": offset, "data": unpacked} if written == length else {}
+
+
+static func _commander_pilot(game: PackedByteArray) -> String:
+	# The original slot used a DOS code page. Treat only plain ASCII as a
+	# portable name so the player can choose a readable label in any locale.
+	for index in range(COMMANDER_PILOT_OFFSET, game.size()):
+		var value := game[index]
+		if value == 0:
+			return game.slice(COMMANDER_PILOT_OFFSET, index).get_string_from_ascii().strip_edges()
+		if value < 0x20 or value > 0x7e:
+			return ""
+	return ""
 
 
 static func load_report(path: String, validator: Callable) -> Error:

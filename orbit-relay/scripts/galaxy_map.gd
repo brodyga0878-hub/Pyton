@@ -11,6 +11,7 @@ signal dismissed()
 
 const Sector := preload("res://scripts/sector_catalog.gd")
 const GalaxyChart := preload("res://scripts/galaxy_chart.gd")
+const StellarWaypoint := preload("res://scripts/stellar_waypoint.gd")
 const Expedition := preload("res://scripts/expedition.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const SystemDossier := preload("res://scripts/system_dossier.gd")
@@ -25,10 +26,14 @@ const SYSTEMS_PER_PAGE := 6
 const CHART_MOUSE := -2
 const DRAG_THRESHOLD := 12.0
 
-enum DossierPage { OVERVIEW, TRADE, ARCHIVE }
+enum DossierPage { OVERVIEW, TRADE, ARCHIVE, BRIEFING }
 
 var _insets: MarginContainer
 var _chart: GalaxyChart
+var _compact_layout := false
+var _system_grid: GridContainer
+var _system_pager: HBoxContainer
+var _route_actions: HBoxContainer
 var _current: Label
 var _destination: Label
 var _affiliation: Label
@@ -61,6 +66,7 @@ var _scope_button: Button
 var _atlas_button: Button
 var _astronomy_button: Button
 var _star_search: LineEdit
+var _star_reference: Label
 var _sun_button: Button
 var _mode_label: Label
 var _projection_button: Button
@@ -94,6 +100,10 @@ var _dossier_secondary: Label
 var _dossier_observations: Label
 var _dossier_archive_title: Label
 var _dossier_archive_text: Label
+var _dossier_briefing_source: Label
+var _dossier_briefing_bodies: Label
+var _dossier_briefing_environment: Label
+var _dossier_briefing_support: Label
 var _scroll_touch := -1
 var _catalog_buttons: Array[Button] = []
 var _system_buttons: Dictionary[int, Button] = {}
@@ -141,7 +151,11 @@ func build() -> void:
 	page.add_child(header)
 	var title := _label(header, "Галактическая карта", 32, TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_stretch_ratio = 1.4
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_current = _label(header, "", 18, MINT)
+	_current.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_current.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_current.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_dossier_button = _button(header, "Досье", 48)
 	_dossier_button.custom_minimum_size.x = 124
@@ -165,6 +179,7 @@ func build() -> void:
 	details.add_theme_constant_override("separation", 3)
 	panel.add_child(details)
 	var systems := GridContainer.new()
+	_system_grid = systems
 	systems.columns = 2
 	systems.custom_minimum_size.y = 138
 	systems.add_theme_constant_override("h_separation", 6)
@@ -181,6 +196,8 @@ func build() -> void:
 	_build_pager(details)
 	details.add_child(HSeparator.new())
 	_destination = _label(details, "", 26, TEXT)
+	_destination.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_destination.max_lines_visible = 2
 	_affiliation = _label(details, "", 16, MINT)
 	_affiliation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_coordinates = _label(details, "", 14, MUTED)
@@ -231,6 +248,7 @@ func build() -> void:
 	_emergency_button.pressed.connect(_request_emergency_jump)
 	_emergency_row.hide()
 	var routes := HBoxContainer.new()
+	_route_actions = routes
 	routes.add_theme_constant_override("separation", 8)
 	details.add_child(routes)
 	_plan_button = _button(routes, "Проложить", 53)
@@ -244,6 +262,7 @@ func build() -> void:
 	_jump_button.add_theme_stylebox_override("normal", _style(Color("164f4c"), MINT, 8, 12))
 	_jump_button.add_theme_stylebox_override("hover", _style(Color("206760"), MINT, 8, 12))
 	_jump_button.pressed.connect(_start_jump)
+	_show_dossier(false)
 	get_viewport().size_changed.connect(_update_insets)
 	_update_insets()
 	hide()
@@ -270,7 +289,7 @@ func _build_chart(parent: HBoxContainer) -> void:
 	_mode_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_star_search = LineEdit.new()
 	_star_search.placeholder_text = "Найти звезду: Проксима, Сириус, HIP 70890"
-	_star_search.max_length = 96
+	_star_search.max_length = 256
 	_star_search.custom_minimum_size.y = 42
 	_star_search.clear_button_enabled = true
 	column.add_child(_star_search)
@@ -278,8 +297,12 @@ func _build_chart(parent: HBoxContainer) -> void:
 		_sector_focus = -1
 		_system_page = 0
 		if _flight != null: refresh())
-	var tools := HBoxContainer.new()
-	tools.add_theme_constant_override("separation", 7)
+	_star_reference = _label(column, "", 12, MUTED)
+	_star_reference.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_star_reference.mouse_filter = Control.MOUSE_FILTER_PASS
+	var tools := HFlowContainer.new()
+	tools.add_theme_constant_override("h_separation", 7)
+	tools.add_theme_constant_override("v_separation", 5)
 	column.add_child(tools)
 	_scope_button = _button(tools, "Сектор", 44)
 	_scope_button.custom_minimum_size.x = 110
@@ -347,6 +370,7 @@ func _build_chart(parent: HBoxContainer) -> void:
 
 func _build_pager(parent: VBoxContainer) -> void:
 	var pager := HBoxContainer.new()
+	_system_pager = pager
 	pager.add_theme_constant_override("separation", 8)
 	parent.add_child(pager)
 	_previous_page_button = _button(pager, "‹", 44)
@@ -593,6 +617,13 @@ func _page_for_candidate() -> void:
 
 func _listed_systems() -> Array[int]:
 	if _astronomy and not _star_search.text.strip_edges().is_empty():
+		var reference := StellarWaypoint.resolve(_star_search.text)
+		if reference.status in ["resolved", "ambiguous"]:
+			var ids: Array[int] = []
+			ids.assign(reference.system_ids)
+			return ids
+		if reference.get("is_reference", false) or reference.status == "invalid":
+			return []
 		return Sector.find_measured_systems(_star_search.text, 100)
 	if _astronomy and _sector_focus < 0:
 		if _astronomy_by_distance.is_empty():
@@ -655,6 +686,7 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 	_atlas_button.set_pressed_no_signal(_atlas)
 	_astronomy_button.set_pressed_no_signal(_astronomy)
 	_star_search.visible = _astronomy
+	_refresh_star_reference()
 	_mode_label.text = "Окрестности Солнца · звёздный каталог HYG" if _astronomy else "Мир кампании"
 	_mode_label.tooltip_text = "Положения и имена звёзд из HYG. Планетные орбиты и полёт моделируются игрой." if _astronomy else "Карта маршрутов и систем кампании. Откройте «Млечный Путь» для звёздного каталога."
 	_core_button.text = "К центру" if _astronomy else "К ядру"
@@ -702,6 +734,30 @@ func _refresh_atlas_caption() -> void:
 		_scope_label.text = "Атлас плотности · Систем: %s · Открыто: %d" % [count, _known.size()]
 		_scope_label.tooltip_text = "Приблизьте атлас, чтобы увидеть звёздные сигналы в отдельных секторах."
 
+
+func _refresh_star_reference() -> void:
+	_star_reference.visible = _astronomy
+	if not _astronomy:
+		return
+	var reference := StellarWaypoint.for_system(_candidate) if _star_search.text.strip_edges().is_empty() else StellarWaypoint.resolve(_star_search.text)
+	var ambiguous_query: bool = reference.status == "ambiguous"
+	if reference.status in ["ambiguous", "not_found"] and _system_buttons.has(_candidate):
+		reference = StellarWaypoint.for_system(_candidate)
+	if reference.status != "resolved":
+		_star_reference.text = str(reference.get("reason", "Уточните звёздную запись."))
+		_star_reference.tooltip_text = 'Идентификаторы HIP/HD/HR/HYG или ссылка вида {"catalog":"HIP","id":70890}. Несколько компонентов выбираются отдельно.'
+		return
+	var xyz: Array = reference.galactic_xyz_ly
+	var coordinates := "Гал. XYZ %.3f / %.3f / %.3f св. л." % [float(xyz[0]), float(xyz[1]), float(xyz[2])]
+	var equatorial := ""
+	if reference.has("right_ascension_hours"):
+		equatorial = " · RA %.5f ч · Dec %.5f°" % [float(reference.right_ascension_hours), float(reference.declination_degrees)]
+	var id := int(reference.system_id)
+	var readiness := "Выберите запись ниже для расчёта маршрута."
+	if _candidate == id:
+		readiness = "Запись доступна для расчёта маршрута." if _flight.system_known(id) else "Для маршрута откройте систему радиосканом возле корабля."
+	_star_reference.text = ("Несколько компонентов; выбрана запись: " if ambiguous_query else "") + "%s · %s\n%s · %.4f пк%s\nJ2000.0 · %s" % [reference.name, reference.identifier, coordinates, float(reference.distance_pc), equatorial, readiness]
+	_star_reference.tooltip_text = str(reference.footer) + "\nСсылка на эту запись: " + str(reference.canonical_reference)
 
 func _refresh_scanner() -> void:
 	var scan: Dictionary = _flight.galaxy_scan_status()
@@ -901,8 +957,9 @@ func _build_dossier(parent: Control) -> void:
 	var pages := VBoxContainer.new()
 	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dossier_scroll.add_child(pages)
-	for title: String in ["Сведения", "Торговля", "Архив"]:
+	for title: String in ["Сведения", "Торговля", "Архив", "Сводка"]:
 		var tab := _button(tabs, title, 44)
+		tab.add_theme_font_size_override("font_size", 15)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.toggle_mode = true
 		tab.pressed.connect(_set_dossier_page.bind(_dossier_tabs.size()))
@@ -941,11 +998,20 @@ func _build_dossier(parent: Control) -> void:
 	_dossier_archive_title = _label(archive, "", 20, MINT)
 	_dossier_archive_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dossier_archive_text = _dossier_text(archive)
-	_show_dossier(false)
+	var briefing := _dossier_pages[DossierPage.BRIEFING]
+	_label(briefing, "Источники и охват", 17, MINT)
+	_dossier_briefing_source = _dossier_text(briefing)
+	_label(briefing, "Состав системы", 17, MINT)
+	_dossier_briefing_bodies = _dossier_text(briefing)
+	_label(briefing, "Атмосфера и подлёт", 17, MINT)
+	_dossier_briefing_environment = _dossier_text(briefing)
+	_label(briefing, "Поддержка полёта", 17, MINT)
+	_dossier_briefing_support = _dossier_text(briefing)
 
 
 func _refresh_dossier() -> void:
 	var system := SystemDossier.read(_flight, _candidate)
+	_refresh_briefing(system.get("briefing", {}))
 	_dossier_customs_rule.text = _dossier_customs_warning(system)
 	_dossier_customs.visible = not _dossier_customs_rule.text.is_empty()
 	if not system.known:
@@ -998,6 +1064,75 @@ func _refresh_dossier() -> void:
 	if system.observations.is_empty():
 		observations.append("Для замера подойдите к телу и откройте данные на карте системы.")
 	_dossier_observations.text = "\n".join(observations)
+
+
+func _refresh_briefing(briefing: Dictionary) -> void:
+	_dossier_briefing_source.text = "Сводка появится после радиосканирования системы."
+	_dossier_briefing_bodies.text = "Ожидаются сведения о телах."
+	_dossier_briefing_environment.text = "Ожидаются данные для подхода."
+	_dossier_briefing_support.text = "Ожидаются сведения о службах."
+	if briefing.is_empty():
+		return
+	var catalog: Dictionary = briefing.catalog
+	match str(briefing.source):
+		"hyg":
+			_dossier_briefing_source.text = "%s · %s · %s" % [catalog.catalog, catalog.catalog_id, catalog.epoch]
+			var distance := float(catalog.get("distance_ly", 0.0))
+			if is_finite(distance) and distance > 0.0:
+				_dossier_briefing_source.text += "\nОт Солнца · %s св. л." % _briefing_decimal(distance)
+			var spectral := str(catalog.get("spectral_class", ""))
+			if not spectral.is_empty():
+				_dossier_briefing_source.text += "\nСпектральный класс · " + spectral
+			_dossier_briefing_bodies.text = "Запись описывает отдельную звезду или компоненту. Сведения о планетах в HYG отсутствуют."
+		"solar":
+			_dossier_briefing_source.text = "Справочные данные NASA и JPL · %s\nМасштаб полёта и параметры входа заданы в симуляции." % str(catalog.get("epoch", ""))
+		"generated":
+			_dossier_briefing_source.text = "Процедурная система кампании. Тела и параметры для полёта рассчитаны генератором."
+		_:
+			_dossier_briefing_source.text = "Система кампании. Тела и параметры для полёта заданы авторами."
+	if briefing.source != "hyg":
+		var bodies: Dictionary = briefing.bodies
+		_dossier_briefing_bodies.text = "Звёзды %d · твёрдые планеты %d · гиганты %d\nСпутники %d · астероиды %d · кометы %d" % [
+			int(briefing.star_count), int(bodies.planet), int(bodies.gas), int(bodies.moon), int(bodies.asteroid), int(bodies.comet),
+		]
+		if int(bodies.dwarf) > 0:
+			_dossier_briefing_bodies.text += "\nКарликовые планеты %d" % int(bodies.dwarf)
+	if not bool(briefing.known_in_flight):
+		_dossier_briefing_environment.text = "Данные для рейса откроются после радиосканирования."
+		_dossier_briefing_support.text = "Координаты доступны для просмотра. Для планирования прыжка выполните радиоскан в зоне обнаружения."
+		return
+	var environment := PackedStringArray()
+	if briefing.climates.is_empty():
+		environment.append("Атмосферные слои в модели отсутствуют.")
+	else:
+		environment.append("Параметры модели полёта · высота слоя, условная плотность и множитель нагрева.")
+		for layer: Dictionary in briefing.climates:
+			environment.append("%s%s\nСлой %s м · плотность %s · нагрев ×%s" % [
+				layer.name, " · " + str(layer.label) if not str(layer.label).is_empty() else "",
+				_decimal(float(layer.height)), _briefing_decimal(float(layer.density)), _briefing_decimal(float(layer.entry_heat_factor)),
+			])
+	environment.append("Тела для посадки вне площадок · %d" % int(briefing.solid_surfaces))
+	_dossier_briefing_environment.text = "\n\n".join(environment)
+	var support := PackedStringArray()
+	for port: Dictionary in briefing.support:
+		var location: String = {"orbit": "орбитальный док", "pad": "площадка", "hangar": "наземный ангар"}[port.kind]
+		if not str(port.parent).is_empty():
+			location += " · " + str(port.parent)
+		var services := PackedStringArray()
+		if port.refuel:
+			services.append("заправка")
+		if port.repair:
+			services.append("ремонт")
+		support.append("%s · %s%s" % [port.name, location, "\n" + " и ".join(services) if not services.is_empty() else ""])
+	if support.is_empty():
+		support.append("Действующих игровых портов нет.")
+	if not briefing.hydrogen.is_empty():
+		support.append("Сбор H₂ при установленном сборщике · %s" % ", ".join(briefing.hydrogen))
+	_dossier_briefing_support.text = "\n\n".join(support)
+
+
+static func _briefing_decimal(value: float) -> String:
+	return ("%.2f" % value).replace(".", ",")
 
 
 func _dossier_customs_warning(system: Dictionary) -> String:
@@ -1057,6 +1192,14 @@ func _show_dossier(shown: bool) -> void:
 	_route_details.visible = not shown
 	_dossier_button.text = "Маршрут" if shown else "Досье"
 	_dossier_button.set_pressed_no_signal(shown)
+	_fit_detail_panel()
+
+
+func _fit_detail_panel() -> void:
+	var browsing := not _compact_layout or not _dossier_layout.visible
+	_system_grid.visible = browsing
+	_system_pager.visible = browsing
+	_route_actions.visible = browsing
 
 
 func _set_dossier_page(index: int) -> void:
@@ -1341,6 +1484,8 @@ func _update_insets() -> void:
 	_insets.add_theme_constant_override("margin_top", ceili(insets.y))
 	_insets.add_theme_constant_override("margin_right", ceili(insets.z))
 	_insets.add_theme_constant_override("margin_bottom", ceili(insets.w))
+	_compact_layout = get_viewport().get_visible_rect().size.x - insets.x - insets.z < 960.0
+	_fit_detail_panel()
 
 
 static func _decimal(value: float) -> String:

@@ -7,6 +7,7 @@ const Factions := preload("res://scripts/faction_fronts.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
 const GalaxyMap := preload("res://scripts/galaxy_map.gd")
 const Dossier := preload("res://scripts/system_dossier.gd")
+const Atmosphere := preload("res://scripts/atmosphere.gd")
 const HOME := Catalog.HOME_SYSTEM
 const VELAR := Catalog.VELAR_SYSTEM
 const FRINGE := Catalog.FRINGE_SYSTEM
@@ -26,7 +27,8 @@ func _run() -> void:
 	var flight := Flight.new()
 	var hidden := Dossier.read(flight, BINARY)
 	_expect(not hidden.known and not hidden.has("stars") and not hidden.has("population")
-		and not hidden.has("authority") and hidden.goods.is_empty(), "The hidden system exposes neither its components nor its political profile")
+		and not hidden.has("authority") and not hidden.has("briefing") and hidden.goods.is_empty(),
+		"The hidden campaign system keeps its components, briefing and political profile private")
 	_viewport = SubViewport.new()
 	_viewport.size = Vector2i(1280, 720)
 	root.add_child(_viewport)
@@ -36,6 +38,10 @@ func _run() -> void:
 	await process_frame
 	await _test_known_systems(flight, map)
 	await _test_frontier_trade(flight, map)
+	await _test_briefing(map)
+	_viewport.size = Vector2i(854, 480)
+	await process_frame
+	await _test_briefing(map)
 	_viewport.queue_free()
 	await process_frame
 	print("System dossier integration: %d checks, %d failures" % [_checks, _failures])
@@ -60,6 +66,11 @@ func _test_known_systems(flight: Flight, map: GalaxyMap) -> void:
 	_tap(map._dossier_tabs[GalaxyMap.DossierPage.TRADE], "Open the separate trade page with touch")
 	await process_frame
 	var velar := flight.system_dossier(VELAR)
+	var velar_brief: Dictionary = Dossier.read(flight, VELAR).briefing
+	var ground: Array = velar_brief.support.filter(func(port: Dictionary) -> bool:
+		return port.kind in ["pad", "hangar"] and port.parent == "Лазурь" and port.refuel and port.repair)
+	_expect(velar_brief.source == "authored" and velar_brief.support.size() == velar.ports.size() and ground.size() == 2,
+		"The briefing reports both actual ground approaches and their supported services")
 	_expect(Economy.GOODS.all(func(good: String) -> bool:
 		return "%s %d" % [Economy.good_name(good), int(velar.goods[good])] in map._dossier_stock.text),
 		"The trade dossier displays all supported public-market commodities and stocks")
@@ -102,7 +113,8 @@ func _test_frontier_trade(flight: Flight, map: GalaxyMap) -> void:
 	_tap(map._dossier_tabs[GalaxyMap.DossierPage.TRADE], "Open the frontier trade page by touch")
 	await process_frame
 	_expect(map._dossier_stock.is_visible_in_tree() and "рынков нет" in map._dossier_stock.text
-		and not map._dossier_customs_rule.is_visible_in_tree(), "A known unfinished system has no operative market or customs")
+		and not map._dossier_customs_rule.is_visible_in_tree() and Dossier.read(flight, HEATHER).briefing.support.is_empty(),
+		"A known unfinished system has no operative market, customs or advertised station support")
 	var projects := flight.expedition.snapshot()
 	projects.projects[0].phase = Expedition.COMPLETE
 	projects.projects[0].scan_index = Expedition.SURVEY_TOTAL
@@ -132,6 +144,9 @@ func _test_frontier_trade(flight: Flight, map: GalaxyMap) -> void:
 	await process_frame
 	_expect("орбитальный форпост" in map._dossier_population.text and "Администрация форпоста" in map._dossier_population.text,
 		"The new settlement profile describes the actual commissioned outpost")
+	var support: Array = Dossier.read(flight, HEATHER).briefing.support
+	_expect(support.size() == 1 and support[0].id == Catalog.HEATHER_PORT and support[0].refuel and support[0].repair,
+		"Commissioning exposes exactly the real orbital berth and its refuel and repair services")
 	flight.update(Factions.FOUNDING_GRACE - flight.orbit_time + 1.0, Vector2.ZERO, 0.0, false, false)
 	map.refresh()
 	_expect("Контроль удерживает Содружество Маяков" in map._dossier_population.text
@@ -139,10 +154,109 @@ func _test_frontier_trade(flight: Flight, map: GalaxyMap) -> void:
 		"The live war changes political status and names both the incumbent and challenger")
 
 
+func _test_briefing(map: GalaxyMap) -> void:
+	var flight := Flight.new()
+	var red_planet := Catalog.FIRST_STREAMED_RED_FAMILY_SITE + 16 * 2 + 1
+	var red_system := Catalog.system_of_site(red_planet)
+	_expect(not Dossier.read(flight, red_system).has("briefing")
+		and flight.cartography.mark_discovered(red_system, flight.orbit_time),
+		"A procedural climate stays private before the system is discovered")
+	var red: Dictionary = Dossier.read(flight, red_system).briefing
+	var atmosphere: Dictionary = Atmosphere.profile(red_planet)
+	_expect(red.source == "generated" and red.catalog.is_empty()
+		and red.climates.size() == 1 and red.climates[0].id == red_planet
+		and red.climates[0].height == atmosphere.height and red.climates[0].density == atmosphere.density
+		and red.climates[0].entry_heat_factor == atmosphere.heat_factor and red.climates[0].label == atmosphere.label,
+		"The declared generated climate comes from the actual entry model")
+	map.close()
+	map.open(flight)
+	await process_frame
+	_tap(map._sun_button, "Open the astronomical atlas with touch")
+	await process_frame
+	_tap(map._dossier_button, "Open the public astronomical dossier with touch")
+	await process_frame
+	_tap(map._dossier_tabs[GalaxyMap.DossierPage.BRIEFING], "Open the distinct briefing page with touch")
+	await process_frame
+	_expect(map._candidate == Catalog.SOLAR_SYSTEM and map._dossier_briefing_source.is_visible_in_tree()
+		and map._dossier_scroll.size.y > 0.0 and "NASA и JPL" in map._dossier_briefing_source.text,
+		"The atlas presents the public Solar reference and source qualifiers")
+
+	var compact := _viewport.size.x < 900
+	if compact:
+		_tap(map._dossier_button, "Return from the compact dossier to the directory")
+		await process_frame
+	map._star_search.text = "HIP 24608"
+	map._star_search.text_changed.emit(map._star_search.text)
+	await process_frame
+	var selected := Catalog.find_measured_systems("HIP 24608")
+	if _expect(selected.size() == 1, "The measured Capella record is present"):
+		var capella: int = selected[0]
+		_tap(map._system_buttons.get(capella), "Select the measured Capella record through the directory")
+		await process_frame
+		if compact:
+			_tap(map._dossier_button, "Open the selected star's compact dossier")
+			await process_frame
+			_tap(map._dossier_tabs[GalaxyMap.DossierPage.BRIEFING], "Read the selected star's compact briefing")
+			await process_frame
+		var public_data := Dossier.read(flight, capella)
+		var public_brief: Dictionary = public_data.briefing
+		_expect(not public_data.known and public_brief.source == "hyg" and not public_brief.known_in_flight
+			and public_brief.catalog.hip_id == 24608 and public_brief.support.is_empty() and public_brief.climates.is_empty()
+			and map._plan_button.disabled and map._candidate == capella and not flight.plan_jump(capella)
+			and "HYG Database 4.1" in map._dossier_briefing_source.text
+			and "Сведения о планетах в HYG отсутствуют" in map._dossier_briefing_bodies.text
+			and "радиоскан" in map._dossier_briefing_support.text,
+			"A public stellar record exposes its source without exposing gameplay information or unlocking routes")
+
+	flight.start_solar_voyage()
+	map.close()
+	map.open(flight)
+	await process_frame
+	_tap(map._dossier_button, "Open the flight-ready Solar dossier")
+	await process_frame
+	_tap(map._dossier_tabs[GalaxyMap.DossierPage.BRIEFING], "Read the Solar flight briefing")
+	await process_frame
+	var solar: Dictionary = Dossier.read(flight, Catalog.SOLAR_SYSTEM).briefing
+	_expect(solar.known_in_flight and solar.source == "solar" and solar.bodies.gas == 4 and solar.bodies.moon == 25
+		and solar.bodies.planet == 4 and solar.bodies.dwarf == 5 and "Карликовые планеты 5" in map._dossier_briefing_bodies.text
+		and solar.climates.size() == Atmosphere.source_sites(Catalog.SOLAR_SYSTEM).size()
+		and solar.support.is_empty() and solar.hydrogen.has("Солнце") and solar.hydrogen.has("Юпитер")
+		and "Венера" in map._dossier_briefing_environment.text and "нагрев ×1,35" in map._dossier_briefing_environment.text
+		and "Действующих игровых портов нет." in map._dossier_briefing_support.text,
+		"The operational Solar briefing lists its modeled atmospheres and hydrogen sources without inventing ports")
+	if compact:
+		var screen := _viewport.get_visible_rect()
+		var scroll := map._dossier_scroll.get_global_rect()
+		_expect(screen.encloses(scroll) and scroll.size.y >= 140.0 and not map._system_grid.visible,
+			"The compact dossier keeps a substantial scrolling area entirely on screen")
+		_drag_briefing(scroll.get_center(), Vector2(0, -190))
+		await process_frame
+		_expect(map._dossier_scroll.scroll_vertical > 0 and map._candidate == Catalog.SOLAR_SYSTEM,
+			"A real touch drag scrolls the compact briefing without selecting another target")
+
+
+func _drag_briefing(from: Vector2, delta: Vector2) -> void:
+	var press := InputEventScreenTouch.new()
+	press.index = 10
+	press.position = from
+	press.pressed = true
+	_viewport.push_input(press, true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 10
+	drag.position = from + delta
+	drag.relative = delta
+	_viewport.push_input(drag, true)
+	press.pressed = false
+	press.position = drag.position
+	_viewport.push_input(press, true)
+
+
 func _tap(button: Button, description: String) -> void:
 	if not _expect(button != null and button.is_visible_in_tree() and not button.disabled, description):
 		return
 	var point := button.get_global_rect().get_center()
+	if not _expect(_viewport.get_visible_rect().has_point(point), "%s stays in the viewport" % description):
+		return
 	for pressed: bool in [true, false]:
 		var touch := InputEventScreenTouch.new()
 		touch.index = 10

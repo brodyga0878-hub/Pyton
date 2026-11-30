@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "signal",
+  "title": "Сигнал подо льдом",
+  "issuer": 0,
+  "limit": 1500,
+  "nodes": {
+    "offer": {
+      "text": "Диспетчер Маяка-7 просит проверить подлёдный сигнал на Сланце. Задание доступно после первой доставки.",
+      "actions": [{"id":"accept","label":"Принять экспедицию","when":["issue_unlocked"],"next":"scan"}]
+    },
+    "scan": {
+      "text": "Подойдите к Сланцу и нажмите «Выполнить замер», чтобы записать подлёдный сигнал.",
+      "site": 7,
+      "actions": [{"id":"survey","label":"Выполнить замер","when":["survey"],"next":"choice","effects":["record_observation"]}]
+    },
+    "choice": {
+      "text": "Кому передать данные? Исследователи ждут в порту «Створ», портовая служба — на Маяке-7.",
+      "actions": [
+        {"id":"research","label":"Научной станции","when":["free"],"next":"research"},
+        {"id":"safety","label":"Портовой службе","when":["free"],"next":"safety"}
+      ]
+    },
+    "research": {
+      "text": "Доставьте запись подлёдного сигнала исследователям в порту «Створ».",
+      "site": 10,
+      "actions": [{"id":"report","label":"Сдать запись исследователям","when":["at_site"],"next":"done_research","credits":510}]
+    },
+    "safety": {
+      "text": "Доставьте запись подлёдного сигнала портовой службе Маяка-7.",
+      "site": 0,
+      "actions": [{"id":"report","label":"Сдать запись портовой службе","when":["at_site"],"next":"done_safety","credits":510}]
+    },
+    "done_research": {"terminal":true,"text":"Подлёдный сигнал внесён в научный каталог Створа."},
+    "done_safety": {"terminal":true,"text":"Портовая служба Маяка-7 взяла район подлёдного сигнала под наблюдение."}
+  }
+}

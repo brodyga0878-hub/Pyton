@@ -4,6 +4,9 @@ const Flight := preload("res://scripts/flight_sim.gd")
 const ReportShare := preload("res://scripts/android_report_share.gd")
 const SessionIO := preload("res://scripts/session_io.gd")
 const VoyageImport := preload("res://scripts/voyage_import.gd")
+const Library := preload("res://scripts/voyage_library.gd")
+const Catalog := preload("res://scripts/sector_catalog.gd")
+const Main := preload("res://main.tscn")
 
 var _directory: String
 var _checks := 0
@@ -21,6 +24,7 @@ func _run() -> void:
 		_test_report_roundtrip()
 		_test_invalid_reports()
 		_test_json_and_commander()
+		await _test_commander_copy()
 		for path: String in DirAccess.get_files_at(_directory):
 			DirAccess.remove_absolute(_directory.path_join(path))
 		DirAccess.remove_absolute(_directory)
@@ -67,7 +71,9 @@ func _test_json_and_commander() -> void:
 	var bytes := _commander_fixture(false)
 	var core := VoyageImport.inspect_commander(bytes)
 	_expect(core.get("version") == 17 and core.get("core_offset") == 20
-		and core.get("physics_bytes") == 0x984a and core.get("game_bytes") == 0x556a,
+		and core.get("physics_bytes") == 0x984a and core.get("game_bytes") == 0x556a
+		and core.get("pilot") == "TALVEX" and core.get("balance_decicredits") == 43129
+		and core.get("balance_credits") == 4312,
 		"Recognize the checked Commander tail behind an opaque mission prefix in a synthetic format fixture")
 	var input := _directory.path_join("legacy-pilot")
 	var writer := FileAccess.open(input, FileAccess.WRITE)
@@ -81,17 +87,128 @@ func _test_json_and_commander() -> void:
 	_expect(VoyageImport.inspect_commander(bytes).is_empty()
 		and VoyageImport.inspect_commander(_commander_fixture(true)).is_empty(),
 		"A bad checksum or an impossible zero run cannot be diagnosed as a valid core")
+	var negative := VoyageImport.inspect_commander(_commander_fixture(false, -21))
+	_expect(negative.get("version") == 17 and not negative.has("balance_credits"),
+		"A signed negative balance can be recognized but cannot seed a new voyage")
+	var maximum := VoyageImport.inspect_commander(_commander_fixture(false, 0x7fffffff, "БОРИС"))
+	_expect(maximum.get("balance_credits") == VoyageImport.MAX_COMMANDER_CREDITS and maximum.get("pilot") == "",
+		"Signed positive limits are safe and unknown DOS name encodings allow a manual slot label")
 
 
-func _commander_fixture(malformed: bool) -> PackedByteArray:
+func _test_commander_copy() -> void:
+	var path := _directory.path_join("portable-identity")
+	var bytes := _commander_fixture(false)
+	var writer := FileAccess.open(path, FileAccess.WRITE)
+	if not _expect(writer != null and writer.store_buffer(bytes), "Write a synthetic input file for the live importer"):
+		return
+	writer.close()
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(854, 480)
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var game := Main.instantiate()
+	game.show_voyage_menu_on_launch = true
+	viewport.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.flight.credits = 207
+	game._flight_active = true
+	game._open_voyages()
+	await process_frame
+	var before: Dictionary = game.flight.snapshot()
+	var autosaves := _saved_files()
+	var slots_before := Library.list_slots()
+	game._import_voyage_file(path)
+	await process_frame
+	var menu: Node = game._voyages
+	_expect(menu._pending_action == "commander_copy" and menu._name_field.text == "Commander · TALVEX"
+		and "4312,9" in menu._prompt.text and viewport.get_visible_rect().encloses(menu._accept.get_global_rect()),
+		"Preview names the transferable balance and keeps mobile confirmation on screen")
+	_tap(viewport, menu._cancel)
+	await process_frame
+	_expect(menu._pending_action.is_empty() and Library.list_slots() == slots_before and _saved_files() == autosaves,
+		"Cancel clears the preview without creating a slot or modifying autosaves")
+	game._import_voyage_file(path)
+	var name := "Test Commander %d" % Time.get_ticks_usec()
+	menu._name_field.text = name
+	await process_frame
+	_tap(viewport, menu._accept)
+	await process_frame
+	var slot_id := ""
+	for slot: Dictionary in Library.list_slots():
+		if slot.name == name:
+			slot_id = slot.id
+			break
+	var reloaded := Flight.new()
+	_expect(not slot_id.is_empty() and Library.load_slot(slot_id, reloaded.restore)
+		and reloaded.credits == 4312 and reloaded.system_id == Catalog.SOLAR_SYSTEM
+		and reloaded.target == Catalog.SOLAR_EARTH and reloaded.contract_stage == 0,
+		"Confirming with a finger saves exactly one portable Earth voyage with whole credits")
+	_expect(game.flight.snapshot() == before and _saved_files() == autosaves
+		and FileAccess.get_file_as_bytes(path) == bytes,
+		"The source file, active flight, and autosaves remain intact throughout named import")
+	game._import_voyage_file(path)
+	menu._name_field.text = name
+	await process_frame
+	_tap(viewport, menu._accept)
+	await process_frame
+	_expect(menu._pending_action == "commander_copy" and menu._name_field.text == name
+		and "уже есть" in menu._status.text and Library.list_slots().size() == slots_before.size() + 1,
+		"A duplicate slot keeps the approved input on screen so the player can edit and retry")
+	var retried := name + " B"
+	menu._name_field.text = retried
+	await process_frame
+	_tap(viewport, menu._accept)
+	await process_frame
+	var retry_id := ""
+	for slot: Dictionary in Library.list_slots():
+		if slot.name == retried:
+			retry_id = slot.id
+			break
+	_expect(not retry_id.is_empty() and menu._pending_action.is_empty()
+		and Library.load_slot(retry_id, reloaded.restore) and reloaded.credits == 4312,
+		"The edited name succeeds without reopening the file chooser")
+	if not retry_id.is_empty():
+		Library.delete_slot(retry_id)
+	if not slot_id.is_empty():
+		Library.delete_slot(slot_id)
+	viewport.queue_free()
+	await process_frame
+
+
+func _tap(viewport: SubViewport, button: Button) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.index = 3
+		event.pressed = pressed
+		event.position = button.get_global_rect().get_center()
+		viewport.push_input(event, true)
+
+
+func _commander_fixture(malformed: bool, balance := 43129, pilot := "TALVEX") -> PackedByteArray:
 	var core := PackedByteArray([17, 0, 0, 0])
 	for block: int in [0x984a, 0x556a, 0x51]:
-		var remaining := block
-		while remaining > 0:
-			var count := mini(256, remaining)
-			core.append(0)
-			core.append(255 if malformed and block == 0x51 else count - 1)
-			remaining -= count
+		var expanded := PackedByteArray()
+		expanded.resize(block)
+		if block == 0x556a:
+			expanded.encode_s32(0x0114, balance)
+			var encoded := pilot.to_utf8_buffer()
+			for i in range(encoded.size()):
+				expanded[0x5552 + i] = encoded[i]
+		if malformed and block == 0x51:
+			core.append_array(PackedByteArray([0, 255]))
+		else:
+			var cursor := 0
+			while cursor < expanded.size():
+				var value := expanded[cursor]
+				core.append(value)
+				cursor += 1
+				if value == 0:
+					var following := 0
+					while following < 255 and cursor < expanded.size() and expanded[cursor] == 0:
+						following += 1
+						cursor += 1
+					core.append(following)
 		if block == 0x984a:
 			var fixed := PackedByteArray()
 			fixed.resize(320)
