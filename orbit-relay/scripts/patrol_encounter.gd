@@ -23,6 +23,15 @@ const SAVE_FIELDS := ["phase", "origin", "enemy_hull", "encounter_time", "comple
 const CLASSIC := "classic"
 const PURSUER := "pursuer"
 const SKIRMISHER := "skirmisher"
+const ARTILLERY := "artillery"
+const BULWARK := "bulwark"
+const ARTILLERY_HOLD := "artillery_hold"
+const SHIELDED_PUSH := "shielded_push"
+const ARTILLERY_DISTANCE := 330.0
+const ARTILLERY_OFFSET := 280.0
+const ENEMY_SHIELD_CAPACITY := 32.0
+const ENEMY_SHIELD_DELAY := 4.5
+const ENEMY_SHIELD_RECHARGE := 4.0
 const BREAKAWAY := "breakaway"
 const STAND_OFF := "stand_off"
 const CLOSE_PASS := "close_pass"
@@ -42,6 +51,12 @@ const LOADOUTS := {
 	SKIRMISHER: {"name": "Маневровый рейдер «Зигзаг»", "weapon": "Скоростной излучатель", "rate": 1.02, "cadence": 1.8,
 		"orbit": Vector3(45.0, 21.0, 42.0), "speed": 37.0, "damage": -1.0, "hardened": false,
 		"reaction_range": 205.0, "break_depth": 62.0, "break_side": -109.0, "reacquire": 0.55},
+	ARTILLERY: {"name": "Дальнобойный рейдер «Веретено»", "weapon": "Дальнобойный излучатель", "rate": 0.58, "cadence": 3.2,
+		"orbit": Vector3(16.0, 8.0, 18.0), "speed": 30.0, "damage": 4.0, "hardened": true, "beam_range": 410.0,
+		"reaction_range": 170.0, "break_depth": 88.0, "break_side": -60.0, "reacquire": 1.0},
+	BULWARK: {"name": "Штурмовой рейдер «Заслон»", "weapon": "Ближний излучатель и щит", "rate": 0.76, "cadence": 1.7,
+		"orbit": Vector3(22.0, 10.0, 20.0), "speed": 35.0, "damage": 2.0, "hardened": false, "beam_range": 145.0,
+		"reaction_range": 110.0, "break_depth": 68.0, "break_side": 54.0, "reacquire": 0.75},
 }
 const MAX_TACTICAL_OFFSET := 160.0
 const MAX_TACTICAL_SPEED := 43.0
@@ -62,10 +77,12 @@ var _variant := CLASSIC
 var _mode := "orbit"
 var _tactical_offset := Vector3.ZERO
 var _tactical_velocity := Vector3.ZERO
+var _enemy_shield := 0.0
+var _shield_recharge_delay := 0.0
 
 
 func accept(port: int) -> bool:
-	if phase not in [IDLE, COMPLETE] or not Catalog.is_port(port):
+	if phase not in [IDLE, COMPLETE] or not can_issue_from(port):
 		return false
 	origin = port
 	phase = OUTBOUND
@@ -73,9 +90,20 @@ func accept(port: int) -> bool:
 	_encounter_time = 0.0
 	var system := Catalog.system_of_site(port)
 	_variant = CLASSIC if system == Catalog.HOME_SYSTEM else (PURSUER if system % 2 == 1 else SKIRMISHER)
+	if port == Catalog.HEATHER_PORT:
+		_variant = ARTILLERY
+	elif port == Catalog.LIMIT_PORT:
+		_variant = BULWARK
+	_enemy_shield = ENEMY_SHIELD_CAPACITY if _variant == BULWARK else 0.0
+	_shield_recharge_delay = 0.0
 	_reset_tactics()
 	_clear_effects()
 	return true
+
+
+static func can_issue_from(port: int) -> bool:
+	# Patrol origins use the finite destination bank in existing saved ledgers.
+	return port >= 0 and port < Catalog.DESTINATION_COUNT and Catalog.is_port(port)
 
 
 func finish(port: int) -> int:
@@ -101,7 +129,7 @@ func status(sim: RefCounted) -> Dictionary:
 	var visible := true
 	match phase:
 		IDLE, COMPLETE:
-			available = Catalog.is_port(sim.docked)
+			available = can_issue_from(sim.docked)
 			visible = available
 		OUTBOUND, ENGAGED:
 			point = signal_position(sim) if outbound else _enemy_position(sim)
@@ -124,13 +152,18 @@ func status(sim: RefCounted) -> Dictionary:
 			reason = "Доложите о перехвате в порту «%s»" % sim.target_name(origin)
 	if phase in [OUTBOUND, ENGAGED, RETURN] and not local:
 		reason = "Вернитесь в систему «%s»" % Catalog.system(Catalog.system_of_site(origin)).name
-	return {
+	var result := {
 		"phase": phase, "origin": origin, "available": available, "visible": visible,
 		"caption": caption, "reason": reason, "point": point, "same_system": local,
 		"distance": sim.position.distance_to(point) if local else -1.0,
 		"enemy_hull": enemy_hull, "reward": _reward(), "tactic": _mode, "variant": _variant,
 		"missile_defence": phase == ENGAGED and local and in_flight and not _threatening_missile(sim, point).is_empty(),
 	}
+	if _variant in [ARTILLERY, BULWARK]:
+		result["enemy_range"] = float(LOADOUTS[_variant].beam_range)
+		result["enemy_shield"] = _enemy_shield
+		result["enemy_shield_capacity"] = ENEMY_SHIELD_CAPACITY if _variant == BULWARK else 0.0
+	return result
 
 
 func in_danger(sim: RefCounted) -> bool:
@@ -145,13 +178,18 @@ func contacts(sim: RefCounted) -> Array[Dictionary]:
 	var defending := not _threatening_missile(sim, at).is_empty()
 	var manoeuvring := defending or _mode == BREAKAWAY
 	var facing := _tactical_velocity.normalized() if manoeuvring and _tactical_velocity.length_squared() > 1.0 else at.direction_to(sim.position)
-	return [{
+	var contact := {
 		"id": "raider-%d" % origin, "name": profile.name, "role": "raider",
 		"position": at, "velocity": _enemy_velocity(sim), "hull": enemy_hull,
 		"forward": facing, "tactic": _mode, "weapon": profile.weapon,
 		"variant": _variant, "hardened_missiles": profile.hardened,
 		"missile_defence": defending,
-	}]
+	}
+	if _variant in [ARTILLERY, BULWARK]:
+		contact["beam_range"] = float(profile.beam_range)
+		contact["shield"] = _enemy_shield
+		contact["shield_capacity"] = ENEMY_SHIELD_CAPACITY if _variant == BULWARK else 0.0
+	return [contact]
 
 
 func step(sim: RefCounted, delta: float) -> Dictionary:
@@ -174,6 +212,10 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 	if distance > RETREAT_RANGE or sim.ship.hull <= 1.0:
 		return _retreat()
 	_encounter_time += delta
+	if _variant == BULWARK:
+		var recharge_seconds := maxf(0.0, delta - _shield_recharge_delay)
+		_shield_recharge_delay = maxf(0.0, _shield_recharge_delay - delta)
+		_enemy_shield = minf(ENEMY_SHIELD_CAPACITY, _enemy_shield + ENEMY_SHIELD_RECHARGE * recharge_seconds)
 	var holding_fire := _advance_tactics(sim, delta)
 	_attack_delay -= delta
 	var profile: Dictionary = LOADOUTS[_variant]
@@ -183,7 +225,7 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 	if _attack_delay > 0.0:
 		return {}
 	var source := _enemy_position(sim)
-	var reach := CLOSE_PASS_RANGE if _mode == CLOSE_PASS else BEAM_RANGE
+	var reach := CLOSE_PASS_RANGE if _mode == CLOSE_PASS else float(profile.get("beam_range", BEAM_RANGE))
 	if source.distance_squared_to(sim.position) > reach * reach or not sim.combat_line_clear(source, sim.position):
 		_attack_delay = 0.25
 		return {}
@@ -197,6 +239,10 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 		message = "Рейдер атаковал в ближнем проходе."
 	elif _mode == STAND_OFF:
 		message = "Рейдер развернулся и ответил огнём."
+	elif _mode == ARTILLERY_HOLD:
+		message = "Дальнобойный рейдер обстрелял корабль с дистанции."
+	elif _mode == SHIELDED_PUSH:
+		message = "Штурмовой рейдер прорвался на короткую дистанцию."
 	return {"event": "patrol_enemy_hit", "message": message,
 		"damage": damage, "source": source, "hardened": profile.hardened}
 
@@ -240,10 +286,21 @@ func missile_hit(sim: RefCounted, id: String, damage: float) -> Dictionary:
 
 
 func _take_hit(sim: RefCounted, damage: float) -> Dictionary:
+	var absorbed := 0.0
+	if _variant == BULWARK:
+		if not is_finite(damage) or damage <= 0.0:
+			return {}
+		absorbed = minf(_enemy_shield, damage)
+		_enemy_shield -= absorbed
+		damage -= absorbed
+		_shield_recharge_delay = ENEMY_SHIELD_DELAY
 	enemy_hull = maxf(0.0, enemy_hull - damage)
 	if enemy_hull > 0.0:
+		if absorbed > 0.0:
+			return {"ok": true, "event": "patrol_fire", "message": "Щит рейдера поглотил %.0f ед. Осталось %.0f/%.0f; корпус %.0f%%." % [absorbed, _enemy_shield, ENEMY_SHIELD_CAPACITY, enemy_hull]}
 		return {"ok": true, "event": "patrol_fire", "message": "Попадание. Корпус рейдера %.0f%%." % enemy_hull}
 	phase = RETURN
+	_shield_recharge_delay = 0.0
 	return {"ok": true, "event": "patrol_victory", "message": "Рейдер обезврежен. Вернитесь в порт «%s»." % sim.target_name(origin)}
 
 
@@ -257,10 +314,13 @@ func beams() -> Array[Dictionary]:
 
 
 func snapshot() -> Dictionary:
-	return {"phase": phase, "origin": origin, "enemy_hull": enemy_hull, "encounter_time": _encounter_time, "completed": completed,
+	var saved := {"phase": phase, "origin": origin, "enemy_hull": enemy_hull, "encounter_time": _encounter_time, "completed": completed,
 		"tactics": {"variant": _variant, "mode": _mode,
 			"offset": [_tactical_offset.x, _tactical_offset.y, _tactical_offset.z],
 			"velocity": [_tactical_velocity.x, _tactical_velocity.y, _tactical_velocity.z]}}
+	if _variant == BULWARK:
+		saved["equipment"] = {"shield": _enemy_shield, "recharge_delay": _shield_recharge_delay}
+	return saved
 
 
 func combat_clock() -> Dictionary:
@@ -272,15 +332,17 @@ func restore_combat_clock(value: Variant) -> bool:
 		return false
 	if phase != ENGAGED:
 		return value.is_empty()
-	if value.size() != 2 or not _number(value.get("shot"), 0.0, PLAYER_DELAY) or not _number(value.get("attack"), 0.0, FIRST_ATTACK_DELAY):
+	var maximum := maxf(FIRST_ATTACK_DELAY, float(LOADOUTS[_variant].cadence))
+	if value.size() != 2 or not _number(value.get("shot"), 0.0, PLAYER_DELAY) or not _number(value.get("attack"), 0.0, maximum):
 		return false
 	_shot_delay = float(value.shot)
 	_attack_delay = float(value.attack)
 	return true
 
 
-func restore(value: Variant, legacy := false, allow_extended_modes := true) -> bool:
-	if not value is Dictionary or value.size() != SAVE_FIELDS.size() + (0 if legacy else 1) or not value.has_all(SAVE_FIELDS):
+func restore(value: Variant, legacy := false, allow_extended_modes := true, allow_loadouts := true) -> bool:
+	var has_equipment: bool = value is Dictionary and value.has("equipment")
+	if not value is Dictionary or value.size() != SAVE_FIELDS.size() + (0 if legacy else 1) + int(has_equipment) or not value.has_all(SAVE_FIELDS):
 		return false
 	if not _integer(value.phase, IDLE, COMPLETE) or not _integer(value.origin, -1, Catalog.DESTINATION_COUNT - 1):
 		return false
@@ -294,7 +356,7 @@ func restore(value: Variant, legacy := false, allow_extended_modes := true) -> b
 	if restored_phase == IDLE:
 		if restored_origin != -1 or restored_hull != MAX_ENEMY_HULL or value.encounter_time != 0.0 or value.completed != 0:
 			return false
-	elif not Catalog.is_port(restored_origin):
+	elif not can_issue_from(restored_origin):
 		return false
 	elif (restored_phase >= RETURN) != (restored_hull == 0.0):
 		return false
@@ -304,6 +366,8 @@ func restore(value: Variant, legacy := false, allow_extended_modes := true) -> b
 	var restored_mode := "orbit"
 	var restored_offset := Vector3.ZERO
 	var restored_velocity := Vector3.ZERO
+	var restored_shield := 0.0
+	var restored_recharge := 0.0
 	if not legacy:
 		var tactics: Variant = value.get("tactics")
 		if not tactics is Dictionary or tactics.size() != TACTICS_FIELDS.size() or not tactics.has_all(TACTICS_FIELDS):
@@ -312,14 +376,19 @@ func restore(value: Variant, legacy := false, allow_extended_modes := true) -> b
 			return false
 		restored_variant = tactics.variant
 		restored_mode = tactics.mode
-		if restored_mode not in ["orbit", "pursuit", "strafe", "evade"]:
+		if restored_variant in [ARTILLERY, BULWARK]:
+			var expected_origin := Catalog.HEATHER_PORT if restored_variant == ARTILLERY else Catalog.LIMIT_PORT
+			var role_mode := ARTILLERY_HOLD if restored_variant == ARTILLERY else SHIELDED_PUSH
+			if not allow_loadouts or restored_origin != expected_origin or restored_mode not in ["orbit", "evade", role_mode]:
+				return false
+		elif restored_mode not in ["orbit", "pursuit", "strafe", "evade"]:
 			if not allow_extended_modes or restored_mode not in [BREAKAWAY, STAND_OFF, CLOSE_PASS]:
 				return false
 			if restored_mode == CLOSE_PASS and restored_variant != SKIRMISHER:
 				return false
 			if restored_mode in [BREAKAWAY, STAND_OFF] and restored_hull > WOUNDED_HULL:
 				return false
-		restored_offset = _read_vector(tactics.offset, MAX_TACTICAL_OFFSET)
+		restored_offset = _read_vector(tactics.offset, ARTILLERY_OFFSET if restored_variant == ARTILLERY else MAX_TACTICAL_OFFSET)
 		restored_velocity = _read_vector(tactics.velocity, MAX_TACTICAL_SPEED)
 		if not restored_offset.is_finite() or not restored_velocity.is_finite():
 			return false
@@ -329,6 +398,18 @@ func restore(value: Variant, legacy := false, allow_extended_modes := true) -> b
 			return false
 		if restored_phase == IDLE and restored_variant != CLASSIC:
 			return false
+	if restored_variant == BULWARK:
+		var equipment: Variant = value.get("equipment")
+		if not equipment is Dictionary or equipment.size() != 2 \
+				or not _number(equipment.get("shield"), 0.0, ENEMY_SHIELD_CAPACITY) \
+				or not _number(equipment.get("recharge_delay"), 0.0, ENEMY_SHIELD_DELAY):
+			return false
+		restored_shield = float(equipment.shield)
+		restored_recharge = float(equipment.recharge_delay)
+		if restored_phase >= RETURN and (restored_shield != 0.0 or restored_recharge != 0.0):
+			return false
+	elif has_equipment:
+		return false
 	phase = restored_phase
 	origin = restored_origin
 	enemy_hull = restored_hull
@@ -338,6 +419,8 @@ func restore(value: Variant, legacy := false, allow_extended_modes := true) -> b
 	_mode = restored_mode
 	_tactical_offset = restored_offset
 	_tactical_velocity = restored_velocity
+	_enemy_shield = restored_shield
+	_shield_recharge_delay = restored_recharge
 	_clear_effects()
 	return true
 
@@ -359,6 +442,8 @@ func _clear_effects() -> void:
 
 
 func _enemy_position(sim: RefCounted) -> Vector3:
+	if _variant in [ARTILLERY, BULWARK]:
+		return _loadout_pose(sim).position
 	var profile: Dictionary = LOADOUTS[_variant]
 	var rate := float(profile.rate)
 	var orbit: Vector3 = profile.orbit
@@ -367,11 +452,24 @@ func _enemy_position(sim: RefCounted) -> Vector3:
 
 
 func _enemy_velocity(sim: RefCounted) -> Vector3:
+	if _variant in [ARTILLERY, BULWARK]:
+		return _loadout_pose(sim).velocity
 	var profile: Dictionary = LOADOUTS[_variant]
 	var rate := float(profile.rate)
 	var orbit: Vector3 = profile.orbit
 	var angle := fposmod(_encounter_time, TAU / rate) * rate
 	return _signal_pose(sim).velocity + Vector3(orbit.x * cos(angle), 2.0 * orbit.y * cos(angle * 2.0), -orbit.z * sin(angle)) * rate + _tactical_velocity
+
+
+func _loadout_pose(sim: RefCounted) -> Dictionary:
+	var profile: Dictionary = LOADOUTS[_variant]
+	var rate := float(profile.rate)
+	var orbit: Vector3 = profile.orbit
+	var angle := fposmod(_encounter_time, TAU / rate) * rate
+	var anchor := _signal_pose(sim)
+	var at: Vector3 = anchor.position + Vector3(orbit.x * sin(angle), orbit.y * sin(angle * 2.0), orbit.z * cos(angle)) + _tactical_offset
+	var drift: Vector3 = anchor.velocity + Vector3(orbit.x * cos(angle), 2.0 * orbit.y * cos(angle * 2.0), -orbit.z * sin(angle)) * rate + _tactical_velocity
+	return Traffic.clear_hulls(sim, at, drift, 38.0, Catalog.system_of_site(origin))
 
 
 func _reset_tactics() -> void:
@@ -404,6 +502,12 @@ func _advance_tactics(sim: RefCounted, delta: float) -> bool:
 		var heading: Vector3 = Vector3(incoming.velocity).normalized()
 		var slip := heading.cross(Vector3.UP if absf(heading.y) < 0.95 else Vector3.RIGHT).normalized()
 		destination = heading * float(profile.break_depth) + slip * float(profile.break_side)
+	elif _variant == ARTILLERY:
+		_mode = ARTILLERY_HOLD
+		destination = (offset - toward * ARTILLERY_DISTANCE + flank * (28.0 * sin(_encounter_time * 0.46))).limit_length(ARTILLERY_OFFSET)
+	elif _variant == BULWARK:
+		_mode = SHIELDED_PUSH
+		destination = (offset - toward * 78.0 + flank * (24.0 * sin(_encounter_time * 0.9))).limit_length(144.0)
 	elif enemy_hull <= WOUNDED_HULL:
 		var gap := _enemy_position(sim).distance_to(sim.position)
 		if gap >= BREAKAWAY_CLEARANCE or (_mode == STAND_OFF and gap >= STAND_OFF_MINIMUM):

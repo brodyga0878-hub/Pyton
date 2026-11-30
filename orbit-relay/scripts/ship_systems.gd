@@ -15,6 +15,11 @@ const SCOOP_COST := 150
 const SCOOP_RESALE := 75
 const FUEL_PUMP_COST := 110
 const FUEL_PUMP_RESALE := 55
+const PASSENGER_CABIN_COST := 200
+const CLOUD_ANALYZER_COST := 380
+const PASSENGER_CABIN_MASS := 1.45
+const CLOUD_ANALYZER_MASS := 0.18
+const SPECIALIST_MODULES := ["passenger_cabin", "cloud_analyzer"]
 const RANGE_DRIVE_COST := 450
 const DRIVE_STANDARD := "standard"
 const DRIVE_RANGE := "range"
@@ -170,6 +175,8 @@ var heat_shield := false
 var mining_laser := false
 var fragment_collector := false
 var cargo_tractor := false
+var passenger_cabin := false
+var cloud_analyzer := false
 var hydrogen_scoop := true
 var fuel_pump := false
 var pump_mode := PUMP_OFF
@@ -318,6 +325,10 @@ func crew_required() -> int:
 	return int(HULLS[_hull_id].crew_required)
 
 
+func extra_passenger_seats() -> int:
+	return 2 if passenger_cabin else 0
+
+
 func speed_factor() -> float:
 	return float(HULLS[_hull_id].speed_factor)
 
@@ -340,6 +351,8 @@ func flight_mass(payload: int, jump_reserve := -1.0, waste := -1) -> float:
 	mass += 0.15 if mining_laser else 0.0
 	mass += 0.16 if fragment_collector else 0.0
 	mass += CARGO_TRACTOR_MASS if cargo_tractor else 0.0
+	mass += PASSENGER_CABIN_MASS if passenger_cabin else 0.0
+	mass += CLOUD_ANALYZER_MASS if cloud_analyzer else 0.0
 	mass += 0.1 if fuel_pump else 0.0
 	mass -= SCOOP_MASS if not hydrogen_scoop else 0.0
 	mass -= AUTOPILOT_MASS if not autopilot_fitted else 0.0
@@ -467,6 +480,12 @@ func service_offer(action: String, unit_price: int, credits: int) -> Dictionary:
 		"cargo_tractor":
 			cost = CARGO_TRACTOR_COST
 			installed = cargo_tractor
+		"passenger_cabin":
+			cost = PASSENGER_CABIN_COST
+			installed = passenger_cabin
+		"cloud_analyzer":
+			cost = CLOUD_ANALYZER_COST
+			installed = cloud_analyzer
 		"hydrogen_scoop":
 			cost = SCOOP_COST
 			installed = hydrogen_scoop
@@ -515,6 +534,10 @@ func buy(action: String, unit_price: int, credits: int) -> int:
 			fragment_collector = true
 		"cargo_tractor":
 			cargo_tractor = true
+		"passenger_cabin":
+			passenger_cabin = true
+		"cloud_analyzer":
+			cloud_analyzer = true
 		"hydrogen_scoop":
 			hydrogen_scoop = true
 		"fuel_pump":
@@ -568,6 +591,13 @@ func snapshot() -> Dictionary:
 	}
 	if cargo_tractor:
 		state["cargo_tractor"] = true
+	if passenger_cabin or cloud_analyzer:
+		var specialist := {}
+		if passenger_cabin:
+			specialist["passenger_cabin"] = true
+		if cloud_analyzer:
+			specialist["cloud_analyzer"] = true
+		state["specialist_modules"] = specialist
 	return state
 
 
@@ -577,7 +607,7 @@ func military_snapshot() -> Dictionary:
 
 func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel := false,
 		pre_shipyard := false, pre_orbital_mining := false, pre_fuel_equipment := false, pre_jump_drive := false,
-		pre_autopilot_equipment := false, military: Variant = null, can_destroy := false) -> bool:
+		pre_autopilot_equipment := false, military: Variant = null, can_destroy := false, allow_specialist := true) -> bool:
 	var fitted := false
 	var reserve := 0.0
 	var waste := 0
@@ -610,11 +640,22 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 		fields = PRE_AUTOPILOT_EQUIPMENT_FIELDS
 	if not value is Dictionary:
 		return false
+	var current_fields := fields == SAVE_FIELDS
 	# Earlier ships with the same base fields did not have the tractor module.
-	if fields == SAVE_FIELDS and value.has("cargo_tractor"):
+	if current_fields and value.has("cargo_tractor"):
 		if not value.cargo_tractor is bool:
 			return false
 		fields = fields + ["cargo_tractor"]
+	var specialist := {}
+	if value.has("specialist_modules"):
+		var modules: Variant = value.specialist_modules
+		if not current_fields or not allow_specialist or not modules is Dictionary or modules.is_empty():
+			return false
+		for action: Variant in modules:
+			if not action is String or action not in SPECIALIST_MODULES or not modules[action] is bool or not modules[action]:
+				return false
+		specialist = modules
+		fields = fields + ["specialist_modules"]
 	if value.size() != fields.size() or not value.has_all(fields):
 		return false
 	var restored_hull_id := STARTER_HULL
@@ -672,6 +713,8 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 	mining_laser = value.get("mining_laser", false)
 	fragment_collector = value.get("fragment_collector", false)
 	cargo_tractor = value.get("cargo_tractor", false)
+	passenger_cabin = specialist.has("passenger_cabin")
+	cloud_analyzer = specialist.has("cloud_analyzer")
 	hydrogen_scoop = value.get("hydrogen_scoop", true)
 	fuel_pump = value.get("fuel_pump", false)
 	pump_mode = value.get("pump_mode", PUMP_OFF)

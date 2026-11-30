@@ -27,11 +27,11 @@ const Economy := preload("res://scripts/port_economy.gd")
 const Factions := preload("res://scripts/faction_fronts.gd")
 const Calendar := preload("res://scripts/mission_calendar.gd")
 const EQUIPMENT_SERVICES := ["mining_laser", "fragment_collector", "cargo_tractor", "hydrogen_scoop",
-	"fuel_pump", "range_drive", "surface_processor"]
+	"fuel_pump", "range_drive", "surface_processor", "passenger_cabin"]
 const MILITARY_SERVICES := ["military_drive", "military_refuel", "military_waste"]
 const DEFENSE_SERVICES := ["combat_shield", "combat_ecm", "combat_focus", "combat_repair", "combat_energy_pulse", "combat_maintenance", "combat_auto_repair"]
 const RIG_SERVICES := ["buy_rig", "sell_rig"]
-const NAVIGATION_SERVICES := ["navigation_computer", "missile_telemetry", "radar_mapper", "hyperspace_analyzer", "jump_repair"]
+const NAVIGATION_SERVICES := ["navigation_computer", "missile_telemetry", "radar_mapper", "hyperspace_analyzer", "jump_repair", "cloud_analyzer"]
 const ORDNANCE_SERVICES := ["combat_launcher", "combat_missile_dart", "combat_missile_lance", "combat_ecm_advanced", "combat_decoy"]
 const FLIGHT_EQUIPMENT_BUTTON_HEIGHT := 46.0
 const CombatOrdnance := preload("res://scripts/combat_ordnance.gd")
@@ -259,6 +259,7 @@ func build() -> void:
 	_add_service("fragment_collector", "Сборщик обломков", "Подбирает контейнеры и обломки при близком подходе", _mining)
 	_add_service("cargo_tractor", "Тяговый луч", "Захватывает груз и обломки с расстояния за счёт реактивного топлива", _mining)
 	_add_service("surface_processor", "Медлаборатория", "После посадки перерабатывает 2 ед. льда и 1 ед. зерна в 2 ед. медикаментов", _mining)
+	_add_service("passenger_cabin", "Расширенная каюта", "Четыре пассажирских места. Установка в Тихом порту и на Инее", _mining)
 	_add_fuel_module("hydrogen_scoop", "Сборщик водорода", "Наполняет канистры у звёзд и газовых гигантов")
 	_add_fuel_module("fuel_pump", "Топливный насос", "Переливает канистры в выбранный бак")
 	_build_drive_selection()
@@ -509,6 +510,8 @@ func _refresh_service_buttons(actions: Array) -> void:
 		button.disabled = not offer.allowed
 		if offer.installed:
 			button.text = "Установлено"
+		elif not bool(offer.get("stock", true)):
+			button.text = "Нет в этом порту"
 		elif action in ["refuel", "jump_refuel"] and offer.cost == 0:
 			button.text = "Бак полон"
 		elif action == "repair" and offer.cost == 0:
@@ -1539,6 +1542,7 @@ func _build_navigation() -> void:
 	_add_service("missile_telemetry", "Ракетная телеметрия", "Камера выпущенной ракеты, пока она в полёте", _navigation)
 	_add_service("radar_mapper", "Радар-картограф", "Досье выбранного корабля на бортовом сканере", _navigation)
 	_add_service("hyperspace_analyzer", "Анализатор следов", "Читает назначение и время перехода", _navigation)
+	_add_service("cloud_analyzer", "Облачный спектрометр", "Измеряет слои атмосферы у цели. Установка в Створе и на Инее", _navigation)
 	_add_service("jump_repair", "Ремонт гиперпривода", "Восстанавливает привод после аварийного перехода", _navigation)
 
 

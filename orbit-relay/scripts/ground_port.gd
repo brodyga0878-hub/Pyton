@@ -14,11 +14,11 @@ static var _anchors: Dictionary[int, Transform3D] = {}
 
 
 static func is_port(id: int) -> bool:
-	return id == Catalog.GROUND_PAD or id == Catalog.GROUND_HANGAR or Catalog.is_streamed_surface_port(id)
+	return id == Catalog.GROUND_PAD or id == Catalog.GROUND_HANGAR or Catalog.is_procedural_surface_port(id)
 
 
 static func is_hangar(id: int) -> bool:
-	return id == Catalog.GROUND_HANGAR or (Catalog.is_streamed_surface_port(id) and Catalog.site(id).port_class == "surface_hangar")
+	return id == Catalog.GROUND_HANGAR or (Catalog.is_procedural_surface_port(id) and Catalog.site(id).port_class == "surface_hangar")
 
 
 static func body(id: int) -> int:
@@ -57,7 +57,7 @@ static func clear_landing_direction(id: int, direction: Vector3) -> Vector3:
 
 static func clear_legacy_location(host: int, direction: Vector3) -> Vector3:
 	for port: int in Catalog.ports_for(Catalog.system_of_site(host)):
-		if Catalog.is_streamed_surface_port(port) and body(port) == host:
+		if Catalog.is_procedural_surface_port(port) and body(port) == host:
 			return clear_landing_direction(port, direction)
 	return direction
 
@@ -107,11 +107,11 @@ static func _anchor(id: int) -> Transform3D:
 		return _anchors[id]
 	var host := body(id)
 	var direction: Vector3 = Catalog.site(id).ground_direction.normalized()
-	if Catalog.is_streamed_surface_port(id):
+	if Catalog.is_procedural_surface_port(id):
 		# Near a rotation pole the moving approach has a small lateral speed.
 		direction = Terrain.spin_axis(host) * signf(direction.y)
 	var anchor := _terrain_anchor(host, direction)
-	if Catalog.is_streamed_surface_port(id) and not _deck_clears_terrain(host, anchor):
+	if Catalog.is_procedural_surface_port(id) and not _deck_clears_terrain(host, anchor):
 		anchor = _terrain_anchor(host, -direction)
 	_anchors[id] = anchor
 	return anchor

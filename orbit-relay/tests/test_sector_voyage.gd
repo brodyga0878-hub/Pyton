@@ -743,7 +743,7 @@ func _mine_and_leave_flyby(game: VoyageGame, body: int, closing: float) -> void:
 	var before_close := closing - 1.0
 	if not _expect(flight.wait_on_calendar(before_close), "Wait on the asteroid before the passage closes"):
 		return
-	var wait := (before_close - flight.orbit_time) / float(Flight.SETTLED_TIME_SCALES[-1]) + 1.0
+	var wait := (before_close - flight.orbit_time) / float(flight.time_scale) + 1.0
 	flight.update(wait, Vector2.ZERO, 0.0, false, false)
 	if not _expect(is_equal_approx(flight.orbit_time, before_close) and flight.landed_site == body,
 		"Fast calendar wait reaches the closing boundary without displacing the grounded ship"):

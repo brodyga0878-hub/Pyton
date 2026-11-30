@@ -791,6 +791,16 @@ func refresh_survey() -> void:
 	_scan_button.visible = not known and not flyby
 	_scan_button.disabled = not can_scan
 	_show_survey_values(_survey_status.get("data", {}) if known or catalog_known or flyby else {})
+	var cloud: Dictionary = _survey_status.get("cloud_scan", {})
+	if not cloud.is_empty():
+		var density: Array = cloud.density
+		var spectrum := " · обнаружен водород" if cloud.hydrogen else ""
+		var reading := "Спектрометр%s. Плотность верхнего, среднего и нижнего слоёв: %.2f / %.2f / %.2f.\n" % [
+			spectrum, density[0], density[1], density[2]]
+		reading += "Тепловой коридор при %.0f м/с: %.0f–%.0f м над номинальным радиусом." % [
+			cloud.relative_speed, cloud.boundary_low, cloud.boundary_high]
+		_survey_note.text = (_survey_note.text + "\n" + reading).strip_edges()
+		_survey_note.show()
 
 
 func _show_survey_values(data: Dictionary) -> void:

@@ -68,7 +68,9 @@ const LUNAR_OUTPOST_PORT := FIRST_STREAMED_GAS_MOON_SITE + StreamedGalaxy.GAS_MO
 const LUNAR_OUTPOST_SYSTEM := 921125
 const FIRST_STREAMED_ROCKY_MOON_SITE := LUNAR_OUTPOST_PORT + 1
 const FIRST_STREAMED_RED_FAMILY_SITE := FIRST_STREAMED_ROCKY_MOON_SITE + StreamedGalaxy.ROCKY_MOON_COUNT
-const SITE_ID_LIMIT := FIRST_STREAMED_RED_FAMILY_SITE + StreamedGalaxy.RED_FAMILY_COUNT * 2
+const FIRST_RECURSIVE_MOON_SITE := FIRST_STREAMED_RED_FAMILY_SITE + StreamedGalaxy.RED_FAMILY_COUNT * 2
+const FIRST_RECURSIVE_PORT_SITE := FIRST_RECURSIVE_MOON_SITE + StreamedGalaxy.RECURSIVE_MOON_COUNT
+const SITE_ID_LIMIT := FIRST_RECURSIVE_PORT_SITE + StreamedGalaxy.RECURSIVE_PORT_COUNT
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -228,6 +230,10 @@ static var _astronomical_index := _index_astronomical_systems()
 static func site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if is_recursive_surface_port(id):
+		return _streamed_for(system_of_site(id)).sites[6]
+	if is_recursive_moon(id):
+		return _streamed_for(system_of_site(id)).sites[5]
 	if is_streamed_red_family(id):
 		return _streamed_for(system_of_site(id)).sites[3 + (id - FIRST_STREAMED_RED_FAMILY_SITE) % 2]
 	if is_streamed_rocky_moon(id):
@@ -322,11 +328,23 @@ static func is_streamed_rocky_moon(id: int) -> bool:
 
 
 static func is_streamed_red_family(id: int) -> bool:
-	return id >= FIRST_STREAMED_RED_FAMILY_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_STREAMED_RED_FAMILY_SITE and id < FIRST_RECURSIVE_MOON_SITE
+
+
+static func is_recursive_moon(id: int) -> bool:
+	return id >= FIRST_RECURSIVE_MOON_SITE and id < FIRST_RECURSIVE_PORT_SITE
+
+
+static func is_recursive_surface_port(id: int) -> bool:
+	return id >= FIRST_RECURSIVE_PORT_SITE and id < SITE_ID_LIMIT
+
+
+static func is_procedural_surface_port(id: int) -> bool:
+	return is_streamed_surface_port(id) or is_recursive_surface_port(id)
 
 
 static func is_procedural_port(id: int) -> bool:
-	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_streamed_surface_port(id)
+	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id)
 
 
 static func is_flyby(id: int) -> bool:
@@ -444,7 +462,11 @@ static func _streamed_for(id: int) -> Dictionary:
 		var rocky_site := FIRST_STREAMED_ROCKY_MOON_SITE + rocky_index if rocky_index >= 0 else -1
 		var red_index := StreamedGalaxy.red_family_index(ordinal)
 		var red_site := FIRST_STREAMED_RED_FAMILY_SITE + red_index * 2 if red_index >= 0 else -1
-		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site, surface_port_site, gas_giant_site, gas_moon_site, rocky_site if id != LUNAR_OUTPOST_SYSTEM else -1, red_site)
+		var recursive_index := StreamedGalaxy.recursive_moon_index(ordinal)
+		var recursive_site := FIRST_RECURSIVE_MOON_SITE + recursive_index if recursive_index >= 0 else -1
+		var recursive_port_index := StreamedGalaxy.recursive_port_index(ordinal)
+		var recursive_port := FIRST_RECURSIVE_PORT_SITE + recursive_port_index if recursive_port_index >= 0 else -1
+		entry = StreamedGalaxy.build_system(ordinal, first_site, moon_site, companion_site, port_site, surface_port_site, gas_giant_site, gas_moon_site, rocky_site if id != LUNAR_OUTPOST_SYSTEM else -1, red_site, recursive_site, recursive_port)
 		if id == LUNAR_OUTPOST_SYSTEM:
 			_append_lunar_outpost(entry)
 			if rocky_site >= 0:
@@ -613,6 +635,10 @@ static func _index_generated_systems() -> Dictionary:
 static func system_of_site(id: int) -> int:
 	if not is_site_id(id):
 		return -1
+	if is_recursive_surface_port(id):
+		return SYSTEM_COUNT + StreamedGalaxy.red_family_ordinal((id - FIRST_RECURSIVE_PORT_SITE) * 2)
+	if is_recursive_moon(id):
+		return SYSTEM_COUNT + StreamedGalaxy.red_family_ordinal(id - FIRST_RECURSIVE_MOON_SITE)
 	if is_streamed_red_family(id):
 		@warning_ignore("integer_division")
 		return SYSTEM_COUNT + StreamedGalaxy.red_family_ordinal((id - FIRST_STREAMED_RED_FAMILY_SITE) / 2)

@@ -27,22 +27,38 @@ static func status(sim: RefCounted, network: RefCounted, id: String, receipt: St
 	if (authorized and (int(law.wanted) > 0 or debt > 0 or law.detained)
 			and (selected.is_empty() or id == Law.PATROL_ID or law.detained)):
 		var authority := _law_status(sim, law, station, debt, receipt)
-		authority.merge({"available": true, "channels": channels, "signal": signal_data})
+		var speaker := {} if station else patrol
+		var scene := _scene(sim, station, speaker)
+		authority.merge({"available": true, "channels": channels, "signal": _signal_data(sim, speaker), "scene": scene})
 		return authority
 	var commands: Array[Dictionary] = []
 	var title := str(selected.get("name", Text.text("LINK_DISPATCH")))
 	var detail := Text.text("LINK_DISPATCH_DETAIL") if id.is_empty() and available else Text.text("LINK_TARGET_LOST")
+	var scene := _scene(sim, station and id.is_empty(), selected) if available else {}
+	if scene.get("kind", "") == "station":
+		title = Text.text("LINK_STATION_TITLE") % sim.target_name(sim.docked)
+		detail = Text.text("LINK_STATION_DETAIL")
 	if not signal_data.is_empty():
 		detail = Text.text("LINK_SHIP_SIGNAL") % [signal_data.role, signal_data.range, signal_data.closing, signal_data.hull]
 	var radio: bool = not selected.is_empty()
 	var port := _route_port(sim, selected) if radio and not selected.get("hostile", false) else -1
 	commands.append(_command("report", "LINK_REPORT", radio, "LINK_REPORT_RANGE"))
 	commands.append(_command("route", "LINK_ROUTE", port >= 0, "LINK_ROUTE_REQUIRED"))
-	var aid: bool = (available and network.distress_available(sim.orbit_time) and _airborne(sim) and sim.ship.fuel < EMERGENCY_FUEL
+	var airborne := _airborne(sim)
+	var aid: bool = (available and network.distress_available(sim.orbit_time) and airborne and sim.ship.fuel < EMERGENCY_FUEL
 		and not _responder(sim, contacts).is_empty())
-	commands.append(_command("distress", "LINK_DISTRESS", aid, "LINK_DISTRESS_REQUIRED"))
+	commands.append(_command("distress", "LINK_DISTRESS", aid,
+		"LINK_DISTRESS_REQUIRED" if airborne else "LINK_DISTRESS_AIRBORNE"))
 	return {"title": title, "summary": detail, "receipt": receipt, "actions": commands,
-		"available": available, "channels": channels, "signal": signal_data}
+		"available": available, "channels": channels, "signal": signal_data, "scene": scene}
+
+
+static func _scene(sim: RefCounted, station: bool, contact: Dictionary) -> Dictionary:
+	if station:
+		return {"kind": "station", "id": "port:%d" % int(sim.docked)}
+	if contact.is_empty():
+		return {"kind": "dispatch", "id": "dispatch:%d" % int(sim.system_id)}
+	return {"kind": "patrol" if contact.role == "patrol" else "ship", "id": str(contact.id)}
 
 
 static func _law_status(sim: RefCounted, law: Dictionary, station: bool, debt: int, receipt: String) -> Dictionary:

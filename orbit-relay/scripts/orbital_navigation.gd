@@ -127,6 +127,7 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 	var points := PackedVector3Array([position])
 	while elapsed < duration - 0.0000001:
 		var delta := minf(duration - elapsed, Dynamics.coast_step_limit(system, position, velocity, epoch + elapsed, FORECAST_STEP))
+		delta = minf(delta, Atmosphere.forecast_step_limit(system, position, velocity, epoch + elapsed, delta))
 		if delta <= 0.0:
 			break
 		var time := elapsed + delta

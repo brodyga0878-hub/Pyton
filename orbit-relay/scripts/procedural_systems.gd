@@ -413,6 +413,62 @@ static func _append_red_family(systems: Array[Dictionary], sites: Array[Dictiona
 	systems[0] = system
 
 
+static func _append_recursive_moon(systems: Array[Dictionary], sites: Array[Dictionary], id: int, port: int) -> void:
+	var system := systems[0].duplicate()
+	var planet := sites[4]
+	var secondary := sites[3]
+	var seed: int = system.seed
+	var radial := (Vector3(planet.center) - Vector3(secondary.center)).normalized()
+	var normal := radial.cross(radial.cross(Vector3.UP).rotated(radial, deg_to_rad(152.0))).normalized()
+	var moon_seed := _recursive_moon_seed(seed, normal)
+	# Circular and exactly retrograde to the host's -28 degree orbit. At 143 m
+	# the satellite is inside 0.6 of the minimum Hill radius in these families.
+	# This is an analytic restricted hierarchy, not an N-body stability solution.
+	sites.append({"name": "%s-а" % planet.name, "kind": "moon",
+		"center": Vector3(planet.center) + radial * 143.0, "orbit_parent": int(system.companion_planet),
+		"orbital_elements": Vector3(0.0, 130.0, 152.0), "radius": 16.0,
+		"pad_offset": 16.0, "gate_offset": 44.0,
+		"seed": moon_seed, "surface_color": Color("#76838c"), "accent": MINERAL_COLORS[0],
+		"resource": "ore", "reserve": 120, "drill_seconds": 9.0})
+	system.recursive_moon = id
+	for key: String in ["targets", "mines", "survey_sites"]:
+		system[key] = system[key] + [id]
+	system.description += " У планеты красного компаньона есть малая ретроградная луна."
+	if port >= 0:
+		sites.append({"name": "Рудный двор %s" % system.name, "kind": "port", "port_class": "surface_pad",
+			"ground_body": id, "ground_direction": Vector3.UP,
+			"center": Vector3(sites[5].center) + Vector3.UP * 16.0,
+			"radius": 12.0, "pad_offset": 0.0, "gate_offset": 66.0, "spin": 0.0, "angle": 0.0,
+			"accent": PORT_COLORS[0], "specialty": "mining", "settlement_staff": Vector2i(18, 36)})
+		system.settlement_port = port
+		system.ports = [port]
+		system.ports.make_read_only()
+		system.targets = system.targets + [port]
+		system.description += " На её полюсе действует добывающее поселение с портовыми службами."
+	else:
+		system.description += " Постоянного поселения на луне нет."
+	for key: String in ["targets", "mines", "survey_sites"]:
+		system[key].make_read_only()
+	system.make_read_only()
+	systems[0] = system
+
+
+static func _recursive_moon_seed(seed: int, orbit_normal: Vector3) -> int:
+	# Preserve the normal terrain/spin pipeline while selecting a pole close
+	# to the satellite's orbital normal. Its ground approach then misses the host.
+	var random := RandomNumberGenerator.new()
+	for attempt in range(128):
+		var candidate := (seed ^ 0x62B4E1) + attempt * 7919
+		random.seed = candidate ^ 0x5E4F9B2D
+		random.randf_range(0.025, 0.052)
+		var tilt := deg_to_rad(random.randf_range(6.0, 28.0))
+		var azimuth := random.randf_range(0.0, TAU)
+		var pole := Vector3(cos(azimuth) * sin(tilt), cos(tilt), sin(azimuth) * sin(tilt))
+		if absf(pole.dot(orbit_normal)) > cos(deg_to_rad(20.0)):
+			return candidate
+	return seed ^ 0x62B4E1
+
+
 static func _append_streamed_companion(systems: Array[Dictionary], sites: Array[Dictionary], id: int) -> void:
 	var system := systems[0].duplicate()
 	var primary: Vector3 = sites[0].center

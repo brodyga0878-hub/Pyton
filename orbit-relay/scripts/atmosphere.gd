@@ -4,6 +4,7 @@ extends RefCounted
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Orbit = preload("res://scripts/orbit_ephemeris.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
+const Families = preload("res://scripts/atmosphere_families.gd")
 
 const SAFE_ENTRY_SPEED := 38.0
 const NEAR_MARGIN := 90.0
@@ -41,7 +42,23 @@ static var _system_sites: Dictionary[int, int] = _build_system_sites()
 static func profile(site: int) -> Dictionary:
 	if PROFILES.has(site):
 		return PROFILES[site]
+	var family := Families.profile_for_site(site, Catalog.FIRST_STREAMED_RED_FAMILY_SITE)
+	if not family.is_empty():
+		return family
 	return Catalog.site(site).get("atmosphere", {})
+
+
+static func _density_from_layer(layer: Dictionary, altitude: float) -> float:
+	if layer.is_empty() or not is_finite(altitude):
+		return 0.0
+	var depth := _depth(altitude, float(layer.height))
+	var power := float(layer.get("density_power", 2.0))
+	# Keep the exact old multiplication for every preexisting profile.
+	return float(layer.density) * depth * depth if power == 2.0 else float(layer.density) * pow(depth, power)
+
+
+static func density_at_altitude(site: int, nominal_altitude: float) -> float:
+	return _density_from_layer(profile(site), nominal_altitude)
 
 
 static func sample(sim: RefCounted, point: Vector3, velocity: Vector3) -> Dictionary:
@@ -63,7 +80,7 @@ static func sample(sim: RefCounted, point: Vector3, velocity: Vector3) -> Dictio
 	var depth := _depth(altitude, height)
 	return {
 		"site": site, "inside": depth > 0.0, "near": altitude <= height + NEAR_MARGIN,
-		"density": float(layer.density) * depth * depth, "altitude": altitude,
+		"density": _density_from_layer(layer, altitude), "altitude": altitude,
 		"relative_speed": relative.length(), "vertical_speed": radial.normalized().dot(relative),
 		"drift": drift, "height": height, "depth": depth, "color": layer.color,
 	}
@@ -89,8 +106,32 @@ static func drag_at_epoch(system: int, point: Vector3, velocity: Vector3, epoch:
 	var radial := point - Vector3(state.position)
 	var altitude := radial.length() - float(Catalog.site(site).radius)
 	var layer := profile(site)
-	var depth := _depth(altitude, layer.height)
-	return drag(velocity, air_drift(site, radial, state.velocity), float(layer.density) * depth * depth, delta)
+	return drag(velocity, air_drift(site, radial, state.velocity), _density_from_layer(layer, altitude), delta)
+
+
+static func forecast_step_limit(system: int, point: Vector3, velocity: Vector3, epoch: float, maximum: float) -> float:
+	if not point.is_finite() or not velocity.is_finite() or not is_finite(epoch) \
+			or not is_finite(maximum) or maximum <= 0.0:
+		return 0.0
+	var limit := maximum
+	for site: int in source_sites(system):
+		var layer := profile(site)
+		# Existing trajectories keep their exact integration policy. The new
+		# nonuniform climates resolve at least 32 samples per shell crossing.
+		if not layer.has("density_power"):
+			continue
+		var state := Orbit.sample(site, epoch)
+		var radial := point - Vector3(state.position)
+		var speed := velocity.distance_to(air_drift(site, radial, state.velocity))
+		var height := float(layer.height)
+		var boundary := float(Catalog.site(site).radius) + height
+		# Include the relative travel during the proposed step: refinement must
+		# begin before an outside segment enters the moving atmospheric shell.
+		var boundary_speed := maxf(speed, velocity.distance_to(state.velocity))
+		if radial.length() > boundary + boundary_speed * maximum:
+			continue
+		limit = minf(limit, maxf(1.0 / 240.0, height / (32.0 * maxf(speed, 0.001))))
+	return limit
 
 
 static func air_drift(site: int, radial: Vector3, orbital: Vector3) -> Vector3:
@@ -101,8 +142,11 @@ static func air_drift(site: int, radial: Vector3, orbital: Vector3) -> Vector3:
 
 
 static func thermal_profile(site: int) -> Dictionary:
-	if profile(site).is_empty():
+	var layer := profile(site)
+	if layer.is_empty():
 		return VACUUM_THERMAL
+	if layer.has("heat_factor"):
+		return layer
 	if Catalog.is_streamed_gas_giant(site):
 		return STREAMED_GIANT_THERMAL
 	var body := str(Catalog.site(site).get("astronomical_body", ""))
@@ -152,7 +196,8 @@ static func entry_band(site: int, relative_speed: float, shield_factor := 1.0) -
 		var ratio := relative_speed / HEAT_REFERENCE_SPEED
 		var surface_heat := HEAT_SCALE * density * ratio * ratio * ratio * float(thermal_profile(site).heat_factor) * shield_factor
 		if surface_heat > HEAT_SAFE_TARGET:
-			depth = sqrt(HEAT_SAFE_TARGET / surface_heat)
+			var power := float(layer.get("density_power", 2.0))
+			depth = sqrt(HEAT_SAFE_TARGET / surface_heat) if power == 2.0 else pow(HEAT_SAFE_TARGET / surface_heat, 1.0 / power)
 	return {"available": true, "minimum_altitude": height * (1.0 - depth), "maximum_altitude": height,
 		"heat_limit": HEAT_SAFE_TARGET, "reference": "nominal_radius", "policy": "equilibrium_heat_only"}
 
@@ -175,10 +220,9 @@ static func entry_guidance(site: int, relative_speed: float, nominal_altitude: f
 	var layer := profile(site)
 	var height := float(layer.height)
 	var future_altitude := maxf(0.0, nominal_altitude + minf(vertical_speed, 0.0) * 5.0)
-	var depth := _depth(future_altitude, height)
 	# Five-second constant worst-depth estimate, including retained hull heat.
 	# This advisory deliberately shares Flight's heating/cooling response rates.
-	var target := heat_target(relative_speed, float(layer.density) * depth * depth, site) * shield_factor
+	var target := heat_target(relative_speed, _density_from_layer(layer, future_altitude), site) * shield_factor
 	var response := 0.90 if target > current_heat else 0.30
 	var projected := lerpf(current_heat, target, 1.0 - exp(-response * 5.0))
 	var shielded_band := entry_band(site, relative_speed, 0.52)
@@ -209,6 +253,8 @@ static func entry_guidance(site: int, relative_speed: float, nominal_altitude: f
 			else "Перед входом проверьте скорость и температуру корпуса."
 	if needs_shield:
 		result.hint += " Установка теплозащиты в порту расширит коридор."
+	if layer.has("label"):
+		result.hint = str(layer.label) + " атмосфера. " + str(result.hint)
 	return result
 
 
@@ -223,15 +269,16 @@ static func _site_for_system(system: int) -> int:
 
 
 static func _site_for_point(system: int, point: Vector3, epoch: float, sim: RefCounted = null) -> int:
-	if system != Catalog.SOLAR_SYSTEM:
-		return _site_for_system(system)
+	var sources := source_sites(system)
+	if sources.size() == 1:
+		return sources[0]
 	if not point.is_finite():
 		return -1
 	# A multi-planet system has no single global atmosphere. Compare shell
 	# heights at the queried position, including the forecast's moving epoch.
 	var nearest := -1
 	var nearest_height := INF
-	for site: int in Catalog.system(system).get("atmospheric_sites", []):
+	for site: int in sources:
 		var layer := profile(site)
 		var height := float(layer.get("height", 0.0))
 		if height <= 0.0:
@@ -242,6 +289,21 @@ static func _site_for_point(system: int, point: Vector3, epoch: float, sim: RefC
 			nearest = site
 			nearest_height = normalized_height
 	return nearest
+
+
+static func source_sites(system: int) -> Array[int]:
+	var sources: Array[int] = []
+	if system == Catalog.SOLAR_SYSTEM:
+		sources.assign(Catalog.system(system).get("atmospheric_sites", []))
+		return sources
+	var original := _site_for_system(system)
+	if original >= 0:
+		sources.append(original)
+	if Catalog.is_extended_system(system):
+		var planet := int(Catalog.system(system).get("companion_planet", -1))
+		if not Families.profile_for_site(planet, Catalog.FIRST_STREAMED_RED_FAMILY_SITE).is_empty():
+			sources.append(planet)
+	return sources
 
 
 static func _build_system_sites() -> Dictionary[int, int]:

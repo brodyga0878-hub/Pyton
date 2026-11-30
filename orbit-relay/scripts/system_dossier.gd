@@ -47,7 +47,7 @@ static func read(sim: RefCounted, system_id: int) -> Dictionary:
 		dossier.population = local_profile[0]
 		dossier.economy = local_profile[1]
 	elif not dossier.ports.is_empty():
-		dossier.population = "Постоянный орбитальный форпост"
+		dossier.population = "Постоянное наземное поселение на луне" if system.has("settlement_port") else "Постоянный орбитальный форпост"
 		dossier.economy = "Снабжение форпоста и местная добыча"
 	else:
 		dossier.population = "Постоянные поселения не зарегистрированы"

@@ -6,6 +6,7 @@ const Fixture := preload("res://tests/flight_fixture.gd")
 const Session := preload("res://scripts/session_io.gd")
 const Missing := preload("res://scripts/missing_person.gd")
 const MainScript := preload("res://scripts/main.gd")
+const Ship := preload("res://scripts/ship_systems.gd")
 const STEP := Fixture.STEP
 
 var _checks := 0
@@ -47,11 +48,58 @@ func _earn_notice() -> Flight:
 	if not _expect(pilot.contract_action() and _visit(pilot, 1) and pilot.contract_action() and pilot.deliveries == 1,
 		"Complete the real first freight delivery to earn access"):
 		return null
+	_test_extended_cabin(pilot.snapshot())
 	if not _expect(pilot.search_status().stage == "offer" and not pilot.search_action("accept")
 		and pilot.search_action("follow") and pilot.planned_target == Missing.ISSUER and _visit(pilot, Missing.ISSUER),
 		"Only the actual issuer accepts the search, and the notice can plot the route back"):
 		return null
 	return pilot
+
+
+func _test_extended_cabin(state: Dictionary) -> void:
+	var baseline := state.duplicate(true)
+	baseline.schema = 72
+	var pilot := _round_trip(baseline)
+	var action := "passenger_cabin"
+	if not _expect(pilot != null and pilot.passenger_status().capacity == 2 and pilot.service_offer(action).allowed,
+		"A schema-72 voyage keeps its two-seat cabin and gains access to the stocked upgrade"):
+		return
+	var mass := pilot.ship.flight_mass(pilot.mining.ore_hold)
+	var balance := pilot.credits
+	if not _expect(pilot.service_action(action) and not pilot.service_action(action)
+		and pilot.credits == balance - Ship.PASSENGER_CABIN_COST and pilot.passenger_status().capacity == 4
+		and is_equal_approx(pilot.ship.flight_mass(pilot.mining.ore_hold) - mass, Ship.PASSENGER_CABIN_MASS),
+		"Install the larger cabin through the real port service with its own price and flight mass"):
+		return
+	var old := pilot.snapshot()
+	old.schema = 72
+	_expect(not Flight.new().restore(old), "An old schema cannot claim the expanded cabin")
+	if not _expect(_visit(pilot, Missing.ISSUER), "Fly from the outfitter to the search issuer"):
+		return
+	var destination := _two_seat_destination(pilot)
+	if not _expect(destination >= 0 and pilot.passenger_accept(destination) and pilot.passenger_status().free_seats == 2,
+		"An interstellar passenger booking uses two of the four installed seats"):
+		return
+	var searched := _obtain_clue(pilot)
+	if not _expect(searched != null and _land_and_inspect(searched) and searched.search_action("pickup")
+		and searched.passenger_status().seats == 2 and searched.passenger_status().rescue_seats == 1
+		and searched.passenger_status().free_seats == 1,
+		"Keep the two paying passengers aboard while physically rescuing the engineer"):
+		return
+	var manifest := searched.snapshot()
+	var cold := _round_trip(manifest)
+	_expect(cold != null and cold.ship.passenger_cabin and cold.passenger_status().active
+		and cold.passenger_status().capacity == 4 and cold.passenger_status().free_seats == 1
+		and cold.landed_site == Missing.SEARCH_SITE, "Cold reload preserves the module and all three physical cabin occupants")
+	manifest.ship.erase("specialist_modules")
+	_expect(not Flight.new().restore(manifest), "The same loaded manifest cannot fit in a regular cabin")
+	if cold == null or not _expect(cold.dock_action() and cold._damage_player(100.0) > 0.0 and cold.request_rescue(),
+		"Leave the surface and issue a genuine distress call after loss of the fitted ship"):
+		return
+	_tick(cold, float(cold.escape_status().remaining) + STEP)
+	_expect(cold.docked >= 0 and not cold.escape_status().active and cold.passenger_status().capacity == 4
+		and cold.passenger_status().seats == 2 and cold.passenger_status().rescue_seats == 1
+		and _round_trip(cold.snapshot()) != null, "Rescue issues a replacement that fits the full passenger manifest and can still be saved")
 
 
 func _obtain_clue(pilot: Flight) -> Flight:

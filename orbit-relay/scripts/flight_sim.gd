@@ -53,7 +53,7 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 72
+const SAVE_SCHEMA := 73
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -80,6 +80,8 @@ const FUEL_PUMP_THRESHOLD := 0.35
 const MISSILE_DAMAGE := 28.0
 const MISSILE_HIT_RADIUS := 3.0
 const SHIPYARD_PORTS := [0, 10, Catalog.FRINGE_ARRIVAL_PORT]
+const SPECIALIST_STOCK := {"passenger_cabin": [1, Catalog.LUNAR_OUTPOST_PORT], "cloud_analyzer": [10, Catalog.LUNAR_OUTPOST_PORT]}
+const CLOUD_ANALYZER_RANGE := 900.0
 const SHIPYARD_STOCK_SECONDS := 600.0
 const SHIPYARD_FEATURES_START := 5
 const SHIPYARD_FEATURES_PERIOD := 8
@@ -88,8 +90,9 @@ const SHIPYARD_SPECIALTY_STOCK := {
 	Catalog.FRINGE_ARRIVAL_PORT: ShipSystems.ESCORT_HULL,
 }
 const TIME_SCALES := [1, 4, 16]
-const SETTLED_TIME_SCALES := [1, 4, 16, 64, 256, 1024]
-const COAST_TIME_SCALES := [1, 4, 16, 64, 128]
+const SETTLED_TIME_SCALES := [1, 4, 16, 64, 256, 1024, 10000]
+const COAST_TIME_SCALES := [1, 4, 16, 64, 128, 256]
+const CALENDAR_WAIT_RATE := 1024
 const COAST_TIME_STEP := 0.125
 const FAST_WAIT_STEP := 4.0
 const FAST_WAIT_DEADLINE_MARGIN := 15.0
@@ -401,6 +404,8 @@ func time_status() -> Dictionary:
 		return {"allowed": false, "reason": "Спасательная капсула ожидает буксир"}
 	if _law.is_tracking():
 		return {"allowed": false, "reason": "Вызов службы порядка"}
+	if _jump_transit_duration > 0.0:
+		return {"allowed": false, "reason": "Переход в гиперпространстве"}
 	if jump_seconds_left > 0.0:
 		return {"allowed": false, "reason": "Зарядка прыжкового привода"}
 	if _departure_requested:
@@ -498,7 +503,7 @@ func wait_on_calendar(epoch: float) -> bool:
 		_announce("time_denied", status.reason)
 		return false
 	_calendar_wait_until = epoch
-	time_scale = SETTLED_TIME_SCALES[-1]
+	time_scale = CALENDAR_WAIT_RATE
 	_announce("calendar_wait_started", "Ожидание до %s." % MissionCalendar.stamp(epoch))
 	return true
 
@@ -545,7 +550,22 @@ func station_operational(index: int) -> bool:
 
 
 func body_dossier(site: int) -> Dictionary:
-	return cartography.body_status(self, site)
+	var dossier := cartography.body_status(self, site)
+	if not ship.cloud_analyzer or not dossier.in_system or jump_seconds_left > 0.0:
+		return dossier
+	var layer := Atmosphere.profile(site)
+	if layer.is_empty() or float(dossier.range) > float(Catalog.site(site).radius) + float(layer.height) + CLOUD_ANALYZER_RANGE:
+		return dossier
+	var radial := position - target_position(site)
+	var relative := (velocity - Atmosphere.air_drift(site, radial, target_velocity(site))).length()
+	var band := Atmosphere.entry_band(site, relative, ship.entry_heat_factor())
+	var height := float(layer.height)
+	dossier["cloud_scan"] = {"density": [
+			Atmosphere.density_at_altitude(site, height * 0.75), Atmosphere.density_at_altitude(site, height * 0.50),
+			Atmosphere.density_at_altitude(site, height * 0.25)],
+		"relative_speed": relative, "boundary_low": band.minimum_altitude, "boundary_high": band.maximum_altitude,
+		"hydrogen": Catalog.is_gas_giant(site)}
+	return dossier
 
 
 func system_dossier(system: int) -> Dictionary:
@@ -2170,7 +2190,7 @@ func passenger_board() -> Array[Dictionary]:
 	var interstellar := _nearest_interstellar_port()
 	if interstellar >= 0:
 		offers.append(Passengers.offer(docked, interstellar))
-	var seats_available := int(current.capacity) - _missing_person.occupied_seats()
+	var seats_available := int(current.capacity) + ship.extra_passenger_seats() - _missing_person.occupied_seats()
 	for offer in offers:
 		offer.available = not current.active and current.debt == 0 and offer.seats <= seats_available
 	return offers
@@ -2178,6 +2198,7 @@ func passenger_board() -> Array[Dictionary]:
 
 func passenger_status() -> Dictionary:
 	var status := passengers.status(orbit_time)
+	status.capacity = int(status.capacity) + ship.extra_passenger_seats()
 	status.rescue_seats = _missing_person.occupied_seats()
 	status.free_seats = int(status.capacity) - int(status.seats) - int(status.rescue_seats)
 	var at_berth := station_services_available()
@@ -3408,8 +3429,11 @@ func _finish_rescue() -> void:
 	var port := _escape.port if station_operational(_escape.port) else 0
 	var fee := mini(credits, EscapePod.RESCUE_FEE)
 	credits -= fee
+	var seats := int(passengers.status(orbit_time).seats) + _missing_person.occupied_seats()
 	_escape = EscapePod.new()
 	ship = ShipSystems.new()
+	# The rescue station must have room for a manifest carried over from the old ship.
+	ship.passenger_cabin = seats > Passengers.CABIN_CAPACITY
 	combat = CombatSystems.new()
 	_maintenance = ShipMaintenance.new()
 	_targeting = CombatTargeting.new()
@@ -3422,7 +3446,10 @@ func _finish_rescue() -> void:
 	frame.reset_on_arrival()
 	_dock()
 	_refresh_flyby(false)
-	_announce("rescue_complete", "Капсула доставлена в «%s». Выдан дежурный корабль. Сбор %d кр." % [target_name(port), fee])
+	var message := "Капсула доставлена в «%s». Выдан дежурный корабль. Сбор %d кр." % [target_name(port), fee]
+	if ship.passenger_cabin:
+		message += " В корабле есть места для всех пассажиров."
+	_announce("rescue_complete", message)
 
 
 func energy_pulse_status() -> Dictionary:
@@ -4023,6 +4050,9 @@ func service_offer(action: String) -> Dictionary:
 	var unit_price := repair_unit_price() if action == "repair" else refuel_unit_price()
 	var offer := combat.service_offer(action, credits) if action.begins_with("combat_") else ship.service_offer(action, unit_price, credits)
 	offer.allowed = offer.allowed and station_services_available()
+	if SPECIALIST_STOCK.has(action):
+		offer["stock"] = docked in SPECIALIST_STOCK[action]
+		offer.allowed = offer.allowed and offer.stock
 	return offer
 
 
@@ -4119,6 +4149,10 @@ func service_action(action: String) -> bool:
 			_announce("service_fragment_collector", "Сборщик обломков установлен. Списано %d кр." % paid)
 		"cargo_tractor":
 			_announce("service_cargo_tractor", "Тяговый луч установлен. Списано %d кр." % paid)
+		"passenger_cabin":
+			_announce("service_passenger_cabin", "Расширенная каюта установлена. На борту четыре пассажирских места.")
+		"cloud_analyzer":
+			_announce("service_cloud_analyzer", "Спектрометр установлен. Показания появятся в досье при сближении с атмосферой.")
 		"hydrogen_scoop":
 			_announce("service_hydrogen_scoop", "Сборщик водорода установлен. Списано %d кр." % paid)
 		"fuel_pump":
@@ -5309,12 +5343,16 @@ func _advance_fast_coast(real_delta: float) -> void:
 			_announce("time_normal", "Время ×1. Запас для безопасного дрейфа закончился.")
 			return
 		var limit := Dynamics.coast_step_limit(system_id, position, velocity, orbit_time, COAST_TIME_STEP)
-		var step := minf(minf(remaining, limit), _fast_wait_stop_epoch() - orbit_time)
+		var stop_epoch := _fast_wait_stop_epoch()
+		var step := minf(minf(remaining, limit), stop_epoch - orbit_time)
 		if step <= 0.0:
 			reset_time_scale()
 			return
 		_step(step, Vector2.ZERO, 0.0, false, false, false, Vector3.ZERO)
 		if time_scale <= TIME_SCALES[-1]:
+			return
+		if orbit_time >= stop_epoch:
+			reset_time_scale()
 			return
 		remaining -= step
 
@@ -6331,6 +6369,7 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var pre_recursive_moon := schema < 73
 	var pre_red_family := schema < 72
 	var pre_rocky_moon := schema < 71
 	var pre_lunar_freight := schema < 69
@@ -6506,6 +6545,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.LUNAR_OUTPOST_PORT + 1
 		elif pre_red_family:
 			site_limit = Catalog.FIRST_STREAMED_RED_FAMILY_SITE
+		elif pre_recursive_moon:
+			site_limit = Catalog.FIRST_RECURSIVE_MOON_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -6704,9 +6745,6 @@ func restore(state: Dictionary) -> bool:
 	if schema >= 50:
 		if not restored_missing.restore(state.get("missing_person"), restored_epoch, int(state.deliveries) >= 1):
 			return false
-		var restored_manifest := restored_passengers.status(restored_epoch)
-		if int(restored_manifest.seats) + restored_missing.occupied_seats() > int(restored_manifest.capacity):
-			return false
 	if schema >= 49:
 		if not restored_port_account.restore(state.get("port_account"), restored_epoch, restored_dock, available_port) \
 				or not restored_civic.restore(state.get("civic"), restored_epoch, available_port):
@@ -6736,7 +6774,10 @@ func restore(state: Dictionary) -> bool:
 	var restored_landing := -1
 	var restored_plan := -1
 	if not pre_fuel and not restored_ship.restore(state.get("ship"), pre_economy, pre_heat_shield, pre_dual_fuel,
-			pre_shipyard, pre_orbital_mining, pre_fuel_equipment, pre_jump_drive, pre_speed_hold, restored_military, schema >= 51):
+			pre_shipyard, pre_orbital_mining, pre_fuel_equipment, pre_jump_drive, pre_speed_hold, restored_military, schema >= 51, schema >= 73):
+		return false
+	var restored_manifest := restored_passengers.status(restored_epoch)
+	if int(restored_manifest.seats) + restored_missing.occupied_seats() > int(restored_manifest.capacity) + restored_ship.extra_passenger_seats():
 		return false
 	if schema < 57 and restored_ship.cargo_tractor:
 		return false
@@ -6807,7 +6848,7 @@ func restore(state: Dictionary) -> bool:
 	if (supply_epoch >= 0.0) != lunar_commissioned \
 		or (lunar_commissioned and supply_epoch < restored_expedition.lunar.commissioned_at()):
 		return false
-	if not pre_traffic and not restored_patrol.restore(state.get("patrol"), schema < 51, schema >= 71):
+	if not pre_traffic and not restored_patrol.restore(state.get("patrol"), schema < 51, schema >= 71, schema >= 73):
 		return false
 	if restored_patrol.origin >= 0 and not _site_available(restored_patrol.origin, restored_expedition):
 		return false
@@ -7172,6 +7213,19 @@ func restore(state: Dictionary) -> bool:
 			var offset := _approach_axis(planet, restored_epoch) * float(Catalog.site(planet).gate_offset)
 			restored_position = body.position + offset
 			restored_velocity = body.velocity + Terrain.spin_velocity(planet, offset)
+	if pre_recursive_moon and restored_in_flight and Catalog.is_extended_system(restored_system):
+		var hierarchy := Catalog.system(restored_system)
+		var moon := int(hierarchy.get("recursive_moon", -1))
+		if moon >= 0 and _inside_hull(restored_position, moon, restored_epoch):
+			var body := Orbit.sample(moon, restored_epoch)
+			var offset := _surface_axis(moon, restored_epoch) * float(Catalog.site(moon).gate_offset)
+			restored_position = body.position + offset
+			restored_velocity = body.velocity + Terrain.spin_velocity(moon, offset)
+		var port := int(hierarchy.get("settlement_port", -1))
+		if port >= 0 and _inside_hull(restored_position, port, restored_epoch):
+			var berth := Orbit.sample(port, restored_epoch)
+			restored_position = berth.position + Ground.basis(port, restored_epoch).z * float(Catalog.site(port).gate_offset)
+			restored_velocity = berth.velocity
 	if pre_streamed_gas and restored_in_flight and Catalog.is_extended_system(restored_system):
 		var giant := Catalog.gas_giant_for(restored_system)
 		if Catalog.is_streamed_gas_giant(giant) and _inside_hull(restored_position, giant, restored_epoch):

@@ -142,6 +142,8 @@ func _test_paid_transit(flight: Flight) -> void:
 		func() -> bool: return flight.jump_progress_status().phase == "transit", Flight.JUMP_CHARGE),
 		"Recharging enters a distinct paid transit before visible arrival"):
 		return
+	_expect(not flight.time_status().allowed and not flight.cycle_time_scale() and flight.time_scale == 1,
+		"Calendar acceleration cannot shorten an already paid hyperspace transition")
 	_expect(flight.system_id == HOME and flight.ship.jump_fuel == start_fuel - fare
 		and flight.ship.fuel == reaction and flight.jump_target == destination
 		and not flight.start_jump() and not flight.cancel_jump() and not flight.cancel_route(),

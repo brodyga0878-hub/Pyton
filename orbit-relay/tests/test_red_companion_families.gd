@@ -13,7 +13,7 @@ func expect(ok:bool,label:String)->bool:
  if not ok:failures.append(label);printerr(label)
  return ok
 func run():
- expect(S.RED_FAMILY_COUNT==32 and C.FIRST_STREAMED_RED_FAMILY_SITE==1764889980 and C.SITE_ID_LIMIT==1764890044 and C.GALAXY_SYSTEM_COUNT==513937857,"32 binary families append64 bodies without rebasing the existing galaxy")
+ expect(S.RED_FAMILY_COUNT==32 and C.FIRST_STREAMED_RED_FAMILY_SITE==1764889980 and C.FIRST_RECURSIVE_MOON_SITE==1764890044 and C.GALAXY_SYSTEM_COUNT==513937857,"32 binary families append64 bodies without rebasing the existing galaxy")
  expect(not C.is_streamed_red_family(C.FIRST_STREAMED_RED_FAMILY_SITE-1) and not C.is_site_id(C.SITE_ID_LIMIT) and S.red_family_ordinal(32)==-1 and S.red_family_index(0)==-1,"New bank boundaries and outside ordinals remain strict")
  for i in range(32):
   var ordinal:=S.red_family_ordinal(i)
@@ -22,7 +22,7 @@ func run():
   var star:=C.FIRST_STREAMED_RED_FAMILY_SITE+i*2
   var planet:=star+1
   var old:=S.build_system(ordinal,first)
-  var same:bool=C.targets_for(system)==old.system.targets+[star,planet]
+  var same:bool=C.targets_for(system).slice(0,5)==old.system.targets+[star,planet]
   for slot in range(3):same=same and C.site(first+slot)==old.sites[slot]
   expect(same and C.system_of_site(star)==system and C.system_of_site(planet)==system and C.stars_for(system)==[first,star],"Every original target and field remains unchanged in new family%d"%i)
   expect(O.orbit_parent(star)==first and O.orbit_parent(planet)==star and C.is_mine_site(planet) and T.landable(planet,Vector3.BACK),"The new rocky planet belongs to the moving secondary star, with ordinary landing and mining")

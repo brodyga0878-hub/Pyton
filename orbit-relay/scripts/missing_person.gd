@@ -62,8 +62,7 @@ func status(sim: RefCounted) -> Dictionary:
 		_set_objective(view, "report", detail, ISSUER, "submit", "Сдать отчёт", port == ISSUER)
 		view.show_pickup = landed and not aboard
 		if view.show_pickup:
-			var manifest: Dictionary = sim.passengers.status(sim.orbit_time)
-			view.can_pickup = int(manifest.seats) < int(manifest.capacity)
+			view.can_pickup = int(sim.passenger_status().free_seats) > 0
 	return view
 
 

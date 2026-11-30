@@ -73,5 +73,5 @@ static func generated_archive(system_id: int, operational_ports: Array) -> Array
 static func population(ports: Array) -> Vector2i:
 	var total := Vector2i.ZERO
 	for port: int in ports:
-		total += PERMANENT_STAFF.get(port, Vector2i.ZERO)
+		total += Catalog.site(port).get("settlement_staff", PERMANENT_STAFF.get(port, Vector2i.ZERO))
 	return total
