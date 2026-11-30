@@ -1,0 +1,323 @@
+{
+  "name": "Elite",
+  "version": "0.129.0",
+  "status": "release_candidate",
+  "source_commit": "3596b898daeec90d1995342507066c56717c795e",
+  "source_archive_files": 253,
+  "content": {
+    "save_schema": 72,
+    "previous_save_schema": 71,
+    "steps": [
+      {
+        "position": 1,
+        "audit": "W08",
+        "feature": "32 двойные системы с планетой у второй звезды",
+        "test": "test_red_companion_families",
+        "apk_assertions": 135
+      },
+      {
+        "position": 2,
+        "audit": "W17",
+        "feature": "Адаптивный прогноз дрейфа на 3, 10 и 15 минут",
+        "test": "test_long_coast_field",
+        "apk_assertions": 37
+      },
+      {
+        "position": 3,
+        "audit": "W19",
+        "feature": "Календарный выбор даты ожидания",
+        "test": "test_calendar",
+        "apk_assertions": 60
+      },
+      {
+        "position": 4,
+        "audit": "W21",
+        "feature": "Защищённый инерционный полёт до 128×",
+        "test": "test_time_warp",
+        "apk_assertions": 23
+      },
+      {
+        "position": 5,
+        "audit": "ENV-01",
+        "feature": "Рекомендации по атмосферному коридору и остаточному нагреву",
+        "test": "test_long_coast_field",
+        "apk_assertions": 37
+      },
+      {
+        "position": 6,
+        "audit": "ECO-07",
+        "feature": "Рабочий тендер «Опора»",
+        "test": "test_shipyard",
+        "apk_assertions": 152
+      },
+      {
+        "position": 7,
+        "audit": "ECO-12",
+        "feature": "Две проверки в операции «Внешний створ»",
+        "test": "test_reconnaissance",
+        "apk_assertions": 123
+      },
+      {
+        "position": 8,
+        "audit": "ECO-13",
+        "feature": "Два получателя данных и разные исходы для фракций",
+        "test": "test_reconnaissance",
+        "apk_assertions": 123
+      },
+      {
+        "position": 9,
+        "audit": "ECO-16",
+        "feature": "Пятое платное издание о завершённых грузовых рейсах",
+        "test": "test_news_subscriptions",
+        "apk_assertions": 41
+      },
+      {
+        "position": 10,
+        "audit": "CBT-09",
+        "feature": "Гражданский эскорт наносит урон рейдеру, прикрывая игрока",
+        "test": "test_civilian_traffic",
+        "apk_assertions": 59
+      },
+      {
+        "position": 11,
+        "audit": "MED-03",
+        "feature": "Установка канала, потеря сигнала и телеметрия собеседника",
+        "test": "test_flight_comms_view",
+        "apk_assertions": 22
+      },
+      {
+        "position": 12,
+        "audit": "MED-04",
+        "feature": "Обновлённые русские и английские подписи кабины и связи",
+        "test": "test_flight_comms_view",
+        "apk_assertions": 22
+      },
+      {
+        "position": 13,
+        "audit": "GFX-01",
+        "feature": "Объёмные маяки и модули станций в трёх профилях",
+        "test": "test_graphics_structure_weather",
+        "apk_assertions": 56
+      },
+      {
+        "position": 14,
+        "audit": "GFX-02",
+        "feature": "Плавная детализация облаков и кромки гиганта",
+        "test": "test_graphics_structure_weather",
+        "apk_assertions": 56
+      },
+      {
+        "position": 15,
+        "audit": "W03",
+        "feature": "Поиск по измеренному каталогу звёзд и обозначениям",
+        "test": "test_measured_star_search",
+        "apk_assertions": 21
+      },
+      {
+        "position": 16,
+        "audit": "W13",
+        "feature": "Динамические описания состава, орбит и ресурсов системы",
+        "test": "test_generated_descriptions",
+        "apk_assertions": 8
+      },
+      {
+        "position": 17,
+        "audit": "W24",
+        "feature": "Импорт отдельного JSON Elite и диагностика блока DOS Commander",
+        "test": "test_voyage_import",
+        "apk_assertions": 45
+      }
+    ],
+    "red_companion_systems": {
+      "systems": 32,
+      "new_celestial_objects": 64,
+      "first_site_id": 1764889980,
+      "last_site_id": 1764890043
+    },
+    "tender": {
+      "id": "anchor",
+      "label": "Опора",
+      "price": 3580,
+      "base_cargo_units": 38,
+      "expanded_cargo_units": 54,
+      "additional_crew_required": 1
+    },
+    "maximum_inertial_time_scale": 128,
+    "forecast_minutes": [
+      3,
+      10,
+      15
+    ],
+    "commander_diagnostics": {
+      "verified_on_authentic_save": false,
+      "version_byte": 17,
+      "core_structure_and_checksum": true,
+      "world_conversion": false
+    },
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 86,
+      "partial": 13,
+      "absent": 3,
+      "criteria": "comparable playable cycles and separately identified DOS compatibility gaps",
+      "reassessed_working_rows": [
+        "ECO-16"
+      ]
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 154,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.128.0",
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 96,
+    "tested_on_device": false
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 109,
+      "assertions_reported": 78569,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 224,
+      "assertions": 15503,
+      "suites": {
+        "red_companion_families": 135,
+        "long_coast_field": 37,
+        "calendar": 60,
+        "time_warp": 23,
+        "heat_shield": 32,
+        "shipyard": 152,
+        "operations": 38,
+        "reconnaissance": 123,
+        "news_subscriptions": 41,
+        "civilian_traffic": 59,
+        "flight_comms_view": 22,
+        "approach_hud": 32,
+        "graphics_structure_weather": 56,
+        "measured_star_search": 21,
+        "generated_descriptions": 8,
+        "voyage_import": 45,
+        "voyage_entry": 68,
+        "voyage_upgrade": 29,
+        "save_phases": 72,
+        "branching_story": 42,
+        "expanded_galaxy": 14109,
+        "sector_voyage": 129,
+        "android_report_share": 79,
+        "report": 91
+      },
+      "runtime_upgrade": {
+        "from_version": "0.128.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      },
+      "failures": 0,
+      "visual_capture": {
+        "apk_sha256": "2f3f934172c40fb0b0794a7d0495442d8d283befd7e28ee3e0c1f762879c0920",
+        "file_hashes": {
+          "station-structure.png": "fabd7c91ad0ce7db3bfe066af8debb233ca15756cae2d8761ae34baf51315762",
+          "cloud-approach.png": "928a7cc2aa722c31cad5a371274eff39a3a9e8b9885490705b631296d002187e"
+        },
+        "file_paths": {
+          "station-structure.png": "/tmp/elite-0129/gl/station-structure.png",
+          "cloud-approach.png": "/tmp/elite-0129/gl/cloud-approach.png"
+        },
+        "resolution": [
+          1600,
+          720
+        ],
+        "profile": 2,
+        "renderer": "Godot4.6.3 Compatibility OpenGL4.5 llvmpipe",
+        "tested_on_device": false,
+        "scope": "Real uncomposited production graphics from byte-identical signed APK resources. Only the renderer camera is staged, using the same two poses and profile as source comparisons. No shader, object-position or gameplay-state edits; no physical Android performance claim.",
+        "checks": 17,
+        "failures": 0,
+        "assets_verified": 226,
+        "all_runtime_resources_byte_identical_to_signed_apk": true,
+        "pack_sha256": "f66caf97abaf031c607186854a539038107861e1bd31ea8c1d7a73b21b3a798c",
+        "same_pose_source_comparisons": {
+          "station-structure.png": {
+            "source_after_file": "station-after.png",
+            "camera_position_exactly_equal": true,
+            "camera_position": [
+              13.0,
+              8.0,
+              -144.0
+            ],
+            "same_profile": true,
+            "source_after_png_sha256": "fabd7c91ad0ce7db3bfe066af8debb233ca15756cae2d8761ae34baf51315762",
+            "final_png_identical_to_source_after": true
+          },
+          "cloud-approach.png": {
+            "source_after_file": "cloud-approach-after.png",
+            "camera_position_exactly_equal": true,
+            "camera_position": [
+              -1944.65612792969,
+              -574.642822265625,
+              -3759.28564453125
+            ],
+            "same_profile": true,
+            "source_after_png_sha256": "928a7cc2aa722c31cad5a371274eff39a3a9e8b9885490705b631296d002187e",
+            "final_png_identical_to_source_after": true
+          }
+        },
+        "raw_proof_path": "/tmp/elite-0129/gl/proof.json",
+        "raw_proof_sha256": "e75b4a934a79eab3af49b55226cb7902fb1ffdf3d8eb63ecc86d4ba90e30db05",
+        "resource_equality_path": "/tmp/elite-0129/gl/resource-equality.json",
+        "resource_equality_sha256": "1d4d10cca960bed19475c5979ef05305517efe391fae5e7b49dd78ed5870ded3",
+        "source_before_after_proof": "/tmp/elite-0129/gfx/source-comparison-proof.json",
+        "source_before_after_proof_sha256": "0833889b38892b020aa7f1d142976fc82ac6d95fa4876e6626e2950c01aa68e2",
+        "harness_path": "/tmp/elite-0129/capture-final-graphics.gd",
+        "harness_sha256": "51843c42f0c7c043bff21ef01a667c17184bf1aa1152a2eccf1ba085c764a8ce",
+        "binaries": {
+          "godot": {
+            "path": "/usr/local/bin/godot",
+            "sha256": "f64d4ed19fc9df9440321653fcc80df8c6e365ba7b6de0a29e2cfa9fa71bfeb3"
+          },
+          "Xorg": {
+            "path": "/usr/bin/Xorg",
+            "sha256": "bca1ceb412614f4e0cb13a68b5d78e86b32ac25f7f2f66b40de73517c8f239eb"
+          }
+        },
+        "notes": [
+          "Renderer camera only: no object ephemeris, physics or gameplay state modified.",
+          "Both final frames use shipped shaders unchanged, without the source-before geometry hiding or shader substitution.",
+          "Visual inspection passed. Only expected dummy-driver unsupported-VSync warning; no shader or engine errors.",
+          "Compatibility/llvmpipe desktop validation does not measure Samsung Android GPU performance."
+        ]
+      }
+    }
+  },
+  "files": {
+    "Elite-0.129.0-arm64.apk": {
+      "bytes": 37098858,
+      "sha256": "2f3f934172c40fb0b0794a7d0495442d8d283befd7e28ee3e0c1f762879c0920"
+    },
+    "Elite-0.129.0-source.zip": {
+      "bytes": 14773499,
+      "sha256": "2b007f576ee585c8e5789a5d8c75e7c42ed932285303a8814d3a9355b0061d13"
+    },
+    "cloud-approach.png": {
+      "bytes": 612814,
+      "sha256": "928a7cc2aa722c31cad5a371274eff39a3a9e8b9885490705b631296d002187e"
+    },
+    "station-structure.png": {
+      "bytes": 507310,
+      "sha256": "fabd7c91ad0ce7db3bfe066af8debb233ca15756cae2d8761ae34baf51315762"
+    }
+  }
+}
