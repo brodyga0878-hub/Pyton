@@ -110,6 +110,91 @@ static func description_cards(sim: RefCounted, dossier: Dictionary) -> Dictionar
 		"surveys": "\n\n".join(sections)}
 
 
+static func civic_description(dossier: Dictionary) -> String:
+	if not dossier.known:
+		return ""
+	var regime := str(dossier.regime)
+	var lines := PackedStringArray([
+		"Принадлежность · %s" % dossier.faction,
+		"Управление · %s" % (regime if not regime.is_empty() else "Не закреплено"),
+		str(dossier.authority),
+		"Экономика · %s" % dossier.economy,
+		str(dossier.population),
+	])
+	var staff: Vector2i = dossier.population_range
+	if staff.y > 0:
+		lines.append("Постоянные вахты по реестру портов · %d–%d человек" % [staff.x, staff.y])
+	elif not dossier.ports.is_empty():
+		lines.append("Штат портов · Нет данных")
+	return "\n".join(lines)
+
+
+static func trade_card(sim: RefCounted, dossier: Dictionary, system_id: int, port := -1) -> Dictionary:
+	if not dossier.known or (port >= 0 and not port in dossier.ports):
+		return {}
+	var profile: Dictionary = sim.market_profile(port) if port >= 0 else {}
+	var ports: Array = [port] if port >= 0 else dossier.ports
+	var goods: Dictionary = dossier.goods if port < 0 else {}
+	if port >= 0:
+		for good: String in Economy.GOODS:
+			goods[good] = sim.market.stock(port, good)
+	var imports: Array[Dictionary] = dossier.imports
+	var exports: Array[Dictionary] = dossier.exports
+	if port >= 0:
+		imports = imports.filter(func(row: Dictionary) -> bool: return int(row.destination) == port)
+		exports = exports.filter(func(row: Dictionary) -> bool: return int(row.origin) == port)
+	var customs := _customs_description(sim, system_id) if not ports.is_empty() else ""
+	var show_rates := not profile.is_empty() and not bool(profile.get("streamed", false))
+	return {"goods": goods, "imports": imports, "exports": exports, "customs": customs,
+		"specialty": str(profile.get("label", "")), "flows": _market_flows(sim, ports, show_rates),
+		"rate_minutes": roundi(Economy.SUPPLY_INTERVAL / 60.0) if show_rates else 0}
+
+
+static func _market_flows(sim: RefCounted, ports: Array, show_rates: bool) -> Dictionary:
+	var supply := {}
+	for port: int in ports:
+		var local: Dictionary = sim.market_profile(port)
+		for good: String in Economy.GOODS:
+			supply[good] = int(supply.get(good, 0)) + Economy.supply_flow(good, local)
+	var ranked := supply.keys()
+	var imports := PackedStringArray()
+	var exports := PackedStringArray()
+	ranked.sort_custom(func(a: String, b: String) -> bool:
+		return absi(int(supply[a])) > absi(int(supply[b])) if absi(int(supply[a])) != absi(int(supply[b])) else a < b)
+	for good: String in ranked:
+		var flow := int(supply[good])
+		if flow == 0:
+			continue
+		var name := Economy.good_name(good)
+		if show_rates:
+			name += " (%+d)" % flow
+		if flow < 0:
+			imports.append(name)
+		else:
+			exports.append(name)
+	return {"imports": imports.slice(0, 3), "exports": exports.slice(0, 3),
+		"secondary_imports": imports.slice(3), "secondary_exports": exports.slice(3)}
+
+
+static func _customs_description(sim: RefCounted, system_id: int) -> String:
+	var customs: Dictionary = sim.customs_status(system_id)
+	var authority := int(customs.get("authority", -1))
+	if authority < 0:
+		return "Таможенная юрисдикция не закреплена."
+	var rules := PackedStringArray(["Таможня · %s" % customs.authority_name])
+	for good: String in Economy.ALLOWANCES:
+		var allowance := Economy.allowance(authority, good)
+		if allowance < 0:
+			continue
+		var aboard := int(sim.mining.cargo_amount(good))
+		var rule := "%s · ввоз запрещён." % Economy.good_name(good) if allowance == 0 else \
+			"До %d ед. · %s." % [allowance, Economy.good_name(good)]
+		if aboard > allowance:
+			rule += " При стыковке изымут %d ед. и начислят штраф." % (aboard - allowance)
+		rules.append(rule)
+	return "\n".join(rules)
+
+
 static func _recorded_observation(report: Dictionary) -> String:
 	var data: Dictionary = report.data
 	var catalog_fields: Array = data.get("physical_fields", [])

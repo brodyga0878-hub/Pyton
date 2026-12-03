@@ -93,6 +93,7 @@ var _page_label: Label
 var _previous_page_button: Button
 var _next_page_button: Button
 var _directory_button: Button
+var _component_action_query := ""
 var _route_scroll: ScrollContainer
 var _route_details: VBoxContainer
 var _dossier_layout: VBoxContainer
@@ -104,6 +105,14 @@ var _dossier_operational_overview: VBoxContainer
 var _dossier_stars: Label
 var _dossier_population: Label
 var _dossier_ports: Label
+var _dossier_trade_actions: HBoxContainer
+var _dossier_trade_previous: Button
+var _dossier_trade_next: Button
+var _dossier_trade_scope: Label
+var _dossier_trade_profile: Label
+var _dossier_trade_ports: Array[int] = []
+var _dossier_trade_index := 0
+var _dossier_trade_system := -1
 var _dossier_customs: PanelContainer
 var _dossier_customs_rule: Label
 var _dossier_stock: Label
@@ -652,7 +661,7 @@ func _page_for_candidate() -> void:
 func _listed_systems() -> Array[int]:
 	if _astronomy and not _star_search.text.strip_edges().is_empty():
 		var reference := StellarWaypoint.resolve(_star_search.text)
-		if reference.status in ["resolved", "ambiguous"]:
+		if reference.status in ["resolved", "ambiguous", "group"]:
 			var ids: Array[int] = []
 			ids.assign(reference.system_ids)
 			return ids
@@ -712,10 +721,12 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 	_previous_page_button.disabled = _system_page == 0
 	_next_page_button.disabled = _system_page + 1 >= pages
 	_page_label.text = "%d–%d из %d" % [first + 1, last, systems.size()]
-	_directory_button.set_pressed_no_signal(_directory)
-	_directory_button.visible = not _astronomy
-	_directory_button.text = "Все" if _directory else "Именные"
-	_directory_button.tooltip_text = "Показать все открытые системы" if _directory else "Открыть справочник известных именных систем"
+	if not _astronomy:
+		_directory_button.set_pressed_no_signal(_directory)
+		_directory_button.visible = true
+		_directory_button.disabled = false
+		_directory_button.text = "Все" if _directory else "Именные"
+		_directory_button.tooltip_text = "Показать все открытые системы" if _directory else "Открыть справочник известных именных систем"
 	_scope_button.text = "Обзор" if _sector_focus >= 0 else "Сектор"
 	_atlas_button.set_pressed_no_signal(_atlas)
 	_astronomy_button.set_pressed_no_signal(_astronomy)
@@ -779,6 +790,7 @@ func _refresh_star_reference() -> void:
 	var reference := _display_star_reference()
 	var ambiguous_query: bool = reference.get("query_ambiguous", false)
 	_refresh_reference_copy(reference)
+	_refresh_component_button(reference)
 	if reference.status != "resolved":
 		_star_reference.text = str(reference.get("reason", "Уточните звёздную запись."))
 		_star_reference.tooltip_text = 'Идентификаторы HIP/HD/HR/HYG или ссылка вида {"catalog":"HIP","id":70890}. Несколько компонентов выбираются отдельно.'
@@ -793,7 +805,10 @@ func _refresh_star_reference() -> void:
 	var readiness := "Выберите запись ниже для расчёта маршрута."
 	if _candidate == id:
 		readiness = "Запись доступна для расчёта маршрута." if _flight.system_known(id) else "Для маршрута откройте систему радиосканом возле корабля."
-	_star_reference.text = ("Несколько компонентов; выбрана запись: " if ambiguous_query else "") + "%s · %s\n%s · %.4f пк%s\nJ2000.0 · %s" % [reference.name, reference.identifier, coordinates, float(reference.distance_pc), equatorial, readiness]
+	var prefix := "Несколько компонентов; выбрана запись: " if ambiguous_query else ""
+	if reference.has("group_anchor"):
+		prefix = "HYG %s · " % reference.group_label
+	_star_reference.text = prefix + "%s · %s\n%s · %.4f пк%s\nJ2000.0 · %s" % [reference.name, reference.identifier, coordinates, float(reference.distance_pc), equatorial, readiness]
 	_star_reference.tooltip_text = str(reference.footer) + "\nСсылка на эту запись: " + str(reference.canonical_reference)
 	_refresh_star_comparison(reference)
 
@@ -853,11 +868,38 @@ func _toggle_star_comparison() -> void:
 func _display_star_reference() -> Dictionary:
 	var query := _star_search.text
 	var reference := StellarWaypoint.for_system(_candidate) if query.strip_edges().is_empty() else StellarWaypoint.resolve(query)
-	if reference.status in ["ambiguous", "not_found"] and _reference_explicit_system == _candidate 			and _reference_explicit_query == query and _listed_systems().has(_candidate):
+	if (reference.status in ["ambiguous", "not_found", "group"] and _reference_explicit_system == _candidate
+			and _reference_explicit_query == query and _listed_systems().has(_candidate)):
 		var selected := StellarWaypoint.for_system(_candidate)
 		selected["query_ambiguous"] = reference.status == "ambiguous"
+		if reference.status == "group":
+			selected["group_anchor"] = reference.group_anchor
+			selected["group_label"] = reference.group_label
 		return selected
 	return reference
+
+
+static func _component_query(reference: Dictionary) -> String:
+	if reference.has("group_anchor"):
+		var id := int(reference.get("system_id", reference.group_anchor))
+		return str(StellarWaypoint.for_system(id).canonical_reference)
+	var group := StellarWaypoint.group_for_system(int(reference.get("system_id", -1)))
+	return str(group.get("group_query", ""))
+
+
+func _refresh_component_button(reference: Dictionary) -> void:
+	var action := _component_query(reference)
+	if action != _component_action_query:
+		var finger: Variant = _touches.find_key(_directory_button)
+		if finger != null:
+			_touches.erase(finger)
+		_component_action_query = action
+	var browsing := reference.has("group_anchor")
+	_directory_button.set_pressed_no_signal(browsing)
+	_directory_button.disabled = action.is_empty()
+	_directory_button.visible = not action.is_empty()
+	_directory_button.text = "Одна звезда" if browsing else "Компоненты"
+	_directory_button.tooltip_text = "Вернуться к текущей звёздной записи" if browsing else "Показать связанные записи группы HYG"
 
 
 static func _validated_reference_text(reference: Dictionary) -> String:
@@ -1058,6 +1100,18 @@ func _turn_page(delta: int) -> void:
 func _toggle_directory() -> void:
 	if not is_open():
 		return
+	if _astronomy:
+		var query := _component_query(_display_star_reference())
+		if query.is_empty() or query != _component_action_query:
+			_refresh_star_reference()
+			return
+		var reference := StellarWaypoint.resolve(query)
+		var id := int(reference.get("group_anchor", reference.get("system_id", -1)))
+		_star_search.text = query
+		_last_export_reference = ""
+		_sector_focus = -1
+		_select_system(id)
+		return
 	_clear_touches()
 	_directory = not _directory
 	_page_for_candidate()
@@ -1090,6 +1144,21 @@ func _build_dossier(parent: Control) -> void:
 	_dossier_layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var tabs := HBoxContainer.new()
 	_dossier_layout.add_child(tabs)
+	_dossier_trade_actions = HBoxContainer.new()
+	_dossier_trade_actions.add_theme_constant_override("separation", 8)
+	_dossier_layout.add_child(_dossier_trade_actions)
+	_dossier_trade_previous = _button(_dossier_trade_actions, "‹", 44)
+	_dossier_trade_previous.custom_minimum_size.x = 48
+	_dossier_trade_previous.tooltip_text = "Предыдущий рынок"
+	_dossier_trade_previous.pressed.connect(_change_trade_scope.bind(-1))
+	_dossier_trade_scope = _label(_dossier_trade_actions, "", 15, MINT)
+	_dossier_trade_scope.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dossier_trade_scope.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_dossier_trade_scope.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_dossier_trade_next = _button(_dossier_trade_actions, "›", 44)
+	_dossier_trade_next.custom_minimum_size.x = 48
+	_dossier_trade_next.tooltip_text = "Следующий рынок"
+	_dossier_trade_next.pressed.connect(_change_trade_scope.bind(1))
 	_dossier_scroll = ScrollContainer.new()
 	_dossier_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_dossier_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1122,6 +1191,7 @@ func _build_dossier(parent: Control) -> void:
 	_dossier_ports = _dossier_text(_dossier_operational_overview)
 
 	var trade := _dossier_pages[DossierPage.TRADE]
+	_dossier_trade_profile = _dossier_text(trade)
 	_dossier_customs = PanelContainer.new()
 	_dossier_customs.add_theme_stylebox_override("panel", _style(Color("27241e"), Color("7a5f40"), 8, 9.0))
 	trade.add_child(_dossier_customs)
@@ -1173,43 +1243,75 @@ func _refresh_dossier() -> void:
 	_dossier_observations.text = cards.surveys
 	_dossier_observations.visible = not cards.surveys.is_empty()
 	_refresh_briefing(system.get("briefing", {}))
-	_dossier_customs_rule.text = _dossier_customs_warning(system)
-	_dossier_customs.visible = not _dossier_customs_rule.text.is_empty()
+	_refresh_dossier_trade(system)
 	if not system.known:
-		for label: Label in [_dossier_stock, _dossier_imports, _dossier_exports, _dossier_secondary]:
-			label.text = "Сведения о системе ещё не получены."
 		return
 	_dossier_stars.text = _stellar_summary(system.stars)
-	_dossier_population.text = "%s\n%s\n%s" % [system.population, system.economy, system.authority]
-	var inhabitants: Vector2i = system.population_range
-	if inhabitants.y > 0:
-		_dossier_population.text += "\nПостоянные вахты · %d–%d человек" % [inhabitants.x, inhabitants.y]
-	if not str(system.regime).is_empty():
-		_dossier_population.text += "\n" + str(system.regime)
+	_dossier_population.text = SystemDossier.civic_description(system)
 	var ports := PackedStringArray()
 	for port: int in system.ports:
 		ports.append(str(Sector.site(port).name))
 	_dossier_ports.text = " · ".join(ports) if not ports.is_empty() else "Действующих портов нет."
+
+
+func _refresh_dossier_trade(system: Dictionary) -> void:
+	if _dossier_trade_system != _candidate:
+		_dossier_trade_system = _candidate
+		_dossier_trade_index = 0
+	var previous_port := _selected_trade_port()
+	_dossier_trade_ports.assign(system.ports)
+	_dossier_trade_index = _dossier_trade_ports.find(previous_port) + 1
+	var port := _selected_trade_port()
+	_dossier_trade_actions.visible = _dossier_pages[DossierPage.TRADE].visible and not _dossier_trade_ports.is_empty()
+	_dossier_trade_previous.disabled = _dossier_trade_index == 0
+	_dossier_trade_next.disabled = _dossier_trade_index >= _dossier_trade_ports.size()
+	_dossier_trade_scope.text = "Все рынки системы" if port < 0 else str(Sector.site(port).name)
+	var trade := SystemDossier.trade_card(_flight, system, _candidate, port)
+	_dossier_customs_rule.text = trade.get("customs", "")
+	_dossier_customs.visible = not _dossier_customs_rule.text.is_empty()
+	_dossier_trade_profile.text = ""
+	_dossier_trade_profile.hide()
+	if trade.is_empty():
+		for label: Label in [_dossier_stock, _dossier_imports, _dossier_exports, _dossier_secondary]:
+			label.text = SystemDossier.UNKNOWN_DESCRIPTION
+		return
+	if not str(trade.specialty).is_empty():
+		_dossier_trade_profile.text = "Специализация · %s" % trade.specialty
+		if int(trade.rate_minutes) > 0:
+			_dossier_trade_profile.text += "\nВ скобках указан расчётный баланс за %d игровых мин до учёта рейсов и пределов склада." % trade.rate_minutes
+		_dossier_trade_profile.show()
 	var stock := PackedStringArray()
 	for group in range(Economy.GROUPS.size()):
 		var items := PackedStringArray()
 		for good: String in Economy.goods_for_group(group):
-			if system.goods.has(good):
-				items.append("%s %d" % [Economy.good_name(good), int(system.goods[good])])
+			if trade.goods.has(good):
+				items.append("%s %d" % [Economy.good_name(good), int(trade.goods[good])])
 		if not items.is_empty():
 			stock.append("%s · %s" % [Economy.GROUPS[group], ", ".join(items)])
 	_dossier_stock.text = "\n".join(stock) if not stock.is_empty() else "Действующих портовых рынков нет."
-	_dossier_imports.text = _shipment_list(system.imports, "origin")
-	_dossier_exports.text = _shipment_list(system.exports, "destination")
-	var flows := _port_supply_flows(system.ports)
+	_dossier_imports.text = _shipment_list(trade.imports, "origin")
+	_dossier_exports.text = _shipment_list(trade.exports, "destination")
+	var flows: Dictionary = trade.flows
 	if not flows.imports.is_empty():
-		_dossier_imports.text += "\nПортам нужны: " + ", ".join(flows.imports)
+		_dossier_imports.text += "\nОсновной спрос · " + ", ".join(flows.imports)
 	if not flows.exports.is_empty():
-		_dossier_exports.text += "\nМестное производство: " + ", ".join(flows.exports)
+		_dossier_exports.text += "\nМестное производство · " + ", ".join(flows.exports)
 	_dossier_secondary.text = "Потребности · %s\nПроизводство · %s" % [
 		", ".join(flows.secondary_imports) if not flows.secondary_imports.is_empty() else "—",
 		", ".join(flows.secondary_exports) if not flows.secondary_exports.is_empty() else "—",
 	] if not system.ports.is_empty() else "Действующих портовых рынков нет."
+
+
+func _selected_trade_port() -> int:
+	return _dossier_trade_ports[_dossier_trade_index - 1] if _dossier_trade_index > 0 else -1
+
+
+func _change_trade_scope(step: int) -> void:
+	if not is_open() or not _dossier_trade_actions.is_visible_in_tree():
+		return
+	_dossier_trade_index = clampi(_dossier_trade_index + step, 0, _dossier_trade_ports.size())
+	_refresh_dossier_trade(SystemDossier.read(_flight, _candidate))
+	_dossier_scroll.scroll_vertical = 0
 
 
 func _refresh_briefing(briefing: Dictionary) -> void:
@@ -1241,47 +1343,6 @@ func _copy_briefing() -> void:
 	briefing_exported.emit(text, copied)
 
 
-func _dossier_customs_warning(system: Dictionary) -> String:
-	if not system.known or system.ports.is_empty():
-		return ""
-	var customs: Dictionary = _flight.customs_status(_candidate)
-	var authority := int(customs.get("authority", -1))
-	if authority < 0:
-		return ""
-	var rules := PackedStringArray(["Таможня · %s" % customs.authority_name])
-	for good: String in Economy.ALLOWANCES:
-		var allowance := Economy.allowance(authority, good)
-		if allowance < 0:
-			continue
-		var aboard := int(_flight.mining.cargo_amount(good))
-		var rule := "%s: ввоз запрещён." % Economy.good_name(good) if allowance == 0 else \
-			"До %d ед. · %s." % [allowance, Economy.good_name(good)]
-		if aboard > allowance:
-			rule += " При стыковке изымут %d ед. и начислят штраф." % (aboard - allowance)
-		rules.append(rule)
-	return "\n".join(rules)
-
-
-func _port_supply_flows(ports: Array) -> Dictionary:
-	var supply := {}
-	for port: int in ports:
-		var local: Dictionary = _flight.market_profile(port)
-		for good: String in Economy.NEW_GOODS:
-			supply[good] = int(supply.get(good, 0)) + Economy.supply_flow(good, local)
-	var ranked := supply.keys()
-	var imports := PackedStringArray()
-	var exports := PackedStringArray()
-	ranked.sort_custom(func(a: String, b: String) -> bool:
-		return absi(int(supply[a])) > absi(int(supply[b])) if absi(int(supply[a])) != absi(int(supply[b])) else a < b)
-	for good: String in ranked:
-		if supply[good] < 0:
-			imports.append(Economy.good_name(good))
-		elif supply[good] > 0:
-			exports.append(Economy.good_name(good))
-	return {"imports": imports.slice(0, 3), "exports": exports.slice(0, 3),
-		"secondary_imports": imports.slice(3), "secondary_exports": exports.slice(3)}
-
-
 func _toggle_dossier() -> void:
 	if is_open():
 		_clear_touches()
@@ -1293,6 +1354,8 @@ func _toggle_dossier() -> void:
 func _show_dossier(shown: bool) -> void:
 	_dossier_layout.visible = shown
 	_dossier_scroll.visible = shown
+	if not shown:
+		_dossier_trade_index = 0
 	_set_dossier_page(DossierPage.OVERVIEW)
 	_route_scroll.visible = not shown
 	_route_details.visible = not shown
@@ -1312,6 +1375,7 @@ func _set_dossier_page(index: int) -> void:
 	for page in range(_dossier_pages.size()):
 		_dossier_pages[page].visible = index == page
 		_dossier_tabs[page].set_pressed_no_signal(index == page)
+	_dossier_trade_actions.visible = index == DossierPage.TRADE and not _dossier_trade_ports.is_empty()
 	_dossier_briefing_actions.visible = index == DossierPage.BRIEFING
 	_dossier_briefing_feedback.text = ""
 	_dossier_scroll.scroll_vertical = 0
@@ -1541,6 +1605,10 @@ func _button_at(point: Vector2) -> Button:
 	for tab in _dossier_tabs:
 		if tab.is_visible_in_tree() and tab.get_global_rect().has_point(point):
 			return tab
+	for market_button: Button in [_dossier_trade_previous, _dossier_trade_next]:
+		if (market_button.is_visible_in_tree() and not market_button.disabled
+				and market_button.get_global_rect().has_point(point)):
+			return market_button
 	if (_dossier_briefing_copy.is_visible_in_tree() and not _dossier_briefing_copy.disabled
 			and _dossier_briefing_copy.get_global_rect().has_point(point)):
 		return _dossier_briefing_copy

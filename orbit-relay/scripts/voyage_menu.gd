@@ -1,10 +1,11 @@
 extends CanvasLayer
 
 signal action_requested(action: String, slot_id: String, name: String)
-signal commander_copy_requested(name: String, record: Dictionary)
+signal commander_copy_requested(name: String, record: Dictionary, hull_id: String)
 
 const Library := preload("res://scripts/voyage_library.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
+const ShipSystems := preload("res://scripts/ship_systems.gd")
 const CHANGE_NOTICE := "При переключении автосохранение изменится. Для отдельного хранения сохраните именную копию."
 const TEXT := Color("e9f4f7")
 const MUTED := Color("a9bec8")
@@ -26,6 +27,7 @@ var _prompt: Label
 var _name_field: LineEdit
 var _accept: Button
 var _cancel: Button
+var _commander_hull: Button
 var _actions: Dictionary[String, Button] = {}
 var _slot_buttons: Dictionary[String, Button] = {}
 var _slot_names: Dictionary[String, String] = {}
@@ -37,6 +39,7 @@ var _selected_slot := ""
 var _pending_action := ""
 var _pending_slot := ""
 var _pending_commander: Dictionary = {}
+var _commander_hull_index := 0
 var _active_commander: Dictionary = {}
 var _touch_index := -1
 var _touch_button: Button
@@ -162,11 +165,29 @@ func show_commander_preview(record: Dictionary) -> void:
 		return
 	var pilot: String = record.pilot
 	var label := "Commander" if pilot.is_empty() else "Commander · %s" % pilot
-	var prompt := "%s\nРейс у Земли начнётся с %d кр. Очки и код корабля сохранятся в карточке DOS." % [
-		summary, CommanderRecord.initial_credits(record)]
 	notify("")
-	_begin_pending("commander_copy", "", prompt, "Создать копию", label)
 	_pending_commander = record.duplicate()
+	_commander_hull_index = 0
+	_begin_pending("commander_copy", "", summary, "Создать копию", label)
+	_refresh_commander_hull()
+
+
+func _refresh_commander_hull() -> void:
+	var hull_id := CommanderRecord.compatible_hulls()[_commander_hull_index]
+	var profile := ShipSystems.profile(hull_id)
+	var supplies := CommanderRecord.initial_supplies(_pending_commander, int(profile.cargo))
+	_commander_hull.text = "Выбрать корпус · %s" % profile.name
+	var reserve := " · пусковой резерв" if supplies.starter_reserve else ""
+	_prompt.text = "%s\nУ Земли · %d кр. · водород %d из %d · тяга %.1f%%%s" % [
+		CommanderRecord.describe(_pending_commander), CommanderRecord.initial_credits(_pending_commander),
+		int(supplies.hydrogen), int(_pending_commander.get("hydrogen_tonnes", 0)), float(supplies.reaction_percent), reserve]
+
+
+func _next_commander_hull() -> void:
+	if _pending_action != "commander_copy":
+		return
+	_commander_hull_index = (_commander_hull_index + 1) % CommanderRecord.compatible_hulls().size()
+	_refresh_commander_hull()
 
 
 func finish_commander_copy() -> void:
@@ -238,6 +259,9 @@ func _build_action_details(parent: VBoxContainer) -> void:
 	_name_field.text_changed.connect(_on_name_changed)
 	_name_field.text_submitted.connect(_on_name_submitted)
 	_details.add_child(_name_field)
+	_commander_hull = _button(_details, "Выбрать корпус")
+	_commander_hull.pressed.connect(_next_commander_hull)
+	_commander_hull.hide()
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	_details.add_child(actions)
@@ -259,6 +283,7 @@ func _sync() -> void:
 	_actions["close"].disabled = pending
 	_actions["commander_card"].visible = not _active_commander.is_empty()
 	_actions["commander_card"].disabled = pending
+	_commander_hull.visible = _pending_action == "commander_copy"
 	_actions["report"].disabled = pending
 	_actions["continue"].disabled = pending or (_startup and not _primary_available)
 	_actions["new"].disabled = pending
@@ -295,7 +320,7 @@ func _request_action(action: String) -> void:
 	var name: String = _slot_names.get(_selected_slot, "")
 	match action:
 		"commander_card":
-			notify(CommanderRecord.describe(_active_commander))
+			notify(CommanderRecord.describe(_active_commander, true))
 		"new", "new_solar":
 			if _startup and not _primary_available and not _backup_available:
 				_emit_action(action)
@@ -351,7 +376,7 @@ func _accept_pending() -> void:
 	var slot_id := _pending_slot
 	var name := _name_field.text.strip_edges() if _name_field.visible else ""
 	if action == "commander_copy":
-		commander_copy_requested.emit(name, _pending_commander.duplicate())
+		commander_copy_requested.emit(name, _pending_commander.duplicate(), CommanderRecord.compatible_hulls()[_commander_hull_index])
 		return
 	_clear_pending()
 	_sync()
@@ -374,6 +399,7 @@ func _clear_pending() -> void:
 	_pending_action = ""
 	_pending_slot = ""
 	_pending_commander = {}
+	_commander_hull_index = 0
 	_name_field.hide()
 
 
@@ -433,7 +459,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 
 
 func _button_at(position: Vector2) -> Button:
-	for button: Button in [_accept, _cancel]:
+	for button: Button in [_accept, _cancel, _commander_hull]:
 		if _hits(button, position):
 			return button
 	for button: Button in _actions.values():

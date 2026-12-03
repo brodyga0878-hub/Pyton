@@ -55,7 +55,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 75
+const SAVE_SCHEMA := 76
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -316,13 +316,19 @@ func start_solar_voyage() -> void:
 	velocity = orbit.velocity
 
 
-func start_commander_voyage(record: Dictionary) -> bool:
+func start_commander_voyage(record: Dictionary, hull_id := ShipSystems.STARTER_HULL) -> bool:
 	var normalized := CommanderRecord.normalize(record)
-	if normalized.is_empty():
+	if normalized.is_empty() or hull_id not in CommanderRecord.compatible_hulls():
+		return false
+	if hull_id != ship.hull_id and not _activate_yard_hull(hull_id):
 		return false
 	start_solar_voyage()
 	_dos_commander = normalized
 	credits = CommanderRecord.initial_credits(normalized)
+	var supplies := CommanderRecord.initial_supplies(normalized, mining.free_capacity())
+	if int(supplies.hydrogen) > 0:
+		mining.insert_cargo(Economy.HYDROGEN, int(supplies.hydrogen))
+	ship.fuel = ship.capacity() * float(supplies.reaction_percent) / 100.0
 	return true
 
 

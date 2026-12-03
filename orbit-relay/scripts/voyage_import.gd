@@ -17,8 +17,15 @@ const COMMANDER_SIGNATURE := 0x8b264593
 const COMMANDER_FILE_LIMIT := 1024 * 1024
 const COMMANDER_PHYSICS_BYTES := 0x984a
 const COMMANDER_GAME_BYTES := 0x556a
+const COMMANDER_DAY_OFFSET := 4
+const COMMANDER_PHASE_OFFSET := 0xe8
+const COMMANDER_SYSTEM_OFFSET := 0x010a
 const COMMANDER_PLAYER_SLOT_OFFSET := 0x00c0
 const COMMANDER_BALANCE_OFFSET := 0x0114
+const COMMANDER_CARGO_CAPACITY_OFFSET := 0x0118
+const COMMANDER_CARGO_USED_OFFSET := 0x0120
+const COMMANDER_HYDROGEN_OFFSET := 0x015a
+const COMMANDER_CONTRACT_COUNT_OFFSET := 0x4ef0
 const COMMANDER_COMBAT_POINTS_OFFSET := 0x019c
 const COMMANDER_FEDERAL_POINTS_OFFSET := 0x01a0
 const COMMANDER_IMPERIAL_POINTS_OFFSET := 0x01a4
@@ -28,7 +35,10 @@ const COMMANDER_OBJECT_BYTES := 0x152
 const COMMANDER_OBJECT_MODEL_OFFSET := 0x82
 const COMMANDER_OBJECT_SLOT_OFFSET := 0x86
 const COMMANDER_OBJECT_CONTROL_OFFSET := 0x87
+const COMMANDER_OBJECT_DRIVE_OFFSET := 0xd0
+const COMMANDER_OBJECT_JET_OFFSET := 0x11e
 const COMMANDER_PLAYER_CONTROL := 3
+const COMMANDER_FUEL_TONNE := 0x20000000
 const DECICREDITS_PER_CREDIT := CommanderRecord.DECICREDITS_PER_CREDIT
 const COMMANDER_FLAGS_BYTES := 0x51
 const COMMANDER_FIXED_BYTES := 256 + 64
@@ -100,9 +110,7 @@ static func inspect_commander(bytes: PackedByteArray) -> Dictionary:
 					"imperial": game.decode_u32(COMMANDER_IMPERIAL_POINTS_OFFSET),
 				},
 			}
-			var model := _commander_model(game.decode_s32(COMMANDER_PLAYER_SLOT_OFFSET), blocks.physics)
-			if model >= 0:
-				profile["model_id"] = model
+			profile.merge(_commander_context(game, blocks.physics))
 			var balance := game.decode_s32(COMMANDER_BALANCE_OFFSET)
 			profile["source_balance_decicredits"] = balance
 			if balance >= 0:
@@ -120,6 +128,10 @@ static func portable_commander(profile: Dictionary) -> Dictionary:
 		"federal": points.get("federal"), "imperial": points.get("imperial")}
 	if profile.has("model_id"):
 		record["model_id"] = profile.model_id
+	for fields: Dictionary in [CommanderRecord.CONTEXT_FIELDS, CommanderRecord.SUPPLY_FIELDS]:
+		for key: String in fields:
+			if profile.has(key):
+				record[key] = profile[key]
 	return CommanderRecord.normalize(record)
 
 
@@ -145,7 +157,38 @@ static func _commander_blocks(bytes: PackedByteArray, start: int, checksum_at: i
 	return {"game": game.data, "physics": physics.data}
 
 
-static func _commander_model(slot: int, physics: PackedByteArray) -> int:
+static func _commander_context(game: PackedByteArray, physics: PackedByteArray) -> Dictionary:
+	var details := {"day": game.decode_u32(COMMANDER_DAY_OFFSET), "tick": game.decode_u32(0),
+		"phase": game[COMMANDER_PHASE_OFFSET], "system_code": game.decode_u32(COMMANDER_SYSTEM_OFFSET)}
+	var contracts := game.decode_s32(COMMANDER_CONTRACT_COUNT_OFFSET)
+	if contracts >= 0 and contracts <= 6:
+		details["contracts"] = contracts
+	var hydrogen := game.decode_u16(COMMANDER_HYDROGEN_OFFSET)
+	var occupied := game.decode_s32(COMMANDER_CARGO_USED_OFFSET)
+	if occupied >= hydrogen and occupied <= game.decode_s32(COMMANDER_CARGO_CAPACITY_OFFSET):
+		details["hydrogen_tonnes"] = hydrogen
+	var start := _commander_player_offset(game.decode_s32(COMMANDER_PLAYER_SLOT_OFFSET), physics)
+	if start >= 0:
+		details["model_id"] = physics.decode_u32(start + COMMANDER_OBJECT_MODEL_OFFSET)
+		var drive := physics[start + COMMANDER_OBJECT_DRIVE_OFFSET]
+		var nominal := _commander_nominal_jet(drive)
+		if nominal > 0:
+			details["jet_raw"] = physics.decode_u32(start + COMMANDER_OBJECT_JET_OFFSET)
+			details["jet_nominal"] = nominal
+	return details
+
+
+static func _commander_nominal_jet(drive: int) -> int:
+	# DOS uses a different nominal reaction tank for each drive. Several drive IDs share a capacity.
+	match drive:
+		1, 2, 10, 14: return COMMANDER_FUEL_TONNE
+		3, 4, 5, 6, 7, 8: return (drive - 1) * COMMANDER_FUEL_TONNE
+		9: return 0xffffffff
+		11, 12, 13: return (drive - 9) * COMMANDER_FUEL_TONNE
+	return 0
+
+
+static func _commander_player_offset(slot: int, physics: PackedByteArray) -> int:
 	if slot < 0:
 		return -1
 	var start := COMMANDER_OBJECT_TABLE_OFFSET + slot * COMMANDER_OBJECT_BYTES
@@ -156,7 +199,7 @@ static func _commander_model(slot: int, physics: PackedByteArray) -> int:
 	if physics[start + COMMANDER_OBJECT_SLOT_OFFSET] != slot \
 			or physics[start + COMMANDER_OBJECT_CONTROL_OFFSET] != COMMANDER_PLAYER_CONTROL:
 		return -1
-	return physics.decode_u32(start + COMMANDER_OBJECT_MODEL_OFFSET)
+	return start
 
 
 static func _commander_rle(bytes: PackedByteArray, offset: int, length: int, capture := false) -> Dictionary:

@@ -51,6 +51,7 @@ func _run() -> void:
 	_viewport.size = Vector2i(854, 480)
 	await process_frame
 	await _test_briefing(map)
+	await _test_compact_market(map)
 	_viewport.queue_free()
 	await process_frame
 	print("System dossier integration: %d checks, %d failures" % [_checks, _failures])
@@ -70,7 +71,10 @@ func _test_known_systems(flight: Flight, map: GalaxyMap) -> void:
 	_tap(map._system_buttons.get(VELAR), "Select the remote Velar system by touch")
 	await process_frame
 	_expect(map._candidate == VELAR and "A V" in map._dossier_stars.text
-		and "Лазури" in map._dossier_population.text and "Веларская лига" in map._dossier_population.text,
+		and "Лазури" in map._dossier_population.text and "Принадлежность · Веларская лига" in map._dossier_population.text
+		and "Управление · Концессионная администрация Лиги" in map._dossier_population.text
+		and "Экономика · Торговые порты и ремонтные мастерские" in map._dossier_population.text
+		and "Постоянные вахты по реестру портов · 1268–2184 человек" in map._dossier_population.text,
 		"Velar gives its own stellar and settlement data and current political authority while the player is away")
 	_tap(map._dossier_tabs[GalaxyMap.DossierPage.TRADE], "Open the separate trade page with touch")
 	await process_frame
@@ -83,7 +87,7 @@ func _test_known_systems(flight: Flight, map: GalaxyMap) -> void:
 	_expect(Economy.GOODS.all(func(good: String) -> bool:
 		return "%s %d" % [Economy.good_name(good), int(velar.goods[good])] in map._dossier_stock.text),
 		"The trade dossier displays all supported public-market commodities and stocks")
-	var flows := map._port_supply_flows(velar.ports)
+	var flows: Dictionary = Dossier.trade_card(flight, velar, VELAR).flows
 	_expect(map._dossier_secondary.is_visible_in_tree()
 		and not flows.secondary_imports.is_empty() and not flows.secondary_exports.is_empty()
 		and "%s" % flows.secondary_imports[0] in map._dossier_secondary.text
@@ -94,6 +98,7 @@ func _test_known_systems(flight: Flight, map: GalaxyMap) -> void:
 		and map._dossier_customs_rule.is_visible_in_tree() and "До 4 ед." in map._dossier_customs_rule.text
 		and "изымут 1 ед." in map._dossier_customs_rule.text and flight.system_id == HOME,
 		"The remote trade page displays current stock, the live limit and the player's actual excess cargo")
+	await _test_port_market(flight, map, velar)
 	_expect(flight.scan_galaxy() and flight.system_known(BINARY), "Discover the binary system through the standard scanner")
 	map.refresh()
 	map._select_system(BINARY)
@@ -164,6 +169,12 @@ func _test_frontier_trade(flight: Flight, map: GalaxyMap) -> void:
 	map._select_system(FRINGE)
 	_expect(shipment in map._dossier_exports.text and "Форпост Вереска" in map._dossier_exports.text
 		and shipment not in map._dossier_imports.text, "The origin lists the same cargo separately as exports to the real destination")
+	var fringe := flight.system_dossier(FRINGE)
+	for port: int in fringe.ports:
+		_tap(map._dossier_trade_next, "Cycle through the cargo's real origin and the other Fringe port")
+		await process_frame
+		_expect((shipment in map._dossier_exports.text) == (int(imports[0].origin) == port),
+			"A shipment appears in only the export list of its actual origin port")
 	flight.update(50.0, Vector2.ZERO, 0.0, false, false)
 	map._select_system(HEATHER)
 	_expect(shipment not in map._dossier_imports.text and "Медикаменты %d" % (pre_stock + amount) in map._dossier_stock.text,
@@ -177,7 +188,8 @@ func _test_frontier_trade(flight: Flight, map: GalaxyMap) -> void:
 		"Commissioning exposes exactly the real orbital berth and its refuel and repair services")
 	flight.update(Factions.FOUNDING_GRACE - flight.orbit_time + 1.0, Vector2.ZERO, 0.0, false, false)
 	map.refresh()
-	_expect("Контроль удерживает Содружество Маяков" in map._dossier_population.text
+	_expect("Принадлежность · Содружество Маяков" in map._dossier_population.text
+		and "Контроль удерживает Содружество Маяков" in map._dossier_population.text
 		and "Оспаривает Веларская лига" in map._dossier_population.text,
 		"The live war changes political status and names both the incumbent and challenger")
 
@@ -252,6 +264,12 @@ func _test_briefing(map: GalaxyMap) -> void:
 			and str(public_brief.catalog.catalog_id) in map._dossier_short.text and "Личные наблюдения" not in map._dossier_short.text
 			and not map._dossier_operational_overview.is_visible_in_tree(),
 			"The public short card identifies the record and states how the system becomes flyable")
+		_tap(map._dossier_tabs[GalaxyMap.DossierPage.TRADE], "Check the public star's unavailable trade page by touch")
+		await process_frame
+		_expect(not map._dossier_trade_actions.visible and not map._dossier_customs.visible
+			and map._dossier_stock.text == Dossier.UNKNOWN_DESCRIPTION and Dossier.civic_description(public_data).is_empty()
+			and Dossier.trade_card(flight, public_data, capella).is_empty(),
+			"A public catalog record exposes neither civic fields nor market or customs intelligence")
 		_tap(map._dossier_tabs[GalaxyMap.DossierPage.BRIEFING], "Return to the public flight briefing")
 		await process_frame
 		var before_copy := flight.snapshot()
@@ -347,6 +365,67 @@ func _test_description_cards(map: GalaxyMap) -> void:
 		and "Большая полуось по каталогу" in solar.surveys and "Температура" not in solar.surveys
 		and "Атмосферный слой модели · 24,00 м" in solar.surveys,
 		"The measured card uses physical catalog units and keeps the model's entry-layer scale explicit")
+
+
+func _test_port_market(flight: Flight, map: GalaxyMap, velar: Dictionary) -> void:
+	var initial := flight.snapshot()
+	_expect(map._dossier_trade_actions.is_visible_in_tree() and map._dossier_trade_previous.disabled
+		and map._dossier_trade_scope.text == "Все рынки системы" and not map._dossier_trade_profile.visible,
+		"The normal trade page defaults to the whole system")
+	var first: int = velar.ports[0]
+	_tap(map._dossier_trade_next, "Select the first operational market by touch")
+	await process_frame
+	var card := Dossier.trade_card(flight, velar, VELAR, first)
+	var local: Dictionary = flight.market_profile(first)
+	var exact_stock := "%s %d" % [Economy.good_name("medical"), flight.market.stock(first, "medical")]
+	var imports: PackedStringArray = card.flows.imports + card.flows.secondary_imports
+	var exports: PackedStringArray = card.flows.exports + card.flows.secondary_exports
+	_expect(map._selected_trade_port() == first and map._dossier_trade_scope.text == Catalog.site(first).name
+		and card.specialty == local.label and local.label in map._dossier_trade_profile.text
+		and "5 игровых мин" in map._dossier_trade_profile.text and exact_stock in map._dossier_stock.text
+		and Economy.GOODS.all(func(good: String) -> bool:
+			var flow := Economy.supply_flow(good, local)
+			var expected := "%s (%+d)" % [Economy.good_name(good), flow]
+			return card.goods[good] == flight.market.stock(first, good) and (
+				imports.has(expected) if flow < 0 else exports.has(expected) if flow > 0 else true)),
+		"The chosen market uses its own live profile and exact stock and modeled stock shifts")
+	_expect("ввоз запрещён" in map._dossier_customs_rule.text and "изымут 1 ед." in map._dossier_customs_rule.text
+		and Dossier.trade_card(flight, velar, VELAR, 0).is_empty(),
+		"The trade scope keeps actual jurisdiction and refuses a port from another system")
+	_tap(map._dossier_trade_next, "Switch to a different port by touch")
+	await process_frame
+	_expect(map._selected_trade_port() == int(velar.ports[1]) and map._dossier_trade_scope.text != Catalog.site(first).name
+		and flight.snapshot() == initial, "Changing remote market scope does not mutate cargo, time or the voyage")
+	_tap(map._dossier_trade_previous, "Return to the first port")
+	_tap(map._dossier_trade_previous, "Return to the aggregate market view")
+	await process_frame
+	_expect(map._selected_trade_port() < 0 and not map._dossier_trade_profile.visible,
+		"The previous controls return to the whole system with no stale port profile")
+
+
+func _test_compact_market(map: GalaxyMap) -> void:
+	var flight := Flight.new()
+	map.close()
+	map.open(flight)
+	await process_frame
+	_tap(map._dossier_button, "Open the compact economic dossier")
+	await process_frame
+	_tap(map._dossier_tabs[GalaxyMap.DossierPage.TRADE], "Open compact trade by touch")
+	await process_frame
+	var scroll := map._dossier_scroll.get_global_rect()
+	_expect(_viewport.get_visible_rect().encloses(scroll) and scroll.size.y >= 140.0,
+		"The market switcher leaves a usable content area on the 854×480 display")
+	_tap(map._dossier_trade_next, "Select a compact market by touch")
+	await process_frame
+	_drag_briefing(scroll.get_center(), Vector2(0, -180))
+	await process_frame
+	_expect(map._dossier_scroll.scroll_vertical > 0 and map._selected_trade_port() >= 0
+		and _viewport.get_visible_rect().encloses(map._dossier_trade_previous.get_global_rect()),
+		"Market choice remains reachable while scrolling the compact trade page")
+	_tap(map._dossier_trade_previous, "Return to aggregate markets after scrolling")
+	await process_frame
+	_expect(map._dossier_scroll.scroll_vertical == 0 and map._selected_trade_port() < 0,
+		"A market selection starts at the top even after a real drag")
 
 
 func _drag_briefing(from: Vector2, delta: Vector2) -> void:

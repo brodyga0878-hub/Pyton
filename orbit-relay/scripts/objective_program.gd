@@ -4,16 +4,24 @@ extends RefCounted
 ## bytecode, FFE mission formats or external content are accepted or executed.
 
 const Catalog := preload("res://scripts/sector_catalog.gd")
+const Economy := preload("res://scripts/port_economy.gd")
 const SCHEMA := 1
 const MAX_NODES := 16
 const MAX_ACTIONS := 32
 const MAX_TEXT := 16384
 const MAX_REWARD := 100000
 const MAX_BALANCE := 1000000000
-const FACTS := ["issue", "issue_unlocked", "survey", "free", "at_site", "buy_tool", "issue_tool", "can_disrupt"]
-const COMMANDS := ["accept", "survey", "research", "safety", "report", "buy", "disable"]
-const EFFECTS := ["record_observation", "install_disruptor", "record_disruption"]
+const FACTS := ["issue", "issue_unlocked", "survey", "free", "at_site", "buy_tool", "issue_tool", "can_disrupt",
+	"issue_commissioned", "orbit_survey", "surface_proof", "issue_late", "accord_cooperate", "accord_supply",
+	"accord_orbit", "accord_surface", "cargo"]
+const COMMANDS := ["accept", "survey", "research", "safety", "report", "buy", "disable", "proof", "public", "licensed", "cooperate", "supply", "load", "deliver"]
+const EFFECTS := ["record_observation", "install_disruptor", "record_disruption", "consume_cargo"]
 const CONTACT_DESTROYED := "contact_destroyed"
+const CAMPAIGN_CHECKPOINTS := {
+	"meridian": {"survey":"survey_at", "proof":"proof_at"},
+	"accord": {"cooperate":"chosen_at", "supply":"chosen_at", "survey":"orbit_at", "proof":"surface_at", "load":"loaded_at", "deliver":"delivered_at"},
+}
+const OBSERVATION_FACTS := {"survey":["survey", "orbit_survey", "accord_orbit"], "proof":["surface_proof", "accord_surface"]}
 
 var _definition: Dictionary = {}
 var _last_error := ""
@@ -49,6 +57,10 @@ func presentation() -> Dictionary:
 			node["site"] = int(source.site)
 		if source.has("event"):
 			node["window"] = int(source.event.closes)
+		if source.has("terms"):
+			var terms: Dictionary = source.terms.duplicate(true)
+			terms.sites = terms.sites.map(func(site: Variant) -> int: return int(site))
+			node["terms"] = terms
 		if source.has("actions"):
 			var actions: Array = []
 			for action: Dictionary in source.actions:
@@ -68,25 +80,48 @@ func plan(stage: String, command: String, facts: Dictionary, balance: int) -> Di
 	for fact: Variant in facts:
 		if not fact is String or fact not in FACTS or not facts[fact] is bool:
 			return {}
-	var node: Dictionary = _definition.nodes.get(stage, {})
-	if not node.has("actions"):
+	var action := _action(stage, command)
+	if action.is_empty():
 		return {}
-	for action: Dictionary in node.actions:
-		if str(action.id) != command:
-			continue
-		for fact: String in action.when:
-			if not bool(facts.get(fact, false)):
-				return {}
-		var credits := int(action.get("credits", 0))
-		var cost := int(action.get("cost", 0))
-		if balance < cost or balance > MAX_BALANCE - credits:
+	for fact: String in action.when:
+		if not bool(facts.get(fact, false)):
 			return {}
-		var trust := {}
-		for faction: String in action.get("trust", {}):
-			trust[int(faction)] = int(action.trust[faction])
-		return {"action": command, "next": str(action.next), "credits": credits - cost, "trust": trust,
-			"setup": bool(action.get("setup", false)), "effects": Array(action.get("effects", [])).duplicate(true)}
+	var award := _award(action)
+	var cost := int(action.get("cost", 0))
+	if balance < cost or balance > MAX_BALANCE - int(award.credits):
+		return {}
+	return {"action": command, "next": str(action.next), "credits": int(award.credits) - cost, "trust": award.trust,
+		"setup": bool(action.get("setup", false)), "effects": Array(action.get("effects", [])).duplicate(true),
+		"cargo": _cargo_requirement(action), "checkpoint": str(action.get("checkpoint", ""))}
+
+
+func requirements(stage: String, command: String) -> Dictionary:
+	var action := _action(stage, command)
+	return {"facts": Array(action.get("when", [])).duplicate(), "cargo": _cargo_requirement(action)}
+
+
+func award_at(stage: String) -> Dictionary:
+	return _award(_action(stage, "report"))
+
+
+func _action(stage: String, command: String) -> Dictionary:
+	var node: Dictionary = _definition.get("nodes", {}).get(stage, {})
+	for action: Dictionary in node.get("actions", []):
+		if action.id == command:
+			return action
 	return {}
+
+
+static func _award(action: Dictionary) -> Dictionary:
+	var trust := {}
+	for faction: String in action.get("trust", {}):
+		trust[int(faction)] = int(action.trust[faction])
+	return {"credits": int(action.get("credits", 0)), "trust": trust}
+
+
+static func _cargo_requirement(action: Dictionary) -> Dictionary:
+	var cargo: Dictionary = action.get("cargo", {})
+	return {} if cargo.is_empty() else {"id": str(cargo.id), "units": int(cargo.units)}
 
 
 func event_window(stage: String) -> Vector2:
@@ -122,7 +157,7 @@ func _validate(raw: Variant) -> bool:
 		if not _token(id) or id == "expired":
 			return _fail("Invalid objective name")
 		var node: Variant = raw.nodes[id]
-		if not node is Dictionary or not _keys(node, ["text"], ["site", "terminal", "actions", "event"]) or not _text(node.text, 2048):
+		if not node is Dictionary or not _keys(node, ["text"], ["site", "terminal", "actions", "event", "terms"]) or not _text(node.text, 2048):
 			return _fail("Unsupported objective fields")
 		text_size += str(node.text).length()
 		if node.has("site") and (not _integer(node.site, 0, Catalog.SITE_ID_LIMIT - 1) or Catalog.site(int(node.site)).is_empty()):
@@ -132,6 +167,8 @@ func _validate(raw: Variant) -> bool:
 		var terminal := bool(node.get("terminal", false))
 		if terminal != str(id).begins_with("done") or (terminal and (node.has("actions") or node.has("event"))):
 			return _fail("Terminal objectives cannot execute actions")
+		if node.has("terms") and (not terminal or not _valid_terms(node.terms)):
+			return _fail("Invalid terminal service terms")
 		if terminal:
 			continue
 		if node.has("event"):
@@ -139,7 +176,7 @@ func _validate(raw: Variant) -> bool:
 			if id == "offer" or node.has("actions") or not node.has("site") or not event is Dictionary \
 					or not _keys(event, ["id", "opens", "closes", "next"]) or event.id != CONTACT_DESTROYED \
 					or not _integer(event.opens, 0, int(raw.limit) - 1) or not _integer(event.closes, int(event.opens) + 1, int(raw.limit)) \
-					or not _token(event.next) or not raw.nodes.get(event.next) is Dictionary:
+					or not _token(event.next) or not raw.nodes.get(event.next) is Dictionary or raw.nodes[event.next].has("terms"):
 				return _fail("Invalid bounded physical event")
 			action_count += 1
 			continue
@@ -147,7 +184,7 @@ func _validate(raw: Variant) -> bool:
 			return _fail("Invalid bounded action list")
 		var seen := {}
 		for action: Variant in node.actions:
-			if not action is Dictionary or not _keys(action, ["id", "label", "when", "next"], ["effects", "credits", "trust", "cost", "setup"]):
+			if not action is Dictionary or not _keys(action, ["id", "label", "when", "next"], ["effects", "credits", "trust", "cost", "setup", "cargo", "checkpoint"]):
 				return _fail("Unsupported action fields")
 			if not action.id is String or action.id not in COMMANDS or seen.has(action.id) or not _text(action.label, 96) \
 					or not _token(action.next) or not raw.nodes.has(action.next) or not raw.nodes[action.next] is Dictionary:
@@ -157,9 +194,8 @@ func _validate(raw: Variant) -> bool:
 				return _fail("Unsupported condition")
 			if action.has("effects") and not _names(action.effects, EFFECTS, 0, EFFECTS.size()):
 				return _fail("Unsupported effect")
-			if "record_observation" in action.get("effects", []):
-				if action.id != "survey" or not "survey" in action.when or not node.has("site"):
-					return _fail("Observation effects require a physical survey condition")
+			if not _valid_campaign_context(str(raw.id), node, action):
+				return false
 			if "record_disruption" in action.get("effects", []):
 				if action.id != "disable" or not "can_disrupt" in action.when or not node.has("site"):
 					return _fail("Installation evidence requires a physical disruption condition")
@@ -187,7 +223,7 @@ func _validate(raw: Variant) -> bool:
 				setup_count += 1
 			elif installs or int(action.get("cost", 0)) != 0 or action.id == "buy":
 				return _fail("Equipment effects and costs require guarded setup")
-			if int(action.get("credits", 0)) > 0 or not trust.is_empty():
+			if int(action.get("credits", 0)) > 0 or not trust.is_empty() or raw.nodes[action.next].has("terms"):
 				if action.id != "report" or not "at_site" in action.when or not node.has("site") \
 						or not Catalog.is_port(int(node.site)) or not raw.nodes[action.next].get("terminal", false):
 					return _fail("Awards require a physical handover into a terminal objective")
@@ -201,6 +237,42 @@ func _validate(raw: Variant) -> bool:
 	var visited := {}
 	if not _visit_graph("offer", raw.nodes, active, visited) or visited.size() != raw.nodes.size():
 		return _fail("Cycles or unreachable objectives are unsupported")
+	return true
+
+
+func _valid_campaign_context(program: String, node: Dictionary, action: Dictionary) -> bool:
+	var name := str(action.id)
+	var checkpoint: String = CAMPAIGN_CHECKPOINTS.get(program, {}).get(name, "")
+	if action.has("checkpoint") != (not checkpoint.is_empty()) or action.get("checkpoint", "") != checkpoint:
+		return _fail("Unsupported campaign checkpoint")
+	var effects: Array = action.get("effects", [])
+	if name in OBSERVATION_FACTS or "record_observation" in effects:
+		var conditions: Array = OBSERVATION_FACTS.get(name, [])
+		if not node.has("site") or not "record_observation" in effects or not conditions.any(func(fact: String) -> bool: return fact in action.when):
+			return _fail("Observation effects require a physical survey condition")
+	var needs_cargo := name in ["load", "deliver"]
+	if needs_cargo != action.has("cargo") or needs_cargo != ("cargo" in action.when) \
+			or (name == "deliver") != ("consume_cargo" in effects):
+		return _fail("Unsupported cargo action or effect")
+	if needs_cargo:
+		var cargo: Variant = action.cargo
+		if not node.has("site") or not Catalog.is_port(int(node.site)) or not "at_site" in action.when \
+				or not cargo is Dictionary or not _keys(cargo, ["id", "units"]) or cargo.id not in Economy.GOODS \
+				or not _integer(cargo.units, 1, 100):
+			return _fail("Cargo requires a known good, positive quantity and physical port")
+	return true
+
+
+static func _valid_terms(terms: Variant) -> bool:
+	if not terms is Dictionary or not _keys(terms, ["sites", "service", "discount", "text"]) \
+			or terms.service not in ["repair", "fuel"] or not _integer(terms.discount, 1, 10) \
+			or not _text(terms.text, 160) or not terms.sites is Array or terms.sites.is_empty() or terms.sites.size() > 4:
+		return false
+	var seen := {}
+	for site: Variant in terms.sites:
+		if not _integer(site, 0, Catalog.SITE_ID_LIMIT - 1) or not Catalog.is_port(int(site)) or seen.has(int(site)):
+			return false
+		seen[int(site)] = true
 	return true
 
 

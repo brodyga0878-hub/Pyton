@@ -5,6 +5,7 @@ const ReportShare := preload("res://scripts/android_report_share.gd")
 const SessionIO := preload("res://scripts/session_io.gd")
 const VoyageImport := preload("res://scripts/voyage_import.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
+const ShipSystems := preload("res://scripts/ship_systems.gd")
 const Library := preload("res://scripts/voyage_library.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Main := preload("res://main.tscn")
@@ -80,13 +81,16 @@ func _test_json_and_commander() -> void:
 	_expect(core.get("rank_points") == {"combat": -12, "federal": 0x80000035, "imperial": 1250}
 		and core.get("model_id") == 43,
 		"Read signed combat points, unsigned military points and the active player model from separate blocks")
+	_expect(core.get("system_code") == 0x02a49718 and core.get("phase") == 0x2a and core.get("contracts") == 2
+		and core.get("hydrogen_tonnes") == 29 and core.get("jet_raw") == 0x30000000 and core.get("jet_nominal") == 0x60000000,
+		"System, docking phase, accepted contract count and both kinds of fuel use their independent offsets")
 	for profile: Dictionary in [
 		VoyageImport.inspect_commander(_commander_fixture(false, 43129, "TALVEX", 2)),
 		VoyageImport.inspect_commander(_commander_fixture(false, 43129, "TALVEX", 3, 115)),
 		VoyageImport.inspect_commander(_commander_fixture(false, 43129, "TALVEX", 3, 17, 18)),
 	]:
-		_expect(profile.get("balance_credits") == 4312 and not profile.has("model_id"),
-			"An unrelated, out-of-range or mismatched physics object cannot be shown as the player's model")
+		_expect(profile.get("balance_credits") == 4312 and not profile.has("model_id") and not profile.has("jet_nominal"),
+			"An unrelated, out-of-range or mismatched physics object cannot supply the model or reaction tank")
 	var input := _directory.path_join("legacy-pilot")
 	var writer := FileAccess.open(input, FileAccess.WRITE)
 	writer.store_buffer(bytes)
@@ -119,8 +123,17 @@ func _test_commander_record_roundtrip() -> void:
 	var record := VoyageImport.portable_commander(VoyageImport.inspect_commander(_commander_fixture(false)))
 	var flight := Flight.new()
 	var native := flight.snapshot()
-	if not _expect(flight.start_commander_voyage(record) and flight.commander_record() == record and flight.credits == 4312,
-			"Start an independent Solar voyage with a validated Commander card"):
+	_expect(not flight.start_commander_voyage(record, ShipSystems.HAULER_HULL) and flight.snapshot() == native,
+		"Reject a crew-dependent hull without modifying the current state")
+	var reserve := record.duplicate()
+	reserve.hydrogen_tonnes = 0
+	reserve.jet_raw = 0
+	_expect(CommanderRecord.initial_supplies(reserve, 24) == {"hydrogen": 0, "reaction_percent": 10.0, "starter_reserve": true},
+		"Keep a documented starter reserve only for a completely depleted source")
+	if not _expect(flight.start_commander_voyage(record, ShipSystems.INTERCEPTOR_HULL) and flight.commander_record() == record
+			and flight.credits == 4312 and flight.ship.hull_id == ShipSystems.INTERCEPTOR_HULL
+			and flight.mining.cargo_amount("hydrogen") == 12 and is_equal_approx(flight.ship.fuel, 50.0),
+			"Start a playable chosen hull with constrained source cargo and the original reaction fraction"):
 		return
 	var public_copy := flight.commander_record()
 	public_copy.pilot = "Other"
@@ -130,11 +143,14 @@ func _test_commander_record_roundtrip() -> void:
 	var log := SessionIO.new()
 	var cold := Flight.new()
 	_expect(log.export_report(imported, archive).ok and VoyageImport.load_report(archive, cold.restore) == OK
-		and cold.commander_record() == record and cold.credits == 4612 and cold.career.snapshot() == flight.career.snapshot(),
-		"The ZIP preserves original counters and decicredits alongside independent active credits and career")
+		and cold.commander_record() == record and cold.credits == 4612 and cold.career.snapshot() == flight.career.snapshot()
+		and cold.ship.hull_id == ShipSystems.INTERCEPTOR_HULL and cold.combat.ordnance.slots.size() == 6
+		and cold.mining.cargo_amount("hydrogen") == 12 and is_equal_approx(cold.ship.fuel, 50.0),
+		"The ZIP preserves the chosen hull, rack capacity, supplies, original dossier and independent active progress")
 	_expect(not native.has("dos_commander"), "An ordinary flight has no fictional import history in its save")
 	for pair: Array in [["combat", -2147483649], ["federal", -1], ["imperial", 2.5], ["model_id", 4294967296],
-			["pilot", "A\nB"], ["version", 0x12], ["unexpected_field", 11]]:
+			["pilot", "A\nB"], ["version", 0x12], ["unexpected_field", 11], ["phase", 256], ["contracts", 7],
+			["jet_nominal", 0], ["hydrogen_tonnes", -1]]:
 		var invalid := imported.duplicate(true)
 		invalid.dos_commander[pair[0]] = pair[1]
 		_expect(not flight.restore(invalid) and flight.snapshot() == imported,
@@ -182,6 +198,13 @@ func _test_commander_copy() -> void:
 	var name := "Test Commander %d" % Time.get_ticks_usec()
 	menu._name_field.text = name
 	await process_frame
+	var hull_button: Button = menu._commander_hull
+	_expect(hull_button.visible and viewport.get_visible_rect().encloses(hull_button.get_global_rect()),
+		"The compact phone confirmation exposes a usable hull selector")
+	_tap(viewport, hull_button)
+	var chosen := CommanderRecord.compatible_hulls()[1]
+	_expect(ShipSystems.profile(chosen).name in hull_button.text and "тяга 50.0%" in menu._prompt.text,
+		"A real touch revises the hull and previews the tank reserve")
 	_tap(viewport, menu._accept)
 	await process_frame
 	var slot_id := ""
@@ -194,8 +217,9 @@ func _test_commander_copy() -> void:
 	_expect(not slot_id.is_empty() and Library.load_slot(slot_id, reloaded.restore)
 		and reloaded.credits == 4312 and reloaded.system_id == Catalog.SOLAR_SYSTEM
 		and reloaded.target == Catalog.SOLAR_EARTH and reloaded.contract_stage == 0
-		and reloaded.commander_record() == record,
-		"Confirming with a finger saves a portable Earth voyage with whole credits and the original source card")
+		and reloaded.commander_record() == record and reloaded.ship.hull_id == chosen
+		and reloaded.mining.cargo_amount("hydrogen") == reloaded.ship.cargo_capacity(),
+		"Confirming saves an independent Earth voyage with the selected hull and the verified source data")
 	_expect(game.flight.snapshot() == before and _saved_files() == autosaves
 		and FileAccess.get_file_as_bytes(path) == bytes,
 		"The source file, active flight, and autosaves remain intact throughout named import")
@@ -229,7 +253,9 @@ func _test_commander_copy() -> void:
 		_tap(viewport, card_button)
 		await process_frame
 		_expect("TALVEX" in menu._status.text and "4312,9" in menu._status.text
-			and "Империя 1250" in menu._status.text and "код корпуса 43" in menu._status.text,
+			and "Империя 1250" in menu._status.text and "код корпуса 43" in menu._status.text
+			and "Сектор DOS (0, 0)" in menu._status.text and "активные контракты DOS 2" in menu._status.text
+			and "01.01.3250" in menu._status.text,
 			"A real touch shows the persisted pilot card after cold loading the same named slot")
 	if not retry_id.is_empty():
 		Library.delete_slot(retry_id)
@@ -259,12 +285,22 @@ func _commander_fixture(malformed: bool, balance := 43129, pilot := "TALVEX", co
 			expanded.encode_u32(object_start + 0x82, 43)
 			expanded[object_start + 0x86] = slot_echo
 			expanded[object_start + 0x87] = control_tag
+			expanded[object_start + 0xd0] = 4
+			expanded.encode_u32(object_start + 0x11e, 0x30000000)
 		if block == 0x556a:
+			expanded.encode_u32(0, 0x80000000)
+			expanded.encode_u32(4, 0x00121cf7)
 			expanded.encode_s32(0x00c0, player_slot)
+			expanded[0xe8] = 0x2a
+			expanded.encode_u32(0x010a, 0x02a49718)
 			expanded.encode_s32(0x0114, balance)
+			expanded.encode_s32(0x0118, 48)
+			expanded.encode_s32(0x0120, 31)
+			expanded.encode_u16(0x015a, 29)
 			expanded.encode_s32(0x019c, -12)
 			expanded.encode_u32(0x01a0, 0x80000035)
 			expanded.encode_u32(0x01a4, 1250)
+			expanded.encode_s32(0x4ef0, 2)
 			var encoded := pilot.to_utf8_buffer()
 			for i in range(encoded.size()):
 				expanded[0x5552 + i] = encoded[i]

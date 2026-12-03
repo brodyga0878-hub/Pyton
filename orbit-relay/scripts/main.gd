@@ -1034,11 +1034,11 @@ func _import_voyage_file(path: String) -> void:
 		_replace_voyage(candidate, "Рейс восстановлен из JSON." if result.format == "json" else "Рейс восстановлен из отчёта ZIP.")
 
 
-func _create_commander_copy(name: String, record: Dictionary) -> void:
+func _create_commander_copy(name: String, record: Dictionary, hull_id: String) -> void:
 	if not _voyages.is_open():
 		return
 	var candidate := Flight.new()
-	if not candidate.start_commander_voyage(record):
+	if not candidate.start_commander_voyage(record, hull_id):
 		_voyages.notify("Данные карточки DOS повреждены. Выберите исходный файл заново.")
 		return
 	var result := VoyageLibrary.create_slot(name, candidate.snapshot())
