@@ -1,0 +1,147 @@
+{
+  "name": "Elite",
+  "version": "0.134.0",
+  "status": "release_candidate",
+  "source_commit": "97d0fb92148a7aed258bceb26f3324cee9f70b07",
+  "source_archive_files": 289,
+  "content": {
+    "save_schema": 75,
+    "previous_save_schema": 74,
+    "steps": [
+      {
+        "audit": "W03",
+        "feature": "Две звезды на карте Млечного Пути с взаимными координатами и составом",
+        "test": "test_stellar_comparison",
+        "apk_assertions": 33
+      },
+      {
+        "audit": "W13",
+        "feature": "Краткая карточка, архив, личные замеры после обследования",
+        "test": "test_system_dossier",
+        "apk_assertions": 241
+      },
+      {
+        "audit": "ECO-12",
+        "feature": "Правила операции «Красный коршун» и восстановление перехвата",
+        "test": "test_declarative_courier",
+        "apk_assertions": 37
+      },
+      {
+        "audit": "W24",
+        "feature": "Постоянная карточка DOS Commander в отдельном рейсе и ZIP",
+        "test": "test_voyage_import",
+        "apk_assertions": 72
+      },
+      {
+        "audit": "Android",
+        "feature": "Последовательное чтение из не перематываемого content URI",
+        "test": "test_android_selected_document",
+        "apk_assertions": 23
+      }
+    ],
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 98,
+      "partial": 2,
+      "absent": 2,
+      "criteria": "comparable playable cycles and separately identified DOS data and state gaps",
+      "open_rows": [
+        "W03",
+        "W13",
+        "ECO-12",
+        "W24"
+      ]
+    },
+    "dos_source_analysis": {
+      "controlled_system_comparisons": 5,
+      "descriptors": 105,
+      "mission_dat_bytes": 779951,
+      "journal_indexed_ranges": 671,
+      "executable_sha256": "d919566140abfc298bc9929bc9141d92526586821f017be1336253a04bca1e72",
+      "mission_dat_sha256": "3cf36755c7420f12281ca8a55f11dbc9787bacaeef49edc4584338f77dc94afc"
+    },
+    "commander": {
+      "format": "0x11",
+      "profile": "source_card_only_with_nonnegative_whole_balance_as_initial_credits",
+      "original_fixture_check": {
+        "tested": false,
+        "fixtures": []
+      }
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 159,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.133.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 102
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 126,
+      "assertions_reported": 79842,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 239,
+      "assertions": 40961,
+      "failures": 0,
+      "suites": {
+        "stellar_comparison": 33,
+        "system_dossier": 241,
+        "declarative_courier": 37,
+        "voyage_import": 72,
+        "android_selected_document": 23,
+        "stellar_waypoints": 41,
+        "stellar_reference_copy": 42,
+        "stellar_catalog": 39432,
+        "measured_star_search": 21,
+        "galactic_atlas": 77,
+        "solar_voyage": 16,
+        "generated_descriptions": 8,
+        "cartography": 56,
+        "objective_program": 52,
+        "declarative_relay": 49,
+        "operations": 38,
+        "late_campaign_accord": 44,
+        "reconnaissance": 123,
+        "voyage_campaign": 157,
+        "voyage_entry": 68,
+        "voyage_library": 34,
+        "android_report_share": 79,
+        "voyage_upgrade": 29,
+        "save_phases": 72,
+        "save_backup": 46,
+        "calendar": 71
+      },
+      "runtime_upgrade": {
+        "from_version": "0.133.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17
+      }
+    }
+  },
+  "files": {
+    "Elite-0.134.0-arm64.apk": {
+      "bytes": 37202516,
+      "sha256": "0e20e0b81941a48e8613f587d92a4114b4b775fe86366988067c3732a1c28c8d"
+    },
+    "Elite-0.134.0-source.zip": {
+      "bytes": 14951826,
+      "sha256": "d85d88cd0c3d3cbbb004ec9b1636ff07a05a9af166d7d637e6cf5ca70620c412"
+    }
+  }
+}
