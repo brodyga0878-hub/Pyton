@@ -7,7 +7,8 @@ const Catalog := preload("res://scripts/sector_catalog.gd")
 const ObjectiveProgram := preload("res://scripts/objective_program.gd")
 const SIGNAL_MANIFEST := "res://data/operations/signal.json"
 const RELAY_MANIFEST := "res://data/operations/relay.json"
-const AUTHORED_MANIFESTS := {"signal": SIGNAL_MANIFEST, "relay": RELAY_MANIFEST}
+const COURIER_MANIFEST := "res://data/operations/courier.json"
+const AUTHORED_MANIFESTS := {"signal": SIGNAL_MANIFEST, "relay": RELAY_MANIFEST, "courier": COURIER_MANIFEST}
 const Reconnaissance := preload("res://scripts/reconnaissance.gd")
 const Calendar := preload("res://scripts/mission_calendar.gd")
 const MERIDIAN := "meridian"
@@ -28,17 +29,6 @@ const SLATE := 7
 const RELAY_ANCHOR := 13
 const COURIER_HULL := 72.0
 const BUILTIN_PROGRAMS := {
-	"courier": {
-		"title": "Красный коршун · РК-408", "issuer": HOME, "reward": 740, "limit": 960.0,
-		"nodes": {
-			"offer": {"text": "Разведка выяснила, когда вооружённый курьер РК-408 пройдёт через систему «Велар». Его нужно перехватить.",
-				"actions": [["accept", "Принять срочный перехват", "issue", "intercept"]]},
-			"intercept": {"text": "Перехватите РК-408 у Просеки. После принятия заказа судно появится через 35 с, а через 6 мин покинет район.", "site": RELAY_ANCHOR},
-			"report": {"text": "РК-408 перехвачен. Сдайте отчёт на Маяке-7.", "site": HOME,
-				"actions": [["report", "Сдать отчёт о перехвате", "at_site", "done"]]},
-			"done": {"text": "Отчёт о перехвате РК-408 принят. Награда выплачена."},
-		},
-	},
 	MERIDIAN: {
 		"title": "Внешний створ", "issuer": OUTPOST, "reward": 780, "limit": 1550.0,
 		"nodes": {
@@ -111,10 +101,12 @@ static func declarative_status(id := "signal") -> Dictionary:
 		return {"ready": false, "id": id, "error": "Unknown authored operation"}
 	var definition: Dictionary = engine.definition()
 	var action_count := 0
+	var event_count := 0
 	for node: Dictionary in definition.get("nodes", {}).values():
 		action_count += node.get("actions", []).size()
+		event_count += int(node.has("event"))
 	return {"ready": not definition.is_empty(), "id": definition.get("id", ""),
-		"schema": definition.get("schema", -1), "nodes": definition.get("nodes", {}).size(), "actions": action_count,
+		"schema": definition.get("schema", -1), "nodes": definition.get("nodes", {}).size(), "actions": action_count, "events": event_count,
 		"max_nodes": ObjectiveProgram.MAX_NODES, "max_actions": ObjectiveProgram.MAX_ACTIONS,
 		"max_reward": ObjectiveProgram.MAX_REWARD, "error": engine.error_message()}
 
@@ -127,16 +119,18 @@ func _declarative_plan(sim: RefCounted, id: String, stage: String, site: int, co
 	return engine.plan(stage, command, facts, int(sim.credits)) if engine != null else {}
 
 
+static func _stage_window(id: String, stage: String) -> float:
+	var program: Dictionary = PROGRAMS[id]
+	return float(program.nodes.get(stage, {}).get("window", program.limit))
+
+
 func deadline() -> float:
 	var next := INF
 	for id: String in _records:
 		var record: Dictionary = _records[id]
 		if _terminal(record.stage):
 			continue
-		var limit := float(record.started) + float(PROGRAMS[id].limit)
-		if id == "courier" and record.stage == "intercept":
-			limit = minf(limit, float(record.started) + 360.0)
-		next = minf(next, limit)
+		next = minf(next, float(record.started) + _stage_window(id, record.stage))
 	return next
 
 
@@ -146,7 +140,7 @@ func expire(epoch: float) -> Array[Dictionary]:
 		var record: Dictionary = _records[id]
 		if _terminal(record.stage):
 			continue
-		var window := 360.0 if id == "courier" and record.stage == "intercept" else float(PROGRAMS[id].limit)
+		var window := _stage_window(id, record.stage)
 		if epoch >= float(record.started) + window:
 			record.stage = "expired"
 			record.changed = epoch
@@ -174,7 +168,7 @@ func status(sim: RefCounted, id: String) -> Dictionary:
 		state.actions = [{"id": "renew", "name": "Взять новое поручение",
 			"enabled": _fact(sim, id, int(state.site), "issue")}]
 	if stage != "offer" and not _terminal(stage):
-		var window := 360.0 if id == "courier" and stage == "intercept" else float(program.limit)
+		var window := _stage_window(id, stage)
 		state.time = maxf(0.0, float(record.started) + window - float(sim.orbit_time))
 	for step: Array in node.get("actions", []):
 		var allowed := not _declarative_plan(sim, id, stage, int(state.site), str(step[0])).is_empty() if AUTHORED_MANIFESTS.has(id) else _fact(sim, id, state.site, step[2])
@@ -282,16 +276,20 @@ func perform(sim: RefCounted, id: String, command: String) -> Dictionary:
 
 func courier(sim: RefCounted) -> Dictionary:
 	var record: Dictionary = _records.get("courier", {})
-	if record.get("stage") != "intercept" or sim.system_id != VELAR:
+	if record.get("stage") != "intercept":
+		return {}
+	var target := int(PROGRAMS["courier"].nodes.intercept.site)
+	if sim.system_id != Catalog.system_of_site(target):
 		return {}
 	var age := float(sim.orbit_time) - float(record.started)
-	if age < 35.0 or age >= 360.0:
+	var window: Vector2 = _scripted_programs["courier"].event_window(record.stage)
+	if age < window.x or age >= window.y:
 		return {}
-	var phase := (age - 35.0) * 0.032
+	var phase := (age - window.x) * 0.032
 	var orbit := Vector3(cos(phase) * 145.0, sin(phase) * 21.0, sin(phase) * 145.0)
 	var drift := Vector3(-sin(phase) * 145.0, cos(phase) * 21.0, cos(phase) * 145.0) * 0.032
 	return {"id": COURIER_ID, "name": "Красный коршун · РК-408", "role": "raider", "channel": "operation",
-		"position": sim.target_position(RELAY_ANCHOR) + orbit, "velocity": sim.target_velocity(RELAY_ANCHOR) + drift,
+		"position": sim.target_position(target) + orbit, "velocity": sim.target_velocity(target) + drift,
 		"hull": float(record.hull)}
 
 
@@ -320,15 +318,22 @@ func disruption_hint(sim: RefCounted) -> String:
 
 func hit_courier(sim: RefCounted, id: String, damage: float) -> Dictionary:
 	var contact := courier(sim)
-	if id != COURIER_ID or damage <= 0.0 or contact.is_empty():
+	if id != COURIER_ID or not is_finite(damage) or damage <= 0.0 or contact.is_empty():
 		return {}
 	var record: Dictionary = _records["courier"]
-	record.hull = maxf(0.0, float(record.hull) - damage)
+	var hull := maxf(0.0, float(record.hull) - damage)
+	var target := ""
+	if hull == 0.0:
+		var age := float(sim.orbit_time) - float(record.started)
+		target = _scripted_programs["courier"].event_target(record.stage, ObjectiveProgram.CONTACT_DESTROYED, age)
+		if target.is_empty():
+			return {}
+	record.hull = hull
 	record.changed = sim.orbit_time
-	if record.hull > 0.0:
-		return _result("operation_hit", "Попадание по РК-408. Целостность корпуса %.0f%%." % (float(record.hull) / COURIER_HULL * 100.0))
-	record.stage = "report"
-	return _result("operation_intercepted", "РК-408 перехвачен. Вернитесь с докладом на Маяк-7.")
+	if not target.is_empty():
+		record.stage = target
+		return _result("operation_intercepted", "РК-408 перехвачен. Вернитесь с докладом на Маяк-7.")
+	return _result("operation_hit", "Попадание по РК-408. Целостность корпуса %.0f%%." % (hull / COURIER_HULL * 100.0))
 
 
 func counterfire(sim: RefCounted, dt: float) -> Dictionary:
@@ -367,13 +372,13 @@ func restore(raw: Variant, epoch: float, allow_meridian := true, allow_accord :=
 			return false
 		if id == "relay" and not raw.disruptor:
 			return false
-		if id == "courier" and ((stage == "intercept" and data.hull <= 0.0) or (stage in ["report", "done"] and data.hull != 0.0)):
+		if id == "courier" and not _restore_courier_evidence(data):
 			return false
-		var window := 360.0 if id == "courier" and stage == "intercept" else float(PROGRAMS[id].limit)
+		var window := _stage_window(id, stage)
 		if not _terminal(stage) and epoch >= float(data.started) + window:
 			return false
 		if stage == "expired":
-			var expired_window := 360.0 if id == "courier" and float(data.hull) > 0.0 else float(PROGRAMS[id].limit)
+			var expired_window := _stage_window(id, "intercept" if id == "courier" and float(data.hull) > 0.0 else stage)
 			if float(data.changed) < float(data.started) + expired_window:
 				return false
 		if stage.begins_with("done") and float(data.changed) >= float(data.started) + window:
@@ -387,6 +392,22 @@ func restore(raw: Variant, epoch: float, allow_meridian := true, allow_accord :=
 				return false
 	_disruptor = raw.disruptor
 	_records = records
+	return true
+
+
+static func _restore_courier_evidence(data: Dictionary) -> bool:
+	var hull := float(data.hull)
+	var elapsed := float(data.changed) - float(data.started)
+	var window: Vector2 = _scripted_programs["courier"].event_window("intercept")
+	match str(data.stage):
+		"intercept":
+			if hull == COURIER_HULL:
+				return elapsed == 0.0
+			return hull > 0.0 and elapsed >= window.x and elapsed < window.y
+		"report":
+			return hull == 0.0 and elapsed >= window.x and elapsed < window.y
+		"done":
+			return hull == 0.0 and elapsed >= window.x
 	return true
 
 

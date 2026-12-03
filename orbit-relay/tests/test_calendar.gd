@@ -149,7 +149,7 @@ func _test_watch_calendar() -> void:
 	game._physics_process(0.1)
 	var after: Dictionary = game.flight.snapshot()
 	var reloaded := Flight.new()
-	_expect(after.schema == 74 and reloaded.restore(after) and reloaded.watch_calendar
+	_expect(after.schema == Flight.SAVE_SCHEMA and reloaded.restore(after) and reloaded.watch_calendar
 		and reloaded.orbit_time == mark and reloaded.clock_status().stamp == "01.01.3250 · 12:00:18",
 		"The scheduled wait and chosen calendar survive cold loading without changing epoch")
 	_expect(after.credits == before.credits and reloaded.set_watch_calendar(false)

@@ -71,6 +71,9 @@ var _star_search: LineEdit
 var _star_reference: Label
 var _star_search_row: HBoxContainer
 var _star_copy_button: Button
+var _star_compare_button: Button
+var _star_compare_origin := -1
+var _star_compare_candidate := -1
 var _reference_explicit_system := -1
 var _reference_explicit_query := ""
 var _last_export_reference := ""
@@ -96,6 +99,8 @@ var _dossier_layout: VBoxContainer
 var _dossier_scroll: ScrollContainer
 var _dossier_pages: Array[VBoxContainer] = []
 var _dossier_tabs: Array[Button] = []
+var _dossier_short: Label
+var _dossier_operational_overview: VBoxContainer
 var _dossier_stars: Label
 var _dossier_population: Label
 var _dossier_ports: Label
@@ -294,6 +299,8 @@ func _build_chart(parent: HBoxContainer) -> void:
 	_sun_button = _button(modes, "Солнце", 44)
 	_sun_button.tooltip_text = "Показать Солнце и соседние звёзды каталога HYG"
 	_sun_button.pressed.connect(_focus_astronomy.bind(Sector.SOLAR_SYSTEM))
+	_star_compare_button = _button(modes, "Сравнить", 44)
+	_star_compare_button.pressed.connect(_toggle_star_comparison)
 	_mode_label = _label(modes, "", 15, MUTED)
 	_mode_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mode_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -424,6 +431,8 @@ func open(sim: RefCounted) -> void:
 	_atlas = false
 	_astronomy = false
 	_star_search.text = ""
+	_star_compare_origin = -1
+	_star_compare_candidate = -1
 	_reference_explicit_system = -1
 	_reference_explicit_query = ""
 	_last_export_reference = ""
@@ -764,6 +773,7 @@ func _refresh_atlas_caption() -> void:
 func _refresh_star_reference() -> void:
 	_star_reference.visible = _astronomy
 	_star_copy_button.visible = _astronomy
+	_star_compare_button.visible = _astronomy
 	if not _astronomy:
 		return
 	var reference := _display_star_reference()
@@ -772,6 +782,7 @@ func _refresh_star_reference() -> void:
 	if reference.status != "resolved":
 		_star_reference.text = str(reference.get("reason", "Уточните звёздную запись."))
 		_star_reference.tooltip_text = 'Идентификаторы HIP/HD/HR/HYG или ссылка вида {"catalog":"HIP","id":70890}. Несколько компонентов выбираются отдельно.'
+		_refresh_star_comparison(reference)
 		return
 	var xyz: Array = reference.galactic_xyz_ly
 	var coordinates := "Гал. XYZ %.3f / %.3f / %.3f св. л." % [float(xyz[0]), float(xyz[1]), float(xyz[2])]
@@ -784,6 +795,59 @@ func _refresh_star_reference() -> void:
 		readiness = "Запись доступна для расчёта маршрута." if _flight.system_known(id) else "Для маршрута откройте систему радиосканом возле корабля."
 	_star_reference.text = ("Несколько компонентов; выбрана запись: " if ambiguous_query else "") + "%s · %s\n%s · %.4f пк%s\nJ2000.0 · %s" % [reference.name, reference.identifier, coordinates, float(reference.distance_pc), equatorial, readiness]
 	_star_reference.tooltip_text = str(reference.footer) + "\nСсылка на эту запись: " + str(reference.canonical_reference)
+	_refresh_star_comparison(reference)
+
+
+func _refresh_star_comparison(reference: Dictionary) -> void:
+	var candidate := int(reference.get("system_id", -1))
+	if candidate != _star_compare_candidate:
+		var finger: Variant = _touches.find_key(_star_compare_button)
+		if finger != null:
+			_touches.erase(finger)
+		_star_compare_candidate = candidate
+	var pinned := _star_compare_origin >= 0
+	_star_compare_button.disabled = not pinned and candidate < 0
+	_star_compare_button.text = "Снять" if pinned else "Сравнить"
+	_star_compare_button.tooltip_text = "Снять опорную звезду" if pinned else "Выбрать эту звезду началом сравнения"
+	if not pinned:
+		return
+	var comparison := StellarWaypoint.compare(_star_compare_origin, candidate)
+	if comparison.is_empty():
+		var origin := StellarWaypoint.for_system(_star_compare_origin)
+		_star_reference.text = "Начало · %s\n%s" % [origin.name, reference.get("reason", "Выберите другую звезду.")]
+		return
+	var origin: Dictionary = comparison.origin
+	var target: Dictionary = comparison.target
+	var delta: Array = comparison.delta_ly
+	var distance := float(comparison.distance_ly)
+	var distance_format := "%.6f" if distance < 0.001 else "%.3f"
+	var delta_format := "%+.6f / %+.6f / %+.6f" if distance < 0.001 else "%+.3f / %+.3f / %+.3f"
+	var composition := "%s / %s" % [origin.composition, target.composition]
+	if comparison.same_hyg_group:
+		composition = "HYG · общая каталожная группа, записей %d" % origin.hyg_group.size()
+	_star_reference.text = "%s → %s · %s св. л.\nΔXYZ %s св. л. · %s\n%s" % [
+		origin.name, target.name, (distance_format % distance).replace(".", ","),
+		(delta_format % delta).replace(".", ","), comparison.epoch, composition,
+	]
+	_star_reference.tooltip_text = "Разность координат J2000.0. Для звёзд HYG планетных сведений нет, орбиты компонент не рассчитаны.\n"
+	_star_reference.tooltip_text += str(origin.source_url)
+	if target.source_url != origin.source_url:
+		_star_reference.tooltip_text += "\n" + str(target.source_url)
+
+
+func _toggle_star_comparison() -> void:
+	if not is_open() or not _astronomy:
+		return
+	if _star_compare_origin >= 0:
+		_star_compare_origin = -1
+	else:
+		var reference := _display_star_reference()
+		if int(reference.get("system_id", -1)) != _star_compare_candidate or _validated_reference_text(reference).is_empty():
+			_refresh_star_reference()
+			return
+		_star_compare_origin = int(reference.system_id)
+	_clear_touches()
+	_refresh_star_reference()
 
 
 func _display_star_reference() -> Dictionary:
@@ -1046,14 +1110,16 @@ func _build_dossier(parent: Control) -> void:
 		_dossier_pages.append(page)
 
 	var overview := _dossier_pages[DossierPage.OVERVIEW]
-	_label(overview, "Звёзды системы", 17, MINT)
-	_dossier_stars = _dossier_text(overview)
-	_label(overview, "Население и управление", 17, MINT)
-	_dossier_population = _dossier_text(overview)
-	_label(overview, "Действующие порты", 17, MINT)
-	_dossier_ports = _dossier_text(overview)
-	_label(overview, "Замеры тел", 17, MINT)
-	_dossier_observations = _dossier_text(overview)
+	_dossier_short = _dossier_text(overview)
+	_dossier_operational_overview = VBoxContainer.new()
+	_dossier_operational_overview.add_theme_constant_override("separation", 6)
+	overview.add_child(_dossier_operational_overview)
+	_label(_dossier_operational_overview, "Звёзды системы", 17, MINT)
+	_dossier_stars = _dossier_text(_dossier_operational_overview)
+	_label(_dossier_operational_overview, "Население и управление", 17, MINT)
+	_dossier_population = _dossier_text(_dossier_operational_overview)
+	_label(_dossier_operational_overview, "Действующие порты", 17, MINT)
+	_dossier_ports = _dossier_text(_dossier_operational_overview)
 
 	var trade := _dossier_pages[DossierPage.TRADE]
 	_dossier_customs = PanelContainer.new()
@@ -1074,6 +1140,7 @@ func _build_dossier(parent: Control) -> void:
 	_dossier_archive_title = _label(archive, "", 20, MINT)
 	_dossier_archive_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dossier_archive_text = _dossier_text(archive)
+	_dossier_observations = _dossier_text(archive)
 	var briefing := _dossier_pages[DossierPage.BRIEFING]
 	_label(briefing, SystemDossier.BRIEFING_HEADERS.source, 17, MINT)
 	_dossier_briefing_source = _dossier_text(briefing)
@@ -1097,14 +1164,20 @@ func _build_dossier(parent: Control) -> void:
 
 func _refresh_dossier() -> void:
 	var system := SystemDossier.read(_flight, _candidate)
+	var cards := SystemDossier.description_cards(_flight, system)
+	_dossier_short.text = cards.short
+	_dossier_operational_overview.visible = system.known
+	_dossier_archive_title.text = cards.title
+	_dossier_archive_title.visible = not cards.title.is_empty()
+	_dossier_archive_text.text = cards.archive
+	_dossier_observations.text = cards.surveys
+	_dossier_observations.visible = not cards.surveys.is_empty()
 	_refresh_briefing(system.get("briefing", {}))
 	_dossier_customs_rule.text = _dossier_customs_warning(system)
 	_dossier_customs.visible = not _dossier_customs_rule.text.is_empty()
 	if not system.known:
-		for label: Label in [_dossier_stars, _dossier_population, _dossier_ports, _dossier_observations,
-				_dossier_stock, _dossier_imports, _dossier_exports, _dossier_secondary, _dossier_archive_text]:
+		for label: Label in [_dossier_stock, _dossier_imports, _dossier_exports, _dossier_secondary]:
 			label.text = "Сведения о системе ещё не получены."
-		_dossier_archive_title.text = ""
 		return
 	_dossier_stars.text = _stellar_summary(system.stars)
 	_dossier_population.text = "%s\n%s\n%s" % [system.population, system.economy, system.authority]
@@ -1113,9 +1186,6 @@ func _refresh_dossier() -> void:
 		_dossier_population.text += "\nПостоянные вахты · %d–%d человек" % [inhabitants.x, inhabitants.y]
 	if not str(system.regime).is_empty():
 		_dossier_population.text += "\n" + str(system.regime)
-	var archive: Array = system.archive
-	_dossier_archive_title.text = str(archive[0]) if not archive.is_empty() else "Описание системы"
-	_dossier_archive_text.text = "\n\n".join(archive.slice(1)) if not archive.is_empty() else str(system.description)
 	var ports := PackedStringArray()
 	for port: int in system.ports:
 		ports.append(str(Sector.site(port).name))
@@ -1140,16 +1210,6 @@ func _refresh_dossier() -> void:
 		", ".join(flows.secondary_imports) if not flows.secondary_imports.is_empty() else "—",
 		", ".join(flows.secondary_exports) if not flows.secondary_exports.is_empty() else "—",
 	] if not system.ports.is_empty() else "Действующих портовых рынков нет."
-	var observations := PackedStringArray([
-		"Обследовано %d из %d." % [int(system.scan_count), int(system.target_count)]
-	])
-	for site: int in system.observations:
-		var report: Dictionary = _flight.body_dossier(site)
-		if report.known:
-			observations.append(_observation_text(report))
-	if system.observations.is_empty():
-		observations.append("Для замера подойдите к телу и откройте данные на карте системы.")
-	_dossier_observations.text = "\n".join(observations)
 
 
 func _refresh_briefing(briefing: Dictionary) -> void:
@@ -1283,18 +1343,6 @@ static func _shipment_list(shipments: Array[Dictionary], endpoint: String) -> St
 		var system := Sector.system(Sector.system_of_site(port))
 		lines.append("%s · %d ед. · %s, %s" % [shipment.good_name, int(shipment.amount), system.name, Sector.site(port).name])
 	return "\n".join(lines) if not lines.is_empty() else "Межзвёздных грузов в пути нет."
-
-
-static func _observation_text(report: Dictionary) -> String:
-	var data: Dictionary = report.data
-	var details := PackedStringArray(["радиус %s м" % _decimal(float(data.radius))])
-	if float(data.period) > 0.0:
-		details.append("период %s мин" % _decimal(float(data.period) / 60.0))
-		if not str(data.orbit_reference).is_empty():
-			details.append(str(data.orbit_reference))
-	if float(data.atmosphere_height) > 0.0:
-		details.append("атмосфера %s м" % _decimal(float(data.atmosphere_height)))
-	return "%s · %s" % [report.name, " · ".join(details)]
 
 
 func close() -> void:
@@ -1500,7 +1548,7 @@ func _button_at(point: Vector2) -> Button:
 		_plan_button, _cancel_route_button, _jump_button, _emergency_button, _echo_track, _echo_analyze,
 		_dossier_button, _close_button,
 		_scope_button, _atlas_button, _astronomy_button, _sun_button, _projection_button, _drag_button, _ship_button, _core_button,
-		_zoom_in_button, _zoom_out_button, _star_copy_button,
+		_zoom_in_button, _zoom_out_button, _star_copy_button, _star_compare_button,
 		_scan_button, _previous_page_button, _next_page_button, _directory_button
 	]:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):

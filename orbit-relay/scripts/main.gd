@@ -874,7 +874,8 @@ func _open_voyages() -> void:
 	var primary_available := _flight_active or _read_voyage(SessionIO.SAVE_PATH) != null
 	var backup_available := _read_voyage(SessionIO.BACKUP_PATH) != null
 	_hud.set_input_enabled(false)
-	_voyages.open(not _flight_active, primary_available, backup_available, VoyageLibrary.list_slots())
+	_voyages.open(not _flight_active, primary_available, backup_available, VoyageLibrary.list_slots(),
+		flight.commander_record() if _flight_active else {})
 	if not primary_available and not backup_available and (FileAccess.file_exists(SessionIO.SAVE_PATH) or FileAccess.file_exists(SessionIO.BACKUP_PATH)):
 		_voyages.notify("Автосохранения повреждены. Выберите именную копию, отчёт ZIP или новый рейс.")
 
@@ -1017,7 +1018,9 @@ func _import_voyage_file(path: String) -> void:
 	var candidate := Flight.new()
 	var result := VoyageImport.load_file(path, candidate.restore)
 	if result.format == "commander":
-		_voyages.show_commander_preview(result.commander)
+		_voyages.show_commander_preview(VoyageImport.portable_commander(result.commander))
+	elif result.format.is_empty() and result.error in [ERR_UNAVAILABLE, ERR_FILE_CANT_OPEN, ERR_FILE_CANT_READ, ERR_FILE_NOT_FOUND]:
+		_voyages.notify("Система не открыла выбранный файл. Выберите его заново в приложении «Файлы».")
 	elif result.error == ERR_UNAVAILABLE:
 		_voyages.notify("В этом отчёте есть только журнал. Выберите ZIP с состоянием рейса.")
 	elif result.error != OK:
@@ -1031,12 +1034,13 @@ func _import_voyage_file(path: String) -> void:
 		_replace_voyage(candidate, "Рейс восстановлен из JSON." if result.format == "json" else "Рейс восстановлен из отчёта ZIP.")
 
 
-func _create_commander_copy(name: String, credits: int) -> void:
-	if not _voyages.is_open() or credits < 0 or credits > VoyageImport.MAX_COMMANDER_CREDITS:
+func _create_commander_copy(name: String, record: Dictionary) -> void:
+	if not _voyages.is_open():
 		return
 	var candidate := Flight.new()
-	candidate.start_solar_voyage()
-	candidate.credits = credits
+	if not candidate.start_commander_voyage(record):
+		_voyages.notify("Данные карточки DOS повреждены. Выберите исходный файл заново.")
+		return
 	var result := VoyageLibrary.create_slot(name, candidate.snapshot())
 	if result.ok:
 		_voyages.finish_commander_copy()

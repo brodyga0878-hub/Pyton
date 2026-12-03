@@ -54,7 +54,8 @@ const StationHull := preload("res://scripts/station_hull.gd")
 const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
-const SAVE_SCHEMA := 74
+const CommanderRecord := preload("res://scripts/commander_record.gd")
+const SAVE_SCHEMA := 75
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -281,6 +282,7 @@ var time_paused := false
 var _calendar_wait_until := -1.0
 var status_event := ""
 var status_message := ""
+var _dos_commander: Dictionary = {}
 
 var _approach_committed := false
 var _rig_approach := false
@@ -312,6 +314,20 @@ func start_solar_voyage() -> void:
 	var orbit := Orbit.sample(target, orbit_time)
 	position = orbit.position + Vector3.BACK * (float(earth.radius) + 290.0)
 	velocity = orbit.velocity
+
+
+func start_commander_voyage(record: Dictionary) -> bool:
+	var normalized := CommanderRecord.normalize(record)
+	if normalized.is_empty():
+		return false
+	start_solar_voyage()
+	_dos_commander = normalized
+	credits = CommanderRecord.initial_credits(normalized)
+	return true
+
+
+func commander_record() -> Dictionary:
+	return _dos_commander.duplicate()
 
 
 func speed() -> float:
@@ -6409,6 +6425,8 @@ func snapshot() -> Dictionary:
 		state["local_gravity"] = true
 	if watch_calendar:
 		state["watch_calendar"] = true
+	if not _dos_commander.is_empty():
+		state["dos_commander"] = commander_record()
 	var lunar := expedition.lunar.snapshot()
 	if not lunar.is_empty():
 		state["lunar_outpost"] = lunar
@@ -6419,6 +6437,13 @@ func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
 	var schema := int(state.schema)
+	var restored_commander := {}
+	if state.has("dos_commander"):
+		if schema < 75:
+			return false
+		restored_commander = CommanderRecord.normalize(state.dos_commander)
+		if restored_commander.is_empty():
+			return false
 	for setting: String in ["local_gravity", "watch_calendar"]:
 		if state.has(setting) and (schema < 74 or not state[setting] is bool):
 			return false
@@ -7432,6 +7457,7 @@ func restore(state: Dictionary) -> bool:
 	target = int(state.target)
 	planned_target = restored_plan
 	credits = int(state.credits)
+	_dos_commander = restored_commander
 	deliveries = int(state.deliveries)
 	contract_stage = stage
 	contract_origin = origin

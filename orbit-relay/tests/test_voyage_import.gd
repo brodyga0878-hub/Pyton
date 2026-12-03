@@ -4,6 +4,7 @@ const Flight := preload("res://scripts/flight_sim.gd")
 const ReportShare := preload("res://scripts/android_report_share.gd")
 const SessionIO := preload("res://scripts/session_io.gd")
 const VoyageImport := preload("res://scripts/voyage_import.gd")
+const CommanderRecord := preload("res://scripts/commander_record.gd")
 const Library := preload("res://scripts/voyage_library.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Main := preload("res://main.tscn")
@@ -24,6 +25,7 @@ func _run() -> void:
 		_test_report_roundtrip()
 		_test_invalid_reports()
 		_test_json_and_commander()
+		_test_commander_record_roundtrip()
 		await _test_commander_copy()
 		for path: String in DirAccess.get_files_at(_directory):
 			DirAccess.remove_absolute(_directory.path_join(path))
@@ -93,16 +95,53 @@ func _test_json_and_commander() -> void:
 	result = VoyageImport.load_file(input, _validator)
 	_expect(result.format == "commander" and result.error == ERR_UNAVAILABLE and _validator_calls == checks_before
 		and _saved_files() == before, "Legacy diagnosis cannot submit or replace a flight")
+	var ambiguous := bytes.duplicate()
+	ambiguous[0] = 0x7b
+	result = VoyageImport._load_bytes(ambiguous, "_01", _validator)
+	_expect(result.format == "commander" and _validator_calls == checks_before,
+		"An opaque DOS prefix resembling JSON falls back to the verified Commander checksum")
 	bytes[-1] ^= 0x10
 	_expect(VoyageImport.inspect_commander(bytes).is_empty()
 		and VoyageImport.inspect_commander(_commander_fixture(true)).is_empty(),
 		"A bad checksum or an impossible zero run cannot be diagnosed as a valid core")
 	var negative := VoyageImport.inspect_commander(_commander_fixture(false, -21))
-	_expect(negative.get("version") == 17 and not negative.has("balance_credits"),
-		"A signed negative balance can be recognized but cannot seed a new voyage")
+	var negative_card := VoyageImport.portable_commander(negative)
+	_expect(negative.get("version") == 17 and not negative.has("balance_credits")
+		and negative_card.balance_decicredits == -21 and CommanderRecord.initial_credits(negative_card) == 0
+		and "-2,1" in CommanderRecord.describe(negative_card),
+		"A signed negative balance stays on the card and the new voyage starts at zero")
 	var maximum := VoyageImport.inspect_commander(_commander_fixture(false, 0x7fffffff, "БОРИС"))
-	_expect(maximum.get("balance_credits") == VoyageImport.MAX_COMMANDER_CREDITS and maximum.get("pilot") == "",
+	_expect(maximum.get("balance_credits") == 214748364 and maximum.get("pilot") == "",
 		"Signed positive limits are safe and unknown DOS name encodings allow a manual slot label")
+
+
+func _test_commander_record_roundtrip() -> void:
+	var record := VoyageImport.portable_commander(VoyageImport.inspect_commander(_commander_fixture(false)))
+	var flight := Flight.new()
+	var native := flight.snapshot()
+	if not _expect(flight.start_commander_voyage(record) and flight.commander_record() == record and flight.credits == 4312,
+			"Start an independent Solar voyage with a validated Commander card"):
+		return
+	var public_copy := flight.commander_record()
+	public_copy.pilot = "Other"
+	flight.credits += 300
+	var imported := flight.snapshot()
+	var archive := _directory.path_join("pilot report.zip")
+	var log := SessionIO.new()
+	var cold := Flight.new()
+	_expect(log.export_report(imported, archive).ok and VoyageImport.load_report(archive, cold.restore) == OK
+		and cold.commander_record() == record and cold.credits == 4612 and cold.career.snapshot() == flight.career.snapshot(),
+		"The ZIP preserves original counters and decicredits alongside independent active credits and career")
+	_expect(not native.has("dos_commander"), "An ordinary flight has no fictional import history in its save")
+	for pair: Array in [["combat", -2147483649], ["federal", -1], ["imperial", 2.5], ["model_id", 4294967296],
+			["pilot", "A\nB"], ["version", 0x12], ["unexpected_field", 11]]:
+		var invalid := imported.duplicate(true)
+		invalid.dos_commander[pair[0]] = pair[1]
+		_expect(not flight.restore(invalid) and flight.snapshot() == imported,
+			"An invalid Commander field cannot change an active flight: " + str(pair[0]))
+	native.schema = 74
+	_expect(flight.restore(native) and flight.commander_record().is_empty(),
+		"Restoring a pre-card save clears the previous flight's import history")
 
 
 func _test_commander_copy() -> void:
@@ -151,10 +190,12 @@ func _test_commander_copy() -> void:
 			slot_id = slot.id
 			break
 	var reloaded := Flight.new()
+	var record := VoyageImport.portable_commander(VoyageImport.inspect_commander(bytes))
 	_expect(not slot_id.is_empty() and Library.load_slot(slot_id, reloaded.restore)
 		and reloaded.credits == 4312 and reloaded.system_id == Catalog.SOLAR_SYSTEM
-		and reloaded.target == Catalog.SOLAR_EARTH and reloaded.contract_stage == 0,
-		"Confirming with a finger saves exactly one portable Earth voyage with whole credits")
+		and reloaded.target == Catalog.SOLAR_EARTH and reloaded.contract_stage == 0
+		and reloaded.commander_record() == record,
+		"Confirming with a finger saves a portable Earth voyage with whole credits and the original source card")
 	_expect(game.flight.snapshot() == before and _saved_files() == autosaves
 		and FileAccess.get_file_as_bytes(path) == bytes,
 		"The source file, active flight, and autosaves remain intact throughout named import")
@@ -179,6 +220,17 @@ func _test_commander_copy() -> void:
 	_expect(not retry_id.is_empty() and menu._pending_action.is_empty()
 		and Library.load_slot(retry_id, reloaded.restore) and reloaded.credits == 4312,
 		"The edited name succeeds without reopening the file chooser")
+	game._voyage_action("load", retry_id, "")
+	game._open_voyages()
+	await process_frame
+	var card_button: Button = menu._actions["commander_card"]
+	if _expect(card_button.visible and viewport.get_visible_rect().encloses(card_button.get_global_rect()),
+			"The imported pilot card remains accessible at phone size after opening the saved voyage"):
+		_tap(viewport, card_button)
+		await process_frame
+		_expect("TALVEX" in menu._status.text and "4312,9" in menu._status.text
+			and "Империя 1250" in menu._status.text and "код корпуса 43" in menu._status.text,
+			"A real touch shows the persisted pilot card after cold loading the same named slot")
 	if not retry_id.is_empty():
 		Library.delete_slot(retry_id)
 	if not slot_id.is_empty():

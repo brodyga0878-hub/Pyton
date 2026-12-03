@@ -1,9 +1,10 @@
 extends CanvasLayer
 
 signal action_requested(action: String, slot_id: String, name: String)
-signal commander_copy_requested(name: String, credits: int)
+signal commander_copy_requested(name: String, record: Dictionary)
 
 const Library := preload("res://scripts/voyage_library.gd")
+const CommanderRecord := preload("res://scripts/commander_record.gd")
 const CHANGE_NOTICE := "При переключении автосохранение изменится. Для отдельного хранения сохраните именную копию."
 const TEXT := Color("e9f4f7")
 const MUTED := Color("a9bec8")
@@ -35,7 +36,8 @@ var _backup_available := false
 var _selected_slot := ""
 var _pending_action := ""
 var _pending_slot := ""
-var _commander_credits := -1
+var _pending_commander: Dictionary = {}
+var _active_commander: Dictionary = {}
 var _touch_index := -1
 var _touch_button: Button
 var _touch_field := false
@@ -67,6 +69,7 @@ func build() -> void:
 	content.add_child(header)
 	_heading = _label(header, "Рейсы", 32, TEXT)
 	_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_add_action(header, "commander_card", "Карточка DOS").custom_minimum_size.x = 142
 	_add_action(header, "report", "Отчёт").custom_minimum_size.x = 112
 	_add_action(header, "close", "Закрыть").custom_minimum_size.x = 112
 
@@ -85,9 +88,11 @@ func build() -> void:
 	hide()
 
 
-func open(startup: bool, primary_available: bool, backup_available: bool, slots: Array[Dictionary]) -> void:
+func open(startup: bool, primary_available: bool, backup_available: bool, slots: Array[Dictionary],
+		commander: Dictionary = {}) -> void:
 	build()
 	_startup = startup
+	_active_commander = commander.duplicate()
 	_selected_slot = ""
 	_clear_pending()
 	_scroll.scroll_vertical = 0
@@ -148,30 +153,20 @@ func notify(message: String) -> void:
 	_status.visible = not message.is_empty()
 
 
-func show_commander_preview(profile: Dictionary) -> void:
-	if not is_open() or not _pending_action.is_empty():
+func show_commander_preview(record: Dictionary) -> void:
+	if not is_open() or not _pending_action.is_empty() or record.is_empty():
 		return
-	var points: Dictionary = profile.rank_points
-	var ranks := "Очки DOS (справочно) · бой %d · Федерация %d · Империя %d" % [
-		int(points.combat), int(points.federal), int(points.imperial),
-	]
-	if profile.has("model_id"):
-		ranks += " · код корпуса %d" % int(profile.model_id)
-	if not profile.has("balance_credits"):
-		notify("Отрицательный баланс DOS. Перенос суммы в новый рейс недоступен.\n" + ranks)
-		return
+	var summary := CommanderRecord.describe(record)
 	if _slot_names.size() >= Library.MAX_SLOTS:
-		notify(Library.error_message(ERR_UNAVAILABLE) + "\n" + ranks)
+		notify(Library.error_message(ERR_UNAVAILABLE) + "\n" + summary)
 		return
-	var pilot := str(profile.pilot)
-	var credits := int(profile.balance_credits)
+	var pilot: String = record.pilot
 	var label := "Commander" if pilot.is_empty() else "Commander · %s" % pilot
-	var prompt := "Баланс DOS %d,%d кр. В именную копию рейса у Земли переносится %d кр.\n%s" % [
-		credits, int(profile.balance_decicredits) % 10, credits, ranks,
-	]
+	var prompt := "%s\nРейс у Земли начнётся с %d кр. Очки и код корабля сохранятся в карточке DOS." % [
+		summary, CommanderRecord.initial_credits(record)]
 	notify("")
 	_begin_pending("commander_copy", "", prompt, "Создать копию", label)
-	_commander_credits = credits
+	_pending_commander = record.duplicate()
 
 
 func finish_commander_copy() -> void:
@@ -262,6 +257,8 @@ func _sync() -> void:
 	_heading.text = str(ProjectSettings.get_setting("application/config/name")) if _startup else "Рейсы"
 	_actions["close"].visible = not _startup
 	_actions["close"].disabled = pending
+	_actions["commander_card"].visible = not _active_commander.is_empty()
+	_actions["commander_card"].disabled = pending
 	_actions["report"].disabled = pending
 	_actions["continue"].disabled = pending or (_startup and not _primary_available)
 	_actions["new"].disabled = pending
@@ -297,6 +294,8 @@ func _request_action(action: String) -> void:
 	notify("")
 	var name: String = _slot_names.get(_selected_slot, "")
 	match action:
+		"commander_card":
+			notify(CommanderRecord.describe(_active_commander))
 		"new", "new_solar":
 			if _startup and not _primary_available and not _backup_available:
 				_emit_action(action)
@@ -352,7 +351,7 @@ func _accept_pending() -> void:
 	var slot_id := _pending_slot
 	var name := _name_field.text.strip_edges() if _name_field.visible else ""
 	if action == "commander_copy":
-		commander_copy_requested.emit(name, _commander_credits)
+		commander_copy_requested.emit(name, _pending_commander.duplicate())
 		return
 	_clear_pending()
 	_sync()
@@ -374,7 +373,7 @@ func _clear_pending() -> void:
 		_name_field.release_focus()
 	_pending_action = ""
 	_pending_slot = ""
-	_commander_credits = -1
+	_pending_commander = {}
 	_name_field.hide()
 
 

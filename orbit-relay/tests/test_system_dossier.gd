@@ -8,6 +8,7 @@ const Flight := preload("res://scripts/flight_sim.gd")
 const GalaxyMap := preload("res://scripts/galaxy_map.gd")
 const Dossier := preload("res://scripts/system_dossier.gd")
 const Atmosphere := preload("res://scripts/atmosphere.gd")
+const Fixture := preload("res://tests/flight_fixture.gd")
 const HOME := Catalog.HOME_SYSTEM
 const VELAR := Catalog.VELAR_SYSTEM
 const FRINGE := Catalog.FRINGE_SYSTEM
@@ -27,9 +28,12 @@ func _initialize() -> void:
 func _run() -> void:
 	var flight := Flight.new()
 	var hidden := Dossier.read(flight, BINARY)
+	var hidden_cards := Dossier.description_cards(flight, hidden)
 	_expect(not hidden.known and not hidden.has("stars") and not hidden.has("population")
 		and not hidden.has("authority") and not hidden.has("briefing") and hidden.goods.is_empty()
-		and Dossier.portable_briefing(hidden.get("briefing", {})).is_empty(),
+		and Dossier.portable_briefing(hidden.get("briefing", {})).is_empty()
+		and hidden_cards.short == Dossier.UNKNOWN_DESCRIPTION and hidden_cards.title.is_empty()
+		and hidden_cards.archive == Dossier.UNKNOWN_DESCRIPTION and hidden_cards.surveys.is_empty(),
 		"The hidden campaign system keeps its components, briefing and political profile private")
 	_viewport = SubViewport.new()
 	_viewport.size = Vector2i(1280, 720)
@@ -42,6 +46,7 @@ func _run() -> void:
 	await process_frame
 	await _test_known_systems(flight, map)
 	await _test_frontier_trade(flight, map)
+	await _test_description_cards(map)
 	await _test_briefing(map)
 	_viewport.size = Vector2i(854, 480)
 	await process_frame
@@ -234,6 +239,21 @@ func _test_briefing(map: GalaxyMap) -> void:
 			and "Сведения о планетах в HYG отсутствуют" in map._dossier_briefing_bodies.text
 			and "радиоскан" in map._dossier_briefing_support.text,
 			"A public stellar record exposes its source without exposing gameplay information or unlocking routes")
+		_tap(map._dossier_tabs[GalaxyMap.DossierPage.ARCHIVE], "Open public long description before discovery")
+		await process_frame
+		_expect(map._dossier_archive_text.is_visible_in_tree() and "Капелла" in map._dossier_archive_title.text
+			and str(public_brief.catalog.source_url) in map._dossier_archive_text.text
+			and "Сведения о планетах в HYG отсутствуют" in map._dossier_archive_text.text
+			and not map._dossier_observations.visible and not flight.system_known(capella),
+			"The public archive discloses genuine catalog facts without granting survey results or routes")
+		_tap(map._dossier_tabs[GalaxyMap.DossierPage.OVERVIEW], "Open public short description before discovery")
+		await process_frame
+		_expect(map._dossier_short.is_visible_in_tree() and "радиосканирование" in map._dossier_short.text
+			and str(public_brief.catalog.catalog_id) in map._dossier_short.text and "Личные наблюдения" not in map._dossier_short.text
+			and not map._dossier_operational_overview.is_visible_in_tree(),
+			"The public short card identifies the record and states how the system becomes flyable")
+		_tap(map._dossier_tabs[GalaxyMap.DossierPage.BRIEFING], "Return to the public flight briefing")
+		await process_frame
 		var before_copy := flight.snapshot()
 		var star_report := _copy_from_map(map, "Copy the public stellar briefing")
 		_expect(star_report.begins_with("Сводка системы · Капелла") and str(public_brief.catalog.catalog_id) in star_report
@@ -277,6 +297,56 @@ func _test_briefing(map: GalaxyMap) -> void:
 		_expect(screen.encloses(map._dossier_briefing_copy.get_global_rect())
 			and _copy_from_map(map, "Copy again after scrolling the compact briefing") == solar_report,
 			"Copy remains on screen and exports the whole briefing after scrolling")
+
+
+func _test_description_cards(map: GalaxyMap) -> void:
+	var flight := Flight.new()
+	map.close()
+	map.open(flight)
+	await process_frame
+	_tap(map._dossier_button, "Open the short description through the normal map")
+	await process_frame
+	var known := Dossier.read(flight, HOME)
+	var before := Dossier.description_cards(flight, known)
+	_expect(map._dossier_short.is_visible_in_tree() and map._dossier_short.text == before.short
+		and "Личные наблюдения · 0" in before.short and "Планет %d" % (int(known.briefing.bodies.planet)
+			+ int(known.briefing.bodies.gas)) in before.short,
+		"The short card gives the actual system composition and survey progress")
+	_tap(map._dossier_tabs[GalaxyMap.DossierPage.ARCHIVE], "Open the long description through the normal map")
+	await process_frame
+	var giant := Catalog.GAS_GIANT_ID
+	_expect(map._dossier_archive_title.text == "Как появились три порта" and map._dossier_archive_text.text == before.archive
+		and map._dossier_observations.is_visible_in_tree() and "Радиус модели" not in before.surveys,
+		"An archive title remains distinct from the short card and hides unrecorded measurements")
+	if not _expect(Fixture.depart(flight), "Leave the normal dock before attempting the nearby body's survey"):
+		return
+	flight.position = flight.target_position(giant) + Vector3.BACK * (float(Catalog.site(giant).radius) + 60.0)
+	flight.velocity = flight.target_velocity(giant)
+	if not _expect(flight.survey_action(giant), "The ordinary local scanner records the co-moving gas giant"):
+		return
+	map.refresh()
+	var scanned := Dossier.description_cards(flight, Dossier.read(flight, HOME))
+	_expect("Личные наблюдения · 1" in scanned.short and "Радиус модели" in scanned.surveys
+		and str(Catalog.site(giant).name) in scanned.surveys and "Перицентр и апоцентр модели" in scanned.surveys
+		and "Оценка температуры модели" in scanned.surveys and "Атмосферный слой модели" in scanned.surveys
+		and scanned.archive == before.archive and map._dossier_observations.text == scanned.surveys,
+		"The live archive publishes the exact newly recorded simulated body's data without replacing authored history")
+	var cold := Flight.new()
+	_expect(cold.restore(flight.snapshot()) and Dossier.description_cards(cold, Dossier.read(cold, HOME)) == scanned,
+		"The established save format restores the short and long descriptions unchanged")
+	flight.start_solar_voyage()
+	var earth := Catalog.SOLAR_EARTH
+	flight.position = flight.target_position(earth) + Vector3.BACK * (float(Catalog.site(earth).radius) + 60.0)
+	flight.velocity = flight.target_velocity(earth)
+	var public_solar := Dossier.description_cards(flight, Dossier.read(flight, Catalog.SOLAR_SYSTEM))
+	_expect("jpl.nasa.gov" in public_solar.archive and "Планет 8 · карликовых планет 5 · спутников 25" in public_solar.short
+		and "Радиус по каталогу" not in public_solar.surveys, "Published Solar metadata is separate from the personal observation log")
+	_expect(flight.survey_action(earth), "The Solar comparison uses a recorded personal observation of Earth")
+	var solar := Dossier.description_cards(flight, Dossier.read(flight, Catalog.SOLAR_SYSTEM))
+	_expect("Радиус по каталогу · 6371,00 км" in solar.surveys and "Период по каталогу · 365,26 сут." in solar.surveys
+		and "Большая полуось по каталогу" in solar.surveys and "Температура" not in solar.surveys
+		and "Атмосферный слой модели · 24,00 м" in solar.surveys,
+		"The measured card uses physical catalog units and keeps the model's entry-layer scale explicit")
 
 
 func _drag_briefing(from: Vector2, delta: Vector2) -> void:

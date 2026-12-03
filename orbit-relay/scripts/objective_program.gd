@@ -10,9 +10,10 @@ const MAX_ACTIONS := 32
 const MAX_TEXT := 16384
 const MAX_REWARD := 100000
 const MAX_BALANCE := 1000000000
-const FACTS := ["issue_unlocked", "survey", "free", "at_site", "buy_tool", "issue_tool", "can_disrupt"]
+const FACTS := ["issue", "issue_unlocked", "survey", "free", "at_site", "buy_tool", "issue_tool", "can_disrupt"]
 const COMMANDS := ["accept", "survey", "research", "safety", "report", "buy", "disable"]
 const EFFECTS := ["record_observation", "install_disruptor", "record_disruption"]
+const CONTACT_DESTROYED := "contact_destroyed"
 
 var _definition: Dictionary = {}
 var _last_error := ""
@@ -46,7 +47,9 @@ func presentation() -> Dictionary:
 		var node := {"text": source.text}
 		if source.has("site"):
 			node["site"] = int(source.site)
-		if not source.get("terminal", false):
+		if source.has("event"):
+			node["window"] = int(source.event.closes)
+		if source.has("actions"):
 			var actions: Array = []
 			for action: Dictionary in source.actions:
 				# Legacy board shape only. Conditions and awards are interpreted
@@ -66,7 +69,7 @@ func plan(stage: String, command: String, facts: Dictionary, balance: int) -> Di
 		if not fact is String or fact not in FACTS or not facts[fact] is bool:
 			return {}
 	var node: Dictionary = _definition.nodes.get(stage, {})
-	if node.is_empty() or node.get("terminal", false):
+	if not node.has("actions"):
 		return {}
 	for action: Dictionary in node.actions:
 		if str(action.id) != command:
@@ -84,6 +87,20 @@ func plan(stage: String, command: String, facts: Dictionary, balance: int) -> Di
 		return {"action": command, "next": str(action.next), "credits": credits - cost, "trust": trust,
 			"setup": bool(action.get("setup", false)), "effects": Array(action.get("effects", [])).duplicate(true)}
 	return {}
+
+
+func event_window(stage: String) -> Vector2:
+	var node: Dictionary = _definition.get("nodes", {}).get(stage, {})
+	var event: Dictionary = node.get("event", {})
+	return Vector2(float(event.opens), float(event.closes)) if not event.is_empty() else Vector2(-1.0, -1.0)
+
+
+func event_target(stage: String, kind: String, elapsed: float) -> String:
+	var node: Dictionary = _definition.get("nodes", {}).get(stage, {})
+	var event: Dictionary = node.get("event", {})
+	if event.is_empty() or event.id != kind or not is_finite(elapsed) or elapsed < float(event.opens) or elapsed >= float(event.closes):
+		return ""
+	return str(event.next)
 
 
 func _validate(raw: Variant) -> bool:
@@ -105,7 +122,7 @@ func _validate(raw: Variant) -> bool:
 		if not _token(id) or id == "expired":
 			return _fail("Invalid objective name")
 		var node: Variant = raw.nodes[id]
-		if not node is Dictionary or not _keys(node, ["text"], ["site", "terminal", "actions"]) or not _text(node.text, 2048):
+		if not node is Dictionary or not _keys(node, ["text"], ["site", "terminal", "actions", "event"]) or not _text(node.text, 2048):
 			return _fail("Unsupported objective fields")
 		text_size += str(node.text).length()
 		if node.has("site") and (not _integer(node.site, 0, Catalog.SITE_ID_LIMIT - 1) or Catalog.site(int(node.site)).is_empty()):
@@ -113,9 +130,18 @@ func _validate(raw: Variant) -> bool:
 		if node.has("terminal") and not node.terminal is bool:
 			return _fail("Terminal must be boolean")
 		var terminal := bool(node.get("terminal", false))
-		if terminal != str(id).begins_with("done") or (terminal and node.has("actions")) or (id == "offer" and terminal):
+		if terminal != str(id).begins_with("done") or (terminal and (node.has("actions") or node.has("event"))):
 			return _fail("Terminal objectives cannot execute actions")
 		if terminal:
+			continue
+		if node.has("event"):
+			var event: Variant = node.event
+			if id == "offer" or node.has("actions") or not node.has("site") or not event is Dictionary \
+					or not _keys(event, ["id", "opens", "closes", "next"]) or event.id != CONTACT_DESTROYED \
+					or not _integer(event.opens, 0, int(raw.limit) - 1) or not _integer(event.closes, int(event.opens) + 1, int(raw.limit)) \
+					or not _token(event.next) or not raw.nodes.get(event.next) is Dictionary:
+				return _fail("Invalid bounded physical event")
+			action_count += 1
 			continue
 		if not node.get("actions") is Array or node.actions.is_empty() or node.actions.size() > 4:
 			return _fail("Invalid bounded action list")
@@ -189,6 +215,9 @@ static func _visit_graph(id: String, nodes: Dictionary, active: Dictionary, visi
 	if visited.has(id):
 		return true
 	active[id] = true
+	var event: Dictionary = nodes[id].get("event", {})
+	if not event.is_empty() and not _visit_graph(str(event.next), nodes, active, visited):
+		return false
 	for action: Dictionary in nodes[id].get("actions", []):
 		if action.get("setup", false):
 			continue

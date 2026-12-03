@@ -7,6 +7,7 @@ const Named := preload("res://scripts/named_systems.gd")
 const Atmosphere := preload("res://scripts/atmosphere.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Ground := preload("res://scripts/ground_port.gd")
+const UNKNOWN_DESCRIPTION := "Сведения о системе ещё не получены."
 
 # The chart colours of authored stars are independent of their spectral class.
 const AUTHORED_SPECTRA := {
@@ -72,6 +73,69 @@ static func read(sim: RefCounted, system_id: int) -> Dictionary:
 	var owner := int(control.owner)
 	dossier.regime = "Советы портов" if owner == 0 else "Концессионная администрация Лиги" if owner == 1 else ""
 	return dossier
+
+
+static func description_cards(sim: RefCounted, dossier: Dictionary) -> Dictionary:
+	if not dossier.known:
+		var briefing: Dictionary = dossier.get("briefing", {})
+		if briefing.is_empty():
+			return {"short": UNKNOWN_DESCRIPTION, "title": "", "archive": UNKNOWN_DESCRIPTION, "surveys": ""}
+		var sections := briefing_sections(briefing)
+		var archive_title := "Публичная запись · %s" % briefing.name
+		var parts := PackedStringArray([sections.source, sections.bodies])
+		parts.append_array(_astronomical_archive(briefing.catalog, false).slice(1))
+		var source := "%s · %s" % [briefing.catalog.catalog, briefing.catalog.catalog_id] if briefing.source == "hyg" \
+			else "Справочные данные NASA и JPL"
+		return {"short": "%s\nДля разведки системы выполните радиосканирование." % source,
+			"title": archive_title, "archive": "\n\n".join(parts), "surveys": ""}
+	var archive: Array = dossier.archive
+	var title := str(archive[0]) if not archive.is_empty() else "Описание системы"
+	var long_text := "\n\n".join(archive.slice(1)) if not archive.is_empty() else str(dossier.description)
+	var progress := "Личные наблюдения · %d из %d объектов" % [dossier.scan_count, dossier.target_count]
+	var sections := PackedStringArray([progress])
+	for site: int in dossier.observations:
+		var report: Dictionary = sim.body_dossier(site)
+		if report.known:
+			sections.append(_recorded_observation(report))
+	if dossier.observations.is_empty():
+		sections.append("Для замера подойдите к телу и откройте его карточку на карте системы.")
+	var briefing: Dictionary = dossier.briefing
+	var bodies: Dictionary = briefing.bodies
+	var composition := "Планет %d · карликовых планет %d · спутников %d" % [
+		int(bodies.planet) + int(bodies.gas), int(bodies.dwarf), int(bodies.moon),
+	]
+	if briefing.source == "hyg":
+		composition = "Звёздная запись HYG · %s" % briefing.catalog.catalog_id
+	return {"short": "%s\n%s" % [composition, progress], "title": title, "archive": long_text,
+		"surveys": "\n\n".join(sections)}
+
+
+static func _recorded_observation(report: Dictionary) -> String:
+	var data: Dictionary = report.data
+	var catalog_fields: Array = data.get("physical_fields", [])
+	var radius := "Радиус модели · %s м" % _decimal(float(data.radius))
+	if "radius" in catalog_fields:
+		radius = "Радиус по каталогу · %s км" % _decimal(float(data.radius) / 1000.0)
+	var lines := PackedStringArray([report.name, radius])
+	var period := float(data.period)
+	if period > 0.0:
+		var orbit_period := "Период модели · %s мин" % _decimal(period / 60.0)
+		if "period" in catalog_fields:
+			orbit_period = "Период по каталогу · %s сут." % _decimal(period / 86400.0)
+		if not str(data.orbit_reference).is_empty():
+			orbit_period += " · " + str(data.orbit_reference)
+		lines.append(orbit_period)
+	if "semimajor" in catalog_fields:
+		lines.append("Большая полуось по каталогу · %s км" % _decimal(float(data.semimajor) / 1000.0))
+	elif float(data.apoapsis) > 0.0:
+		lines.append("Перицентр и апоцентр модели · %s–%s м" % [_decimal(float(data.periapsis)), _decimal(float(data.apoapsis))])
+	var temperature := float(data.temperature_k)
+	if temperature > 0.0:
+		var temperature_label := "Температура по каталогу" if "temperature_k" in catalog_fields else "Оценка температуры модели"
+		lines.append("%s · %s К" % [temperature_label, _decimal(temperature, 1)])
+	if float(data.atmosphere_height) > 0.0:
+		lines.append("Атмосферный слой модели · %s м" % _decimal(float(data.atmosphere_height)))
+	return "\n".join(lines)
 
 
 static func _briefing(system_id: int, system: Dictionary, astronomy: Dictionary, ports: Array,
@@ -227,9 +291,9 @@ static func _decimal(value: float, places := 2) -> String:
 	return (format % value).replace(".", ",")
 
 
-static func _astronomical_archive(astronomy: Dictionary) -> Array[String]:
+static func _astronomical_archive(astronomy: Dictionary, include_epoch := true) -> Array[String]:
 	var result: Array[String] = ["Открытые астрономические данные"]
-	if astronomy.has("epoch"):
+	if include_epoch and astronomy.has("epoch"):
 		result.append("Эпоха каталога: " + str(astronomy.epoch))
 	for field: String in ["scale_notice", "ephemeris_notice"]:
 		if not str(astronomy.get(field, "")).is_empty():

@@ -3,13 +3,15 @@ extends RefCounted
 ## Only the caller can create or activate a flight.
 
 const ReportShare := preload("res://scripts/android_report_share.gd")
+const AndroidSelectedDocument := preload("res://scripts/android_selected_document.gd")
 const SessionIO := preload("res://scripts/session_io.gd")
+const CommanderRecord := preload("res://scripts/commander_record.gd")
 const ENTRY_LIMITS := {
 	"report.json": 4096,
 	"events.jsonl": SessionIO.MAX_JOURNAL_BYTES,
 	"flight.json": SessionIO.MAX_STATE_BYTES,
 }
-const COMMANDER_VERSION := 0x11
+const COMMANDER_VERSION := CommanderRecord.VERSION
 const COMMANDER_SCRAMBLE_SEED := 0x12354582
 const COMMANDER_SIGNATURE := 0x8b264593
 const COMMANDER_FILE_LIMIT := 1024 * 1024
@@ -27,9 +29,7 @@ const COMMANDER_OBJECT_MODEL_OFFSET := 0x82
 const COMMANDER_OBJECT_SLOT_OFFSET := 0x86
 const COMMANDER_OBJECT_CONTROL_OFFSET := 0x87
 const COMMANDER_PLAYER_CONTROL := 3
-const DECICREDITS_PER_CREDIT := 10
-@warning_ignore("integer_division")
-const MAX_COMMANDER_CREDITS := 0x7fffffff / DECICREDITS_PER_CREDIT
+const DECICREDITS_PER_CREDIT := CommanderRecord.DECICREDITS_PER_CREDIT
 const COMMANDER_FLAGS_BYTES := 0x51
 const COMMANDER_FIXED_BYTES := 256 + 64
 const COMMANDER_MIN_CORE := 4 + COMMANDER_FIXED_BYTES + 6
@@ -38,20 +38,23 @@ const COMMANDER_MAX_CORE := 5 + COMMANDER_FIXED_BYTES + 2 * (
 
 
 static func load_file(path: String, validator: Callable) -> Dictionary:
-	var result := {"format": "", "error": ERR_FILE_CORRUPT}
+	var result := {"format": "", "error": ERR_INVALID_PARAMETER}
 	if path.is_empty() or not validator.is_valid():
-		result.error = ERR_INVALID_PARAMETER
 		return result
-	var source := FileAccess.open(path, FileAccess.READ)
-	if source == null:
-		result.error = FileAccess.get_open_error()
+	var extension := path.get_file().get_extension().to_lower()
+	var selected := _read_selected_bytes(path, ReportShare.MAX_ZIP_BYTES)
+	if selected.error != OK:
+		result.error = selected.error
+		if selected.error == ERR_FILE_CORRUPT and extension in ["zip", "json"]:
+			result.format = extension
 		return result
-	var size := source.get_length()
-	var prefix := source.get_buffer(mini(size, 64))
-	var extension := path.get_extension().to_lower()
+	return _load_bytes(selected.bytes, extension, validator)
+
+
+static func _load_bytes(bytes: PackedByteArray, extension: String, validator: Callable) -> Dictionary:
+	var prefix := bytes.slice(0, 64)
 	if extension == "zip" or (prefix.size() >= 4 and prefix.decode_u32(0) == 0x04034b50):
-		source.close()
-		return {"format": "zip", "error": load_report(path, validator)}
+		return {"format": "zip", "error": _load_report_bytes(bytes, validator)}
 	var json := extension == "json"
 	if not json:
 		for octet: int in prefix:
@@ -59,18 +62,16 @@ static func load_file(path: String, validator: Callable) -> Dictionary:
 				json = octet == 123
 				break
 	var limit := SessionIO.MAX_STATE_BYTES if json else COMMANDER_FILE_LIMIT
-	if size <= 0 or size > limit:
+	if bytes.is_empty() or bytes.size() > limit:
 		return {"format": "json" if json else "", "error": ERR_FILE_CORRUPT}
-	source.seek(0)
-	var bytes := source.get_buffer(size)
-	source.close()
-	if bytes.size() != size:
-		return result
 	if json:
 		var state := SessionIO._parse_save(bytes)
-		return {"format": "json", "error": OK if _validated(state, validator) else ERR_INVALID_DATA}
+		if extension == "json" or not state.is_empty():
+			return {"format": "json", "error": OK if _validated(state, validator) else ERR_INVALID_DATA}
 	var commander := inspect_commander(bytes)
-	return result if commander.is_empty() else {"format": "commander", "error": ERR_UNAVAILABLE, "commander": commander}
+	if not commander.is_empty():
+		return {"format": "commander", "error": ERR_UNAVAILABLE, "commander": commander}
+	return {"format": "json" if json else "", "error": ERR_INVALID_DATA if json else ERR_FILE_CORRUPT}
 
 
 static func inspect_commander(bytes: PackedByteArray) -> Dictionary:
@@ -103,12 +104,23 @@ static func inspect_commander(bytes: PackedByteArray) -> Dictionary:
 			if model >= 0:
 				profile["model_id"] = model
 			var balance := game.decode_s32(COMMANDER_BALANCE_OFFSET)
+			profile["source_balance_decicredits"] = balance
 			if balance >= 0:
 				profile["balance_decicredits"] = balance
 				@warning_ignore("integer_division")
 				profile["balance_credits"] = balance / DECICREDITS_PER_CREDIT
 			return profile
 	return {}
+
+
+static func portable_commander(profile: Dictionary) -> Dictionary:
+	var points: Dictionary = profile.get("rank_points", {})
+	var record := {"version": profile.get("version"), "pilot": profile.get("pilot"),
+		"balance_decicredits": profile.get("source_balance_decicredits"), "combat": points.get("combat"),
+		"federal": points.get("federal"), "imperial": points.get("imperial")}
+	if profile.has("model_id"):
+		record["model_id"] = profile.model_id
+	return CommanderRecord.normalize(record)
 
 
 static func _commander_blocks(bytes: PackedByteArray, start: int, checksum_at: int) -> Dictionary:
@@ -181,15 +193,30 @@ static func _commander_pilot(game: PackedByteArray) -> String:
 static func load_report(path: String, validator: Callable) -> Error:
 	if path.is_empty() or not validator.is_valid():
 		return ERR_INVALID_PARAMETER
+	var selected := _read_selected_bytes(path, ReportShare.MAX_ZIP_BYTES)
+	if selected.error != OK:
+		return selected.error
+	return _load_report_bytes(selected.bytes, validator)
+
+
+static func _read_selected_bytes(path: String, limit: int) -> Dictionary:
+	if OS.has_feature("android") and path.begins_with("content://"):
+		return AndroidSelectedDocument.read(path, limit)
 	var source := FileAccess.open(path, FileAccess.READ)
 	if source == null:
-		return FileAccess.get_open_error()
+		return {"error": FileAccess.get_open_error()}
 	var length := source.get_length()
-	if length < 22 or length > ReportShare.MAX_ZIP_BYTES:
-		return ERR_FILE_CORRUPT
+	if length <= 0 or length > limit:
+		return {"error": ERR_FILE_CORRUPT}
 	var bytes := source.get_buffer(length)
 	source.close()
 	if bytes.size() != length:
+		return {"error": ERR_FILE_CORRUPT}
+	return {"error": OK, "bytes": bytes}
+
+
+static func _load_report_bytes(bytes: PackedByteArray, validator: Callable) -> Error:
+	if bytes.size() < 22 or bytes.size() > ReportShare.MAX_ZIP_BYTES:
 		return ERR_FILE_CORRUPT
 	var sizes := ReportShare._zip_entry_sizes(bytes)
 	if sizes.is_empty():
@@ -198,8 +225,7 @@ static func load_report(path: String, validator: Callable) -> Error:
 		if sizes[name] > ENTRY_LIMITS[name]:
 			return ERR_INVALID_DATA
 
-	# ZIPReader takes a path. Give it a private copy of exactly the bytes that passed
-	# the size and entry checks, even if the selected file changes or is a content URI.
+	# ZIPReader takes a path, so stage the same bytes used for validation.
 	var staged := FileAccess.create_temp(FileAccess.WRITE, "orbital-relay-import", "zip")
 	if staged == null:
 		return FileAccess.get_open_error()
