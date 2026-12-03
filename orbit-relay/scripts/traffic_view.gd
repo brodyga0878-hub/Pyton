@@ -1,5 +1,6 @@
 extends Node3D
 
+const SpecialFleet := preload("res://scripts/special_fleet.gd")
 const BEAM_LIMIT := 4
 const UNIT_BOX_CORNERS := [
 	Vector3(-0.5, -0.5, -0.5), Vector3(0.5, -0.5, -0.5),
@@ -47,7 +48,7 @@ func sync(contacts: Array, beams: Array) -> void:
 		active[id] = true
 		var actor: Node3D = _ships.get(id)
 		if actor == null:
-			actor = _acquire_ship(role)
+			actor = _acquire_ship(role, str(contact.get("fleet_id", "")))
 			_ships[id] = actor
 		actor.position = contact.position
 		if role == "relay":
@@ -62,24 +63,28 @@ func sync(contacts: Array, beams: Array) -> void:
 			continue
 		var actor := _ships[id]
 		actor.hide()
-		_pool[actor.get_meta("role")].append(actor)
+		_pool[actor.get_meta("hull_key")].append(actor)
 		_ships.erase(id)
 	_sync_beams(beams)
 
 
-func _acquire_ship(role: String) -> Node3D:
-	var pool := _pool[role]
+func _acquire_ship(role: String, fleet_id: String) -> Node3D:
+	var key := role if fleet_id.is_empty() else "special-" + fleet_id
+	if not _pool.has(key):
+		_pool[key] = []
+	var pool := _pool[key]
 	if not pool.is_empty():
 		var reused: Node3D = pool.pop_back()
 		reused.basis = Basis.IDENTITY
 		reused.show()
 		return reused
-	if not _hulls.has(role):
-		_hulls[role] = _build_hull(role)
+	if not _hulls.has(key):
+		_hulls[key] = _build_hull(role, SpecialFleet.profile(fleet_id))
 	var actor := Node3D.new()
 	actor.set_meta("role", role)
+	actor.set_meta("hull_key", key)
 	add_child(actor)
-	var meshes := _hulls[role]
+	var meshes := _hulls[key]
 	_mesh(actor, meshes[0], _metal)
 	_mesh(actor, meshes[1], _light)
 	var detail := _mesh(actor, meshes[2], _metal)
@@ -134,21 +139,62 @@ func _make_beam() -> Node3D:
 	return beam
 
 
-func _build_hull(role: String) -> Array:
+func _build_hull(role: String, vessel: Dictionary = {}) -> Array:
 	var shell := SurfaceTool.new()
 	var lamps := SurfaceTool.new()
 	var trim := SurfaceTool.new()
 	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lamps.begin(Mesh.PRIMITIVE_TRIANGLES)
 	trim.begin(Mesh.PRIMITIVE_TRIANGLES)
-	match role:
-		"trader": _trader(shell, lamps)
-		"patrol": _patrol(shell, lamps)
-		"raider": _raider(shell, lamps)
-		"convoy": _convoy(shell, lamps)
-		"relay": _relay(shell, lamps)
-	_add_role_trim(trim, role)
+	if vessel.is_empty():
+		match role:
+			"trader": _trader(shell, lamps)
+			"patrol": _patrol(shell, lamps)
+			"raider": _raider(shell, lamps)
+			"convoy": _convoy(shell, lamps)
+			"relay": _relay(shell, lamps)
+		_add_role_trim(trim, role)
+	else:
+		_service_hull(shell, lamps, trim, vessel)
 	return [shell.commit(), lamps.commit(), trim.commit()]
+
+
+func _service_hull(shell: SurfaceTool, lamps: SurfaceTool, trim: SurfaceTool, vessel: Dictionary) -> void:
+	var size: Vector3 = vessel.size
+	var color: Color = vessel.paint
+	var accent: Color = vessel.accent
+	var dark := color.darkened(0.52)
+	_sectioned(shell, [Vector3(0.12, 0.21, -0.54) * size, Vector3(0.35, 0.39, -0.25) * size,
+		Vector3(0.37, 0.39, 0.29) * size, Vector3(0.26, 0.31, 0.47) * size], color)
+	_box(shell, Vector3(0.0, 0.33, -0.22) * size, Vector3(0.45, 0.31, 0.31) * size, Color("234552"))
+	_box(lamps, Vector3(0.0, 0.39, -0.381) * size, Vector3(0.36, 0.085, 0.023) * size, accent)
+	for side: float in [-1.0, 1.0]:
+		_box(shell, Vector3(side * 0.33, -0.14, 0.34) * size, Vector3(0.24, 0.63, 0.32) * size, dark)
+		_box(lamps, Vector3(side * 0.33, -0.14, 0.506) * size, Vector3(0.14, 0.31, 0.024) * size, accent)
+		_box(trim, Vector3(side * 0.335, 0.29, 0.12) * size, Vector3(0.06, 0.10, 0.15) * size, color.lightened(0.24))
+		match vessel.shape:
+			"fork":
+				_box(shell, Vector3(side * 0.38, -0.11, -0.23) * size, Vector3(0.24, 0.36, 0.61) * size, dark, side * 0.09)
+				_box(lamps, Vector3(side * 0.35, -0.05, -0.54) * size, Vector3(0.17, 0.20, 0.04) * size, accent)
+			"antenna":
+				_box(shell, Vector3(side * 0.35, 0.22, 0.03) * size, Vector3(0.46, 0.10, 0.18) * size, dark, side * 0.18)
+				_box(shell, Vector3(side * 0.53, 0.42, 0.05) * size, Vector3(0.075, 0.51, 0.08) * size, color)
+				_box(lamps, Vector3(side * 0.53, 0.69, 0.05) * size, Vector3(0.10, 0.10, 0.1) * size, accent)
+			"hold":
+				for bay: float in [-0.16, 0.17]:
+					_box(shell, Vector3(side * 0.40, 0.07, bay) * size, Vector3(0.30, 0.76, 0.28) * size, color.darkened(0.21))
+					_box(trim, Vector3(side * 0.48, 0.46, bay) * size, Vector3(0.091, 0.065, 0.23) * size, dark)
+			"panels":
+				_box(shell, Vector3(side * 0.36, 0.01, 0.02) * size, Vector3(0.48, 0.18, 0.40) * size, dark, side * 0.42)
+				_box(trim, Vector3(side * 0.48, 0.111, 0.03) * size, Vector3(0.09, 0.035, 0.29) * size, accent, side * 0.42)
+			"frame":
+				_box(shell, Vector3(side * 0.47, 0.13, -0.01) * size, Vector3(0.145, 0.72, 0.55) * size, dark)
+				for brace: float in [-0.23, 0.21]:
+					_box(shell, Vector3(side * 0.38, 0.35, brace) * size, Vector3(0.27, 0.17, 0.08) * size, color)
+			"bridge":
+				_box(shell, Vector3(side * 0.30, 0.36, 0.13) * size, Vector3(0.28, 0.48, 0.45) * size, dark)
+				_box(shell, Vector3(side * 0.23, 0.66, 0.01) * size, Vector3(0.175, 0.18, 0.28) * size, color)
+				_box(lamps, Vector3(side * 0.23, 0.67, -0.137) * size, Vector3(0.12, 0.045, 0.02) * size, accent)
 
 
 func _hull_finish() -> ShaderMaterial:

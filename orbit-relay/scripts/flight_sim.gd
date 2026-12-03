@@ -55,7 +55,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 76
+const SAVE_SCHEMA := 77
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -93,6 +93,19 @@ const SHIPYARD_FEATURES_PERIOD := 8
 const SHIPYARD_SPECIALTY_STOCK := {
 	0: ShipSystems.EXPLORER_HULL, 10: ShipSystems.MINER_HULL,
 	Catalog.FRINGE_ARRIVAL_PORT: ShipSystems.ESCORT_HULL,
+}
+const SHIPYARD_ROLE_PORTS := {
+	"shuttle": 0, "courier": 0, "atmospheric": 0, "explorer": 0,
+	"engineering": 10, "freighter": 10, "interceptor": Catalog.FRINGE_ARRIVAL_PORT,
+	"heavy": Catalog.FRINGE_ARRIVAL_PORT, "carrier": Catalog.FRINGE_ARRIVAL_PORT,
+}
+const LEGACY_HULL_ROLES := {
+	ShipSystems.STARTER_HULL: "courier", ShipSystems.FREIGHTER_HULL: "freighter",
+	ShipSystems.SURVEY_HULL: "explorer", ShipSystems.UTILITY_HULL: "engineering",
+	ShipSystems.INTERCEPTOR_HULL: "interceptor", ShipSystems.HAULER_HULL: "heavy",
+	ShipSystems.EXPLORER_HULL: "explorer", ShipSystems.MINER_HULL: "engineering",
+	ShipSystems.ESCORT_HULL: "interceptor", ShipSystems.SCOUT_HULL: "explorer",
+	ShipSystems.TENDER_HULL: "engineering",
 }
 const TIME_SCALES := [1, 4, 16]
 const SETTLED_TIME_SCALES := [1, 4, 16, 64, 256, 1024, 10000]
@@ -2730,20 +2743,51 @@ func shipyard_offers() -> Array[Dictionary]:
 
 
 func shipyard_offer(id: String) -> Dictionary:
+	return _shipyard_quote(id, false)
+
+
+func shipyard_catalog_entries() -> Array[Dictionary]:
+	var models: Array[Dictionary] = []
+	for id: String in ShipSystems.hull_ids():
+		var profile := ShipSystems.profile(id)
+		models.append({"id": id, "name": str(profile.name), "role": _shipyard_role(profile)})
+	return models
+
+
+func shipyard_catalog_offer(id: String) -> Dictionary:
+	return _shipyard_quote(id, true)
+
+
+static func _shipyard_role(profile: Dictionary) -> String:
+	return str(profile.get("role", LEGACY_HULL_ROLES.get(profile.id, "courier")))
+
+
+func _shipyard_quote(id: String, catalog_order: bool) -> Dictionary:
 	var offer := ShipSystems.profile(id)
 	if offer.is_empty():
 		return offer
+	var yard_open := shipyard_available()
+	var stocked := yard_open and id in _shipyard_stock()
+	var supplier: int = SHIPYARD_ROLE_PORTS.get(_shipyard_role(offer), 0)
+	if catalog_order:
+		offer["supplier"] = supplier
+		offer["stocked"] = stocked
+		if not stocked:
+			# The catalog commits the manufacturer delivery at their licensed yard.
+			@warning_ignore("integer_division")
+			offer.price = int(offer.price) + (int(offer.price) + 9) / 10
 	offer.installed = ship.hull_id == id
 	offer.trade_in = ship.trade_in_value()
 	offer.net_cost = int(offer.price) - int(offer.trade_in)
 	offer.cargo_capacity = ship.cargo_capacity_for(id)
 	var reason := ""
-	if not shipyard_available():
+	if not yard_open:
 		reason = "Обмен доступен на действующей верфи"
 	elif offer.installed:
 		reason = "Модель уже используется"
-	elif id not in _shipyard_stock():
-		reason = "Этого корпуса нет в текущем предложении верфи"
+	elif not stocked and not (catalog_order and docked == supplier):
+		reason = "Заказ принимает верфь «%s»" % target_name(supplier) if catalog_order \
+			else "Этого корпуса нет в текущем предложении верфи"
 	else:
 		reason = _yard_load_denial(id)
 	offer.reason = reason
@@ -2784,7 +2828,11 @@ func _activate_yard_hull(id: String) -> bool:
 
 
 func shipyard_swap(id: String) -> bool:
-	var offer := shipyard_offer(id)
+	return _exchange_hull(id, false)
+
+
+func _exchange_hull(id: String, catalog_order: bool) -> bool:
+	var offer := _shipyard_quote(id, catalog_order)
 	if offer.is_empty() or not offer.available or not _activate_yard_hull(id):
 		return false
 	credits -= int(offer.net_cost)
@@ -2828,8 +2876,10 @@ func _stored_hull_offer(record: Dictionary) -> Dictionary:
 
 
 func shipyard_action(action: String, id: String) -> bool:
-	if action == "purchase":
-		return _purchase_hull(id)
+	if action in ["purchase", "catalog_purchase"]:
+		return _purchase_hull(id, action == "catalog_purchase")
+	if action == "catalog_exchange":
+		return _exchange_hull(id, true)
 	var record := _ship_hangar.find(id)
 	if record.is_empty():
 		return false
@@ -2852,8 +2902,8 @@ func shipyard_action(action: String, id: String) -> bool:
 	return false
 
 
-func _purchase_hull(id: String) -> bool:
-	var offer := shipyard_offer(id)
+func _purchase_hull(id: String, catalog_order: bool) -> bool:
+	var offer := _shipyard_quote(id, catalog_order)
 	if offer.is_empty() or not offer.purchase_ok:
 		return false
 	var former_hull := ship.hull_id
@@ -6879,6 +6929,9 @@ func restore(state: Dictionary) -> bool:
 		return false
 	if schema < 72 and (restored_ship.hull_id == ShipSystems.TENDER_HULL or restored_hangar.rows().any(
 			func(row: Dictionary) -> bool: return row.hull == ShipSystems.TENDER_HULL)):
+		return false
+	if schema < 77 and (not ShipSystems.CORE_HULLS.has(restored_ship.hull_id) or restored_hangar.rows().any(
+			func(row: Dictionary) -> bool: return not ShipSystems.CORE_HULLS.has(row.hull))):
 		return false
 	if (restored_ship.hull == 0.0) != restored_escape.active:
 		return false

@@ -35,6 +35,21 @@ const GEAR_PAD_SIZE := Vector3(0.46, 0.32, 0.13)
 const HATCH_HINGE_RADIUS := DockAccess.HATCH_RADIUS + 0.26
 const HATCH_LEAF_RADIUS := DockAccess.HATCH_RADIUS + 0.12
 const HATCH_HALF_DEPTH := 0.10
+const FLEET_CONTOURS := {
+	"shuttle": [Vector3(-1.0, 0.55, 0.41), Vector3(-0.74, 0.87, 0.79), Vector3(0.18, 1.0, 1.0), Vector3(0.89, 0.77, 0.69)],
+	"fighter": [Vector3(-1.0, 0.19, 0.26), Vector3(-0.47, 0.47, 0.56), Vector3(0.15, 1.0, 0.92), Vector3(0.86, 0.78, 0.59)],
+	"scout": [Vector3(-1.0, 0.23, 0.26), Vector3(-0.56, 0.58, 0.68), Vector3(0.32, 0.89, 0.83), Vector3(0.83, 0.57, 0.65)],
+	"courier": [Vector3(-1.0, 0.42, 0.41), Vector3(-0.57, 0.80, 0.91), Vector3(0.34, 1.0, 1.0), Vector3(0.86, 0.78, 0.71)],
+	"hauler": [Vector3(-1.0, 0.62, 0.68), Vector3(-0.64, 0.91, 0.95), Vector3(0.54, 1.0, 1.0), Vector3(0.94, 0.91, 0.77)],
+	"tug": [Vector3(-1.0, 0.41, 0.50), Vector3(-0.65, 1.0, 0.86), Vector3(-0.13, 0.66, 0.59), Vector3(0.95, 0.44, 0.52)],
+	"miner": [Vector3(-1.0, 0.64, 0.71), Vector3(-0.49, 1.0, 0.96), Vector3(0.29, 0.93, 1.0), Vector3(0.92, 0.70, 0.71)],
+	"carrier": [Vector3(-1.0, 0.61, 0.29), Vector3(-0.61, 1.0, 0.46), Vector3(0.55, 1.08, 0.42), Vector3(0.96, 0.92, 0.53)],
+	"escort": [Vector3(-1.0, 0.22, 0.42), Vector3(-0.57, 0.69, 0.74), Vector3(0.28, 1.0, 0.96), Vector3(0.94, 0.66, 0.89)],
+}
+const FLEET_CANOPY_HEIGHTS := {
+	"shuttle": 0.86, "fighter": 0.63, "scout": 0.71, "courier": 0.84, "hauler": 0.94,
+	"tug": 0.76, "miner": 0.93, "carrier": 0.43, "escort": 0.80,
+}
 
 static var _panel_shader: Shader
 static var _solar_shader: Shader
@@ -1943,7 +1958,7 @@ func _build_navigation_corridor() -> void:
 	_navigation_corridor.hide()
 
 
-func _sectioned_shell(parent: Node3D, paint: Material, sections: Array[Vector3], at := Vector3.ZERO) -> void:
+func _sectioned_shell(parent: Node3D, paint: Material, sections: Array[Vector3], at := Vector3.ZERO) -> MeshInstance3D:
 	# An octagonal cross section keeps a clear silhouette without hard box edges.
 	var outline := PackedVector2Array([
 		Vector2(1, 0.64), Vector2(0.71, 1), Vector2(-0.71, 1), Vector2(-1, 0.64),
@@ -1978,7 +1993,7 @@ func _sectioned_shell(parent: Node3D, paint: Material, sections: Array[Vector3],
 		var uv1 := outline[next] * 0.5 + Vector2(0.5, 0.5)
 		_facet(tool, Vector3(0, 0, first), rows[0][edge], rows[0][next], Vector2(0.5, 0.5), uv0, uv1)
 		_facet(tool, Vector3(0, 0, sections[-1].x), rows[-1][next], rows[-1][edge], Vector2(0.5, 0.5), uv1, uv0)
-	_mesh(parent, tool.commit(), paint, at)
+	return _mesh(parent, tool.commit(), paint, at)
 
 
 func _facet(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, uv0: Vector2, uv1: Vector2, uv2: Vector2) -> void:
@@ -2036,6 +2051,8 @@ func _build_ship_model(hull_id: String) -> void:
 		_build_hauler()
 	elif model == "specialist":
 		_build_specialist_hull(profile)
+	elif model == "fleet":
+		_build_fleet_hull(profile)
 	else:
 		_build_ship()
 	_build_hull_service_details(profile)
@@ -2045,6 +2062,9 @@ func _build_hull_service_details(profile: Dictionary) -> void:
 	var model: String = profile.get("model", "courier")
 	var anchor := Vector3(1.31, 0.13, 0.94)
 	var upper := 0.48
+	var engine_center_z := 0.0
+	var panel_cap_x := INF
+	var fleet_profile: bool = model == "fleet"
 	if model in ["freighter", "utility"]:
 		anchor = Vector3(2.34, -0.17, 1.23) if model == "freighter" else Vector3(2.48, -0.14, 1.06)
 		upper = 0.84
@@ -2057,6 +2077,13 @@ func _build_hull_service_details(profile: Dictionary) -> void:
 	elif model == "survey":
 		anchor = Vector3(0.97, 0.11, 1.05)
 		upper = 0.44
+	elif fleet_profile:
+		var engines: Vector3 = profile.engines
+		var pod: Vector2 = profile.pod
+		anchor = Vector3(engines.x, engines.y + pod.y * 0.82, 0.54)
+		engine_center_z = engines.z - 0.72
+		upper = float(profile.body.y) * float(FLEET_CANOPY_HEIGHTS[profile.form])
+		panel_cap_x = float(profile.body.x) * 0.54
 	elif model == "specialist":
 		var engines: Vector3 = profile.engines
 		var pod: Vector2 = profile.pod
@@ -2075,16 +2102,16 @@ func _build_hull_service_details(profile: Dictionary) -> void:
 	var lamps: Array = []
 	for side: float in [-1.0, 1.0]:
 		for end: float in [-0.52, 0.72]:
-			var at := Vector3(side * anchor.x, anchor.y, anchor.z * end)
+			var at := Vector3(side * anchor.x, anchor.y, engine_center_z + anchor.z * end)
 			covers.append([at, Vector3(0.19, 0.20, 0.32)])
 			sockets.append([at + Vector3(side * 0.102, 0, 0), Vector3(0.018, 0.105, 0.17)])
-		var at := Vector3(side * anchor.x * 0.53, upper, anchor.z * 0.53)
+		var at := Vector3(side * minf(anchor.x * 0.53, panel_cap_x), upper, anchor.z * 0.53)
 		panels.append([at, Vector3(0.32, 0.07, 0.61)])
 		for edge: float in [-1.0, 1.0]:
 			rails.append([at + Vector3(edge * 0.18, 0.025, 0), Vector3(0.035, 0.07, 0.68)])
 		for slot in range(6):
 			fins.append([at + Vector3(0, 0.064, -0.24 + float(slot) * 0.095), Vector3(0.30, 0.045, 0.028)])
-		lamps.append([Vector3(side * anchor.x, anchor.y + 0.12, anchor.z * 0.72), Vector3(0.10, 0.025, 0.16)])
+		lamps.append([Vector3(side * anchor.x, anchor.y + 0.12, engine_center_z + anchor.z * 0.72), Vector3(0.10, 0.025, 0.16)])
 	_box_batch(ports, alloy, covers)
 	_box_batch(ports, graphite, sockets)
 	var exchangers := _fitting(_ship, 1)
@@ -2095,6 +2122,135 @@ func _build_hull_service_details(profile: Dictionary) -> void:
 	detail.name = "HullServiceTier2"
 	_box_batch(detail, alloy, fins)
 	_box_batch(detail, markers, lamps)
+
+
+func _build_fleet_hull(profile: Dictionary) -> void:
+	_ship.name = str(profile.model_name)
+	var form: String = profile.form
+	var size: Vector3 = profile.body
+	var engine: Vector3 = profile.engines
+	var pod: Vector2 = profile.pod
+	var hull := Node3D.new()
+	hull.name = "FleetAirframe"
+	_ship.add_child(hull)
+	var shell := _panel_finish(profile.paint, 0.43, 0.47, Vector2(6, 3), true)
+	var frame := _panel_finish(Color("#354853"), 0.58, 0.51, Vector2(4, 3), true)
+	var trim := _panel_finish(profile.accent, 0.48, 0.40, Vector2(3, 3), true)
+	var windows := _canopy_glass(Color("#214955"))
+	var lamps := _light(Color("#8ce9e7"))
+	var sections: Array[Vector3] = []
+	for point: Vector3 in FLEET_CONTOURS[form]:
+		sections.append(Vector3(size.z * point.x, size.x * point.y, size.y * point.z))
+	_sectioned_shell(hull, shell, sections).name = "PressureHull"
+	var cabin_y := size.y * float(FLEET_CANOPY_HEIGHTS[form])
+	var bridge := Vector3(size.x * 0.69, cabin_y, size.z * 0.11) if form == "carrier" else Vector3(0, cabin_y, -size.z * 0.41)
+	var glass_width := size.x * (0.36 if form == "carrier" else 0.53)
+	_sectioned_shell(hull, windows, [Vector3(-0.56, glass_width * 0.41, 0.046), Vector3(-0.25, glass_width, 0.16),
+		Vector3(0.26, glass_width * 0.88, 0.15), Vector3(0.43, glass_width * 0.55, 0.063)], bridge).name = "Canopy"
+	var pylons: Array = []
+	var color_strips: Array = []
+	for side: float in [-1.0, 1.0]:
+		var center := Vector3(side * engine.x, engine.y, engine.z - 0.72)
+		_sectioned_shell(hull, frame, [Vector3(-0.71, pod.x * 0.56, pod.y * 0.67), Vector3(-0.37, pod.x, pod.y),
+			Vector3(0.61, pod.x * 0.84, pod.y * 0.89)], center)
+		var span := maxf(0.06, engine.x - size.x * 0.64)
+		pylons.append([Vector3(side * (engine.x - span * 0.5), engine.y * 0.54, engine.z - 0.78),
+			Vector3(span + 0.24, maxf(0.12, size.y * 0.34), 0.65), side * 0.13])
+		var nozzle := Vector3(center.x, center.y, engine.z)
+		_cylinder(hull, trim, nozzle, pod.x * 0.66, pod.x * 0.76, 0.22, 14)
+		_cylinder(hull, lamps, nozzle + Vector3(0, 0, 0.15), pod.x * 0.42, pod.x * 0.48, 0.08, 14)
+		color_strips.append([center + Vector3(0, pod.y * 0.90, -0.07), Vector3(pod.x * 1.21, 0.048, 0.68)])
+	_box_batch(hull, frame, pylons)
+	_box_batch(hull, trim, color_strips)
+	_build_fleet_form(hull, form, size, engine, shell, frame, trim, lamps)
+	_build_ship_gear(shell, frame)
+	_build_ship_jet(engine + Vector3(0, 0, 0.22), pod.x * 0.64, true)
+
+
+func _build_fleet_form(hull: Node3D, form: String, size: Vector3, engine: Vector3,
+		shell: Material, frame: Material, trim: Material, lamps: Material) -> void:
+	var details := Node3D.new()
+	details.name = "Form_" + form
+	hull.add_child(details)
+	var plates: Array = []
+	var accents: Array = []
+	var light_bars: Array = []
+	for side: float in [-1.0, 1.0]:
+		match form:
+			"fighter", "escort":
+				var span := minf(2.81, engine.x + 0.44)
+				var tail := size.z * (0.78 if form == "fighter" else 0.91)
+				var outline := PackedVector2Array([Vector2(size.x * 0.62, -size.z * 0.47), Vector2(span, tail * 0.82),
+					Vector2(span * 0.85, tail), Vector2(size.x * 0.67, tail * 0.80)])
+				_fleet_wing(details, shell, outline, side, -size.y * 0.35)
+				var fin_height := size.y * (0.81 if form == "fighter" else 1.63)
+				accents.append([Vector3(side * engine.x, engine.y + fin_height * 0.56, tail * 0.88),
+					Vector3(0.10, fin_height, 0.61)])
+			"scout":
+				var boom := Vector3(side * (size.x + 0.35), -0.06, -size.z * 0.47)
+				plates.append([boom, Vector3(0.095, 0.10, size.z * 1.31)])
+				_ring(details, trim, boom + Vector3(0, 0, -size.z * 0.53), 0.19, 0.038, 14)
+				light_bars.append([boom + Vector3(0, 0, -size.z * 0.66), Vector3(0.095, 0.07, 0.20)])
+			"tug":
+				var arm := Vector3(side * maxf(0.69, size.x), -size.y * 0.48, -0.18 * size.z)
+				plates.append([arm, Vector3(0.21, 0.25, size.z * 1.31), -side * 0.07])
+				var jaw := arm + Vector3(side * 0.12, 0, -size.z * 0.59)
+				accents.append([jaw, Vector3(0.28, 0.34, 0.51), side * 0.28])
+				accents.append([jaw + Vector3(-side * 0.17, 0, -0.26), Vector3(0.44, 0.34, 0.11), -side * 0.26])
+			"miner":
+				var mount := Vector3(side * (size.x + 0.12), -size.y * 0.22, -size.z * 0.74)
+				_cylinder(details, frame, mount, 0.25, 0.31, 0.65, 12)
+				_ring(details, trim, mount + Vector3(0, 0, -0.27), 0.27, 0.065, 12)
+				light_bars.append([mount + Vector3(0, 0.23, 0.22), Vector3(0.23, 0.064, 0.16)])
+			"hauler":
+				var module_width := minf(0.48, size.x * 0.44)
+				var pod := Vector3(side * (size.x * 0.81 + module_width * 0.70), -size.y * 0.15, -size.z * 0.04)
+				_sectioned_shell(details, shell, [Vector3(-size.z * 0.71, module_width * 0.82, size.y * 0.56),
+					Vector3(-size.z * 0.46, module_width, size.y * 0.82), Vector3(size.z * 0.62, module_width, size.y * 0.76)], pod)
+				for edge: float in [-0.38, 0.18, 0.52]:
+					accents.append([pod + Vector3(0, size.y * 0.76, size.z * edge), Vector3(module_width * 1.64, 0.07, 0.10)])
+			"carrier":
+				var rail := Vector3(side * size.x * 1.07, size.y * 0.49, size.z * 0.04)
+				plates.append([rail, Vector3(0.18, 0.23, size.z * 1.52)])
+				for bay: float in [-0.52, -0.18, 0.16, 0.5]:
+					light_bars.append([rail + Vector3(0, 0.13, size.z * bay), Vector3(0.077, 0.030, 0.15)])
+			"shuttle":
+				var step := Vector3(side * size.x * 0.91, -size.y * 0.36, -size.z * 0.14)
+				plates.append([step, Vector3(0.55, 0.14, size.z * 1.0)])
+				accents.append([step + Vector3(side * 0.06, size.y * 0.45, 0.08), Vector3(0.11, 0.13, size.z * 0.74)])
+			"courier":
+				var rail := Vector3(side * size.x * 0.73, size.y * 0.29, size.z * 0.10)
+				plates.append([rail, Vector3(0.22, 0.29, size.z * 1.37), side * 0.08])
+				accents.append([rail + Vector3(side * 0.095, 0.13, 0.0), Vector3(0.12, 0.07, size.z), side * 0.08])
+	if not plates.is_empty():
+		_box_batch(details, frame, plates)
+	if not accents.is_empty():
+		_box_batch(details, trim, accents)
+	if not light_bars.is_empty():
+		_box_batch(details, lamps, light_bars)
+
+
+func _fleet_wing(parent: Node3D, paint: Material, outline: PackedVector2Array, side: float, y: float) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := PackedVector3Array()
+	var bottom := PackedVector3Array()
+	var uv := PackedVector2Array([Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2(0, 1)])
+	for point: Vector2 in outline:
+		top.append(Vector3(side * point.x, y + 0.075, point.y))
+		bottom.append(Vector3(side * point.x, y - 0.075, point.y))
+	for i in [1, 2]:
+		var b: int = i if side > 0 else i + 1
+		var c: int = i + 1 if side > 0 else i
+		_facet(tool, top[0], top[b], top[c], uv[0], uv[b], uv[c])
+		_facet(tool, bottom[0], bottom[c], bottom[b], uv[0], uv[c], uv[b])
+	for edge in range(4):
+		var next := (edge + 1) % 4
+		var a := edge if side > 0 else next
+		var b := next if side > 0 else edge
+		_facet(tool, top[a], bottom[a], bottom[b], uv[0], uv[1], uv[2])
+		_facet(tool, top[a], bottom[b], top[b], uv[0], uv[2], uv[3])
+	_mesh(parent, tool.commit(), paint, Vector3.ZERO)
 
 
 func _build_specialist_hull(profile: Dictionary) -> void:

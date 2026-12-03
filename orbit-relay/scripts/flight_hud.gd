@@ -2345,6 +2345,12 @@ func clear_held_input() -> void:
 func _touch_begin(index: int, point: Vector2) -> bool:
 	if _touch_owner.has(index):
 		return true
+	# At phone widths the drawer covers some cockpit controls. Keep the
+	# entire press owned by the surface that is actually in front.
+	if _hit(_navigation_drawer, point):
+		if not _begin_button_press(index, point, _navigation_drawer) and _begin_navigation_press(index, point, true):
+			_touch_owner[index] = "navigation_press"
+		return true
 	if not _time_paused and _hit(_steer, point) and _steer_finger == -1:
 		_steer_finger = index
 		_touch_owner[index] = "steer"
@@ -2355,28 +2361,34 @@ func _touch_begin(index: int, point: Vector2) -> bool:
 		_touch_owner[index] = "bank"
 		_bank.update_point(point)
 		return true
-	for action: String in _actions:
-		var button: Button = _actions[action]
-		if not button.disabled and _hit(button, point):
-			_touch_owner[index] = action
-			if action in ["combat_lock", "comms_contact"]:
-				_contact_action_presses[index] = _scanner_focus
-			if action in HOLD_ACTIONS:
-				_update_held(true)
-			else:
-				button.self_modulate = CYAN
-			return true
-	if _turret_control and not _hit(_navigation_drawer, point):
+	if _begin_button_press(index, point):
+		return true
+	if _turret_control:
 		if _can_begin_turret(point):
 			_touch_owner[index] = "turret_drag"
 		return _safe.get_global_rect().has_point(point)
-	if _orbit_control and not _hit(_navigation_drawer, point):
+	if _orbit_control:
 		if _can_begin_orbit(point):
 			_touch_owner[index] = "orbit_drag"
 			return true
 		return false
 	if _begin_navigation_press(index, point, true):
 		_touch_owner[index] = "navigation_press"
+		return true
+	return false
+
+func _begin_button_press(index: int, point: Vector2, drawer: Control = null) -> bool:
+	for action: String in _actions:
+		var button: Button = _actions[action]
+		if button.disabled or (drawer != null and not drawer.is_ancestor_of(button)) or not _hit(button, point):
+			continue
+		_touch_owner[index] = action
+		if action in ["combat_lock", "comms_contact"]:
+			_contact_action_presses[index] = _scanner_focus
+		if action in HOLD_ACTIONS:
+			_update_held(true)
+		else:
+			button.self_modulate = CYAN
 		return true
 	return false
 

@@ -21,6 +21,7 @@ const MESSAGES := {
 	"LINK_RETRY": ["Команда недоступна. Проверьте состояние канала.", "Command unavailable. Check the connection."],
 	"LINK_DISPATCH": ["Диспетчерская связь", "Dispatch"],
 	"LINK_DISPATCH_DETAIL": ["Выберите доступный корабль или вызовите помощь.", "Choose a ship in range or call for assistance."],
+	"LINK_FLEET_SHIFT": ["Внешняя вахта · %s\nСледующая · %s через %d с.", "Outer watch · %s\nNext · %s in %d s."],
 	"LINK_TARGET_LOST": ["Выбранный контакт вне зоны связи.", "The selected contact is out of comms range."],
 	"LINK_SHIP_SIGNAL": ["%s · %.0f м\nСближение %+.1f м/с · корпус %.0f%%", "%s · %.0f m\nClosing %+.1f m/s · hull %.0f%%"],
 	"LINK_REPORT": ["Запросить данные", "Request ship data"],

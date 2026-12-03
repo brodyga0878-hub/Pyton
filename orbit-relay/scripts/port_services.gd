@@ -42,10 +42,16 @@ const DRIVE_LABELS := {"standard": ShipSystems.STANDARD_DRIVE_NAME, "range": Shi
 const WEAPON_LABELS := {"pulse": "Каскад", "focus": "Нить"}
 const YARD_OFFER_SLOTS := 2
 const STORED_HULLS_PER_PAGE := 2
+const CATALOG_HULLS_PER_PAGE := 3
+const YARD_CATALOG_ROLES := {
+	"": "Все классы", "shuttle": "Шаттлы", "courier": "Курьеры", "interceptor": "Перехватчики",
+	"atmospheric": "Атмосферные", "explorer": "Разведчики", "engineering": "Рабочие",
+	"freighter": "Грузовые", "heavy": "Тяжёлые", "carrier": "Носители",
+}
 
 enum StationPage { SERVICES, CREW, YARD, CUSTOMS, MINING, BERTH }
 enum EquipmentPage { FLIGHT, DEFENSE, NAVIGATION, ORDNANCE, MILITARY, RIGS }
-enum YardPage { OFFERS, HANGAR }
+enum YardPage { OFFERS, HANGAR, CATALOG }
 
 var _sim: RefCounted
 var _insets: MarginContainer
@@ -80,6 +86,23 @@ var _yard_tabs: Dictionary[int, Button] = {}
 var _yard_offers: VBoxContainer
 var _yard_rows: Array[Dictionary] = []
 var _yard_stock_hint: Label
+var _yard_catalog: VBoxContainer
+var _yard_catalog_filter: Button
+var _yard_catalog_rows: Array[Button] = []
+var _yard_catalog_prev: Button
+var _yard_catalog_next: Button
+var _yard_catalog_position: Label
+var _yard_catalog_title: Label
+var _yard_catalog_stats: Label
+var _yard_catalog_details: Label
+var _yard_catalog_reason: Label
+var _yard_catalog_purchase: Button
+var _yard_catalog_exchange: Button
+var _yard_catalog_models: Array[Dictionary] = []
+var _yard_catalog_filter_index := 0
+var _yard_catalog_page := 0
+var _yard_catalog_id := ""
+var _yard_catalog_signature: Array = []
 var _yard_hangar: VBoxContainer
 var _yard_stored_browse: VBoxContainer
 var _yard_stored_rows: Array[Dictionary] = []
@@ -303,6 +326,11 @@ func open(sim: RefCounted, fuel_only := false) -> void:
 	_yard_page = YardPage.OFFERS
 	_yard_stored_page = 0
 	_yard_sale_id = ""
+	_yard_catalog_models = _sim.shipyard_catalog_entries()
+	_yard_catalog_filter_index = 0
+	_yard_catalog_page = 0
+	_yard_catalog_id = ""
+	_yard_catalog_signature.clear()
 	_cargo_index = 0
 	_discard_pending_good = ""
 	_touches.clear()
@@ -742,9 +770,10 @@ func _build_yard(parent: VBoxContainer) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	_yard.add_child(tabs)
-	for page: YardPage in [YardPage.OFFERS, YardPage.HANGAR]:
+	var yard_labels := {YardPage.OFFERS: "В продаже", YardPage.CATALOG: "Каталог", YardPage.HANGAR: "Ангар"}
+	for page: YardPage in yard_labels:
 		var tab := _button(tabs)
-		tab.text = "В продаже" if page == YardPage.OFFERS else "Ангар"
+		tab.text = yard_labels[page]
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.toggle_mode = true
 		tab.pressed.connect(_select_yard_page.bind(page))
@@ -762,6 +791,7 @@ func _build_yard(parent: VBoxContainer) -> void:
 		"При покупке старый корпус остаётся в ангаре этого порта. Оборудование, топливо, экипаж, пассажиры и груз переходят на выбранный корабль.",
 		16, MUTED)
 	terms.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_build_yard_catalog()
 	_build_yard_hangar()
 	_yard.hide()
 
@@ -799,17 +829,17 @@ func _yard_card(parent: HBoxContainer) -> Dictionary:
 
 
 func _refresh_yard() -> void:
-	var offers := _yard_page == YardPage.OFFERS
-	_yard_offers.visible = offers
-	_yard_hangar.visible = not offers
+	_yard_offers.visible = _yard_page == YardPage.OFFERS
+	_yard_catalog.visible = _yard_page == YardPage.CATALOG
+	_yard_hangar.visible = _yard_page == YardPage.HANGAR
 	for page: int in _yard_tabs:
 		var tab := _yard_tabs[page]
 		tab.set_pressed_no_signal(page == _yard_page)
 		tab.disabled = page == _yard_page
-	if offers:
-		_refresh_yard_offers()
-	else:
-		_refresh_yard_hangar()
+	match _yard_page:
+		YardPage.OFFERS: _refresh_yard_offers()
+		YardPage.CATALOG: _refresh_yard_catalog()
+		YardPage.HANGAR: _refresh_yard_hangar()
 
 
 func _select_yard_page(page: YardPage) -> void:
@@ -894,6 +924,177 @@ func _request_yard_purchase(id: String) -> void:
 			_touches.clear()
 			ship_yard_requested.emit("purchase", id)
 			return
+
+
+func _build_yard_catalog() -> void:
+	_yard_catalog = VBoxContainer.new()
+	_yard_catalog.add_theme_constant_override("separation", 8)
+	_yard.add_child(_yard_catalog)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 12)
+	_yard_catalog.add_child(columns)
+	var browser := VBoxContainer.new()
+	browser.custom_minimum_size.x = 258.0
+	browser.add_theme_constant_override("separation", 4)
+	columns.add_child(browser)
+	_yard_catalog_filter = _catalog_button(browser, "Все классы")
+	_yard_catalog_filter.tooltip_text = "Выбрать следующий класс кораблей"
+	_yard_catalog_filter.pressed.connect(_cycle_yard_catalog_role)
+	for slot in range(CATALOG_HULLS_PER_PAGE):
+		var row := _catalog_button(browser, "")
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		row.toggle_mode = true
+		row.pressed.connect(_select_yard_catalog_model.bind(slot))
+		_yard_catalog_rows.append(row)
+	var pager := HBoxContainer.new()
+	browser.add_child(pager)
+	_yard_catalog_prev = _catalog_button(pager, "Назад")
+	_yard_catalog_prev.pressed.connect(_turn_yard_catalog_page.bind(-1))
+	_yard_catalog_position = _label(pager, "", 15, MUTED)
+	_yard_catalog_position.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_yard_catalog_position.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_yard_catalog_position.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_yard_catalog_next = _catalog_button(pager, "Далее")
+	_yard_catalog_next.pressed.connect(_turn_yard_catalog_page.bind(1))
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", _style(Color("112631"), Color("263f4b"), 9, 10))
+	columns.add_child(panel)
+	var details := VBoxContainer.new()
+	details.add_theme_constant_override("separation", 5)
+	panel.add_child(details)
+	_yard_catalog_title = _label(details, "", 22, TEXT)
+	_yard_catalog_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_yard_catalog_stats = _label(details, "", 16, MINT)
+	_yard_catalog_details = _label(details, "", 16, MUTED)
+	_yard_catalog_reason = _label(details, "", 15, AMBER)
+	for label: Label in [_yard_catalog_stats, _yard_catalog_details, _yard_catalog_reason]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var actions := HBoxContainer.new()
+	details.add_child(actions)
+	_yard_catalog_exchange = _catalog_button(actions, "Обменять")
+	_yard_catalog_exchange.pressed.connect(_request_yard_catalog_action.bind("catalog_exchange"))
+	_yard_catalog_purchase = _catalog_button(actions, "Купить")
+	_yard_catalog_purchase.pressed.connect(_request_yard_catalog_action.bind("catalog_purchase"))
+	for button: Button in [_yard_catalog_exchange, _yard_catalog_purchase]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_yard_catalog.hide()
+
+
+static func _catalog_button(parent: Container, title: String) -> Button:
+	var button := _button(parent)
+	button.custom_minimum_size.y = 44.0
+	button.add_theme_font_size_override("font_size", 15)
+	button.text = title
+	return button
+
+
+func _refresh_yard_catalog() -> void:
+	var role: String = YARD_CATALOG_ROLES.keys()[_yard_catalog_filter_index]
+	var records := _yard_catalog_models.filter(func(model: Dictionary) -> bool: return role.is_empty() or model.role == role)
+	var pages := maxi(1, ceili(float(records.size()) / CATALOG_HULLS_PER_PAGE))
+	_yard_catalog_page = clampi(_yard_catalog_page, 0, pages - 1)
+	var first := _yard_catalog_page * CATALOG_HULLS_PER_PAGE
+	var visible_models := records.slice(first, first + CATALOG_HULLS_PER_PAGE)
+	if visible_models.is_empty():
+		_yard_catalog_id = ""
+	elif visible_models.all(func(model: Dictionary) -> bool: return model.id != _yard_catalog_id):
+		_yard_catalog_id = str(visible_models[0].id)
+	_yard_catalog_filter.text = "%s · %d" % [YARD_CATALOG_ROLES[role], records.size()]
+	_yard_catalog_position.text = "%d / %d" % [_yard_catalog_page + 1, pages]
+	_yard_catalog_prev.disabled = _yard_catalog_page == 0
+	_yard_catalog_next.disabled = _yard_catalog_page == pages - 1
+	for slot in range(_yard_catalog_rows.size()):
+		var button := _yard_catalog_rows[slot]
+		button.visible = slot < visible_models.size()
+		var model: Dictionary = visible_models[slot] if button.visible else {}
+		button.text = str(model.get("name", ""))
+		button.tooltip_text = button.text
+		button.set_meta("hull", str(model.get("id", "")))
+		button.set_pressed_no_signal(button.visible and model.id == _yard_catalog_id)
+	_refresh_yard_catalog_quote()
+
+
+func _refresh_yard_catalog_quote() -> void:
+	var offer: Dictionary = _sim.shipyard_catalog_offer(_yard_catalog_id)
+	var signature := _yard_catalog_quote_signature(offer)
+	if signature != _yard_catalog_signature:
+		_touches.clear()
+		_yard_catalog_purchase.disabled = true
+		_yard_catalog_exchange.disabled = true
+		_yard_catalog_signature = signature
+	if offer.is_empty():
+		_yard_catalog_title.text = "В этом классе пока нет кораблей."
+		for element: Control in [_yard_catalog_stats, _yard_catalog_details, _yard_catalog_reason, _yard_catalog_purchase, _yard_catalog_exchange]:
+			element.hide()
+		return
+	_yard_catalog_title.text = str(offer.name)
+	_yard_catalog_stats.show()
+	_yard_catalog_stats.text = "Трюм %d ед. · масса %d т · ракетных мест %d\nСпециалистов %d · крен %d°/с · вперёд %d кН" % [
+		int(offer.cargo_capacity), roundi(float(offer.dry_mass)), int(offer.missile_rails), int(offer.crew_required),
+		roundi(rad_to_deg(float(offer.roll_rate))), roundi(float(offer.thrust_negative.z)),
+	]
+	_yard_catalog_details.show()
+	_yard_catalog_details.text = str(offer.description)
+	if offer.stocked:
+		_yard_catalog_details.text += "\nВ наличии на этой верфи"
+	elif _sim.docked == int(offer.supplier):
+		_yard_catalog_details.text += "\nЦена заказа включает доставку"
+	_update_yard_reason(_yard_catalog_reason, "" if offer.available else str(offer.reason),
+		"" if offer.purchase_ok else str(offer.purchase_reason), "Обмен", "Покупка")
+	_yard_catalog_purchase.visible = not bool(offer.installed)
+	_yard_catalog_purchase.disabled = not bool(offer.purchase_ok)
+	_yard_catalog_purchase.text = "Купить · %d кр." % int(offer.purchase_cost)
+	_yard_catalog_exchange.visible = not bool(offer.installed)
+	_yard_catalog_exchange.disabled = not bool(offer.available)
+	var net := int(offer.net_cost)
+	_yard_catalog_exchange.text = "Обмен · %d кр." % net if net >= 0 else "Получить %d кр." % -net
+
+
+static func _yard_catalog_quote_signature(offer: Dictionary) -> Array:
+	if offer.is_empty():
+		return []
+	return [offer.id, offer.stocked, offer.net_cost, offer.purchase_cost, offer.available, offer.purchase_ok, offer.reason, offer.purchase_reason]
+
+
+func _cycle_yard_catalog_role() -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.CATALOG:
+		return
+	_yard_catalog_filter_index = (_yard_catalog_filter_index + 1) % YARD_CATALOG_ROLES.size()
+	_yard_catalog_page = 0
+	_touches.clear()
+	_refresh_yard_catalog()
+
+
+func _turn_yard_catalog_page(direction: int) -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.CATALOG:
+		return
+	_yard_catalog_page += direction
+	_touches.clear()
+	_refresh_yard_catalog()
+
+
+func _select_yard_catalog_model(slot: int) -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.CATALOG or not _yard_catalog_rows[slot].visible:
+		return
+	_yard_catalog_id = str(_yard_catalog_rows[slot].get_meta("hull"))
+	_touches.clear()
+	_refresh_yard_catalog()
+
+
+func _request_yard_catalog_action(action: String) -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.CATALOG:
+		return
+	var offer: Dictionary = _sim.shipyard_catalog_offer(_yard_catalog_id)
+	if offer.is_empty() or _yard_catalog_quote_signature(offer) != _yard_catalog_signature:
+		_refresh_yard_catalog_quote()
+		return
+	if (action == "catalog_purchase" and offer.purchase_ok) or (action == "catalog_exchange" and offer.available):
+		_touches.clear()
+		ship_yard_requested.emit(action, _yard_catalog_id)
 
 
 func _build_yard_hangar() -> void:
@@ -1688,6 +1889,10 @@ func _button_at(point: Vector2) -> Button:
 		if _yard_page == YardPage.OFFERS:
 			for row: Dictionary in _yard_rows:
 				buttons.append_array([row.exchange, row.purchase])
+		elif _yard_page == YardPage.CATALOG:
+			buttons.append_array(_yard_catalog_rows)
+			buttons.append_array([_yard_catalog_filter, _yard_catalog_prev, _yard_catalog_next,
+				_yard_catalog_purchase, _yard_catalog_exchange])
 		elif _yard_sale_id.is_empty():
 			buttons.append_array([_yard_stored_prev, _yard_stored_next])
 			for row: Dictionary in _yard_stored_rows:

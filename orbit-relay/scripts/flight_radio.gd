@@ -5,6 +5,7 @@ const Law := preload("res://scripts/law_network.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Freight := preload("res://scripts/npc_freight.gd")
 const Text := preload("res://scripts/flight_text.gd")
+const SpecialFleet := preload("res://scripts/special_fleet.gd")
 const EMERGENCY_FUEL := 6.0
 const TRANSFER_RANGE := 260.0
 
@@ -38,6 +39,10 @@ static func status(sim: RefCounted, network: RefCounted, id: String, receipt: St
 	if scene.get("kind", "") == "station":
 		title = Text.text("LINK_STATION_TITLE") % sim.target_name(sim.docked)
 		detail = Text.text("LINK_STATION_DETAIL")
+	if available and id.is_empty():
+		var shift := SpecialFleet.shift(sim)
+		if not shift.is_empty():
+			detail += "\n" + Text.text("LINK_FLEET_SHIFT") % [shift.current, shift.next, shift.remaining]
 	if not signal_data.is_empty():
 		detail = Text.text("LINK_SHIP_SIGNAL") % [signal_data.role, signal_data.range, signal_data.closing, signal_data.hull]
 	var radio: bool = not selected.is_empty()
@@ -110,7 +115,8 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 		"report":
 			var contact := _contact(_contacts(sim), id)
 			var motion: Vector3 = contact.velocity
-			var reply := Text.text("LINK_HOSTILE_REPLY" if contact.get("hostile", false) else "LINK_PORT_REPLY")
+			var reply := str(contact.get("fleet_report", Text.text("LINK_HOSTILE_REPLY"
+				if contact.get("hostile", false) else "LINK_PORT_REPLY")))
 			var shipment: Dictionary = contact.get("freight", {})
 			if shipment.get("planetary", false) or shipment.get("id", "") == Freight.LUNAR_ROUTE_ID:
 				var cargo := Text.text("LINK_CARGO_AMOUNT") % [Economy.good_name(shipment.good), shipment.amount] \
@@ -157,11 +163,14 @@ static func _signal_data(sim: RefCounted, contact: Dictionary) -> Dictionary:
 	return {
 		"range": offset.length(), "closing": -relative.dot(offset.normalized()),
 		"hull": float(contact.get("hull", 100.0)), "direction": local.normalized(),
-		"role": Text.text(role_key if Text.MESSAGES.has(role_key) else "SCANNER_SHIP"),
+		"role": str(contact.get("fleet_job", Text.text(role_key if Text.MESSAGES.has(role_key) else "SCANNER_SHIP"))),
 	}
 
 
 static func _route_port(sim: RefCounted, contact: Dictionary) -> int:
+	if contact.has("fleet_port"):
+		var assigned := int(contact.fleet_port)
+		return assigned if assigned not in [sim.docked, sim.landed_site] and assigned in sim.local_ports() else -1
 	var shipment: Dictionary = contact.get("freight", {})
 	if shipment.get("planetary", false) or shipment.get("id", "") == Freight.LUNAR_ROUTE_ID:
 		var destination := int(shipment.destination)
@@ -190,6 +199,8 @@ static func _responder(sim: RefCounted, contacts: Array[Dictionary]) -> Dictiona
 	var range_limit := TRANSFER_RANGE
 	for contact: Dictionary in contacts:
 		if contact.id == Law.PATROL_ID or contact.get("hostile", false) or contact.role not in ["patrol", "trader"]:
+			continue
+		if contact.has("fleet_id") and not contact.get("fleet_aid", false):
 			continue
 		var distance: float = sim.position.distance_to(contact.position)
 		if distance < range_limit:

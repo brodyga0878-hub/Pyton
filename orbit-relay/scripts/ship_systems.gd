@@ -1,6 +1,7 @@
 extends RefCounted
 ## Hull profile, fuel, condition and compatible installed equipment for one ship.
 
+const FleetCatalog := preload("res://scripts/fleet_catalog.gd")
 const BASE_CAPACITY := 100.0
 const EXTRA_CAPACITY := 50.0
 const HYDROGEN_UNITS_PER_CANISTER := 10
@@ -77,7 +78,7 @@ const SCOUT_HULL := "lumen"
 const TENDER_HULL := "anchor"
 const MAX_CARGO_CAPACITY := 80
 const TRADE_IN_PERCENT := 68
-const HULLS := {
+const CORE_HULLS := {
 	STARTER_HULL: {"id": STARTER_HULL, "name": "Курьер «Стриж»",
 		"description": "Курьерский корабль для одиночного пилота. Быстро меняет курс и скорость.",
 		"price": 1000, "cargo": BASE_CARGO_CAPACITY, "expanded_cargo": EXPANDED_CARGO_CAPACITY,
@@ -155,6 +156,8 @@ const HULLS := {
 		"body": Vector3(0.88, 0.58, 1.85), "engines": Vector3(2.12, -0.24, 1.34), "pod": Vector2(0.47, 0.38)},
 }
 const LEGACY_SAVE_FIELDS := ["fuel", "tank_upgraded", "eco_upgraded"]
+static var HULLS := CORE_HULLS.merged(FleetCatalog.profiles())
+
 const PRE_SHIELD_SAVE_FIELDS := ["fuel", "tank_upgraded", "eco_upgraded", "hull", "cargo_upgraded"]
 const PRE_DUAL_FUEL_FIELDS := ["fuel", "tank_upgraded", "eco_upgraded", "hull", "cargo_upgraded", "heat_shield"]
 const PRE_SHIPYARD_FIELDS := ["fuel", "jump_fuel", "tank_upgraded", "eco_upgraded", "hull", "cargo_upgraded", "heat_shield"]

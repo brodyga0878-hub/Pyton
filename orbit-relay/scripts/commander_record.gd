@@ -60,7 +60,7 @@ static func initial_credits(record: Dictionary) -> int:
 
 static func compatible_hulls() -> Array[String]:
 	var result: Array[String] = []
-	for id: String in ShipSystems.hull_ids():
+	for id: String in ShipSystems.CORE_HULLS:
 		if int(ShipSystems.profile(id).crew_required) == 0:
 			result.append(id)
 	return result

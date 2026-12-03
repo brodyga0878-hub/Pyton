@@ -92,7 +92,7 @@ func _test_rotating_stock() -> void:
 	flight.credits = 7000
 	var survey := ShipSystems.SURVEY_HULL
 	var tug := ShipSystems.UTILITY_HULL
-	_expect(ShipSystems.hull_ids().size() == 11 and not flight.shipyard_swap(survey)
+	_expect(ShipSystems.hull_ids().size() == 45 and not flight.shipyard_swap(survey)
 		and not flight.shipyard_swap(tug) and flight.credits == 7000,
 		"The wider hull catalogue does not let a pilot buy what this shift has not listed")
 	flight.update(Flight.SHIPYARD_STOCK_SECONDS * 2.0, Vector2.ZERO, 0.0, false, false)

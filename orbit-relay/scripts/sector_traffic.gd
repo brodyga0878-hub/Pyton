@@ -5,6 +5,8 @@ const Catalog = preload("res://scripts/sector_catalog.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
 const Freight = preload("res://scripts/npc_freight.gd")
 const ProceduralLane := preload("res://scripts/procedural_freight_lane.gd")
+const SpecialFleet := preload("res://scripts/special_fleet.gd")
+const Text := preload("res://scripts/flight_text.gd")
 const CONVOY_NAMES := ["Конвой Маяков", "Конвой Лиги"]
 const TRADE_PERIOD := 106.0
 const PATROL_PERIOD := 54.0
@@ -51,7 +53,24 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 	})
 	for convoy: Dictionary in sim.factions.active_convoys(sim.system_id):
 		result.append(_convoy_contact(sim, first, convoy))
+	var shift := SpecialFleet.shift(sim)
+	if not shift.is_empty():
+		result.append(_special_contact(sim, shift))
 	return result
+
+
+static func _special_contact(sim: RefCounted, shift: Dictionary) -> Dictionary:
+	var vessel := SpecialFleet.profile(shift.id)
+	var lane := SpecialFleet.track(sim, shift)
+	var margin := 24.0 + float(vessel.size.z) * 0.6
+	var sample := clear_hulls(sim, lane.position, lane.drift + lane.lane_velocity, margin)
+	var coasting := clear_hulls(sim, lane.position, lane.drift, margin)
+	var nose: Vector3 = (sample.velocity - coasting.velocity).normalized()
+	return {"id": "special-%s" % vessel.id, "name": shift.current,
+		"role": "patrol" if vessel.get("patrol", false) else "trader",
+		"position": sample.position, "velocity": sample.velocity, "forward": nose, "hull": 100.0,
+		"fleet_id": vessel.id, "fleet_port": shift.port, "fleet_job": Text.field(vessel, "job"),
+		"fleet_report": Text.field(vessel, "report"), "fleet_aid": vessel.get("aid", false)}
 
 
 static func _planetary_contact(sim: RefCounted, service: Dictionary) -> Dictionary:

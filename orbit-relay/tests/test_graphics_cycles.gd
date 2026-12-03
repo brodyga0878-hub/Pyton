@@ -3,6 +3,7 @@ const View=preload("res://scripts/flight_view.gd")
 const Body=preload("res://scripts/asteroid_view.gd")
 const Catalog=preload("res://scripts/sector_catalog.gd")
 const Ships=preload("res://scripts/ship_systems.gd")
+const Docking=preload("res://scripts/dock_access.gd")
 const Terrain=preload("res://scripts/surface_terrain.gd")
 var checks:=0
 var failures:Array[String]=[]
@@ -23,16 +24,44 @@ func tiers(parent:Node3D,prefix:String,view:Node3D)->void:
  for group:Node3D in groups:
   for batch:MultiMeshInstance3D in group.get_children():
    expect(batch.multimesh.instance_count>0 and batch.multimesh.instance_count<=48 and batch.get_child_count()==0,"Bounded shared visual batch has no added collider")
+
+func _mesh_bounds(node:Node3D,frame:=Transform3D.IDENTITY)->AABB:
+ var bounds:=AABB()
+ var combined:=frame*node.transform
+ if node is MeshInstance3D or node is MultiMeshInstance3D:
+  return combined*node.get_aabb()
+ for child:Node3D in node.get_children():
+  var child_bounds:=_mesh_bounds(child,combined)
+  if child_bounds.has_volume():
+   bounds=child_bounds if not bounds.has_volume() else bounds.merge(child_bounds)
+ return bounds
+
 func run()->void:
  var view:=View.new();root.add_child(view);view.build();view._load_sector(Catalog.HOME_SYSTEM)
  var hull_count:=0
+ var forms:Dictionary={}
+ var geometries:Dictionary={}
  for hull:String in Ships.HULLS:
   view._build_ship_model(hull)
   tiers(view._ship,"HullServiceTier",view)
   expect(not view._ship_finishes.is_empty() and is_instance_valid(view._landing_gear),"Hull service details preserve the actual hull finishes and landing gear")
+  var profile:=Ships.profile(hull)
+  if profile.get("model")=="fleet":
+   var airframe:Node3D=view._ship.get_node_or_null("FleetAirframe")
+   expect(airframe!=null and airframe.has_node("Form_"+str(profile.form)),"Commercial profile builds its own visible role geometry: "+hull)
+   if airframe!=null:
+    var pressure:MeshInstance3D=airframe.get_node("PressureHull")
+    var vertices:PackedVector3Array=pressure.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+    geometries[vertices.to_byte_array().hex_encode()]=true
+    forms[str(profile.form)]=true
+    var bounds:=_mesh_bounds(airframe)
+    var transverse:=Vector2(maxf(absf(bounds.position.x),absf(bounds.end.x)),maxf(absf(bounds.position.y),absf(bounds.end.y)))
+    expect(bounds.has_volume() and transverse.length()<Docking.HATCH_RADIUS and absf(bounds.position.z)<3.3 and absf(bounds.end.z)<3.6,"Fleet mesh fits the established dock and camera envelope: "+hull)
+    expect(view._jets.size()==2,"Every fleet hull has a mirrored pair of functional exhausts: "+hull)
   hull_count+=1
   await process_frame
- expect(hull_count==11,"All11 current player hulls receive service hardware, not only the starter")
+ expect(hull_count==45,"All 45 current player hulls receive service hardware")
+ expect(forms.size()==9 and geometries.size()==34,"The 34 new hulls have unique pressure geometry across nine visible forms")
  var globe:Node3D=view._gas_giant_views[Catalog.GAS_GIANT_ID].planet
  var gas_mesh:SphereMesh=globe.get_child(0).mesh
  var gas_radius:=gas_mesh.radius
