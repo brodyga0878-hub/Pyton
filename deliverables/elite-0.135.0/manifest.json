@@ -1,0 +1,189 @@
+{
+  "name": "Elite",
+  "version": "0.135.0",
+  "status": "release_candidate",
+  "source_commit": "fe99ba656d0c1f40988528d3f07f4fb73a8a233d",
+  "source_archive_files": 293,
+  "content": {
+    "save_schema": 76,
+    "previous_save_schema": 75,
+    "steps": [
+      {
+        "audit": "W03",
+        "feature": "Каталожные компоненты и сверка 117 исходных записей DOS",
+        "test": "test_stellar_groups",
+        "apk_assertions": 4406
+      },
+      {
+        "audit": "W13",
+        "feature": "Управление и торговля с независимыми сведениями каждого порта",
+        "test": "test_system_dossier",
+        "apk_assertions": 277
+      },
+      {
+        "audit": "ECO-12",
+        "feature": "Все пять операций Elite в одном интерпретаторе JSON",
+        "test": "test_declarative_campaign",
+        "apk_assertions": 41
+      },
+      {
+        "audit": "W24",
+        "feature": "Подлинный Commander, выбор корпуса, водород, реактивный запас и карточка",
+        "test": "test_voyage_import",
+        "apk_assertions": 81
+      }
+    ],
+    "dos_audit_rows": {
+      "total": 102,
+      "working": 98,
+      "partial": 2,
+      "absent": 2,
+      "criteria": "comparable playable cycles and separately identified DOS data and state gaps",
+      "open_rows": [
+        "W03",
+        "W13",
+        "ECO-12",
+        "W24"
+      ]
+    },
+    "dos_source_analysis": {
+      "manual_records_audited": 117,
+      "manual_record_sectors": 49,
+      "f878_records_within_manual_catalogue": 11,
+      "exact_hyg_labels": 42,
+      "explicit_aliases": 3,
+      "long_description_slots_audited": 44,
+      "literal_short_phrases_audited": 39,
+      "descriptors": 105,
+      "mission_dat_bytes": 779951,
+      "journal_indexed_ranges": 671,
+      "executable_sha256": "d919566140abfc298bc9929bc9141d92526586821f017be1336253a04bca1e72",
+      "mission_dat_sha256": "3cf36755c7420f12281ca8a55f11dbc9787bacaeef49edc4584338f77dc94afc"
+    },
+    "commander": {
+      "format": "0x11",
+      "profile": "balance_hydrogen_and_reaction_reserve_converted_to_chosen_solo_hull_and_source_context_card",
+      "original_fixture_check": {
+        "tested": true,
+        "runtime": "original DOS 1.02 in DOSBox-X 2025.02.01, normal game save menu",
+        "compiled_apk_resources": true,
+        "apk_checks": 63,
+        "active_contract_case": true,
+        "source_files_distributed": false,
+        "fixtures": [
+          {
+            "bytes": 11260,
+            "contracts": 0,
+            "file": "FIRSTENC._01",
+            "hydrogen_tonnes": 1,
+            "jet_raw": 536870912,
+            "model_code": 23,
+            "phase": 48,
+            "sha256": "cdc42f983cec0b0b4f45726409b51acefedbc2c87dcb6ccd00be26e57a6a2c61"
+          },
+          {
+            "bytes": 12092,
+            "contracts": 1,
+            "file": "FIRSTENC._02",
+            "hydrogen_tonnes": 1,
+            "jet_raw": 536870912,
+            "model_code": 23,
+            "phase": 48,
+            "sha256": "beb5196024357e499dfba5a3d137d68b95a6ce4124be64b3488553e1e7e60f68"
+          },
+          {
+            "bytes": 13786,
+            "contracts": 1,
+            "file": "FIRSTENC._03",
+            "hydrogen_tonnes": 1,
+            "jet_raw": 536870045,
+            "model_code": 23,
+            "phase": 38,
+            "sha256": "cd305836e1f6f3ad55635f99e6d4613b5ef209d88ea93fe44e102b164e6f7536"
+          }
+        ],
+        "original_airborne_reload_confirmed": true
+      }
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 160,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.134.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 102
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 128,
+      "assertions_reported": 84334,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 241,
+      "assertions": 45672,
+      "failures": 0,
+      "suites": {
+        "stellar_groups": 4406,
+        "system_dossier": 277,
+        "declarative_campaign": 41,
+        "voyage_import": 81,
+        "android_selected_document": 23,
+        "stellar_comparison": 33,
+        "declarative_courier": 37,
+        "stellar_waypoints": 41,
+        "stellar_reference_copy": 42,
+        "stellar_catalog": 39432,
+        "measured_star_search": 21,
+        "galactic_atlas": 77,
+        "solar_voyage": 16,
+        "generated_descriptions": 8,
+        "cartography": 56,
+        "objective_program": 52,
+        "declarative_relay": 49,
+        "operations": 38,
+        "late_campaign_accord": 44,
+        "reconnaissance": 123,
+        "voyage_campaign": 157,
+        "voyage_entry": 68,
+        "voyage_library": 34,
+        "android_report_share": 79,
+        "voyage_upgrade": 29,
+        "save_phases": 72,
+        "save_backup": 46,
+        "calendar": 71,
+        "economy": 191,
+        "customs": 28
+      },
+      "runtime_upgrade": {
+        "from_version": "0.134.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17,
+        "active_operation_checks": 4
+      }
+    }
+  },
+  "files": {
+    "Elite-0.135.0-arm64.apk": {
+      "bytes": 37219062,
+      "sha256": "e7dad52c68eb4c9897cf1ce9b6d928940bd59ec6d7784b121761e98509ff0975"
+    },
+    "Elite-0.135.0-source.zip": {
+      "bytes": 14967643,
+      "sha256": "726dafea2ffce7c19f226c17ba61665d196c85661c8e0b7d7167d521bfce1661"
+    }
+  }
+}
