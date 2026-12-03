@@ -1,0 +1,192 @@
+{
+  "name": "Elite",
+  "version": "0.136.0",
+  "status": "release_candidate",
+  "source_commit": "15d33db76caedb7b276c30e469ea95c988df7bf0",
+  "source_archive_files": 298,
+  "content": {
+    "save_schema": 77,
+    "previous_save_schema": 76,
+    "fleet": {
+      "pilotable": 45,
+      "previous_pilotable": 11,
+      "new_pilotable": 34,
+      "service_traffic": 12,
+      "roles": 9,
+      "new_silhouette_families": 9,
+      "commercial_catalog_yards": 3,
+      "original_project_art": true
+    },
+    "dos_reference": {
+      "specifications": 57,
+      "ordinary_shipyard_models": 45,
+      "other_models": 12,
+      "scope": "Documented counts and general roles. Elite uses its independent ships and gameplay profiles."
+    },
+    "feature_assertions": {
+      "test_fleet_shipyard": {
+        "scope": "All 45 actual shipyard acquisitions and cold restores",
+        "checks": 175
+      },
+      "test_fleet_flight": {
+        "scope": "All 45 loaded departures and three representative docking returns",
+        "checks": 424
+      },
+      "test_graphics_cycles": {
+        "scope": "Every hull renders at supported quality tiers, 34 distinct meshes in nine forms",
+        "checks": 796
+      },
+      "test_special_fleet": {
+        "scope": "All 12 moving specialist vessels, radio and compact contact touch",
+        "checks": 187
+      }
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 161,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.135.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 104
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 131,
+      "assertions_reported": 85940,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 245,
+      "assertions": 3458,
+      "failures": 0,
+      "suites": {
+        "fleet_shipyard": 175,
+        "fleet_flight": 424,
+        "special_fleet": 187,
+        "graphics_cycles": 796,
+        "mass_and_thrust": 341,
+        "shipyard": 152,
+        "ship_hangar": 39,
+        "yard_hangar_view": 20,
+        "voyage_import": 81,
+        "voyage_upgrade": 29,
+        "voyage_entry": 68,
+        "voyage_library": 34,
+        "port_accounts": 28,
+        "flight_comms_view": 37,
+        "combat_scanner": 30,
+        "cockpit_navigation": 26,
+        "navigation": 49,
+        "law_comms": 24,
+        "living": 86,
+        "touch_combat": 114,
+        "galactic_atlas": 77,
+        "gunnery_modes": 17,
+        "orbit_planning": 59,
+        "civilian_traffic": 59,
+        "presentation": 245,
+        "save_backup": 46,
+        "save_phases": 72,
+        "android_report_share": 79,
+        "android_selected_document": 23,
+        "declarative_campaign": 41
+      },
+      "runtime_upgrade": {
+        "from_version": "0.135.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17,
+        "old_shipyard_checkpoint_checks": 5,
+        "new_shipyard_checkpoint_checks": 5
+      },
+      "screenshot": {
+        "adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "capture": [
+          {
+            "form": "shuttle",
+            "id": "isthmus",
+            "name": "Челнок «Перешеек»",
+            "visible_samples": 1336
+          },
+          {
+            "form": "fighter",
+            "id": "glint",
+            "name": "Перехватчик «Блик»",
+            "visible_samples": 1241
+          },
+          {
+            "form": "scout",
+            "id": "azimuth",
+            "name": "Разведчик «Азимут»",
+            "visible_samples": 1420
+          },
+          {
+            "form": "courier",
+            "id": "outline",
+            "name": "Курьер «Абрис»",
+            "visible_samples": 1502
+          },
+          {
+            "form": "hauler",
+            "id": "whale",
+            "name": "Тяжеловоз «Кит»",
+            "visible_samples": 4496
+          },
+          {
+            "form": "tug",
+            "id": "reverse",
+            "name": "Буксир «Реверс»",
+            "visible_samples": 2076
+          },
+          {
+            "form": "miner",
+            "id": "granule",
+            "name": "Добывающий корабль «Гранула»",
+            "visible_samples": 2588
+          },
+          {
+            "form": "carrier",
+            "id": "breakwater",
+            "name": "Носитель «Волнорез»",
+            "visible_samples": 3603
+          },
+          {
+            "form": "escort",
+            "id": "cordon",
+            "name": "Перехватчик «Корд»",
+            "visible_samples": 2419
+          }
+        ],
+        "version": "0.136.0",
+        "apk_sha256": "6d4675568f7a28498c6773e1487c14d9fa78402321e943e23e2f33c3a386b6c4",
+        "png_sha256": "a428d7a57b3045a01e244828b717685eb4aa3913501019cfcde6f481033f5527"
+      }
+    }
+  },
+  "files": {
+    "Elite-0.136.0-arm64.apk": {
+      "bytes": 37260344,
+      "sha256": "6d4675568f7a28498c6773e1487c14d9fa78402321e943e23e2f33c3a386b6c4"
+    },
+    "Elite-0.136.0-source.zip": {
+      "bytes": 14994586,
+      "sha256": "ce59e13fa1e4dfb9fe195090110b14a11d690110cd9fc3d05e18fdc90d655219"
+    },
+    "Elite-0.136.0-fleet.png": {
+      "bytes": 462634,
+      "sha256": "a428d7a57b3045a01e244828b717685eb4aa3913501019cfcde6f481033f5527"
+    }
+  }
+}
