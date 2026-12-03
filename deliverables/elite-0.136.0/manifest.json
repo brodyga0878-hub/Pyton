@@ -40,6 +40,10 @@
         "scope": "All 12 moving specialist vessels, radio and compact contact touch",
         "checks": 187
       }
+    },
+    "external_elite_dangerous_references": {
+      "links": 20,
+      "role": "reference links only"
     }
   },
   "android": {
@@ -187,6 +191,10 @@
     "Elite-0.136.0-fleet.png": {
       "bytes": 462634,
       "sha256": "a428d7a57b3045a01e244828b717685eb4aa3913501019cfcde6f481033f5527"
+    },
+    "Elite-Dangerous-ship-images.md": {
+      "bytes": 4933,
+      "sha256": "3b22e26625fb4c4fb4a861b04f02f33840995b69d74825992914ad2734b2b366"
     }
   }
 }
