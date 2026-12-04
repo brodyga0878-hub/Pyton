@@ -1079,8 +1079,11 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	var ambient: Dictionary = {} if parked or _jumping else sim.ambient_status()
 	_sync_ambient(ambient)
 	var mission_fire := patrol_fight or bool(convoy.get("fire_visible", false))
+	var combat_status: Dictionary = {} if parked or _jumping else sim.combat_status(weapon_pose)
+	var waiting_for_turret := _turret_control and weapon_pose == null
 	var fire_button: Button = _actions["fire"]
-	fire_button.visible = (forward_aim and not parked and not _jumping
+	fire_button.visible = (forward_aim and not parked and not _jumping and not waiting_for_turret
+		and bool(combat_status.get("installed", true))
 		and (_turret_control or mission_fire or ambient.get("fire_visible", false) or not sim.combat_lock_id().is_empty()))
 	var fire: Dictionary = sim.fire_status(weapon_pose) if fire_button.visible else {}
 	fire_button.tooltip_text = Text.text("COMBAT_FIRE_HINT") if fire.get("ok", false) else str(fire.get("reason", ""))
@@ -1088,7 +1091,7 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 		release_fire()
 	var aim_lock: Button = _actions["aim_lock"]
 	aim_lock.visible = aim_lock_available and _input_enabled and not parked and not _jumping
-	_sync_combat({} if parked or _jumping else sim.combat_status())
+	_sync_combat(combat_status, waiting_for_turret)
 	_port_tools.visible = port_services or patrol_button.visible or convoy_button.visible or approach_active
 	_combat_tools.visible = aim_lock.visible or fire_button.visible or _actions["ecm"].visible
 	var flight_tools := _port_tools.visible or _combat_tools.visible
@@ -1325,10 +1328,10 @@ func _sync_ambient(status: Dictionary) -> void:
 	if _ambient_alert.get_theme_color("font_color") != tint:
 		_ambient_alert.add_theme_color_override("font_color", tint)
 
-func _sync_combat(status: Dictionary) -> void:
+func _sync_combat(status: Dictionary, waiting_for_turret := false) -> void:
 	var ecm: Button = _actions["ecm"]
 	var incoming := bool(status.get("projectile", false))
-	_combat_readout.visible = bool(status.get("visible", false)) or incoming
+	_combat_readout.visible = not status.is_empty() and (_turret_control or bool(status.get("visible", false)) or incoming)
 	ecm.visible = incoming and bool(status.get("ecm_fitted", false))
 	_ecm_blocked = not bool(status.get("ecm_ok", false))
 	ecm.tooltip_text = str(status.get("ecm_reason", "")) if _ecm_blocked else Text.text("COMBAT_ECM_HINT")
@@ -1336,15 +1339,25 @@ func _sync_combat(status: Dictionary) -> void:
 	if not _combat_readout.visible:
 		return
 	var heat := clampi(roundi(float(status.heat)), 0, 100)
-	_combat_weapon.text = Text.text("COMBAT_HEAT") % [str(status.name), heat]
+	var installed := bool(status.get("installed", true)) and not waiting_for_turret
+	if waiting_for_turret:
+		_combat_weapon.text = Text.text("CAMERA_TURRET_WAIT")
+	elif not installed:
+		_combat_weapon.text = Text.text("COMBAT_TURRET_EMPTY")
+	else:
+		_combat_weapon.text = Text.text("COMBAT_HEAT") % [str(status.name), heat]
+	_combat_weapon.tooltip_text = Text.text("COMBAT_TURRET_EMPTY_HINT") if not installed and not waiting_for_turret else ""
 	var heat_color := AMBER if heat >= 65 else INK
-	if str(status.get("fire_blocked", "")).begins_with("Перегрев"):
+	if not installed:
+		heat_color = MUTED
+	elif float(status.heat) + float(status.get("shot_heat", 0.0)) > 100.0:
 		heat_color = ALERT
 	if _combat_weapon.get_theme_color("font_color") != heat_color:
 		_combat_weapon.add_theme_color_override("font_color", heat_color)
 	var shield_max := maxf(0.0, float(status.shield_max))
 	var shield := clampf(float(status.shield), 0.0, shield_max)
 	_combat_shield.visible = shield_max > 0.0
+	_combat_shield_status.visible = installed or _combat_shield.visible
 	_combat_shield_status.text = Text.text("COMBAT_SHIELD") % [roundi(shield), roundi(shield_max)] \
 		if _combat_shield.visible else Text.text("COMBAT_SHIELD_EMPTY")
 	if _combat_shield.visible:
@@ -1353,10 +1366,13 @@ func _sync_combat(status: Dictionary) -> void:
 		if _combat_shield_fill.bg_color != shield_color:
 			_combat_shield_fill.bg_color = shield_color
 			_combat_shield_fill.border_color = shield_color
-	var damaged := str(status.get("damaged", ""))
-	_combat_damage.visible = not damaged.is_empty()
+	var damage_key: String = {
+		"ecm": "COMBAT_ECM_DAMAGED", "focus": "COMBAT_LASER_DAMAGED",
+		"launcher": "COMBAT_LAUNCHER_DAMAGED", "energy_pulse": "COMBAT_PULSE_DAMAGED",
+	}.get(status.get("damaged", ""), "")
+	_combat_damage.visible = installed and not damage_key.is_empty()
 	if _combat_damage.visible:
-		_combat_damage.text = Text.text("COMBAT_ECM_DAMAGED" if damaged == "ecm" else "COMBAT_LASER_DAMAGED")
+		_combat_damage.text = Text.text(damage_key)
 	_projectile_alert.visible = incoming
 	if incoming:
 		_projectile_alert.text = Text.text("COMBAT_INCOMING") % ceili(float(status.projectile_distance))

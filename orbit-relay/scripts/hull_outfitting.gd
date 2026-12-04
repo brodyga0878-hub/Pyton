@@ -12,7 +12,24 @@ const MINING := BEAM | COLLECTOR
 const WORKSHOP := BEAM | COLLECTOR | TRACTOR
 
 const MODULES := {"mining_laser": BEAM, "fragment_collector": COLLECTOR, "cargo_tractor": TRACTOR}
-const NAMES := {"mining_laser": "Горный лазер", "fragment_collector": "Сборщик обломков", "cargo_tractor": "Тяговый луч"}
+const NAMES := {"mining_laser": "Горный лазер", "fragment_collector": "Сборщик обломков", "cargo_tractor": "Тяговый луч", "hydrogen_scoop": "Сборщик водорода"}
+
+# Original service-connection policy: local shuttles, light port interceptors
+# and two landing craft rely on port/canister fuel. Expedition hulls retain intake.
+const SCOOPS := {
+	"courier": true, "freighter": true, "surveyor": true, "utility": true,
+	"interceptor": true, "hauler": true, "horizon": true, "quartz": true,
+	"bastion": true, "lumen": true, "anchor": true,
+	"isthmus": false, "sandpiper": false, "caisson": false,
+	"outline": true, "dash": true, "dispatch": true, "cadence": true,
+	"glint": false, "chisel": false, "tealwing": true, "squall": true,
+	"cordon": true, "spark": false, "cobalt": true,
+	"fin": false, "bank": false, "stingray": true,
+	"azimuth": true, "perigee": true, "albedo": true, "moonpath": true,
+	"reverse": true, "winch": true, "granule": true, "titanite": true,
+	"pressure_ridge": true, "caravan": true, "elm": true, "junction": true,
+	"ark": true, "trunkline": true, "echelon": true, "whale": true, "breakwater": true,
+}
 
 # Each pair lists the weapon turrets and the independent utility hardpoints.
 const MOUNTS := {
@@ -70,5 +87,11 @@ static func turrets(id: String) -> int:
 
 
 static func supports(id: String, module: String) -> bool:
+	if module == "hydrogen_scoop":
+		return scoop_supported(id)
 	var mounts: Vector2i = MOUNTS.get(id, Vector2i.ZERO)
 	return (mounts.y & int(MODULES.get(module, 0))) != 0
+
+
+static func scoop_supported(id: String) -> bool:
+	return bool(SCOOPS.get(id, false))

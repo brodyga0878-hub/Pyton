@@ -135,14 +135,16 @@ func sync(status: Dictionary, contacts: Array[Dictionary], locked_id: String) ->
 	var shield_max := float(status.get("shield_max", 0.0))
 	var shield := 100.0 * float(status.get("shield", 0.0)) / shield_max if shield_max > 0.0 else 0.0
 	_set_gauge(_shield, _text("shield") if shield_max > 0.0 else _text("no_shield"), shield, shield_max > 0.0)
-	_weapon.text = _text("weapon") % [str(status.get("name", _text("no_weapon"))), roundi(float(status.get("heat", 0.0)))]
+	var weapon_name := str(status.get("name", _text("no_weapon")))
+	var installed := bool(status.get("installed", true))
+	_weapon.text = _text("weapon") % [weapon_name, roundi(float(status.get("heat", 0.0)))] if installed else weapon_name
 	var missile: Dictionary = status.get("missile", {})
 	var missile_fitted := bool(missile.get("fitted", false))
 	_missile_slot = int(missile.get("slot", -1))
 	_missile.visible = missile_fitted
 	_missile.text = _text("missile_readout") % [str(missile.get("name", "")), int(missile.get("ammo", 0))]
 	var fire: Dictionary = status.get("fire", {})
-	var fire_reason := _text("fire_lock") if locked_id.is_empty() else str(fire.get("reason", ""))
+	var fire_reason := _text("fire_lock") if locked_id.is_empty() and installed else str(fire.get("reason", ""))
 	_set_action("fire", true, bool(fire.get("ok", false)) and not locked_id.is_empty(), _text("fire"), fire_reason)
 	_set_action("missile_fire", missile_fitted, bool(missile.get("ready", false)) and not locked_id.is_empty(),
 		_text("missile_fire"), str(missile.get("reason", "")))

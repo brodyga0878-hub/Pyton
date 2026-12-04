@@ -247,7 +247,7 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 		"damage": damage, "source": source, "hardened": profile.hardened}
 
 
-func fire_status(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
+func fire_status(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null, own_cooldown := false) -> Dictionary:
 	if not in_danger(sim):
 		return {"ok": false, "reason": "Нет цели для огня", "distance": -1.0}
 	var at := _enemy_position(sim)
@@ -263,13 +263,13 @@ func fire_status(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = nul
 		reason = "Наведите нос на рейдера" if weapon_pose == null else "Наведите турель на рейдера"
 	elif not sim.combat_line_clear(origin, at):
 		reason = "Цель закрыта препятствием"
-	elif _shot_delay > 0.0:
+	elif not own_cooldown and _shot_delay > 0.0:
 		reason = "Перезарядка"
 	return {"ok": reason == "Можно стрелять", "reason": reason, "distance": distance}
 
 
-func fire(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
-	var ready := fire_status(sim, range_bonus, weapon_pose)
+func fire(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null, own_cooldown := false) -> Dictionary:
+	var ready := fire_status(sim, range_bonus, weapon_pose, own_cooldown)
 	if not ready.ok:
 		return {"ok": false, "event": "", "message": ready.reason}
 	_shot_delay = PLAYER_DELAY

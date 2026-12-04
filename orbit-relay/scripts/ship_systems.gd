@@ -3,7 +3,8 @@ extends RefCounted
 
 const FleetCatalog := preload("res://scripts/fleet_catalog.gd")
 const Outfitting := preload("res://scripts/hull_outfitting.gd")
-const FIT_MODULES := ["mining_laser", "fragment_collector", "cargo_tractor"]
+const UTILITY_FIT_MODULES := ["mining_laser", "fragment_collector", "cargo_tractor"]
+const FIT_MODULES := ["mining_laser", "fragment_collector", "cargo_tractor", "hydrogen_scoop"]
 const MOUNT_MODULE_NAMES := Outfitting.NAMES
 const BASE_CAPACITY := 100.0
 const EXTRA_CAPACITY := 50.0
@@ -406,7 +407,8 @@ func flight_mass(payload: int, jump_reserve := -1.0, waste := -1) -> float:
 	mass += PREMIUM_CABIN_MASS if premium_cabin else 0.0
 	mass += SURVEY_SCANNER_MASS if survey_scanner else 0.0
 	mass += 0.1 if fuel_pump else 0.0
-	mass -= SCOOP_MASS if not hydrogen_scoop else 0.0
+	# A stowed scoop is still carried aboard, including during old paid transit.
+	mass -= SCOOP_MASS if not hydrogen_scoop and "hydrogen_scoop" not in _fittings_reserve else 0.0
 	mass -= AUTOPILOT_MASS if not autopilot_fitted else 0.0
 	return mass
 
@@ -630,8 +632,9 @@ func buy(action: String, unit_price: int, credits: int) -> int:
 
 
 func remove_fuel_module(module: String) -> int:
-	if module == "hydrogen_scoop" and hydrogen_scoop:
+	if module == "hydrogen_scoop" and (hydrogen_scoop or module in _fittings_reserve):
 		hydrogen_scoop = false
+		_fittings_reserve.erase(module)
 		return SCOOP_RESALE
 	if module == "fuel_pump" and fuel_pump:
 		fuel_pump = false
@@ -684,7 +687,8 @@ func military_snapshot() -> Dictionary:
 func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel := false,
 		pre_shipyard := false, pre_orbital_mining := false, pre_fuel_equipment := false, pre_jump_drive := false,
 		pre_autopilot_equipment := false, military: Variant = null, can_destroy := false,
-		allow_specialist := true, allow_specialist_upgrades := true, enforce_mounts := true) -> bool:
+		allow_specialist := true, allow_specialist_upgrades := true, enforce_mounts := true,
+		enforce_scoop_mounts := true) -> bool:
 	var fitted := false
 	var reserve := 0.0
 	var waste := 0
@@ -731,6 +735,8 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 		for module: Variant in stored:
 			if not module is String or module not in FIT_MODULES or module in fittings:
 				return false
+			if module == "hydrogen_scoop" and not enforce_scoop_mounts:
+				return false
 			var mounted: Variant = value.get(module, false)
 			if not mounted is bool or mounted:
 				return false
@@ -762,8 +768,8 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 	if "mining_laser" in fields and (not value.mining_laser is bool or not value.fragment_collector is bool):
 		return false
 	for module: String in FIT_MODULES:
-		if bool(value.get(module, false)) and not mounts_module_for(restored_hull_id, module):
-			if enforce_mounts:
+		if bool(value.get(module, module == "hydrogen_scoop")) and not mounts_module_for(restored_hull_id, module):
+			if enforce_scoop_mounts if module == "hydrogen_scoop" else enforce_mounts:
 				return false
 			fittings.append(module)
 	if "pump_mode" in fields and (not value.hydrogen_scoop is bool or not value.fuel_pump is bool
@@ -809,12 +815,11 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 	heat_shield = false if legacy or pre_shield else value.heat_shield
 	_fittings_reserve = fittings
 	for module: String in FIT_MODULES:
-		set(module, bool(value.get(module, false)) and module not in fittings)
+		set(module, bool(value.get(module, module == "hydrogen_scoop")) and module not in fittings)
 	passenger_cabin = specialist.has("passenger_cabin")
 	cloud_analyzer = specialist.has("cloud_analyzer")
 	premium_cabin = specialist.has("premium_cabin")
 	survey_scanner = specialist.has("survey_scanner")
-	hydrogen_scoop = value.get("hydrogen_scoop", true)
 	fuel_pump = value.get("fuel_pump", false)
 	pump_mode = value.get("pump_mode", PUMP_OFF)
 	autopilot_fitted = value.get("autopilot_fitted", true)

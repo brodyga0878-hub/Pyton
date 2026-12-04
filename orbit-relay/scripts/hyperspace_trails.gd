@@ -1,6 +1,7 @@
 extends RefCounted
 ## Live drive condition and fading records left by completed jump transitions.
 
+const ShipSystems := preload("res://scripts/ship_systems.gd")
 const ANALYZER_COST := 190
 const ANALYZER_RANGE := 1400.0
 const LIFETIME := 100.0
@@ -10,6 +11,7 @@ const MAX_ID := 2147483647
 const CLOCK_SLACK := 0.00001
 const TIME_TICKS := 1000000.0
 const KG_PER_TONNE := 1000.0
+const MAX_SAVED_MASS_KG := 150.0 * KG_PER_TONNE
 const DEPARTURE := "departure"
 const INCOMING := "incoming"
 const RESIDUAL := "residual"
@@ -69,6 +71,7 @@ func restore(value: Variant, epoch: float, known: Array[int]) -> bool:
 		return false
 	if not value.get("trails") is Array or value.trails.size() > MAX_TRAILS:
 		return false
+	var minimum_mass := _minimum_fleet_mass_kg()
 	var restored: Array[Dictionary] = []
 	var last_id := 0
 	var last_time := 0.0
@@ -79,7 +82,7 @@ func restore(value: Variant, epoch: float, known: Array[int]) -> bool:
 			return false
 		if item.kind not in [DEPARTURE, RESIDUAL] or not _valid_system(item.origin, known) or not _valid_system(item.destination, known):
 			return false
-		if item.origin == item.destination or not _integer(item.mass, 35.0 * KG_PER_TONNE, 150.0 * KG_PER_TONNE):
+		if item.origin == item.destination or not _integer(item.mass, minimum_mass, MAX_SAVED_MASS_KG):
 			return false
 		if not _integer(item.created, last_time * TIME_TICKS - 0.5, (epoch + CLOCK_SLACK) * TIME_TICKS):
 			return false
@@ -103,6 +106,13 @@ func restore(value: Variant, epoch: float, known: Array[int]) -> bool:
 	_next_id = int(value.next_id)
 	_trails = restored
 	return true
+
+
+static func _minimum_fleet_mass_kg() -> int:
+	var lightest := ShipSystems.REFERENCE_MASS
+	for hull: Dictionary in ShipSystems.HULLS.values():
+		lightest = minf(lightest, float(hull.dry_mass))
+	return roundi((lightest - ShipSystems.SCOOP_MASS - ShipSystems.AUTOPILOT_MASS) * KG_PER_TONNE)
 
 
 static func _valid_system(id: Variant, known: Array[int]) -> bool:

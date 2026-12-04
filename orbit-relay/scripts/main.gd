@@ -220,12 +220,13 @@ func _physics_process(delta: float) -> void:
 		if waiting_for_turret or (weapon_pose == null and not _view.shows_forward_aim()) or flight.combat_lock_id() != _held_fire_lock:
 			_hud.release_fire()
 			_held_fire_lock = ""
-		elif flight.status_event.is_empty() and flight.combat.fire_denial(flight.orbit_time).is_empty():
-			flight.fire_action(weapon_pose)
+		elif flight.status_event.is_empty():
+			_fire_active_gun(weapon_pose)
 	if not flight.status_event.is_empty():
 		_deliver_notice()
 	else:
-		var caption := _audio.poll(flight)
+		var caption := _audio.poll(flight, Time.get_ticks_msec(), _turret_weapon_pose(),
+			FlightCamera.is_turret(_view.preferred_camera_mode()))
 		if not caption.is_empty():
 			_hud.notify(caption)
 			_io.trace("flight_notification", {"message": caption, "orbit_time": flight.orbit_time})
@@ -424,15 +425,21 @@ func _sync_combat_computer(delta: float) -> void:
 	if delta > 0.0 and _combat_refresh_left > 0.0:
 		return
 	_combat_refresh_left = COMBAT_REFRESH_SECONDS
-	var status := flight.combat_status()
+	var weapon_pose: Variant = _turret_weapon_pose()
+	var waiting_for_turret := FlightCamera.is_turret(_view.preferred_camera_mode()) and weapon_pose == null
+	var status := flight.combat_status(weapon_pose)
 	status.hull = flight.ship.hull
+	if waiting_for_turret:
+		status.name = FlightText.text("CAMERA_TURRET_WAIT")
+		status.installed = false
+	elif not status.installed:
+		status.name = FlightText.text("COMBAT_TURRET_EMPTY")
 	if flight.time_paused:
 		status.ecm_ok = false
 		status.ecm_reason = FlightText.text("COMBAT_PAUSED")
 		status.missile.next_slot = -1
-	var weapon_pose: Variant = _turret_weapon_pose()
 	status.fire = {"ok": false, "reason": FlightText.text("CAMERA_TURRET_WAIT")} if (
-		FlightCamera.is_turret(_camera_mode) and weapon_pose == null) else flight.fire_status(weapon_pose)
+		waiting_for_turret) else flight.fire_status(weapon_pose)
 	var traffic := flight.traffic_contacts()
 	var by_id := {}
 	for contact: Dictionary in traffic:
@@ -463,7 +470,7 @@ func _apply_combat_action(action: String) -> void:
 	match action:
 		"fire", "fire_hold":
 			var weapon_pose: Variant = _turret_weapon_pose()
-			if FlightCamera.is_turret(_camera_mode) and weapon_pose == null:
+			if FlightCamera.is_turret(_view.preferred_camera_mode()) and weapon_pose == null:
 				_hud.release_fire()
 				_held_fire_lock = ""
 				return
@@ -471,7 +478,7 @@ func _apply_combat_action(action: String) -> void:
 				if not _view.shows_forward_aim() and weapon_pose == null:
 					return
 				_held_fire_lock = flight.combat_lock_id()
-			flight.fire_action(weapon_pose)
+			_fire_active_gun(weapon_pose)
 		"ecm":
 			flight.use_ecm()
 		"missile_next":
@@ -482,6 +489,12 @@ func _apply_combat_action(action: String) -> void:
 			flight.launch_decoy()
 		"energy_pulse":
 			flight.launch_energy_pulse()
+
+
+func _fire_active_gun(weapon_pose: Variant) -> void:
+	if flight.fire_action(weapon_pose):
+		var status := flight.combat_status(weapon_pose)
+		_audio.play_weapon_shot(float(status.shot_heat))
 
 
 func _aim_lock_contact_id(weapon_pose: Variant = null) -> String:

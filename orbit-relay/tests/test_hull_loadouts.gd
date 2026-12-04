@@ -41,7 +41,7 @@ func _test_specifications() -> void:
 			ship.swap_hull(id)
 		_expect(Mounts.MOUNTS.has(id) and ship.turret_mounts() == Ship.turret_mounts_for(id),
 			"Resolve the actual hull hardpoints: " + id)
-		for module: String in Ship.FIT_MODULES:
+		for module: String in Ship.UTILITY_FIT_MODULES:
 			var pre_state := ship.snapshot()
 			var quote := ship.service_offer(module, 0, 1000)
 			var allowed := Ship.mounts_module_for(id, module)
@@ -54,18 +54,18 @@ func _test_specifications() -> void:
 func _test_reserve_and_yard() -> void:
 	var pilot := Flight.new()
 	pilot.credits = 14000
-	for module: String in Ship.FIT_MODULES:
+	for module: String in Ship.UTILITY_FIT_MODULES:
 		if not _expect(pilot.service_action(module), "Install the original compatible module through port service: " + module):
 			return
 	var offer := pilot.shipyard_catalog_offer(COURIER)
-	if not _expect(offer.purchase_ok and offer.stores_modules == Ship.FIT_MODULES
+	if not _expect(offer.purchase_ok and offer.stores_modules == Ship.UTILITY_FIT_MODULES
 			and pilot.shipyard_action("catalog_purchase", COURIER),
 			"The real yard quote declares each module to be stowed, then buys the restricted hull"):
 		return
 	var frozen := pilot.snapshot()
-	_expect(frozen.ship.fittings_reserve == Ship.FIT_MODULES and pilot.shipyard_storage().size() == 1,
+	_expect(frozen.ship.fittings_reserve == Ship.UTILITY_FIT_MODULES and pilot.shipyard_storage().size() == 1,
 		"Purchased hull and all previously paid modules persist independently")
-	for module: String in Ship.FIT_MODULES:
+	for module: String in Ship.UTILITY_FIT_MODULES:
 		var quote := pilot.service_offer(module)
 		_expect(quote.stored and not quote.compatible and not pilot.service_action(module) and pilot.snapshot() == frozen,
 			"The courier cannot install the reserved hardware: " + module)
@@ -75,7 +75,7 @@ func _test_reserve_and_yard() -> void:
 			"A cold save preserves the rack and lets the pilot return to a compatible stored hull"):
 		return
 	var funds := cold.credits
-	for module: String in Ship.FIT_MODULES:
+	for module: String in Ship.UTILITY_FIT_MODULES:
 		_expect(cold.service_offer(module).cost == 0 and cold.service_action(module) and bool(cold.ship.get(module))
 			and not cold.service_action(module) and cold.credits == funds,
 			"Reinstall previously owned hardware once without a second purchase: " + module)
@@ -104,7 +104,7 @@ func _test_save_migration() -> void:
 			"Upgrade a v0.136 save with active equipment on the old universal mounts"):
 		return
 	var new_state := migrated.snapshot()
-	_expect(new_state.schema == Flight.SAVE_SCHEMA and new_state.ship.fittings_reserve == Ship.FIT_MODULES
+	_expect(new_state.schema == Flight.SAVE_SCHEMA and new_state.ship.fittings_reserve == Ship.UTILITY_FIT_MODULES
 		and not migrated.ship.mining_laser and not migrated.ship.fragment_collector and not migrated.ship.cargo_tractor,
 		"All previously owned hardware remains in reserve after migrating to restricted mounts")
 	var invalid := new_state.duplicate(true)

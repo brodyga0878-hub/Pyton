@@ -27,6 +27,7 @@ const HEAT_ENTER := 82.0
 const HEAT_EXIT := 69.0
 const LASER_ENTER := 100.0
 const LASER_EXIT := 92.0
+const FOCUSED_SHOT_HEAT := 35.0
 
 const PRIORITY := ["approach", "dock", "overheat", "danger"]
 const COOLDOWN_MS := {"approach": 1800, "dock": 700, "overheat": 2700, "danger": 2200}
@@ -48,8 +49,6 @@ const EVENT_EFFECTS := {
 	"mining_deploy": "drill", "remote_rig_deployed": "drill", "mining_pulse": "ore_pulse",
 	"fragment_collected": "latch", "cargo_pod_collected": "latch", "cargo_jettisoned": "release",
 	"survey_record": "scan", "galaxy_scan": "scan", "combat_ecm": "jamming",
-	"ambient_fire": "laser", "patrol_fire": "laser", "convoy_order_fire": "laser",
-	"ambient_victory": "laser", "patrol_victory": "laser",
 	"ambient_enemy_hit": "impact", "patrol_enemy_hit": "impact", "convoy_order_enemy_hit": "impact",
 	"combat_missile_hit": "impact", "hull_damage": "impact",
 }
@@ -80,6 +79,7 @@ const EFFECT_NOTES := {
 	"scan": [[510.0, 655.0, 0.10, 0.031, 0.15], [632.0, 828.0, 0.10, 0.027, 0.16], [744.0, 881.0, 0.11, 0.0, 0.15]],
 	"jamming": [[248.0, 711.0, 0.10, 0.015, 0.32, 0.44], [711.0, 329.0, 0.11, 0.015, 0.40, 0.59], [329.0, 96.0, 0.16, 0.0, 0.36, 0.35]],
 	"laser": [[1420.0, 146.0, 0.175, 0.0, 0.44, 0.19]],
+	"laser_focus": [[1050.0, 271.0, 0.22, 0.0, 0.38, 0.24], [275.0, 83.0, 0.13, 0.0, 0.24, 0.32]],
 	"impact": [[174.0, 41.0, 0.21, 0.0, 0.28, 0.66]],
 }
 
@@ -162,11 +162,17 @@ func set_effect_level(value: int) -> bool:
 	return true
 
 
+func play_weapon_shot(shot_heat: float, now_ms := Time.get_ticks_msec()) -> bool:
+	if not is_finite(shot_heat) or shot_heat <= 0.0:
+		return false
+	return _offer_effect("laser_focus" if shot_heat >= FOCUSED_SHOT_HEAT else "laser", now_ms)
+
+
 func advance_music(flight: RefCounted, delta: float) -> void:
 	music.advance(Music.context_for(flight), delta)
 
 
-func poll(flight: RefCounted, now_ms := Time.get_ticks_msec()) -> String:
+func poll(flight: RefCounted, now_ms := Time.get_ticks_msec(), weapon_pose: Variant = null, turret_selected := false) -> String:
 	if now_ms < _poll_at:
 		return ""
 	_poll_at = now_ms + POLL_MS
@@ -193,11 +199,16 @@ func poll(flight: RefCounted, now_ms := Time.get_ticks_msec()) -> String:
 	for star: int in Catalog.stars_for(flight.system_id):
 		star_distance = minf(star_distance, position.distance_to(flight.target_position(star)))
 	var hostile: bool = flight.patrol.in_danger(flight) or flight.convoy_order.in_danger(flight) or flight.ambient.in_danger(flight)
+	var laser_load := 0.0
+	if not turret_selected or weapon_pose != null:
+		var gun: Dictionary = flight.combat_status(weapon_pose)
+		if bool(gun.installed):
+			laser_load = float(gun.heat) + float(gun.shot_heat)
 	return observe({
 		"target": target, "distance": distance, "closing": closing, "cleared_port": cleared_port,
 		"star_distance": star_distance, "hostile": hostile, "missile": not flight.combat.projectile_status().is_empty(),
 		"heat": maxf(flight.star_heat, flight.entry_heat),
-		"laser_load": float(flight.combat.heat) + float(flight.combat.profile().heat),
+		"laser_load": laser_load,
 	}, now_ms)
 
 

@@ -30,8 +30,9 @@ const MOUNT_ROW_DESCRIPTIONS := {
 	"mining_laser": "Откалывает сырьё от астероидов в полёте",
 	"fragment_collector": "Подбирает контейнеры и обломки при близком подходе",
 	"cargo_tractor": "Захватывает груз и обломки с расстояния за счёт реактивного топлива",
+	"hydrogen_scoop": "Собирает водород в канистры у звёзд и газовых гигантов",
 }
-const MOUNT_SHORT_NAMES := {"mining_laser": "горный лазер", "fragment_collector": "сборщик", "cargo_tractor": "тяговый луч"}
+const MOUNT_SHORT_NAMES := {"mining_laser": "горный лазер", "fragment_collector": "сборщик", "cargo_tractor": "тяговый луч", "hydrogen_scoop": "сборщик водорода"}
 const MILITARY_SERVICES := ["military_drive", "military_refuel", "military_waste"]
 const DEFENSE_SERVICES := ["combat_shield", "combat_ecm", "combat_focus", "combat_repair", "combat_energy_pulse", "combat_maintenance", "combat_auto_repair"]
 const EXPEDITION_SERVICES := ["buy_rig", "sell_rig", "passenger_cabin", "premium_cabin"]
@@ -45,6 +46,7 @@ const PUMP_MODES := {"off": "Выкл.", "reaction": "В реактивный", 
 const DRIVE_LABELS := {"standard": ShipSystems.STANDARD_DRIVE_NAME, "range": ShipSystems.RANGE_DRIVE_NAME,
 	"military": ShipSystems.MILITARY_DRIVE_NAME}
 const WEAPON_LABELS := {"pulse": "Каскад", "focus": "Нить"}
+const TURRET_POSITIONS := {"upper": "Верхняя турель", "lower": "Нижняя турель"}
 const YARD_OFFER_SLOTS := 2
 const STORED_HULLS_PER_PAGE := 2
 const CATALOG_HULLS_PER_PAGE := 3
@@ -56,6 +58,7 @@ const YARD_CATALOG_ROLES := {
 
 enum StationPage { SERVICES, CREW, YARD, CUSTOMS, MINING, BERTH }
 enum EquipmentPage { FLIGHT, DEFENSE, NAVIGATION, ORDNANCE, MILITARY, RIGS }
+enum DefensePage { EQUIPMENT, TURRETS }
 enum YardPage { OFFERS, HANGAR, CATALOG }
 
 var _sim: RefCounted
@@ -152,10 +155,20 @@ var _equipment_page := EquipmentPage.FLIGHT
 var _rig_equipment: VBoxContainer
 var _rig_equipment_status: Label
 var _mining: VBoxContainer
+var _mining_section: VBoxContainer
+var _mining_scroll: ScrollContainer
 var _mining_toggle: Button
 var _mount_details: Dictionary[String, Label] = {}
 var _mount_quotes: Dictionary[String, Dictionary] = {}
 var _defense: VBoxContainer
+var _defense_scroll: ScrollContainer
+var _defense_equipment: VBoxContainer
+var _defense_turrets: VBoxContainer
+var _defense_page := DefensePage.EQUIPMENT
+var _defense_tabs: Dictionary[int, Button] = {}
+var _turret_rows: Dictionary[String, Dictionary] = {}
+var _turret_buttons: Dictionary[String, Button] = {}
+var _turret_quotes: Dictionary[String, Dictionary] = {}
 var _weapon_summary: Label
 var _module_condition: Label
 var _weapon_buttons: Dictionary[String, Button] = {}
@@ -165,6 +178,7 @@ var _ordnance: VBoxContainer
 var _rack_summary: Label
 var _missile_buttons: Array[Button] = []
 var _fuel_remove_buttons: Dictionary[String, Button] = {}
+var _fuel_sale_quotes: Dictionary[String, Dictionary] = {}
 var _drive_summary: Label
 var _drive_buttons: Dictionary[String, Button] = {}
 var _military: VBoxContainer
@@ -192,6 +206,7 @@ var _cargo_index := 0
 var _discard_pending_good := ""
 var _fuel_only := false
 var _touches: Dictionary[int, Button] = {}
+var _scroll_gestures: Dictionary[int, Dictionary] = {}
 
 
 func build() -> void:
@@ -283,8 +298,13 @@ func build() -> void:
 	_add_equipment_tab(equipment_tabs, "Экспедиция", EquipmentPage.RIGS)
 	_mining = VBoxContainer.new()
 	_mining.add_theme_constant_override("separation", 4)
-	_equipment.add_child(_mining)
+	_mining_section = VBoxContainer.new()
+	_mining_section.add_theme_constant_override("separation", 6)
+	_equipment.add_child(_mining_section)
+	_mining_scroll = _add_equipment_scroll(_mining_section, _mining)
 	for module: String in ShipSystems.FIT_MODULES:
+		if module == "hydrogen_scoop":
+			continue
 		var title := str(ShipSystems.MOUNT_MODULE_NAMES[module])
 		_mount_details[module] = _add_service(module, title.left(1).to_upper() + title.substr(1),
 			MOUNT_ROW_DESCRIPTIONS[module], _mining)
@@ -331,6 +351,10 @@ func open(sim: RefCounted, fuel_only := false) -> void:
 	_fuel_only = fuel_only
 	_station_page = StationPage.SERVICES
 	_equipment_page = EquipmentPage.FLIGHT
+	_defense_page = DefensePage.EQUIPMENT
+	_sync_defense_page()
+	_mining_scroll.scroll_vertical = 0
+	_defense_scroll.scroll_vertical = 0
 	_yard_page = YardPage.OFFERS
 	_yard_stored_page = 0
 	_yard_sale_id = ""
@@ -437,9 +461,13 @@ func _refresh_flight_equipment() -> void:
 	for module: String in _fuel_remove_buttons:
 		var key: String = FUEL_MODULES[module]
 		var button := _fuel_remove_buttons[module]
-		button.visible = bool(status[key])
-		button.disabled = not status.station
-		button.text = "Снять · +%d кр." % int(status[key + "_resale"])
+		var quote := _fuel_sale_quote(module, status)
+		if quote != _fuel_sale_quotes.get(module, {}):
+			_cancel_button_touch(button)
+			_fuel_sale_quotes[module] = quote
+		button.visible = quote.owned
+		button.disabled = not quote.allowed
+		button.text = "%s · +%d кр." % ["Продать" if module == "hydrogen_scoop" else "Снять", quote.refund]
 	var drive: Dictionary = _sim.jump_drive_status()
 	_drive_summary.text = "«%s» · груз %d / %d · бак %d ед." % [
 		drive.name, int(drive.load), int(drive.capacity), roundi(float(drive.jump_capacity)),
@@ -521,7 +549,7 @@ func _refresh_military() -> void:
 func _refresh_defense() -> void:
 	_refresh_service_buttons(DEFENSE_SERVICES)
 	var status: Dictionary = _sim.combat_equipment_status()
-	_weapon_summary.text = "Активный лазер · «%s»" % status.name
+	_weapon_summary.text = "Курсовой лазер · «%s»" % status.name
 	match status.damaged:
 		"focus": _module_condition.text = "Повреждён лазер «Нить»"
 		"ecm": _module_condition.text = "Повреждён модуль помех"
@@ -534,6 +562,68 @@ func _refresh_defense() -> void:
 		button.set_pressed_no_signal(selected)
 		button.disabled = selected or not status.station or (id == "focus" and (not status.focus_owned or status.damaged == id))
 		button.add_theme_color_override("font_disabled_color", MINT if selected else MUTED)
+	_refresh_turrets(status.get("turrets", {}))
+	_sync_defense_page()
+
+
+func _turret_quote(action: String, position: String) -> Dictionary:
+	var offer: Dictionary = _sim.service_offer(action)
+	var state: Dictionary = _sim.combat_equipment_status().get("turrets", {}).get(position, {})
+	return {"hull": str(_sim.ship.hull_id), "weapon": str(state.get("weapon", "")),
+		"allowed": bool(offer.allowed),
+		"compatible": bool(offer.get("compatible", state.get("compatible", false))),
+		"installed": bool(offer.installed), "stored": bool(offer.get("stored", false)),
+		"cost": int(offer.cost), "reason": str(offer.get("reason", ""))}
+
+
+func _refresh_turrets(turrets: Dictionary) -> void:
+	for position: String in _turret_rows:
+		var row := _turret_rows[position]
+		var state: Dictionary = turrets.get(position, {})
+		var compatible := bool(state.get("compatible", false))
+		var weapon := str(state.get("weapon", ""))
+		var name := str(state.get("name", WEAPON_LABELS.get(weapon, "Пусто")))
+		row.title.text = "%s · %s" % [TURRET_POSITIONS[position], name if not weapon.is_empty() else "пусто"]
+		row.detail.text = "Орудие не установлено. Выберите модуль." if weapon.is_empty() else ""
+		if not compatible:
+			row.detail.text = "У этого корпуса нет крепления для этой турели."
+		elif float(state.get("heat", 0.0)) > 0.5:
+			row.detail.text = "Нагрев орудия · %.0f%%" % float(state.heat)
+		for kind: String in ["pulse", "focus", "remove"]:
+			var action := "combat_turret_%s_%s" % [position, kind]
+			var button := _turret_buttons[action]
+			var quote := _turret_quote(action, position)
+			if quote != _turret_quotes.get(action, {}):
+				_cancel_button_touch(button)
+				_turret_quotes[action] = quote
+			button.disabled = not quote.allowed
+			button.tooltip_text = quote.reason
+			if kind == "remove":
+				button.text = "В резерв"
+			elif weapon == kind:
+				button.text = "%s · %s" % [WEAPON_LABELS[kind], "установлен" if kind == "pulse" else "установлена"]
+			elif quote.stored:
+				button.text = "%s · из резерва" % WEAPON_LABELS[kind]
+			elif quote.cost > 0:
+				button.text = "%s · %d кр." % [WEAPON_LABELS[kind], quote.cost]
+			else:
+				button.text = str(WEAPON_LABELS[kind])
+			if compatible and weapon.is_empty() and not quote.allowed and not quote.reason.is_empty() and kind == "pulse":
+				row.detail.text = quote.reason
+		row.detail.visible = not row.detail.text.is_empty()
+
+
+func _request_turret_service(action: String, position: String) -> void:
+	if not is_open() or _fuel_only or _station_page != StationPage.MINING \
+			or _equipment_page != EquipmentPage.DEFENSE or _defense_page != DefensePage.TURRETS:
+		return
+	var quote := _turret_quote(action, position)
+	if quote != _turret_quotes.get(action, {}) or not quote.allowed:
+		_refresh_defense()
+		return
+	_touches.clear()
+	_scroll_gestures.clear()
+	service_requested.emit(action)
 
 
 func _refresh_navigation() -> void:
@@ -645,6 +735,8 @@ func _show_page() -> void:
 	_customs.visible = customs_open
 	_berth.visible = berth_open
 	_equipment.visible = mining_open
+	_mining_section.visible = _equipment_page == EquipmentPage.FLIGHT
+	_mining_scroll.visible = _equipment_page == EquipmentPage.FLIGHT
 	_mining.visible = _equipment_page == EquipmentPage.FLIGHT
 	_defense.visible = _equipment_page == EquipmentPage.DEFENSE
 	_navigation.visible = _equipment_page == EquipmentPage.NAVIGATION
@@ -1106,10 +1198,13 @@ func _refresh_yard_catalog_quote() -> void:
 	else:
 		_yard_catalog_stats.text = _yard_catalog_stats.tooltip_text
 	_yard_catalog_details.show()
-	_yard_catalog_details.text = str(offer.description)
-	var reserve := _yard_reserve_note(offer) if offer.available or offer.purchase_ok else ""
+	var description := str(offer.description)
+	_yard_catalog_details.tooltip_text = description
+	_yard_catalog_details.text = description.get_slice(". ", 0).trim_suffix(".") + "." if compact else description
+	var reserve := _yard_reserve_note(offer, compact) if offer.available or offer.purchase_ok else ""
 	if not reserve.is_empty():
 		_yard_catalog_details.text += "\n" + reserve
+		_yard_catalog_details.tooltip_text += "\n" + _yard_reserve_note(offer)
 	elif offer.stocked:
 		_yard_catalog_details.text += "\nВ наличии на этой верфи"
 	elif _sim.docked == int(offer.supplier):
@@ -1129,7 +1224,7 @@ static func _yard_catalog_quote_signature(offer: Dictionary) -> Array:
 	if offer.is_empty():
 		return []
 	return [offer.id, offer.get("stocked", false), offer.net_cost, offer.purchase_cost, offer.available, offer.purchase_ok,
-		offer.reason, offer.purchase_reason, offer.get("stores_modules", [])]
+		offer.reason, offer.purchase_reason, offer.get("stores_modules", []), offer.get("stores_turrets", [])]
 
 
 static func _turret_fit_line(hull_id: String, compact := false) -> String:
@@ -1149,10 +1244,17 @@ static func _hull_mounts_line(hull_id: String, compact := false) -> String:
 	return "%s · %s" % [_turret_fit_line(hull_id, compact), mounts]
 
 
-static func _yard_reserve_note(offer: Dictionary) -> String:
+static func _yard_reserve_note(offer: Dictionary, compact := false) -> String:
 	var modules := PackedStringArray()
 	for module: String in offer.get("stores_modules", []):
 		modules.append(str(ShipSystems.MOUNT_MODULE_NAMES.get(module, module)))
+	var turrets: Array = offer.get("stores_turrets", [])
+	if compact and modules.is_empty() and not turrets.is_empty():
+		return "Орудия в резерв: %d" % turrets.size()
+	if modules.size() + turrets.size() > 3:
+		return "В резерв перейдут: модулей — %d, орудий — %d" % [modules.size(), turrets.size()]
+	for title: String in turrets:
+		modules.append(title)
 	return "" if modules.is_empty() else "При смене в резерв · %s" % ", ".join(modules)
 
 
@@ -1290,10 +1392,12 @@ func _refresh_yard_hangar() -> void:
 		var record := stored[index] if index < stored.size() else {}
 		var id := str(record.get("id", ""))
 		var modules: Array = record.get("stores_modules", [])
-		if row.id != id or row.modules != modules:
+		var turrets: Array = record.get("stores_turrets", [])
+		if row.id != id or row.modules != modules or row.get("turrets", []) != turrets:
 			_touches.clear()
 		row.id = id
 		row.modules = modules
+		row["turrets"] = turrets
 		row.panel.visible = not id.is_empty()
 		if id.is_empty():
 			continue
@@ -1580,6 +1684,7 @@ func _refresh_cargo_pod() -> void:
 
 func close() -> void:
 	_touches.clear()
+	_scroll_gestures.clear()
 	_sim = null
 	hide()
 
@@ -1608,7 +1713,7 @@ func _request_service(action: String) -> void:
 			return
 	elif action in DEFENSE_SERVICES:
 		page = StationPage.MINING
-		if _equipment_page != EquipmentPage.DEFENSE:
+		if _equipment_page != EquipmentPage.DEFENSE or _defense_page != DefensePage.EQUIPMENT:
 			return
 	elif action in EXPEDITION_SERVICES:
 		page = StationPage.MINING
@@ -1633,9 +1738,24 @@ func _request_fuel_module_removal(module: String) -> void:
 	if not is_open() or _fuel_only or _station_page != StationPage.MINING or _equipment_page != EquipmentPage.FLIGHT:
 		return
 	var status: Dictionary = _sim.fuel_equipment_status()
-	if status.station and status[FUEL_MODULES[module]]:
+	var quote := _fuel_sale_quote(module, status)
+	if quote != _fuel_sale_quotes.get(module, {}) or not quote.allowed:
+		_refresh_flight_equipment()
+		return
+	if quote.allowed:
 		_touches.clear()
 		fuel_module_removed.emit(module)
+
+
+func _fuel_sale_quote(module: String, status: Dictionary) -> Dictionary:
+	var key: String = FUEL_MODULES[module]
+	var stored := bool(status.get("scoop_stored", false)) if module == "hydrogen_scoop" else false
+	var owned := bool(status[key]) or stored
+	var allowed := bool(status.station) and owned
+	if module == "hydrogen_scoop":
+		allowed = allowed and bool(status.get("can_sell_scoop", allowed))
+	return {"hull": str(_sim.ship.hull_id), "installed": bool(status[key]), "stored": stored,
+		"owned": owned, "allowed": allowed, "refund": int(status[key + "_resale"])}
 
 
 func _request_pump_mode(mode: String) -> void:
@@ -1658,7 +1778,8 @@ func _request_drive_selection(drive: String) -> void:
 
 
 func _request_weapon_selection(weapon: String) -> void:
-	if not is_open() or _fuel_only or _station_page != StationPage.MINING or _equipment_page != EquipmentPage.DEFENSE:
+	if not is_open() or _fuel_only or _station_page != StationPage.MINING \
+			or _equipment_page != EquipmentPage.DEFENSE or _defense_page != DefensePage.EQUIPMENT:
 		return
 	var status: Dictionary = _sim.combat_equipment_status()
 	var usable: bool = weapon == "pulse" or (weapon == "focus" and status.focus_owned and status.damaged != weapon)
@@ -1774,7 +1895,9 @@ func _service_row(action: String) -> Control:
 
 
 func _add_fuel_module(module: String, title: String, detail: String) -> void:
-	_add_service(module, title, detail, _mining)
+	var description := _add_service(module, title, detail, _mining)
+	if module == "hydrogen_scoop":
+		_mount_details[module] = description
 	var install := _action_buttons[module]
 	var row := install.get_parent() as HBoxContainer
 	install.custom_minimum_size.x = 216.0
@@ -1796,6 +1919,9 @@ func _build_drive_selection() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	_mining.add_child(row)
+	_mining.remove_child(row)
+	_mining_section.add_child(row)
+	_mining_section.move_child(row, 0)
 	_drive_summary = _label(row, "", 17, MINT)
 	_drive_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_drive_summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1831,16 +1957,30 @@ func _build_defense() -> void:
 	_defense = VBoxContainer.new()
 	_defense.add_theme_constant_override("separation", 8)
 	_equipment.add_child(_defense)
-	_add_service("combat_shield", "Генератор щита", "Поглощает урон, пока есть заряд", _defense)
-	_add_service("combat_ecm", "Модуль помех", "Срывает наведение входящих ракет", _defense)
-	_add_service("combat_focus", "Лазер «Нить»", "Стреляет дальше и быстрее нагревается", _defense)
-	_module_condition = _add_service("combat_repair", "Ремонт модулей", "", _defense)
-	_add_service("combat_energy_pulse", "Импульсная ячейка", "Один защитный импульс по враждебным кораблям в зоне действия", _defense)
-	_add_service("combat_maintenance", "Обслужить привод", "Восстанавливает ресурс после перелётов и повреждений", _defense)
-	_add_service("combat_auto_repair", "Авторемонт", "Чинит отключённый модуль в спокойном полёте", _defense)
+	var tabs := HBoxContainer.new()
+	_defense.add_child(tabs)
+	for page: int in [DefensePage.EQUIPMENT, DefensePage.TURRETS]:
+		var tab := _button(tabs)
+		tab.text = "Оборудование" if page == DefensePage.EQUIPMENT else "Турели"
+		tab.custom_minimum_size = Vector2(150, 44)
+		tab.toggle_mode = true
+		tab.pressed.connect(_select_defense_page.bind(page))
+		_defense_tabs[page] = tab
+	var body := VBoxContainer.new()
+	_defense_scroll = _add_equipment_scroll(_defense, body)
+	_defense_equipment = VBoxContainer.new()
+	_defense_equipment.add_theme_constant_override("separation", 8)
+	body.add_child(_defense_equipment)
+	_add_service("combat_shield", "Генератор щита", "Поглощает урон, пока есть заряд", _defense_equipment)
+	_add_service("combat_ecm", "Модуль помех", "Срывает наведение входящих ракет", _defense_equipment)
+	_add_service("combat_focus", "Лазер «Нить»", "Курсовой лазер: дальше стреляет и быстрее нагревается", _defense_equipment)
+	_module_condition = _add_service("combat_repair", "Ремонт модулей", "", _defense_equipment)
+	_add_service("combat_energy_pulse", "Импульсная ячейка", "Один защитный импульс по враждебным кораблям в зоне действия", _defense_equipment)
+	_add_service("combat_maintenance", "Обслужить привод", "Восстанавливает ресурс после перелётов и повреждений", _defense_equipment)
+	_add_service("combat_auto_repair", "Авторемонт", "Чинит отключённый модуль в спокойном полёте", _defense_equipment)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	_defense.add_child(row)
+	_defense_equipment.add_child(row)
 	_weapon_summary = _label(row, "", 17, MINT)
 	_weapon_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weapon_summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1850,6 +1990,65 @@ func _build_defense() -> void:
 		button.toggle_mode = true
 		button.pressed.connect(_request_weapon_selection.bind(id))
 		_weapon_buttons[id] = button
+	_defense_turrets = VBoxContainer.new()
+	_defense_turrets.add_theme_constant_override("separation", 8)
+	body.add_child(_defense_turrets)
+	_label(_defense_turrets, "Верхнее и нижнее орудия оснащаются независимо.", 15, MUTED)
+	for position: String in TURRET_POSITIONS:
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", _style(Color("112631"), BORDER, 8, 8))
+		_defense_turrets.add_child(panel)
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 5)
+		panel.add_child(column)
+		var title := _label(column, TURRET_POSITIONS[position], 19, TEXT)
+		var detail := _label(column, "", 15, MUTED)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_turret_rows[position] = {"title": title, "detail": detail, "panel": panel}
+		var choices := HBoxContainer.new()
+		choices.add_theme_constant_override("separation", 8)
+		column.add_child(choices)
+		for kind: String in ["pulse", "focus", "remove"]:
+			var action := "combat_turret_%s_%s" % [position, kind]
+			var button := _button(choices)
+			button.custom_minimum_size = Vector2(176, 46)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.add_theme_font_size_override("font_size", 15)
+			button.pressed.connect(_request_turret_service.bind(action, position))
+			_turret_buttons[action] = button
+	_sync_defense_page()
+
+
+func _add_equipment_scroll(parent: VBoxContainer, body: VBoxContainer) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(scroll)
+	scroll.add_child(body)
+	return scroll
+
+
+func _select_defense_page(page: DefensePage) -> void:
+	if not is_open() or _fuel_only or _station_page != StationPage.MINING or _equipment_page != EquipmentPage.DEFENSE:
+		return
+	_touches.clear()
+	_scroll_gestures.clear()
+	_defense_page = page
+	_defense_scroll.scroll_vertical = 0
+	_sync_defense_page()
+	_refresh_defense()
+
+
+func _sync_defense_page() -> void:
+	if not is_instance_valid(_defense_equipment):
+		return
+	_defense_equipment.visible = _defense_page == DefensePage.EQUIPMENT
+	_defense_turrets.visible = _defense_page == DefensePage.TURRETS
+	for page: int in _defense_tabs:
+		_defense_tabs[page].set_pressed_no_signal(page == _defense_page)
+		_defense_tabs[page].disabled = page == _defense_page
 
 
 func _build_navigation() -> void:
@@ -1962,17 +2161,27 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var button: Button = _touches.get(event.index)
 		_touches.erase(event.index)
+		_scroll_gestures.erase(event.index)
 		if not event.canceled:
 			if event.pressed:
+				var scroll := _scroll_at(event.position)
+				if scroll != null:
+					_scroll_gestures[event.index] = {"scroll": scroll, "start": event.position, "value": scroll.scroll_vertical}
 				var hit := _button_at(event.position)
 				if hit != null and hit not in _touches.values():
 					_touches[event.index] = hit
-			elif button != null and button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(event.position):
+			elif button != null and _button_touchable_at(button, event.position):
 				button.pressed.emit()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
+		if _scroll_gestures.has(event.index):
+			var gesture: Dictionary = _scroll_gestures[event.index]
+			if Vector2(gesture.start).distance_to(event.position) > 8.0:
+				_touches.erase(event.index)
+				var scroll: ScrollContainer = gesture.scroll
+				scroll.scroll_vertical = int(gesture.value) + roundi(Vector2(gesture.start).y - event.position.y)
 		var button: Button = _touches.get(event.index)
-		if button != null and not button.get_global_rect().has_point(event.position):
+		if button != null and not _button_touchable_at(button, event.position):
 			_touches.erase(event.index)
 		get_viewport().set_input_as_handled()
 
@@ -2018,18 +2227,42 @@ func _button_at(point: Vector2) -> Button:
 		buttons += _equipment_tabs.values()
 		match _equipment_page:
 			EquipmentPage.FLIGHT: buttons += _fuel_remove_buttons.values() + _drive_buttons.values()
-			EquipmentPage.DEFENSE: buttons += _weapon_buttons.values()
+			EquipmentPage.DEFENSE: buttons += _weapon_buttons.values() + _defense_tabs.values() + _turret_buttons.values()
 			EquipmentPage.NAVIGATION: buttons.append(_autopilot_button)
 			EquipmentPage.ORDNANCE: buttons += _missile_buttons
 	for button: Button in buttons:
-		if not button.disabled and button.is_visible_in_tree() and button.get_global_rect().has_point(point):
+		if _button_touchable_at(button, point):
 			return button
 	return null
+
+
+func _button_touchable_at(button: Button, point: Vector2) -> bool:
+	if button.disabled or not button.is_visible_in_tree() or not button.get_global_rect().has_point(point):
+		return false
+	for scroll: ScrollContainer in [_mining_scroll, _defense_scroll]:
+		if scroll.is_ancestor_of(button):
+			var exposed := scroll.get_global_rect().intersection(button.get_global_rect())
+			return exposed.size.y >= 44.0 and exposed.has_point(point)
+	return true
+
+
+func _scroll_at(point: Vector2) -> ScrollContainer:
+	for scroll: ScrollContainer in [_mining_scroll, _defense_scroll]:
+		if scroll.is_visible_in_tree() and scroll.get_global_rect().has_point(point):
+			return scroll
+	return null
+
+
+func _cancel_button_touch(button: Button) -> void:
+	for finger: int in _touches.keys():
+		if _touches[finger] == button:
+			_touches.erase(finger)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_touches.clear()
+		_scroll_gestures.clear()
 
 
 func _update_insets() -> void:
@@ -2054,6 +2287,11 @@ func _update_insets() -> void:
 		button.add_theme_font_size_override("font_size", 14 if compact else 17)
 	for tab: Button in _equipment_tabs.values():
 		tab.add_theme_font_size_override("font_size", 14 if compact else 17)
+	var usable_height := get_viewport().get_visible_rect().size.y - insets.y - insets.w
+	_mining_scroll.custom_minimum_size.y = clampf(usable_height - 280.0, 136.0, 380.0)
+	_defense_scroll.custom_minimum_size.y = clampf(usable_height - 280.0, 136.0, 380.0)
+	_touches.clear()
+	_scroll_gestures.clear()
 
 
 static func _decimal(value: float) -> String:

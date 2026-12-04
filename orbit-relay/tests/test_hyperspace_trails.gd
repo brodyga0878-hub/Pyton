@@ -24,6 +24,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_verify_shuttles()
 	_verify_ordinary_jump()
+	_verify_light_hull_paid_jump()
 	_verify_emergency_jump()
 	await _verify_controls()
 	print("Hyperspace trail and emergency integration: %d checks, %d failures" % [_checks, _failures])
@@ -100,6 +101,42 @@ func _verify_ordinary_jump() -> void:
 	cold._advance_background_clock(Trace.LIFETIME + 1.0)
 	_expect(not cold.hyperspace_trail_status(id).active and cold.snapshot().hyperspace.trails.is_empty(),
 		"Player drive records fade on simulation time")
+
+
+func _verify_light_hull_paid_jump() -> void:
+	var flight := Flight.new()
+	flight.credits = 2000
+	if not _expect(flight.shipyard_action("catalog_purchase", "isthmus")
+			and flight.market_trade("ore", "buy", 2) and flight.plan_jump(CHOSEN)
+			and Fixture.depart(flight), "Buy and depart in a light shuttle with a real cargo manifest"):
+		return
+	flight.change_throttle(0.18)
+	if not _expect(_until(flight, func() -> bool: return flight.jump_status(CHOSEN).ok, 40.0)
+			and flight.start_jump() and _until(flight, func() -> bool: return flight.jump_progress_status().is_transit, 6.0)
+			and flight.toggle_time_pause(), "Reach jump clearance and pause after paying for transit"):
+		return
+	var checkpoint := flight.snapshot()
+	var departure: Dictionary = checkpoint.hyperspace.trails[0]
+	var fare: int = checkpoint.jump_transit.fare
+	var fuel: float = checkpoint.ship.jump_fuel
+	var cold := Flight.new()
+	if not _expect(departure.mass < 35000 and fare == 18 and Session.save_state(checkpoint, SAVE) == OK
+			and cold.restore(Session.load_state(SAVE)) and cold.time_paused
+			and cold.snapshot().hyperspace.trails[0] == departure, "Cold restore accepts a paid departure below 35 tonnes"):
+		return
+	if not _expect(cold.toggle_time_pause() and _until(cold, func() -> bool: return cold.system_id == CHOSEN, 1.0)
+			and cold.ship.jump_fuel == fuel and cold.mining.cargo_amount("ore") == 2,
+			"Continue the saved light shuttle jump without charging twice"):
+		return
+	var arrived := cold.snapshot()
+	var arrival: Dictionary = arrived.hyperspace.trails[-1]
+	_expect(arrival.kind == Trace.RESIDUAL and arrival.mass == departure.mass
+		and Flight.new().restore(arrived), "The matching light-shuttle arrival trace also survives restore")
+	for impossible_mass: int in [0, int(Trace.MAX_SAVED_MASS_KG) + 1]:
+		var invalid := arrived.duplicate(true)
+		invalid.hyperspace.trails[0].mass = impossible_mass
+		_expect(not cold.restore(invalid) and cold.snapshot() == arrived,
+			"An impossible trace mass leaves the live voyage untouched")
 
 
 func _verify_emergency_jump() -> void:

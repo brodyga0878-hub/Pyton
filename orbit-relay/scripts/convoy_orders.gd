@@ -179,17 +179,17 @@ func _settle(convoy: Dictionary) -> Dictionary:
 	return {}
 
 
-func fire_status(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
+func fire_status(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null, own_cooldown := false) -> Dictionary:
 	if kind != INTERCEPT or phase != ACTIVE or sim.system_id != system or not _airborne(sim):
 		return {"ok": false, "reason": "Нет цели для огня", "distance": -1.0}
-	return _aim_status(sim, Traffic.convoy_contact(sim, convoy_id), range_bonus, weapon_pose)
+	return _aim_status(sim, Traffic.convoy_contact(sim, convoy_id), range_bonus, weapon_pose, own_cooldown)
 
 
-func fire(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null) -> Dictionary:
+func fire(sim: RefCounted, range_bonus := 0.0, weapon_pose: Variant = null, own_cooldown := false) -> Dictionary:
 	if kind != INTERCEPT or phase != ACTIVE or sim.system_id != system or not _airborne(sim):
 		return {"ok": false, "message": "Нет цели для огня"}
 	var contact := Traffic.convoy_contact(sim, convoy_id)
-	var ready := _aim_status(sim, contact, range_bonus, weapon_pose)
+	var ready := _aim_status(sim, contact, range_bonus, weapon_pose, own_cooldown)
 	if not ready.ok:
 		return {"ok": false, "message": ready.reason}
 	var result := _take_hit(sim, PLAYER_DAMAGE)
@@ -313,7 +313,7 @@ func _defend(sim: RefCounted, contact: Dictionary, delta: float) -> Dictionary:
 	return {"event": "convoy_order_enemy_hit", "message": "Охрана конвоя повредила корпус.", "damage": 7.0, "source": source}
 
 
-func _aim_status(sim: RefCounted, contact: Dictionary, range_bonus: float, weapon_pose: Variant) -> Dictionary:
+func _aim_status(sim: RefCounted, contact: Dictionary, range_bonus: float, weapon_pose: Variant, own_cooldown: bool) -> Dictionary:
 	if contact.is_empty():
 		return {"ok": false, "reason": "Конвой завершил рейс", "distance": -1.0}
 	var origin: Vector3 = sim.position if weapon_pose == null else weapon_pose.origin
@@ -330,7 +330,7 @@ func _aim_status(sim: RefCounted, contact: Dictionary, range_bonus: float, weapo
 		reason = "Наведите нос на конвой" if weapon_pose == null else "Наведите турель на конвой"
 	elif not sim.combat_line_clear(origin, contact.position):
 		reason = "Цель закрыта препятствием"
-	elif _shot_delay > 0.0:
+	elif not own_cooldown and _shot_delay > 0.0:
 		reason = "Перезарядка"
 	return {"ok": reason.is_empty(), "reason": "Можно стрелять" if reason.is_empty() else reason, "distance": distance}
 

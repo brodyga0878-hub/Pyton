@@ -1,0 +1,13 @@
+{
+  "schema": 78,
+  "release": "0.137.0",
+  "source_commit": "d7f7e9623903c6f968e97c4a357a181fad235dbb",
+  "source_zip_sha": "71f4ebb3093dc58cbd50483aa8e6ffee921fd30f",
+  "signed_apk_sha256": "f897ee90a7adb0888b0ddb8378ef807da157d4f7068fedc4268ca6802b89a1d6",
+  "fixture_sha256": "cc83e5bc6bbef98690d3e54bb359f05b4631ff42c21a191259d425465ac8ffa9",
+  "construction": "Exact signed release assets: ordinary Bank yard purchase with controlled14000credit test budget, parked starter, physical departure and paid jump to Velar. Old runtime emitted and independently cold-restored the unedited paused ticket; no JSON value edited.",
+  "paid_fare": 21,
+  "remaining_jump_fuel": 79,
+  "world_departure_epoch": 11.200000000000136,
+  "world_arrival_epoch": 40.20000000000014
+}

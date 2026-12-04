@@ -36,6 +36,7 @@ const MissionCalendar = preload("res://scripts/mission_calendar.gd")
 const CombatSystems = preload("res://scripts/combat_systems.gd")
 const CombatOrdnance := preload("res://scripts/combat_ordnance.gd")
 const CombatPulse := preload("res://scripts/combat_pulse.gd")
+const TurretBatteries := preload("res://scripts/turret_batteries.gd")
 const EscapePod := preload("res://scripts/escape_pod.gd")
 const ShipMaintenance := preload("res://scripts/ship_maintenance.gd")
 const CombatTargeting = preload("res://scripts/combat_targeting.gd")
@@ -55,7 +56,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 78
+const SAVE_SCHEMA := 79
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -240,6 +241,7 @@ var orbital_mining := OrbitalMining.new()
 var _processor := SurfaceProcessor.new()
 var _cargo_pods := CargoPods.new()
 var combat := CombatSystems.new()
+var _turrets := TurretBatteries.new()
 var _escape := EscapePod.new()
 var _maintenance := ShipMaintenance.new()
 var _targeting := CombatTargeting.new()
@@ -2781,6 +2783,7 @@ func _shipyard_quote(id: String, catalog_order: bool) -> Dictionary:
 	offer.net_cost = int(offer.price) - int(offer.trade_in)
 	offer.cargo_capacity = ship.cargo_capacity_for(id)
 	offer["stores_modules"] = ship.fittings_to_store(id)
+	offer["stores_turrets"] = _yard_stored_turrets(id)
 	var reason := ""
 	if not yard_open:
 		reason = "Обмен доступен на действующей верфи"
@@ -2824,8 +2827,16 @@ func _activate_yard_hull(id: String) -> bool:
 	if not combat.ordnance.can_resize_rack(rails) or not ship.swap_hull(id):
 		return false
 	combat.ordnance.resize_rack(rails)
+	_turrets.adapt_to(ship.turret_mounts())
 	mining.cargo_capacity = ship.cargo_capacity()
 	return true
+
+
+func _yard_stored_turrets(hull_id: String) -> Array[String]:
+	var names: Array[String] = []
+	for slot in _turrets.stows_for(ShipSystems.turret_mounts_for(hull_id)):
+		names.append(TurretBatteries.LABELS[slot])
+	return names
 
 
 func shipyard_swap(id: String) -> bool:
@@ -2872,6 +2883,7 @@ func _stored_hull_offer(record: Dictionary) -> Dictionary:
 		"id": ShipHangar.key(record.slot), "hull": hull_id, "name": name, "port": berth, "missile_rails": ShipSystems.missile_rails_for(hull_id),
 		"condition": float(record.condition), "sell_price": price,
 		"stores_modules": ship.fittings_to_store(hull_id),
+		"stores_turrets": _yard_stored_turrets(hull_id),
 		"can_switch": switch_reason.is_empty(), "switch_reason": switch_reason,
 		"can_sell": sale_reason.is_empty(), "sell_reason": sale_reason,
 	}
@@ -3270,6 +3282,7 @@ func combat_equipment_status() -> Dictionary:
 		"missile_slots": ordnance.slots.duplicate(), "missile_slot": ordnance.selected_slot,
 		"missile_loaded": ordnance.loaded_count(),
 		"energy_pulse_count": combat.pulse.count,
+		"turrets": _turrets.status(ship.turret_mounts()),
 		"station": station_services_available(),
 	}
 
@@ -3550,6 +3563,7 @@ func _finish_rescue() -> void:
 	ship.passenger_cabin = seats > Passengers.CABIN_CAPACITY
 	ship.premium_cabin = bool(manifest.premium)
 	combat = CombatSystems.new()
+	_turrets = TurretBatteries.new()
 	_maintenance = ShipMaintenance.new()
 	_targeting = CombatTargeting.new()
 	_hyperspace.drive_fault = false
@@ -3625,7 +3639,7 @@ func launch_energy_pulse() -> bool:
 	return true
 
 
-func combat_status() -> Dictionary:
+func combat_status(weapon_pose: Variant = null) -> Dictionary:
 	var incoming := combat.projectile_status()
 	var active := not incoming.is_empty()
 	var parked := docked >= 0 or landed or jump_seconds_left > 0.0
@@ -3635,18 +3649,23 @@ func combat_status() -> Dictionary:
 	var decoy := decoy_status()
 	if parked:
 		reason = "Помехи доступны в открытом полёте"
+	var slot := _gun_slot(weapon_pose)
+	var weapon := _gun_weapon(slot)
+	var gun: Dictionary = CombatSystems.PROFILES.get(weapon, {})
+	var heat := combat.heat if slot == "nose" else _turrets.heat_at(slot)
 	return {
-		"visible": not parked and (local_contact or active or combat.heat > 0.01 or combat.shield_fitted
+		"visible": not parked and (local_contact or active or heat > 0.01 or combat.shield_fitted
 			or not missile.projectile.is_empty() or decoy.active),
-		"heat": combat.heat, "shield": combat.shield,
+		"heat": heat, "shield": combat.shield,
 		"shield_max": CombatSystems.SHIELD_CAPACITY if combat.shield_fitted else 0.0,
-		"weapon": combat.weapon, "name": combat.profile().name, "damaged": combat.damaged,
+		"weapon": weapon, "name": str(gun.get("name", FlightText.text("COMBAT_TURRET_EMPTY"))), "installed": not gun.is_empty(),
+		"shot_heat": float(gun.get("heat", 0.0)), "damaged": combat.damaged if slot == "nose" else "",
 		"projectile": active, "projectile_distance": position.distance_to(incoming.position) if active else -1.0,
 		"ecm_fitted": combat.ecm_fitted, "ecm_ok": reason.is_empty(), "ecm_reason": reason,
 		"ecm_advanced": combat.ecm_advanced, "incoming_hardened": incoming.get("hardened", false),
 		"missile": missile, "decoy": decoy, "pulse": energy_pulse_status(),
 		"position": incoming.get("position", Vector3.ZERO), "velocity": incoming.get("velocity", Vector3.ZERO),
-		"fire_blocked": combat.fire_denial(orbit_time),
+		"fire_blocked": _gun_denial(slot),
 	}
 
 
@@ -3661,17 +3680,11 @@ func use_ecm() -> bool:
 func fire_status(weapon_pose: Variant = null) -> Dictionary:
 	if _ordnance_blocked() or _escape.active:
 		return {"ok": false, "reason": "Огонь доступен в открытом полёте.", "distance": -1.0, "channel": ""}
-	if weapon_pose != null:
-		if not weapon_pose is Transform3D or not weapon_pose.is_finite() \
-				or position.distance_squared_to(weapon_pose.origin) > 100.0 \
-				or not is_equal_approx(weapon_pose.basis.z.length_squared(), 1.0):
-			return {"ok": false, "reason": "Турель недоступна.", "distance": -1.0, "channel": ""}
-		# The gun must belong to the current hull's corresponding side, including when a camera pose is stale.
-		var height := attitude().y.dot(weapon_pose.origin - position)
-		var mount := 1 if height > 0.001 else (2 if height < -0.001 else 0)
-		if (ship.turret_mounts() & mount) == 0:
-			return {"ok": false, "reason": FlightText.text("CAMERA_TURRET_UNAVAILABLE"), "distance": -1.0, "channel": ""}
-	var bonus := float(combat.profile().range_bonus)
+	var slot := _gun_slot(weapon_pose)
+	var weapon := _gun_weapon(slot)
+	if weapon.is_empty():
+		return {"ok": false, "reason": _gun_denial(slot), "distance": -1.0, "channel": "", "slot": slot}
+	var bonus := float(CombatSystems.PROFILES[weapon].range_bonus)
 	var requested := _targeting.lock_id
 	var locked := _targeting.current(self)
 	if not requested.is_empty() and locked.is_empty():
@@ -3679,19 +3692,46 @@ func fire_status(weapon_pose: Variant = null) -> Dictionary:
 	var channel: String = _fire_channel() if locked.is_empty() else locked.channel
 	var status := {}
 	match channel:
-		"convoy": status = convoy_order.fire_status(self, bonus, weapon_pose)
-		"patrol": status = patrol.fire_status(self, bonus, weapon_pose)
+		"convoy": status = convoy_order.fire_status(self, bonus, weapon_pose, true)
+		"patrol": status = patrol.fire_status(self, bonus, weapon_pose, true)
 		"ambient": status = ambient.fire_status(self, bonus, weapon_pose)
 		"operation": status = _operation_fire_status(locked, bonus, weapon_pose)
 	status.channel = channel
+	status.slot = slot
+	status.range_bonus = bonus
 	if not locked.is_empty():
 		status.id = locked.id
 	if status.ok:
-		var reason := combat.fire_denial(orbit_time)
+		var reason := _gun_denial(slot)
 		if not reason.is_empty():
 			status.ok = false
 			status.reason = reason
 	return status
+
+
+func _gun_slot(weapon_pose: Variant) -> String:
+	if weapon_pose == null:
+		return "nose"
+	if not weapon_pose is Transform3D or not weapon_pose.is_finite() \
+			or position.distance_squared_to(weapon_pose.origin) > 100.0 \
+			or not is_equal_approx(weapon_pose.basis.z.length_squared(), 1.0):
+		return ""
+	# Resolve the side in the current hull frame, including when a camera pose is stale.
+	var height := attitude().y.dot(weapon_pose.origin - position)
+	if absf(height) <= 0.001:
+		return ""
+	var slot := "upper" if height > 0.0 else "lower"
+	return slot if (ship.turret_mounts() & int(TurretBatteries.SLOTS[slot])) != 0 else ""
+
+
+func _gun_weapon(slot: String) -> String:
+	return combat.weapon if slot == "nose" else _turrets.weapon_at(slot)
+
+
+func _gun_denial(slot: String) -> String:
+	if slot.is_empty():
+		return FlightText.text("CAMERA_TURRET_UNAVAILABLE")
+	return combat.fire_denial(orbit_time) if slot == "nose" else _turrets.fire_denial(slot, orbit_time)
 
 
 func _operation_fire_status(contact: Dictionary, bonus: float, weapon_pose: Variant) -> Dictionary:
@@ -3756,16 +3796,19 @@ func fire_action(weapon_pose: Variant = null) -> bool:
 	var status := fire_status(weapon_pose)
 	if not status.ok:
 		return false
-	var bonus := float(combat.profile().range_bonus)
+	var bonus := float(status.range_bonus)
 	var channel: String = status.channel
 	var shot := {}
 	match channel:
-		"convoy": shot = convoy_order.fire(self, bonus, weapon_pose)
-		"patrol": shot = patrol.fire(self, bonus, weapon_pose)
+		"convoy": shot = convoy_order.fire(self, bonus, weapon_pose, true)
+		"patrol": shot = patrol.fire(self, bonus, weapon_pose, true)
 		"ambient": shot = ambient.fire(self, bonus, weapon_pose)
 		"operation": shot = _operations.hit_courier(self, str(status.id), float(Patrol.PLAYER_DAMAGE))
 	if shot.get("ok", false):
-		combat.record_fire(orbit_time)
+		if status.slot == "nose":
+			combat.record_fire(orbit_time)
+		else:
+			_turrets.record_fire(status.slot, orbit_time)
 		reset_time_scale()
 		_record_port_weapons_violation()
 	match channel:
@@ -4137,6 +4180,10 @@ func maintenance_status() -> Dictionary:
 
 
 func service_offer(action: String) -> Dictionary:
+	if action.begins_with(TurretBatteries.ACTION_PREFIX):
+		var quote := _turrets.offer(action, ship.turret_mounts(), credits)
+		quote.allowed = quote.allowed and station_services_available()
+		return quote
 	if action == "combat_unload_missile":
 		var refund := combat.ordnance.selected_refund()
 		return {"cost": refund, "installed": false,
@@ -4178,6 +4225,19 @@ func service_offer(action: String) -> Dictionary:
 
 
 func service_action(action: String) -> bool:
+	if action.begins_with(TurretBatteries.ACTION_PREFIX):
+		if not station_services_available():
+			return false
+		var cost := _turrets.fit(action, ship.turret_mounts(), credits)
+		if cost < 0:
+			return false
+		credits -= cost
+		if action.ends_with("_remove"):
+			_announce("service_turret_stored", "Турельное орудие снято в резерв.")
+		else:
+			_announce("service_turret_installed", "Турельное орудие установлено. Списано %d кр." % cost if cost > 0
+				else "Турельное орудие установлено из резерва.")
+		return true
 	var module := action.trim_prefix("remove_")
 	if action != module and module in ShipSystems.FIT_MODULES:
 		if not service_offer(action).allowed or not ship.store_fitting(module):
@@ -4350,8 +4410,11 @@ func _port_account_action(action: String) -> bool:
 
 
 func fuel_equipment_status() -> Dictionary:
+	var scoop := ship.service_offer("hydrogen_scoop", refuel_unit_price(), credits)
 	return {
 		"scoop": ship.hydrogen_scoop, "pump": ship.fuel_pump, "mode": ship.pump_mode,
+		"scoop_compatible": bool(scoop.compatible), "scoop_stored": bool(scoop.stored),
+		"can_sell_scoop": ship.hydrogen_scoop or bool(scoop.stored),
 		"station": station_services_available(),
 		"can_set_mode": ship.fuel_pump and not _departure_requested and not scooping and jump_seconds_left <= 0.0,
 		"scoop_resale": ShipSystems.SCOOP_RESALE, "pump_resale": ShipSystems.FUEL_PUMP_RESALE,
@@ -4361,6 +4424,10 @@ func fuel_equipment_status() -> Dictionary:
 
 func remove_fuel_module(module: String) -> bool:
 	if not station_services_available():
+		return false
+	var status := fuel_equipment_status()
+	var expected := ShipSystems.SCOOP_RESALE if module == "hydrogen_scoop" and status.can_sell_scoop else ShipSystems.FUEL_PUMP_RESALE if module == "fuel_pump" and ship.fuel_pump else 0
+	if expected <= 0 or credits > 1000000000 - expected:
 		return false
 	var refund := ship.remove_fuel_module(module)
 	if refund <= 0:
@@ -4642,11 +4709,14 @@ func scoop_status() -> Dictionary:
 	var flow := Atmosphere.air_drift(body, position - target_position(body), target_velocity(body)) if gas else target_velocity(body)
 	var speed := velocity.distance_to(flow)
 	var free := mining.free_capacity()
+	var compatible := ShipSystems.mounts_module_for(ship.hull_id, "hydrogen_scoop")
 	var reason := ""
 	if docked >= 0 or landed:
 		reason = "Сбор доступен в полёте у звезды или газового гиганта"
 	elif jump_seconds_left > 0.0:
 		reason = "Идёт зарядка прыжкового привода"
+	elif not compatible:
+		reason = "На этом корпусе нет топливозаборного узла для сборщика водорода"
 	elif not ship.hydrogen_scoop:
 		reason = "Установите сборщик водорода в порту"
 	elif distance < inner:
@@ -4661,7 +4731,7 @@ func scoop_status() -> Dictionary:
 		reason = "Трюм заполнен. Для сбора нужна свободная ячейка"
 	return {
 		"ok": reason.is_empty(), "reason": "Можно собирать водород" if reason.is_empty() else reason,
-		"near": near, "installed": ship.hydrogen_scoop, "body": body, "kind": "gas" if gas else "star", "distance": distance, "altitude": distance - radius,
+		"near": near, "installed": ship.hydrogen_scoop, "compatible": compatible, "body": body, "kind": "gas" if gas else "star", "distance": distance, "altitude": distance - radius,
 		"inner": inner, "outer": outer, "max_speed": max_speed, "relative_speed": speed,
 		"progress": _scoop_progress, "scooping": scooping, "free": free,
 		"cargo_units": mining.cargo_amount(Economy.HYDROGEN),
@@ -5552,6 +5622,7 @@ func _advance_background_clock(delta: float) -> void:
 	_cargo_pods.advance(orbit_time)
 	elapsed += delta
 	combat.advance_energy(previous, orbit_time)
+	_turrets.cool(orbit_time - previous)
 	if not _escape.active and not combat.damaged.is_empty() and _maintenance.repair_ready(orbit_time):
 		combat.damaged = ""
 		_announce("combat_auto_repaired", "Автопочинка восстановила повреждённый модуль.")
@@ -6485,6 +6556,7 @@ func snapshot() -> Dictionary:
 		"cargo_pods": _cargo_pods.snapshot(),
 		"hyperspace": _hyperspace.snapshot(),
 		"combat": combat.snapshot(),
+		"turret_batteries": _turrets.snapshot(),
 		"escape": _escape.snapshot(system_id),
 		"maintenance": _maintenance.snapshot(),
 		"targeting": _targeting.snapshot(self),
@@ -6934,7 +7006,7 @@ func restore(state: Dictionary) -> bool:
 	var restored_plan := -1
 	if not pre_fuel and not restored_ship.restore(state.get("ship"), pre_economy, pre_heat_shield, pre_dual_fuel,
 			pre_shipyard, pre_orbital_mining, pre_fuel_equipment, pre_jump_drive, pre_speed_hold, restored_military,
-			schema >= 51, schema >= 73, schema >= 74, schema >= 78):
+			schema >= 51, schema >= 73, schema >= 74, schema >= 78, schema >= 79):
 		return false
 	var restored_manifest := restored_passengers.status(restored_epoch)
 	if restored_manifest.premium and not restored_ship.premium_cabin:
@@ -7272,6 +7344,9 @@ func restore(state: Dictionary) -> bool:
 	elif not restored_combat.restore(state.get("combat"), restored_epoch, restored_system, schema < 50, schema < 51,
 			rack_capacity, schema < 54):
 		return false
+	var restored_turrets := TurretBatteries.new(restored_ship.turret_mounts() if schema < 79 else 0)
+	if schema >= 79 and not restored_turrets.restore(state.get("turret_batteries"), restored_ship.turret_mounts(), restored_epoch):
+		return false
 	if restored_combat.has_active_ordnance() and (restored_escape.active or restored_dock >= 0 or restored_landing >= 0 or not restored_transit.is_empty()):
 		return false
 	if restored_escape.active:
@@ -7504,6 +7579,7 @@ func restore(state: Dictionary) -> bool:
 	_processor = restored_processor
 	_cargo_pods = restored_cargo_pods
 	combat = restored_combat
+	_turrets = restored_turrets
 	_escape = restored_escape
 	_maintenance = restored_maintenance
 	_targeting = restored_targeting
