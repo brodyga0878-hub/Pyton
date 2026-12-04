@@ -2,6 +2,9 @@ extends RefCounted
 ## Hull profile, fuel, condition and compatible installed equipment for one ship.
 
 const FleetCatalog := preload("res://scripts/fleet_catalog.gd")
+const Outfitting := preload("res://scripts/hull_outfitting.gd")
+const FIT_MODULES := ["mining_laser", "fragment_collector", "cargo_tractor"]
+const MOUNT_MODULE_NAMES := Outfitting.NAMES
 const BASE_CAPACITY := 100.0
 const EXTRA_CAPACITY := 50.0
 const HYDROGEN_UNITS_PER_CANISTER := 10
@@ -183,6 +186,7 @@ var heat_shield := false
 var mining_laser := false
 var fragment_collector := false
 var cargo_tractor := false
+var _fittings_reserve: Array[String] = []
 var passenger_cabin := false
 var cloud_analyzer := false
 var premium_cabin := false
@@ -215,6 +219,42 @@ static func hull_ids() -> Array[String]:
 
 static func missile_rails_for(id: String) -> int:
 	return HULLS[id].missile_rails if HULLS.has(id) else 0
+
+
+static func turret_mounts_for(id: String) -> int:
+	return Outfitting.turrets(id)
+
+
+static func mounts_module_for(id: String, module: String) -> bool:
+	return Outfitting.supports(id, module)
+
+
+func turret_mounts() -> int:
+	return turret_mounts_for(_hull_id)
+
+
+func fittings_to_store(id: String) -> Array[String]:
+	var modules: Array[String] = []
+	for module: String in FIT_MODULES:
+		if bool(get(module)) and not mounts_module_for(id, module):
+			modules.append(module)
+	return modules
+
+
+func store_fitting(module: String) -> bool:
+	if module not in FIT_MODULES or not bool(get(module)) or module in _fittings_reserve:
+		return false
+	set(module, false)
+	_fittings_reserve.append(module)
+	return true
+
+
+func install_reserved_fitting(module: String) -> bool:
+	if not mounts_module_for(_hull_id, module) or module not in _fittings_reserve or bool(get(module)):
+		return false
+	_fittings_reserve.erase(module)
+	set(module, true)
+	return true
 
 
 static func is_cargo_capacity(capacity: int) -> bool:
@@ -394,6 +434,8 @@ func trade_in_value() -> int:
 func swap_hull(id: String) -> bool:
 	if id == _hull_id or not HULLS.has(id):
 		return false
+	for module: String in fittings_to_store(id):
+		store_fitting(module)
 	_hull_id = id
 	hull = MAX_HULL
 	return true
@@ -461,6 +503,9 @@ static func _service_cost(missing_units: int, unit_price: int) -> int:
 
 
 func service_offer(action: String, unit_price: int, credits: int) -> Dictionary:
+	if action.begins_with("remove_") and action.trim_prefix("remove_") in FIT_MODULES:
+		var module := action.trim_prefix("remove_")
+		return {"cost": 0, "allowed": bool(get(module)), "installed": bool(get(module))}
 	var cost := 0
 	var units := 0
 	var installed := false
@@ -525,13 +570,19 @@ func service_offer(action: String, unit_price: int, credits: int) -> Dictionary:
 			units = mini(military_waste, floori(float(credits) / MILITARY_DISPOSAL_PRICE))
 			cost = _service_cost(units, MILITARY_DISPOSAL_PRICE)
 	var prerequisite := str(SPECIALIST_PREREQUISITES.get(action, ""))
+	if action in FIT_MODULES:
+		var compatible := mounts_module_for(_hull_id, action)
+		var stored := action in _fittings_reserve
+		return {"cost": 0 if stored else cost, "units": units, "installed": installed, "stored": stored,
+			"compatible": compatible, "mount_available": compatible, "allowed": compatible and not installed and (stored or cost <= credits),
+			"reason": "" if compatible else "На этом корпусе нет подходящего крепления."}
 	return {"cost": cost, "units": units, "allowed": cost > 0 and cost <= credits and not installed
 		and (prerequisite.is_empty() or bool(get(prerequisite))), "installed": installed}
 
 
 func buy(action: String, unit_price: int, credits: int) -> int:
 	var offer := service_offer(action, unit_price, credits)
-	if not offer.allowed:
+	if not offer.allowed or int(offer.cost) <= 0:
 		return 0
 	match action:
 		"refuel":
@@ -615,6 +666,8 @@ func snapshot() -> Dictionary:
 	}
 	if cargo_tractor:
 		state["cargo_tractor"] = true
+	if not _fittings_reserve.is_empty():
+		state["fittings_reserve"] = _fittings_reserve.duplicate()
 	var specialist := {}
 	for action: String in SPECIALIST_MODULES:
 		if bool(get(action)):
@@ -631,7 +684,7 @@ func military_snapshot() -> Dictionary:
 func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel := false,
 		pre_shipyard := false, pre_orbital_mining := false, pre_fuel_equipment := false, pre_jump_drive := false,
 		pre_autopilot_equipment := false, military: Variant = null, can_destroy := false,
-		allow_specialist := true, allow_specialist_upgrades := true) -> bool:
+		allow_specialist := true, allow_specialist_upgrades := true, enforce_mounts := true) -> bool:
 	var fitted := false
 	var reserve := 0.0
 	var waste := 0
@@ -670,6 +723,19 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 		if not value.cargo_tractor is bool:
 			return false
 		fields = fields + ["cargo_tractor"]
+	var fittings: Array[String] = []
+	if value.has("fittings_reserve"):
+		var stored: Variant = value.fittings_reserve
+		if not current_fields or not enforce_mounts or not stored is Array or stored.is_empty() or stored.size() > FIT_MODULES.size():
+			return false
+		for module: Variant in stored:
+			if not module is String or module not in FIT_MODULES or module in fittings:
+				return false
+			var mounted: Variant = value.get(module, false)
+			if not mounted is bool or mounted:
+				return false
+			fittings.append(module)
+		fields = fields + ["fittings_reserve"]
 	var specialist := {}
 	if value.has("specialist_modules"):
 		var modules: Variant = value.specialist_modules
@@ -695,6 +761,11 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 		return false
 	if "mining_laser" in fields and (not value.mining_laser is bool or not value.fragment_collector is bool):
 		return false
+	for module: String in FIT_MODULES:
+		if bool(value.get(module, false)) and not mounts_module_for(restored_hull_id, module):
+			if enforce_mounts:
+				return false
+			fittings.append(module)
 	if "pump_mode" in fields and (not value.hydrogen_scoop is bool or not value.fuel_pump is bool
 			or not value.pump_mode is String or value.pump_mode not in PUMP_MODES
 			or (not value.fuel_pump and value.pump_mode != PUMP_OFF)):
@@ -736,9 +807,9 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 	hull = restored_hull
 	cargo_upgraded = restored_cargo_upgrade
 	heat_shield = false if legacy or pre_shield else value.heat_shield
-	mining_laser = value.get("mining_laser", false)
-	fragment_collector = value.get("fragment_collector", false)
-	cargo_tractor = value.get("cargo_tractor", false)
+	_fittings_reserve = fittings
+	for module: String in FIT_MODULES:
+		set(module, bool(value.get(module, false)) and module not in fittings)
 	passenger_cabin = specialist.has("passenger_cabin")
 	cloud_analyzer = specialist.has("cloud_analyzer")
 	premium_cabin = specialist.has("premium_cabin")

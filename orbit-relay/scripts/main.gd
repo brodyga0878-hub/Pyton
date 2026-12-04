@@ -216,8 +216,10 @@ func _physics_process(delta: float) -> void:
 	flight.update(delta, steering, _hud.roll_input(), _hud.boost_held(), _hud.brake_held(), _hud.translation_input())
 	if _hud.fire_held():
 		var weapon_pose: Variant = _turret_weapon_pose()
-		if (weapon_pose == null and not _view.shows_forward_aim()) or flight.combat_lock_id() != _held_fire_lock:
+		var waiting_for_turret := FlightCamera.is_turret(_view.preferred_camera_mode()) and weapon_pose == null
+		if waiting_for_turret or (weapon_pose == null and not _view.shows_forward_aim()) or flight.combat_lock_id() != _held_fire_lock:
 			_hud.release_fire()
+			_held_fire_lock = ""
 		elif flight.status_event.is_empty() and flight.combat.fire_denial(flight.orbit_time).is_empty():
 			flight.fire_action(weapon_pose)
 	if not flight.status_event.is_empty():
@@ -235,8 +237,15 @@ func _physics_process(delta: float) -> void:
 func _update_display(delta: float) -> void:
 	var preferred := _view.preferred_camera_mode()
 	var airborne := _cockpit_available()
-	if not airborne and (preferred == FlightCamera.Mode.ORBIT or FlightCamera.is_turret(preferred)):
+	var in_turret := FlightCamera.is_turret(preferred)
+	var missing_turret := in_turret and not FlightCamera.turret_installed(preferred, flight.ship.turret_mounts())
+	if missing_turret or (not airborne and (preferred == FlightCamera.Mode.ORBIT or in_turret)):
+		_hud.clear_held_input()
+		_held_fire_lock = ""
 		_view.select_camera_mode(_regular_camera_mode)
+	elif in_turret and not _view.turret_ready(flight.ship.hull_id):
+		_hud.release_fire()
+		_held_fire_lock = ""
 	_view.sync(flight, delta)
 	_camera_mode = _view.preferred_camera_mode()
 	var instruments_visible := airborne and not _overlay_open()
@@ -386,7 +395,8 @@ func _cockpit_available() -> bool:
 
 
 func _turret_weapon_pose() -> Variant:
-	if not _cockpit_available() or not _view.turret_ready():
+	if not _cockpit_available() or not _view.turret_ready(flight.ship.hull_id) \
+			or not FlightCamera.turret_installed(_view.preferred_camera_mode(), flight.ship.turret_mounts()):
 		return null
 	return _view.turret_weapon_pose(Transform3D(flight.attitude(), flight.position))
 
@@ -455,6 +465,7 @@ func _apply_combat_action(action: String) -> void:
 			var weapon_pose: Variant = _turret_weapon_pose()
 			if FlightCamera.is_turret(_camera_mode) and weapon_pose == null:
 				_hud.release_fire()
+				_held_fire_lock = ""
 				return
 			if action == "fire_hold":
 				if not _view.shows_forward_aim() and weapon_pose == null:
@@ -548,6 +559,9 @@ func _handle_action(action: String) -> void:
 			if not _cockpit_available():
 				return
 			var mode := FlightCamera.Mode.TURRET_TOP if action == "camera_turret_top" else FlightCamera.Mode.TURRET_BOTTOM
+			if not FlightCamera.turret_installed(mode, flight.ship.turret_mounts()):
+				_hud.notify(FlightText.text("CAMERA_TURRET_UNAVAILABLE"))
+				return
 			_view.select_camera_mode(_regular_camera_mode if _camera_mode == mode else mode)
 		"camera_orbit":
 			if flight.docked >= 0 or flight.landed:

@@ -68,6 +68,7 @@ const MESSAGES := {
 	"CAMERA_TURRET_EXIT": ["Выйти", "Exit"],
 	"CAMERA_TURRET_DRAG": ["Ведите по экрану, чтобы направить турель", "Drag on the flight view to aim the turret"],
 	"CAMERA_TURRET_WAIT": ["Турель наводится.", "Turret is moving into position."],
+	"CAMERA_TURRET_UNAVAILABLE": ["На этом корпусе нет этой турели.", "This hull does not have that turret."],
 	"CAMERA_NEXT": ["Следующий ракурс «%s» (F1)", "Next camera: %s (F1)"],
 	"CAMERA_LOCK_REQUIRED": ["Нужны ракетная телеметрия и активная ракета", "Requires missile telemetry and an active missile"],
 	"AIM_LOCK": ["Захват", "Lock"],

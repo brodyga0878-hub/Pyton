@@ -25,8 +25,13 @@ const ShipSystems := preload("res://scripts/ship_systems.gd")
 const Crew := preload("res://scripts/crew.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Factions := preload("res://scripts/faction_fronts.gd")
-const EQUIPMENT_SERVICES := ["mining_laser", "fragment_collector", "cargo_tractor", "hydrogen_scoop",
-	"fuel_pump", "range_drive", "surface_processor"]
+const EQUIPMENT_SERVICES := ["hydrogen_scoop", "fuel_pump", "range_drive", "surface_processor"]
+const MOUNT_ROW_DESCRIPTIONS := {
+	"mining_laser": "Откалывает сырьё от астероидов в полёте",
+	"fragment_collector": "Подбирает контейнеры и обломки при близком подходе",
+	"cargo_tractor": "Захватывает груз и обломки с расстояния за счёт реактивного топлива",
+}
+const MOUNT_SHORT_NAMES := {"mining_laser": "горный лазер", "fragment_collector": "сборщик", "cargo_tractor": "тяговый луч"}
 const MILITARY_SERVICES := ["military_drive", "military_refuel", "military_waste"]
 const DEFENSE_SERVICES := ["combat_shield", "combat_ecm", "combat_focus", "combat_repair", "combat_energy_pulse", "combat_maintenance", "combat_auto_repair"]
 const EXPEDITION_SERVICES := ["buy_rig", "sell_rig", "passenger_cabin", "premium_cabin"]
@@ -148,6 +153,8 @@ var _rig_equipment: VBoxContainer
 var _rig_equipment_status: Label
 var _mining: VBoxContainer
 var _mining_toggle: Button
+var _mount_details: Dictionary[String, Label] = {}
+var _mount_quotes: Dictionary[String, Dictionary] = {}
 var _defense: VBoxContainer
 var _weapon_summary: Label
 var _module_condition: Label
@@ -277,9 +284,10 @@ func build() -> void:
 	_mining = VBoxContainer.new()
 	_mining.add_theme_constant_override("separation", 4)
 	_equipment.add_child(_mining)
-	_add_service("mining_laser", "Горный лазер", "Откалывает сырьё от астероидов в полёте", _mining)
-	_add_service("fragment_collector", "Сборщик обломков", "Подбирает контейнеры и обломки при близком подходе", _mining)
-	_add_service("cargo_tractor", "Тяговый луч", "Захватывает груз и обломки с расстояния за счёт реактивного топлива", _mining)
+	for module: String in ShipSystems.FIT_MODULES:
+		var title := str(ShipSystems.MOUNT_MODULE_NAMES[module])
+		_mount_details[module] = _add_service(module, title.left(1).to_upper() + title.substr(1),
+			MOUNT_ROW_DESCRIPTIONS[module], _mining)
 	_add_service("surface_processor", "Медлаборатория", "После посадки перерабатывает 2 ед. льда и 1 ед. зерна в 2 ед. медикаментов", _mining)
 	_add_fuel_module("hydrogen_scoop", "Сборщик водорода", "Наполняет канистры у звёзд и газовых гигантов")
 	_add_fuel_module("fuel_pump", "Топливный насос", "Переливает канистры в выбранный бак")
@@ -389,7 +397,8 @@ func _refresh_services() -> void:
 	else:
 		_cargo_detail.text = "Ёмкость %d → %d ед." % [int(profile.cargo), int(profile.expanded_cargo)]
 	_refresh_service_buttons(_action_buttons.keys().filter(func(action: String) -> bool:
-		return action not in EQUIPMENT_SERVICES and action not in DEFENSE_SERVICES and action not in NAVIGATION_SERVICES \
+		return action not in EQUIPMENT_SERVICES and action not in ShipSystems.FIT_MODULES \
+			and action not in DEFENSE_SERVICES and action not in NAVIGATION_SERVICES \
 			and action not in ORDNANCE_SERVICES and action not in MILITARY_SERVICES and action not in EXPEDITION_SERVICES))
 
 
@@ -422,6 +431,8 @@ func _refresh_rig_equipment() -> void:
 
 func _refresh_flight_equipment() -> void:
 	_refresh_service_buttons(EQUIPMENT_SERVICES)
+	for module: String in ShipSystems.FIT_MODULES:
+		_refresh_mount_button(module)
 	var status: Dictionary = _sim.fuel_equipment_status()
 	for module: String in _fuel_remove_buttons:
 		var key: String = FUEL_MODULES[module]
@@ -443,6 +454,45 @@ func _refresh_flight_equipment() -> void:
 			button.tooltip_text = "Сначала установите привод дальнего хода"
 		elif id == ShipSystems.DRIVE_MILITARY and not drive.have_military:
 			button.tooltip_text = "Привод можно приобрести во вкладке «Военный привод»"
+
+
+func _mount_quote(module: String) -> Dictionary:
+	var offer: Dictionary = _sim.service_offer(module)
+	var installed := bool(offer.installed)
+	var action := "remove_" + module if installed else module
+	var selected: Dictionary = _sim.service_offer(action) if installed else offer
+	return {"hull": str(_sim.ship.hull_id), "action": action, "installed": installed,
+		"stored": bool(offer.get("stored", false)), "compatible": bool(offer.get("compatible", true)),
+		"allowed": bool(selected.allowed), "cost": int(selected.cost), "reason": str(selected.get("reason", ""))}
+
+
+func _refresh_mount_button(module: String) -> void:
+	var quote := _mount_quote(module)
+	var button := _action_buttons[module]
+	if quote != _mount_quotes.get(module, {}):
+		for finger: int in _touches.keys():
+			if _touches[finger] == button:
+				_touches.erase(finger)
+		button.disabled = true
+		_mount_quotes[module] = quote
+	button.disabled = not quote.allowed
+	button.tooltip_text = quote.reason
+	var details := _mount_details[module]
+	details.text = MOUNT_ROW_DESCRIPTIONS[module]
+	if quote.installed:
+		button.text = "Снять в резерв"
+	elif not quote.compatible:
+		button.text = "Нет крепления"
+		details.text = "Модуль в резерве · этому корпусу не подходит" if quote.stored and not quote.reason.is_empty() else quote.reason
+	elif quote.stored:
+		button.text = "Установить из резерва"
+		details.text = "Модуль в резерве · установка бесплатна"
+	elif quote.allowed:
+		button.text = "Установить · %d кр." % quote.cost
+	else:
+		button.text = "%d кр. · не хватает средств" % quote.cost
+	if button.disabled and quote.compatible and not quote.reason.is_empty():
+		details.text = quote.reason
 
 
 func _refresh_military() -> void:
@@ -819,7 +869,7 @@ func _yard_card(parent: HBoxContainer) -> Dictionary:
 	reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var exchange := _button(content)
 	var purchase := _button(content)
-	var row := {"id": "", "panel": panel, "title": title, "description": description,
+	var row := {"id": "", "quote": [], "panel": panel, "title": title, "description": description,
 		"hold": hold, "crew": crew, "mobility": mobility, "cost": cost, "reason": reason,
 		"exchange": exchange, "purchase": purchase}
 	exchange.pressed.connect(func() -> void: _request_yard_exchange(str(row.id)))
@@ -857,15 +907,16 @@ func _refresh_yard_offers() -> void:
 	for slot in range(_yard_rows.size()):
 		var row := _yard_rows[slot]
 		var offer := offers[slot] if slot < offers.size() else {}
-		var hull_id := str(offer.get("id", ""))
-		if row.id != hull_id:
+		var signature := _yard_catalog_quote_signature(offer)
+		if row.quote != signature:
 			for finger: int in _touches.keys():
 				if _touches[finger] == row.exchange or _touches[finger] == row.purchase:
 					_touches.erase(finger)
 			# Disabling also cancels a mouse or keyboard press on a rebound button.
 			row.exchange.disabled = true
 			row.purchase.disabled = true
-			row.id = hull_id
+			row.id = str(offer.get("id", ""))
+			row.quote = signature
 		row.panel.visible = not offer.is_empty()
 		if not offer.is_empty():
 			_update_yard_card(row, offer)
@@ -886,6 +937,8 @@ func _update_yard_card(row: Dictionary, offer: Dictionary) -> void:
 	if _sim.ship.cargo_upgraded:
 		row.hold.text = "Трюм %d ед. с установленным расширением" % int(offer.cargo_capacity)
 	row.hold.text += " · Ракетных мест %d" % int(offer.missile_rails)
+	row.crew.text += " · " + _turret_fit_line(str(offer.id), true)
+	row.hold.tooltip_text = _hull_mounts_line(str(offer.id))
 	var installed := bool(offer.installed)
 	var net := int(offer.net_cost)
 	row.cost.text = "Цена %d кр." % int(offer.price)
@@ -893,7 +946,8 @@ func _update_yard_card(row: Dictionary, offer: Dictionary) -> void:
 		row.cost.text += " · Зачёт %d кр." % int(offer.trade_in)
 	var exchange_reason := "" if installed or offer.available else str(offer.reason)
 	var purchase_reason := "" if installed or offer.purchase_ok else str(offer.purchase_reason)
-	_update_yard_reason(row.reason, exchange_reason, purchase_reason, "Обмен", "Покупка")
+	var reserve := _yard_reserve_note(offer) if offer.available or offer.purchase_ok else ""
+	_update_yard_reason(row.reason, exchange_reason, purchase_reason, "Обмен", "Покупка", reserve)
 	row.exchange.disabled = installed or not bool(offer.available)
 	row.purchase.visible = not installed or bool(offer.purchase_ok)
 	row.purchase.disabled = not bool(offer.purchase_ok)
@@ -909,8 +963,11 @@ func _update_yard_card(row: Dictionary, offer: Dictionary) -> void:
 func _request_yard_exchange(id: String) -> void:
 	if not _yard_actions_available() or _yard_page != YardPage.OFFERS:
 		return
-	for row in _yard_rows:
+	for row: Dictionary in _yard_rows:
 		if row.id == id and row.exchange.is_visible_in_tree() and not row.exchange.disabled:
+			if row.quote != _yard_catalog_quote_signature(_sim.shipyard_offer(id)):
+				_refresh_yard_offers()
+				return
 			_touches.clear()
 			ship_exchange_requested.emit(id)
 			return
@@ -921,6 +978,9 @@ func _request_yard_purchase(id: String) -> void:
 		return
 	for row: Dictionary in _yard_rows:
 		if row.id == id and row.purchase.is_visible_in_tree() and not row.purchase.disabled:
+			if row.quote != _yard_catalog_quote_signature(_sim.shipyard_offer(id)):
+				_refresh_yard_offers()
+				return
 			_touches.clear()
 			ship_yard_requested.emit("purchase", id)
 			return
@@ -1033,13 +1093,24 @@ func _refresh_yard_catalog_quote() -> void:
 		return
 	_yard_catalog_title.text = str(offer.name)
 	_yard_catalog_stats.show()
-	_yard_catalog_stats.text = "Трюм %d ед. · масса %d т · ракетных мест %d\nСпециалистов %d · крен %d°/с · вперёд %d кН" % [
+	var mechanics := "Трюм %d ед. · масса %d т · ракетных мест %d\nСпециалистов %d · крен %d°/с · вперёд %d кН" % [
 		int(offer.cargo_capacity), roundi(float(offer.dry_mass)), int(offer.missile_rails), int(offer.crew_required),
 		roundi(rad_to_deg(float(offer.roll_rate))), roundi(float(offer.thrust_negative.z)),
 	]
+	var hull_id := str(offer.id)
+	var compact := get_viewport().get_visible_rect().size.x < 900.0
+	_yard_catalog_stats.tooltip_text = mechanics + "\n" + _hull_mounts_line(hull_id)
+	if compact:
+		_yard_catalog_stats.text = "Трюм %d · %d т · ракеты %d · специалисты %d\n%s" % [int(offer.cargo_capacity),
+			roundi(float(offer.dry_mass)), int(offer.missile_rails), int(offer.crew_required), _hull_mounts_line(hull_id, true)]
+	else:
+		_yard_catalog_stats.text = _yard_catalog_stats.tooltip_text
 	_yard_catalog_details.show()
 	_yard_catalog_details.text = str(offer.description)
-	if offer.stocked:
+	var reserve := _yard_reserve_note(offer) if offer.available or offer.purchase_ok else ""
+	if not reserve.is_empty():
+		_yard_catalog_details.text += "\n" + reserve
+	elif offer.stocked:
 		_yard_catalog_details.text += "\nВ наличии на этой верфи"
 	elif _sim.docked == int(offer.supplier):
 		_yard_catalog_details.text += "\nЦена заказа включает доставку"
@@ -1057,7 +1128,32 @@ func _refresh_yard_catalog_quote() -> void:
 static func _yard_catalog_quote_signature(offer: Dictionary) -> Array:
 	if offer.is_empty():
 		return []
-	return [offer.id, offer.stocked, offer.net_cost, offer.purchase_cost, offer.available, offer.purchase_ok, offer.reason, offer.purchase_reason]
+	return [offer.id, offer.get("stocked", false), offer.net_cost, offer.purchase_cost, offer.available, offer.purchase_ok,
+		offer.reason, offer.purchase_reason, offer.get("stores_modules", [])]
+
+
+static func _turret_fit_line(hull_id: String, compact := false) -> String:
+	match ShipSystems.turret_mounts_for(hull_id):
+		1: return "Турель сверху" if compact else "Турель верхняя"
+		2: return "Турель снизу" if compact else "Турель нижняя"
+		3: return "Турели обе" if compact else "Турели верхняя и нижняя"
+		_: return "Турелей нет"
+
+
+static func _hull_mounts_line(hull_id: String, compact := false) -> String:
+	var modules := PackedStringArray()
+	for module: String in ShipSystems.FIT_MODULES:
+		if ShipSystems.mounts_module_for(hull_id, module):
+			modules.append(MOUNT_SHORT_NAMES[module])
+	var mounts := "добычных креплений нет" if modules.is_empty() else ", ".join(modules)
+	return "%s · %s" % [_turret_fit_line(hull_id, compact), mounts]
+
+
+static func _yard_reserve_note(offer: Dictionary) -> String:
+	var modules := PackedStringArray()
+	for module: String in offer.get("stores_modules", []):
+		modules.append(str(ShipSystems.MOUNT_MODULE_NAMES.get(module, module)))
+	return "" if modules.is_empty() else "При смене в резерв · %s" % ", ".join(modules)
 
 
 func _cycle_yard_catalog_role() -> void:
@@ -1164,7 +1260,7 @@ func _yard_storage_card(parent: HBoxContainer, slot: int) -> Dictionary:
 	switch.pressed.connect(_request_yard_switch.bind(slot))
 	var sell := _button(content)
 	sell.pressed.connect(_prepare_yard_sale.bind(slot))
-	return {"id": "", "panel": panel, "title": title, "location": location, "condition": condition,
+	return {"id": "", "modules": [], "panel": panel, "title": title, "location": location, "condition": condition,
 		"reason": reason, "switch": switch, "sell": sell}
 
 
@@ -1193,26 +1289,33 @@ func _refresh_yard_hangar() -> void:
 		var row := _yard_stored_rows[slot]
 		var record := stored[index] if index < stored.size() else {}
 		var id := str(record.get("id", ""))
-		if row.id != id:
+		var modules: Array = record.get("stores_modules", [])
+		if row.id != id or row.modules != modules:
 			_touches.clear()
 		row.id = id
+		row.modules = modules
 		row.panel.visible = not id.is_empty()
 		if id.is_empty():
 			continue
 		row.title.text = str(record.name)
 		row.location.text = "Порт · %s" % _sim.target_name(int(record.port))
 		row.condition.text = "Состояние корпуса %.0f%% · Ракетных мест %d" % [float(record.condition), int(record.missile_rails)]
+		row.condition.tooltip_text = _hull_mounts_line(str(record.hull))
 		row.switch.disabled = not bool(record.can_switch)
 		row.sell.disabled = not bool(record.can_sell)
 		row.sell.text = "Продать · %d кр." % int(record.sell_price)
-		_update_yard_reason(row.reason, str(record.switch_reason), str(record.sell_reason), "Пересадка", "Продажа")
+		var reserve := _yard_reserve_note(record) if record.can_switch else ""
+		_update_yard_reason(row.reason, str(record.switch_reason), str(record.sell_reason), "Пересадка", "Продажа", reserve)
 
 
-func _update_yard_reason(label: Label, first: String, second: String, first_action: String, second_action: String) -> void:
+func _update_yard_reason(label: Label, first: String, second: String, first_action: String, second_action: String,
+		preview := "") -> void:
 	if first.is_empty() or second.is_empty() or first == second:
 		label.text = first if not first.is_empty() else second
 	else:
 		label.text = "%s: %s\n%s: %s" % [first_action, first, second_action, second]
+	if not preview.is_empty():
+		label.text += ("\n" if not label.text.is_empty() else "") + preview
 	label.visible = not label.text.is_empty()
 
 
@@ -1499,7 +1602,7 @@ func _request_service(action: String) -> void:
 		page = StationPage.MINING
 		if _equipment_page != EquipmentPage.ORDNANCE:
 			return
-	elif action in EQUIPMENT_SERVICES:
+	elif action in EQUIPMENT_SERVICES or action in ShipSystems.FIT_MODULES:
 		page = StationPage.MINING
 		if _equipment_page != EquipmentPage.FLIGHT:
 			return
@@ -1511,7 +1614,15 @@ func _request_service(action: String) -> void:
 		page = StationPage.MINING
 		if _equipment_page != EquipmentPage.RIGS:
 			return
-	if not is_open() or _fuel_only or _station_page != page or not _sim.service_offer(action).allowed:
+	if not is_open() or _fuel_only or _station_page != page:
+		return
+	if action in ShipSystems.FIT_MODULES:
+		var quote := _mount_quote(action)
+		if quote != _mount_quotes.get(action, {}) or not quote.allowed:
+			_refresh_mount_button(action)
+			return
+		action = str(quote.action)
+	elif not _sim.service_offer(action).allowed:
 		return
 	# A purchase can change the price shown for another service.
 	_touches.clear()

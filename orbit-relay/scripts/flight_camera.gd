@@ -63,6 +63,14 @@ static func is_turret(selected: int) -> bool:
 	return selected in [Mode.TURRET_TOP, Mode.TURRET_BOTTOM]
 
 
+static func turret_bit(selected: int) -> int:
+	return (1 << (selected - Mode.TURRET_TOP)) if is_turret(selected) else 0
+
+
+static func turret_installed(selected: int, mounts: int) -> bool:
+	return (turret_bit(selected) & mounts) != 0
+
+
 static func translated_name(current: int) -> String:
 	return Text.text(MODE_KEYS[current])
 
@@ -105,13 +113,15 @@ func drag_turret(relative: Vector2, selected: int) -> void:
 	_turret_aim[slot] = aim
 
 
-func turret_local_pose(selected: int, freighter := false) -> Transform3D:
+func turret_local_pose(selected: int, freighter := false, mount := Vector3.ZERO) -> Transform3D:
 	if not is_turret(selected):
 		return Transform3D.IDENTITY
 	var lower := selected == Mode.TURRET_BOTTOM
 	var origin := BOTTOM_TURRET_MOUNT if lower else TOP_TURRET_MOUNT
 	if freighter:
 		origin = WIDE_BOTTOM_TURRET_MOUNT if lower else WIDE_TOP_TURRET_MOUNT
+	if mount != Vector3.ZERO:
+		origin = mount
 	var aim := _turret_aim[selected - Mode.TURRET_TOP]
 	# The ventral mount starts aft, giving rear contacts a distinct gun arc.
 	var yaw := aim.x + (PI if lower else 0.0)
@@ -120,12 +130,12 @@ func turret_local_pose(selected: int, freighter := false) -> Transform3D:
 
 
 func sample(ship: Transform3D, exterior: Transform3D, delta: float, freighter := false,
-		cut := false, special := Transform3D.IDENTITY) -> Transform3D:
+		cut := false, special := Transform3D.IDENTITY, mount := Vector3.ZERO) -> Transform3D:
 	var ship_relative := _seat_pose(freighter)
 	if mode == Mode.EXTERIOR:
 		ship_relative = ship.affine_inverse() * exterior
 	elif is_turret(mode):
-		ship_relative = turret_local_pose(mode, freighter)
+		ship_relative = turret_local_pose(mode, freighter, mount)
 	elif mode in [Mode.OBSERVER, Mode.MISSILE, Mode.ORBIT]:
 		ship_relative = ship.affine_inverse() * special
 	var goal := ship_relative

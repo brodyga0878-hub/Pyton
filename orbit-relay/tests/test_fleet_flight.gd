@@ -90,7 +90,7 @@ func _test_live_hull(id: String, profile: Dictionary) -> void:
 func _test_versioned_hangar(new_id: String) -> void:
 	var native := Flight.new()
 	var previous := native.snapshot()
-	previous.schema = Flight.SAVE_SCHEMA - 1
+	previous.schema = 76
 	var loaded := Flight.new()
 	_expect(loaded.restore(previous) and loaded.ship.hull_id == Ship.STARTER_HULL,
 		"Existing schema 76 still reads the original active ship")
@@ -98,7 +98,7 @@ func _test_versioned_hangar(new_id: String) -> void:
 	var state := native.snapshot()
 	_expect(loaded.restore(state) and loaded._ship_hangar.rows()[0].hull == new_id,
 		"A new hull can be retained in the real persistent hangar")
-	state.schema = Flight.SAVE_SCHEMA - 1
+	state.schema = 76
 	_expect(not loaded.restore(state), "A pre-expansion save cannot claim a hull that did not exist")
 
 

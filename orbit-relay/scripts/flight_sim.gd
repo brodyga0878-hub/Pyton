@@ -55,7 +55,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 77
+const SAVE_SCHEMA := 78
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -2780,6 +2780,7 @@ func _shipyard_quote(id: String, catalog_order: bool) -> Dictionary:
 	offer.trade_in = ship.trade_in_value()
 	offer.net_cost = int(offer.price) - int(offer.trade_in)
 	offer.cargo_capacity = ship.cargo_capacity_for(id)
+	offer["stores_modules"] = ship.fittings_to_store(id)
 	var reason := ""
 	if not yard_open:
 		reason = "Обмен доступен на действующей верфи"
@@ -2870,6 +2871,7 @@ func _stored_hull_offer(record: Dictionary) -> Dictionary:
 	return {
 		"id": ShipHangar.key(record.slot), "hull": hull_id, "name": name, "port": berth, "missile_rails": ShipSystems.missile_rails_for(hull_id),
 		"condition": float(record.condition), "sell_price": price,
+		"stores_modules": ship.fittings_to_store(hull_id),
 		"can_switch": switch_reason.is_empty(), "switch_reason": switch_reason,
 		"can_sell": sale_reason.is_empty(), "sell_reason": sale_reason,
 	}
@@ -3659,10 +3661,16 @@ func use_ecm() -> bool:
 func fire_status(weapon_pose: Variant = null) -> Dictionary:
 	if _ordnance_blocked() or _escape.active:
 		return {"ok": false, "reason": "Огонь доступен в открытом полёте.", "distance": -1.0, "channel": ""}
-	if weapon_pose != null and (not weapon_pose is Transform3D or not weapon_pose.is_finite()
-			or position.distance_squared_to(weapon_pose.origin) > 100.0
-			or not is_equal_approx(weapon_pose.basis.z.length_squared(), 1.0)):
-		return {"ok": false, "reason": "Турель недоступна.", "distance": -1.0, "channel": ""}
+	if weapon_pose != null:
+		if not weapon_pose is Transform3D or not weapon_pose.is_finite() \
+				or position.distance_squared_to(weapon_pose.origin) > 100.0 \
+				or not is_equal_approx(weapon_pose.basis.z.length_squared(), 1.0):
+			return {"ok": false, "reason": "Турель недоступна.", "distance": -1.0, "channel": ""}
+		# The gun must belong to the current hull's corresponding side, including when a camera pose is stale.
+		var height := attitude().y.dot(weapon_pose.origin - position)
+		var mount := 1 if height > 0.001 else (2 if height < -0.001 else 0)
+		if (ship.turret_mounts() & mount) == 0:
+			return {"ok": false, "reason": FlightText.text("CAMERA_TURRET_UNAVAILABLE"), "distance": -1.0, "channel": ""}
 	var bonus := float(combat.profile().range_bonus)
 	var requested := _targeting.lock_id
 	var locked := _targeting.current(self)
@@ -4170,6 +4178,19 @@ func service_offer(action: String) -> Dictionary:
 
 
 func service_action(action: String) -> bool:
+	var module := action.trim_prefix("remove_")
+	if action != module and module in ShipSystems.FIT_MODULES:
+		if not service_offer(action).allowed or not ship.store_fitting(module):
+			return false
+		_announce("service_fitting_stored", "%s снят в резерв." % ShipSystems.MOUNT_MODULE_NAMES[module])
+		return true
+	if action in ShipSystems.FIT_MODULES:
+		var quote := service_offer(action)
+		if quote.get("stored", false):
+			if not quote.allowed or not ship.install_reserved_fitting(action):
+				return false
+			_announce("service_fitting_installed", "%s установлен из резерва." % ShipSystems.MOUNT_MODULE_NAMES[action])
+			return true
 	if action == "combat_unload_missile":
 		if not service_offer(action).allowed:
 			return false
@@ -6913,7 +6934,7 @@ func restore(state: Dictionary) -> bool:
 	var restored_plan := -1
 	if not pre_fuel and not restored_ship.restore(state.get("ship"), pre_economy, pre_heat_shield, pre_dual_fuel,
 			pre_shipyard, pre_orbital_mining, pre_fuel_equipment, pre_jump_drive, pre_speed_hold, restored_military,
-			schema >= 51, schema >= 73, schema >= 74):
+			schema >= 51, schema >= 73, schema >= 74, schema >= 78):
 		return false
 	var restored_manifest := restored_passengers.status(restored_epoch)
 	if restored_manifest.premium and not restored_ship.premium_cabin:

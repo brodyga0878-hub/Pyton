@@ -183,6 +183,7 @@ var _orbit_control := false
 var _mouse_orbit := false
 var _turret_control := false
 var _mouse_turret := false
+var _turret_mounts := 0
 var _boost := false
 var _brake := false
 var _mouse_held: Dictionary[String, bool] = {}
@@ -629,6 +630,8 @@ func _sync_bottom_controls() -> void:
 	_move_shortcut("camera", _bottom_controls if bottom else _camera_controls, 2 if bottom else 0)
 	for action: String in WEAPON_SHORTCUTS:
 		_move_shortcut(action, _bottom_controls if bottom else _navigation_weapons)
+	_actions["camera_turret_top"].visible = FlightCamera.turret_installed(FlightCamera.Mode.TURRET_TOP, _turret_mounts)
+	_actions["camera_turret_bottom"].visible = FlightCamera.turret_installed(FlightCamera.Mode.TURRET_BOTTOM, _turret_mounts)
 	if layout_changed:
 		var shift := -BOTTOM_CONTROL_RISE if bottom else BOTTOM_CONTROL_RISE
 		_commands_panel.position.y += shift
@@ -1001,6 +1004,10 @@ func _build_flight_modes() -> void:
 	_update_translation_mode()
 
 func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_aim := true, weapon_pose: Variant = null) -> void:
+	var mounts: int = sim.ship.turret_mounts()
+	if mounts != _turret_mounts:
+		clear_held_input()
+		_turret_mounts = mounts
 	var docked: bool = sim.docked >= 0
 	var landed: bool = sim.landed_site >= 0
 	var parked := docked or landed
@@ -2184,6 +2191,8 @@ func _refresh_disabled_actions() -> void:
 		blocked = blocked or (action == "combat_unlock" and _combat_lock.is_empty())
 		blocked = blocked or (action == "comms_contact" and _scanner_focus.is_empty())
 		blocked = blocked or (action == "camera_missile" and not _missile_camera_ready)
+		blocked = blocked or (action == "camera_turret_top" and not FlightCamera.turret_installed(FlightCamera.Mode.TURRET_TOP, _turret_mounts))
+		blocked = blocked or (action == "camera_turret_bottom" and not FlightCamera.turret_installed(FlightCamera.Mode.TURRET_BOTTOM, _turret_mounts))
 		blocked = blocked or (action == "combat_computer" and not _navigation_computer_ready)
 		blocked = blocked or (_turret_control and action in ["boost", "brake", "translation_forward", "translation_reverse"])
 		blocked = blocked or (RIG_ACTIONS.has(action) and not _rig_status.get(RIG_ACTIONS[action], false))
