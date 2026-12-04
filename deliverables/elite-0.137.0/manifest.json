@@ -1,0 +1,127 @@
+{
+  "name": "Elite",
+  "version": "0.137.0",
+  "status": "release_candidate",
+  "source_commit": "71f4ebb3093dc58cbd50483aa8e6ffee921fd30f",
+  "source_archive_files": 302,
+  "runtime_export_commit": "d7f7e9623903c6f968e97c4a357a181fad235dbb",
+  "source_change_after_runtime_export": "Updated cargo console test expectations for the reserve action. Runtime files are identical.",
+  "content": {
+    "save_schema": 78,
+    "previous_save_schema": 77,
+    "outfitting": {
+      "pilotable_hulls": 45,
+      "independent_mounts": [
+        "upper_turret",
+        "lower_turret"
+      ],
+      "utility_modules": [
+        "mining_laser",
+        "fragment_collector",
+        "cargo_tractor"
+      ],
+      "mounted_turrets_share_active_laser_and_heat": true,
+      "unsupported_owned_modules_promoted_to_reserve": true
+    },
+    "dos_reference": {
+      "panther_clipper_gun_positions": 4,
+      "imperial_courier_gun_positions": 1,
+      "ordinary_shipyard_upper_turret_models": 8,
+      "ordinary_shipyard_lower_turret_models": 5
+    },
+    "feature_assertions": {
+      "test_hull_loadouts": {
+        "scope": "Compatibility on all 45 hulls, reserve transfer and current save validation",
+        "checks": 204
+      },
+      "test_hull_outfitting_ui": {
+        "scope": "Phone-size touch controls for catalog and compatible equipment",
+        "checks": 25
+      },
+      "test_turret_hardpoints": {
+        "scope": "Mounted turret selection, constrained shot direction and safe fallback across hull swaps",
+        "checks": 19
+      }
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 162,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.136.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 105
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 134,
+      "assertions_reported": 86189,
+      "failures": 0,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 247,
+      "assertions": 3527,
+      "failures": 0,
+      "suites": {
+        "hull_loadouts": 204,
+        "hull_outfitting_ui": 25,
+        "turret_hardpoints": 19,
+        "fleet_shipyard": 175,
+        "fleet_flight": 424,
+        "graphics_cycles": 796,
+        "flight_camera": 80,
+        "gunnery_modes": 17,
+        "touch_combat": 114,
+        "special_fleet": 187,
+        "shipyard": 152,
+        "ship_hangar": 39,
+        "yard_hangar_view": 20,
+        "voyage_import": 81,
+        "voyage_upgrade": 29,
+        "orbital_mining": 37,
+        "cargo_pods": 44,
+        "fuel_modules": 37,
+        "specialist_outfitting": 43,
+        "mass_and_thrust": 341,
+        "combat_outfitting": 76,
+        "combat_scanner": 30,
+        "guided_ordnance": 50,
+        "flight_comms_view": 37,
+        "presentation": 245,
+        "save_backup": 46,
+        "save_phases": 72,
+        "android_report_share": 79,
+        "cargo_console": 28
+      },
+      "runtime_upgrade": {
+        "from_version": "0.136.0",
+        "checkpoint_checks": 13,
+        "resumed_checks": 17,
+        "old_outfitting_checkpoint_checks": 6,
+        "new_outfitting_checkpoint_checks": 5
+      }
+    }
+  },
+  "files": {
+    "Elite-0.137.0-arm64.apk": {
+      "bytes": 37272797,
+      "sha256": "f897ee90a7adb0888b0ddb8378ef807da157d4f7068fedc4268ca6802b89a1d6"
+    },
+    "Elite-0.137.0-source.zip": {
+      "bytes": 15007548,
+      "sha256": "5f47082ba24cae1c0d7f335b46fa8f5c30cd3e7ec4ed165189a511b60bb48daf"
+    }
+  }
+}
