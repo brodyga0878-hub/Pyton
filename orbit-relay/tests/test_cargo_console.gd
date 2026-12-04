@@ -106,9 +106,12 @@ func _test_tractor_console() -> void:
 	for button: Button in console._drive_buttons.values():
 		_expect(safe.encloses(button.get_global_rect()), "The new offer leaves the %s drive selector inside the safe area" % button.text)
 	await _tap(tractor)
-	if not _expect(game.flight.ship.cargo_tractor and game.flight.credits == 1000 - price and tractor.disabled,
+	if not _expect(game.flight.ship.cargo_tractor and game.flight.credits == 1000 - price
+		and not game.flight.service_offer("cargo_tractor").allowed,
 		"Purchase through the service UI installs an independent tractor and debits the quote once"):
 		return
+	_expect(not tractor.disabled and tractor.text == "Снять в резерв",
+		"After purchase the service button offers to store the tractor in reserve")
 	await _tap(console._close_button)
 	game.flight._launch()
 	game.flight.position = Vector3(0, 0, 730)
