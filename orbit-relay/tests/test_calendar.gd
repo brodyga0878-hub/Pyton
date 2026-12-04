@@ -100,8 +100,9 @@ func _test_midnight_and_freight() -> void:
 		_tick_until(reference, through, 7.0)
 		_expect(resumed.orbit_time == reference.orbit_time and resumed.clock_status().stamp == reference.clock_status().stamp
 			and resumed.market.snapshot() == reference.market.snapshot() and resumed.freight.snapshot() == reference.freight.snapshot()
+			and resumed.snapshot().faction_strategy == reference.snapshot().faction_strategy
 			and _supplies(resumed) == supplies,
-			"The accelerated clock and normal clock agree across every due shipment at t=%.2f" % through)
+			"The accelerated clock and normal clock agree across freight and faction construction at t=%.2f" % through)
 	_expect(resumed.clock_status().stamp == "03.01.2478 · 00:00:00",
 		"A full accelerated civil day reaches the following midnight with conserved cargo")
 
@@ -411,6 +412,12 @@ func _supplies(flight: Flight) -> Dictionary:
 		for service in flight.freight.services(system, flight.orbit_time):
 			if service.in_transit:
 				totals[service.good] += int(service.amount)
+	# Faction purchases leave the core markets and are recorded in transit or at the construction site.
+	for project: Dictionary in flight.snapshot().faction_strategy.projects:
+		for shipment: Dictionary in project.shipments:
+			for good: String in shipment.goods:
+				if totals.has(good):
+					totals[good] += int(shipment.goods[good])
 	return totals
 
 
