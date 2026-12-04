@@ -41,7 +41,7 @@ func _test_services_and_migration() -> void:
 	var saved := JSON.parse_string(JSON.stringify(flight.snapshot(), "", true, true)) as Dictionary
 	var reopened := Flight.new()
 	_expect(reopened.restore(saved) and reopened.snapshot().turret_batteries == flight.snapshot().turret_batteries,
-		"A cold schema 79 reload preserves separately owned lasers in reserve")
+		"A cold reload preserves separately owned lasers in reserve")
 	var hangar := reopened.shipyard_storage()
 	if _expect(not hangar.is_empty() and reopened.shipyard_action("switch", str(hangar[0].id)),
 		"Retrieve the actual starting hull through the hangar"):
@@ -56,7 +56,7 @@ func _test_services_and_migration() -> void:
 	_expect(not reopened.restore(malformed) and reopened.snapshot() == stable,
 		"An impossible mounted gun on a bare hull is rejected atomically")
 	malformed = stable.duplicate(true)
-	malformed.turret_batteries.reserve[Combat.PULSE] = 3
+	malformed.turret_batteries.reserve[Combat.PULSE] = 4
 	_expect(not reopened.restore(malformed) and reopened.snapshot() == stable,
 		"An impossible reserve count does not duplicate laser ownership")
 	malformed = stable.duplicate(true)

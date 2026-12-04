@@ -1335,7 +1335,7 @@ class SectorChart extends Control:
 		var positions: Array[Vector3] = centers.values()
 		if side:
 			positions.append(ship_position)
-		if side or center_of_mass.is_finite() or Sector.is_streamed_gas_moon(selected_site) \
+		if side or center_of_mass.is_finite() or Sector.is_streamed_gas_moon(selected_site) or Sector.is_strategy_port(selected_site) \
 			or (selected_site >= 0 and Sector.is_astronomical_system(Sector.system_of_site(selected_site))):
 			for orbit_point: Vector3 in orbit:
 				positions.append(orbit_point)

@@ -12,6 +12,7 @@ const Sector := preload("res://scripts/sector_catalog.gd")
 const Ground := preload("res://scripts/ground_port.gd")
 const Patrol := preload("res://scripts/patrol_encounter.gd")
 const FlightCamera := preload("res://scripts/flight_camera.gd")
+const ShipSystems := preload("res://scripts/ship_systems.gd")
 const Text := preload("res://scripts/flight_text.gd")
 const FlightScanner := preload("res://scripts/flight_scanner_view.gd")
 const INK := Color("eef8ff")
@@ -184,6 +185,7 @@ var _mouse_orbit := false
 var _turret_control := false
 var _mouse_turret := false
 var _turret_mounts := 0
+var _aft_mount_installed := false
 var _boost := false
 var _brake := false
 var _mouse_held: Dictionary[String, bool] = {}
@@ -632,6 +634,7 @@ func _sync_bottom_controls() -> void:
 		_move_shortcut(action, _bottom_controls if bottom else _navigation_weapons)
 	_actions["camera_turret_top"].visible = FlightCamera.turret_installed(FlightCamera.Mode.TURRET_TOP, _turret_mounts)
 	_actions["camera_turret_bottom"].visible = FlightCamera.turret_installed(FlightCamera.Mode.TURRET_BOTTOM, _turret_mounts)
+	_actions["camera_aft_gun"].visible = _aft_mount_installed
 	if layout_changed:
 		var shift := -BOTTOM_CONTROL_RISE if bottom else BOTTOM_CONTROL_RISE
 		_commands_panel.position.y += shift
@@ -733,10 +736,13 @@ func _build_navigation_drawer() -> void:
 	_button(_navigation_cameras, "camera_observer", Text.text("CAMERA_OBSERVER"))
 	_button(_navigation_cameras, "camera_rear", Text.text("CAMERA_REAR"))
 	_button(_navigation_cameras, "camera_missile", Text.text("CAMERA_MISSILE"))
+	_button(_navigation_cameras, "camera_aft_gun", Text.text("CAMERA_AFT_GUN"))
+	_actions["camera_aft_gun"].toggle_mode = true
+	_actions["camera_aft_gun"].hide()
 	_navigation_weapons = HBoxContainer.new()
 	_navigation_weapons.add_theme_constant_override("separation", 6)
 	stack.add_child(_navigation_weapons)
-	for action: String in ["navigation_close", "scanner_toggle", "object_labels", "navigation_corridor", "ship_markers", "camera_observer", "camera_rear", "camera_missile"]:
+	for action: String in ["navigation_close", "scanner_toggle", "object_labels", "navigation_corridor", "ship_markers", "camera_observer", "camera_rear", "camera_missile", "camera_aft_gun"]:
 		_actions[action].add_theme_font_size_override("font_size", 16)
 		_actions[action].custom_minimum_size.y = 46.0
 	_actions["object_labels"].tooltip_text = "Показывать названия объектов и контактов поверх сцены"
@@ -1003,11 +1009,14 @@ func _build_flight_modes() -> void:
 	_flight_modes.hide()
 	_update_translation_mode()
 
-func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_aim := true, weapon_pose: Variant = null) -> void:
+func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_aim := true,
+		weapon_pose: Variant = null, slot_hint := "") -> void:
 	var mounts: int = sim.ship.turret_mounts()
-	if mounts != _turret_mounts:
+	var aft_mount := (int(sim.ship.gun_mounts()) & ShipSystems.AFT_MOUNT) != 0
+	if mounts != _turret_mounts or aft_mount != _aft_mount_installed:
 		clear_held_input()
 		_turret_mounts = mounts
+		_aft_mount_installed = aft_mount
 	var docked: bool = sim.docked >= 0
 	var landed: bool = sim.landed_site >= 0
 	var parked := docked or landed
@@ -1079,19 +1088,21 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	var ambient: Dictionary = {} if parked or _jumping else sim.ambient_status()
 	_sync_ambient(ambient)
 	var mission_fire := patrol_fight or bool(convoy.get("fire_visible", false))
-	var combat_status: Dictionary = {} if parked or _jumping else sim.combat_status(weapon_pose)
-	var waiting_for_turret := _turret_control and weapon_pose == null
+	var combat_status: Dictionary = {} if parked or _jumping else sim.combat_status(weapon_pose, slot_hint)
+	var aft := slot_hint == "aft"
+	var gun_view := _turret_control or aft
+	var waiting_for_gun := gun_view and weapon_pose == null
 	var fire_button: Button = _actions["fire"]
-	fire_button.visible = (forward_aim and not parked and not _jumping and not waiting_for_turret
+	fire_button.visible = (forward_aim and not parked and not _jumping and not waiting_for_gun
 		and bool(combat_status.get("installed", true))
-		and (_turret_control or mission_fire or ambient.get("fire_visible", false) or not sim.combat_lock_id().is_empty()))
-	var fire: Dictionary = sim.fire_status(weapon_pose) if fire_button.visible else {}
+		and (gun_view or mission_fire or ambient.get("fire_visible", false) or not sim.combat_lock_id().is_empty()))
+	var fire: Dictionary = sim.fire_status(weapon_pose, slot_hint) if fire_button.visible else {}
 	fire_button.tooltip_text = Text.text("COMBAT_FIRE_HINT") if fire.get("ok", false) else str(fire.get("reason", ""))
 	if not fire_button.visible and _fire_held:
 		release_fire()
 	var aim_lock: Button = _actions["aim_lock"]
 	aim_lock.visible = aim_lock_available and _input_enabled and not parked and not _jumping
-	_sync_combat(combat_status, waiting_for_turret)
+	_sync_combat(combat_status, waiting_for_gun, aft)
 	_port_tools.visible = port_services or patrol_button.visible or convoy_button.visible or approach_active
 	_combat_tools.visible = aim_lock.visible or fire_button.visible or _actions["ecm"].visible
 	var flight_tools := _port_tools.visible or _combat_tools.visible
@@ -1191,6 +1202,15 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	_sync_gear(gear, not parked and not _jumping and (ground_approach or surface.get("near", false) or gear.progress > 0.0 or gear.deployed))
 	var final_approach := docking if docking_near else surface if surface_approach else {}
 	_sync_approach_commands(final_approach, gear, sim.autopilot, ground_approach or surface_approach)
+	var narrow_aft := aft and _combat_tools.visible and _safe.size.x < BOTTOM_CONTROL_MIN_WIDTH
+	var commands := autopilot.get_parent() as HBoxContainer
+	commands.alignment = BoxContainer.ALIGNMENT_CENTER if narrow_aft else BoxContainer.ALIGNMENT_BEGIN
+	autopilot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if narrow_aft else Control.SIZE_EXPAND_FILL
+	if narrow_aft:
+		for action: String in ["target", "dock_clearance", "dock_sync", "gear", "dock", "scoop"]:
+			_actions[action].hide()
+		if not sim.autopilot:
+			autopilot.hide()
 	_sync_escape(escape)
 	_sync_bottom_controls()
 	_place_shortcuts()
@@ -1328,10 +1348,10 @@ func _sync_ambient(status: Dictionary) -> void:
 	if _ambient_alert.get_theme_color("font_color") != tint:
 		_ambient_alert.add_theme_color_override("font_color", tint)
 
-func _sync_combat(status: Dictionary, waiting_for_turret := false) -> void:
+func _sync_combat(status: Dictionary, waiting_for_gun := false, aft := false) -> void:
 	var ecm: Button = _actions["ecm"]
 	var incoming := bool(status.get("projectile", false))
-	_combat_readout.visible = not status.is_empty() and (_turret_control or bool(status.get("visible", false)) or incoming)
+	_combat_readout.visible = not status.is_empty() and (_turret_control or aft or bool(status.get("visible", false)) or incoming)
 	ecm.visible = incoming and bool(status.get("ecm_fitted", false))
 	_ecm_blocked = not bool(status.get("ecm_ok", false))
 	ecm.tooltip_text = str(status.get("ecm_reason", "")) if _ecm_blocked else Text.text("COMBAT_ECM_HINT")
@@ -1339,14 +1359,15 @@ func _sync_combat(status: Dictionary, waiting_for_turret := false) -> void:
 	if not _combat_readout.visible:
 		return
 	var heat := clampi(roundi(float(status.heat)), 0, 100)
-	var installed := bool(status.get("installed", true)) and not waiting_for_turret
-	if waiting_for_turret:
-		_combat_weapon.text = Text.text("CAMERA_TURRET_WAIT")
+	var installed := bool(status.get("installed", true)) and not waiting_for_gun
+	if waiting_for_gun:
+		_combat_weapon.text = Text.text("CAMERA_AFT_WAIT" if aft else "CAMERA_TURRET_WAIT")
 	elif not installed:
-		_combat_weapon.text = Text.text("COMBAT_TURRET_EMPTY")
+		_combat_weapon.text = Text.text("COMBAT_AFT_EMPTY" if aft else "COMBAT_TURRET_EMPTY")
 	else:
 		_combat_weapon.text = Text.text("COMBAT_HEAT") % [str(status.name), heat]
-	_combat_weapon.tooltip_text = Text.text("COMBAT_TURRET_EMPTY_HINT") if not installed and not waiting_for_turret else ""
+	_combat_weapon.tooltip_text = Text.text("COMBAT_AFT_EMPTY_HINT" if aft else "COMBAT_TURRET_EMPTY_HINT") \
+		if not installed and not waiting_for_gun else ""
 	var heat_color := AMBER if heat >= 65 else INK
 	if not installed:
 		heat_color = MUTED
@@ -1919,12 +1940,13 @@ func set_camera_view(mode: int, shows_forward_aim: bool, bearing: String) -> voi
 	button.tooltip_text = Text.text("CAMERA_NEXT") % next_mode
 	var top: Button = _actions["camera_turret_top"]
 	var bottom: Button = _actions["camera_turret_bottom"]
-	if FlightCamera.is_turret(mode):
+	if FlightCamera.is_gun_view(mode):
 		button.text = Text.text("CAMERA_TURRET_EXIT")
 		if (top.button_pressed and mode == FlightCamera.Mode.TURRET_BOTTOM) or (bottom.button_pressed and mode == FlightCamera.Mode.TURRET_TOP):
 			clear_held_input()
 	top.set_pressed_no_signal(mode == FlightCamera.Mode.TURRET_TOP)
 	bottom.set_pressed_no_signal(mode == FlightCamera.Mode.TURRET_BOTTOM)
+	_actions["camera_aft_gun"].set_pressed_no_signal(mode == FlightCamera.Mode.AFT_GUN)
 	var orbit: Button = _actions["camera_orbit"]
 	orbit.text = Text.text("CAMERA_ORBIT_EXIT" if mode == FlightCamera.Mode.ORBIT else "CAMERA_ORBIT")
 	orbit.tooltip_text = Text.text("CAMERA_ORBIT_DRAG")
@@ -2035,6 +2057,8 @@ func _refresh_navigation_language() -> void:
 	_actions["camera_rear"].text = Text.text("CAMERA_REAR")
 	_actions["camera_missile"].text = Text.text("CAMERA_MISSILE")
 	_actions["camera_missile"].tooltip_text = Text.text("CAMERA_LOCK_REQUIRED")
+	_actions["camera_aft_gun"].text = Text.text("CAMERA_AFT_GUN")
+	_actions["camera_aft_gun"].tooltip_text = Text.text("CAMERA_AFT_GUN_HINT")
 	_actions["combat_computer"].text = Text.text("COMBAT_COMPUTER_SHORTCUT")
 	_actions["combat_computer"].tooltip_text = Text.text("COMBAT_COMPUTER_TOOLTIP")
 	_actions["camera_turret_top"].text = Text.text("CAMERA_TURRET_TOP")
@@ -2209,6 +2233,7 @@ func _refresh_disabled_actions() -> void:
 		blocked = blocked or (action == "camera_missile" and not _missile_camera_ready)
 		blocked = blocked or (action == "camera_turret_top" and not FlightCamera.turret_installed(FlightCamera.Mode.TURRET_TOP, _turret_mounts))
 		blocked = blocked or (action == "camera_turret_bottom" and not FlightCamera.turret_installed(FlightCamera.Mode.TURRET_BOTTOM, _turret_mounts))
+		blocked = blocked or (action == "camera_aft_gun" and not _aft_mount_installed)
 		blocked = blocked or (action == "combat_computer" and not _navigation_computer_ready)
 		blocked = blocked or (_turret_control and action in ["boost", "brake", "translation_forward", "translation_reverse"])
 		blocked = blocked or (RIG_ACTIONS.has(action) and not _rig_status.get(RIG_ACTIONS[action], false))
@@ -2571,7 +2596,7 @@ func _commit_action(action: String) -> void:
 		toggle_navigation()
 	elif action == "navigation_close":
 		close_navigation()
-	elif action in ["camera_rear", "camera_observer", "camera_missile", "camera_turret_top", "camera_turret_bottom"]:
+	elif action in ["camera_rear", "camera_observer", "camera_missile", "camera_turret_top", "camera_turret_bottom", "camera_aft_gun"]:
 		close_navigation()
 		action_requested.emit(action)
 	elif action == "scanner_toggle":

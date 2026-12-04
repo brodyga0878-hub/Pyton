@@ -21,24 +21,34 @@ const SHIPMENTS := ["Запасные узлы", "Энергоячейки"]
 
 var _frontiers: Array[Dictionary] = [_new_frontier(), _new_frontier()]
 var _news: Array[String] = []
+var _strategy: RefCounted
 
 
 static func faction_name(id: int) -> String:
 	return FACTIONS[id] if id >= 0 and id < FACTIONS.size() else "Без фракции"
 
 
+func bind_strategy(strategy: RefCounted) -> void:
+	_strategy = strategy
+
+
 func owner(system: int) -> int:
 	if system >= 0 and system < CORE_OWNERS.size():
 		return CORE_OWNERS[system]
 	var index := _frontier_index(system)
-	return int(_frontiers[index].owner) if index >= 0 else -1
+	if index >= 0:
+		return int(_frontiers[index].owner)
+	return int(_strategy.owner(system)) if _strategy != null else -1
 
 
 func system_state(system: int) -> Dictionary:
 	var index := _frontier_index(system)
 	if index < 0:
-		var core_owner := owner(system)
-		return {"owner": core_owner, "stage": "core" if core_owner >= 0 else "neutral", "pressure": 0,
+		var authority := owner(system)
+		var stage := "neutral"
+		if authority >= 0:
+			stage = "core" if system < CORE_OWNERS.size() else "peace"
+		return {"owner": authority, "stage": stage, "pressure": 0,
 			"challenger": -1, "next_at": 0.0, "next_event_at": 0.0, "convoys": []}
 	var frontier := _frontiers[index]
 	var state := frontier.duplicate(true)

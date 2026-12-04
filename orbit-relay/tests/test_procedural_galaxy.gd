@@ -59,10 +59,14 @@ func _test_catalog() -> void:
 			and Catalog.system_position3(system) == position and Catalog.sector_coordinates(system) == sector,
 			"Generated system %d has reproducible 3D coordinates in its sector" % system)
 		positions.append(position)
+		var expected_ports: Array[int] = []
+		for colony: Dictionary in Catalog.STRATEGY_COLONIES:
+			if int(colony.system) == system: expected_ports.append(int(colony.port))
 		_expect(star == expected_star and mines == [star + 1, star + 2]
-			and Catalog.targets_for(system).size() == 3 and Catalog.ports_for(system).is_empty()
+			and Catalog.targets_for(system) == [star, star + 1, star + 2] + expected_ports
+			and Catalog.ports_for(system) == expected_ports
 			and Catalog.system_of_site(star) == system and Catalog.site(star).kind == "star",
-			"Generated system %d owns one primary and two mineable sites, with no port" % system)
+			"Generated system %d preserves its three original body IDs and only appends a declared dormant strategy port" % system)
 		for site: int in mines:
 			var period := Orbit.period(site)
 			var start := Orbit.sample(site, 0.0)

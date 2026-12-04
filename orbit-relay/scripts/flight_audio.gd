@@ -172,7 +172,8 @@ func advance_music(flight: RefCounted, delta: float) -> void:
 	music.advance(Music.context_for(flight), delta)
 
 
-func poll(flight: RefCounted, now_ms := Time.get_ticks_msec(), weapon_pose: Variant = null, turret_selected := false) -> String:
+func poll(flight: RefCounted, now_ms := Time.get_ticks_msec(), weapon_pose: Variant = null,
+		gun_view_selected := false, slot_hint := "") -> String:
 	if now_ms < _poll_at:
 		return ""
 	_poll_at = now_ms + POLL_MS
@@ -200,8 +201,8 @@ func poll(flight: RefCounted, now_ms := Time.get_ticks_msec(), weapon_pose: Vari
 		star_distance = minf(star_distance, position.distance_to(flight.target_position(star)))
 	var hostile: bool = flight.patrol.in_danger(flight) or flight.convoy_order.in_danger(flight) or flight.ambient.in_danger(flight)
 	var laser_load := 0.0
-	if not turret_selected or weapon_pose != null:
-		var gun: Dictionary = flight.combat_status(weapon_pose)
+	if not gun_view_selected or weapon_pose != null:
+		var gun: Dictionary = flight.combat_status(weapon_pose, slot_hint)
 		if bool(gun.installed):
 			laser_load = float(gun.heat) + float(gun.shot_heat)
 	return observe({

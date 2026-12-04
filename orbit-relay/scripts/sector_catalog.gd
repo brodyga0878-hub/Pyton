@@ -75,7 +75,18 @@ const SETTLEMENT_INDUSTRIAL_SYSTEM := SYSTEM_COUNT + StreamedGalaxy.SETTLEMENT_O
 const SETTLEMENT_SCIENCE_SYSTEM := SYSTEM_COUNT + StreamedGalaxy.SETTLEMENT_ORDINALS[1]
 const RESEARCH_SETTLEMENT_SYSTEM := SETTLEMENT_SCIENCE_SYSTEM
 const PLANETARY_ROUTE_COUNT := StreamedGalaxy.PORT_COUNT + 1
-const SITE_ID_LIMIT := FIRST_SETTLEMENT_SITE + StreamedGalaxy.SETTLEMENT_SITE_COUNT
+const FIRST_STRATEGY_SITE := FIRST_SETTLEMENT_SITE + StreamedGalaxy.SETTLEMENT_SITE_COUNT
+const FIRST_STRATEGY_PORT_SITE := FIRST_STRATEGY_SITE
+const STRATEGY_COLONIES := [
+	{"system": 7, "port": FIRST_STRATEGY_SITE, "name": "Фактория Мориксы", "specialty": "industry",
+		"source_ports": [0, 10], "materials": {"ore": 12, "circuits": 6}, "orbit_radius": 3300.0},
+	{"system": 8, "port": FIRST_STRATEGY_SITE + 1, "name": "Вестридский узел", "specialty": "transit",
+		"source_ports": [0, 10], "materials": {"ore": 14, "circuits": 8}, "orbit_radius": 3500.0},
+	{"system": 10, "port": FIRST_STRATEGY_SITE + 2, "name": "Астрэвская обсерватория", "specialty": "research",
+		"source_ports": [0, 10], "materials": {"ore": 16, "circuits": 10}, "orbit_radius": 3700.0},
+]
+const STRATEGY_SYSTEM_INDEX := {7: 0, 8: 1, 10: 2}
+const SITE_ID_LIMIT := FIRST_STRATEGY_SITE + 3
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -230,11 +241,15 @@ static var _streamed: Dictionary[int, Dictionary] = {}
 static var _flybys: Dictionary[int, Dictionary] = {}
 static var _solar := Solar.build(STREAMED_SITE_LIMIT, SOLAR_POSITION_LY)
 static var _astronomical_index := _index_astronomical_systems()
+static var _strategy_systems: Dictionary[int, Dictionary] = {}
+static var _strategy_sites: Dictionary[int, Dictionary] = {}
 
 
 static func site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if is_strategy_port(id):
+		return _strategy_site(id)
 	if is_settlement_port(id):
 		return _streamed_for(system_of_site(id)).sites[3 if id == FIRST_SETTLEMENT_SITE else 4 + id - FIRST_SETTLEMENT_SITE - 1]
 	if is_recursive_surface_port(id):
@@ -277,6 +292,12 @@ static func site(id: int) -> Dictionary:
 
 
 static func system(id: int) -> Dictionary:
+	if STRATEGY_SYSTEM_INDEX.has(id):
+		return _strategy_system(id)
+	return _base_system(id)
+
+
+static func _base_system(id: int) -> Dictionary:
 	if not is_system_id(id):
 		return {}
 	if is_astronomical_system(id):
@@ -347,7 +368,53 @@ static func is_recursive_surface_port(id: int) -> bool:
 
 
 static func is_settlement_port(id: int) -> bool:
-	return id >= FIRST_SETTLEMENT_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_SETTLEMENT_SITE and id < FIRST_STRATEGY_SITE
+
+
+static func is_strategy_port(id: int) -> bool:
+	return id >= FIRST_STRATEGY_SITE and id < SITE_ID_LIMIT
+
+
+static func strategy_colonies() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for colony: Dictionary in STRATEGY_COLONIES:
+		result.append(colony.duplicate(true))
+	return result
+
+
+static func _strategy_system(id: int) -> Dictionary:
+	if _strategy_systems.has(id):
+		return _strategy_systems[id]
+	var colony: Dictionary = STRATEGY_COLONIES[int(STRATEGY_SYSTEM_INDEX[id])]
+	var entry := _base_system(id).duplicate(true)
+	# A descriptor reserves an address and safe orbit. Flight's strategy state
+	# decides whether this planned port is visible, serviceable or commissioned.
+	for field: String in ["targets", "ports"]:
+		entry[field] = entry[field] + [int(colony.port)]
+		entry[field].make_read_only()
+	entry["strategy_port"] = int(colony.port)
+	entry.description = "Каменистая планета и астероид доступны для исследования. На выделенной внешней орбите находится участок «%s». Готовность причала определяется программой освоения." % colony.name
+	entry.make_read_only()
+	_strategy_systems[id] = entry
+	return entry
+
+
+static func _strategy_site(id: int) -> Dictionary:
+	if _strategy_sites.has(id):
+		return _strategy_sites[id]
+	var index := id - FIRST_STRATEGY_SITE
+	var colony: Dictionary = STRATEGY_COLONIES[index]
+	var parent := star_for(int(colony.system))
+	var ray := Vector3.BACK.rotated(Vector3.UP, 0.65 + float(index) * 1.15).rotated(Vector3.RIGHT, 0.12 + float(index) * 0.04)
+	var colors := [Color("#91b7dc"), Color("#83c9cb"), Color("#c1afe4")]
+	var port := {"name": str(colony.name), "kind": "port", "center": Vector3(site(parent).center) + ray * float(colony.orbit_radius),
+		"orbit_parent": parent, "orbital_elements": Vector3(0.0, 0.0, 14.0 + float(index) * 4.0),
+		"radius": 32.0, "pad_offset": 8.0, "gate_offset": 70.0,
+		"spin": 0.12 + float(index) * 0.02, "angle": 0.4 + float(index) * 0.7,
+		"accent": colors[index], "specialty": str(colony.specialty), "strategy_colony": index}
+	port.make_read_only()
+	_strategy_sites[id] = port
+	return port
 
 
 static func is_settlement_surface_port(id: int) -> bool:
@@ -366,7 +433,7 @@ static func is_procedural_surface_port(id: int) -> bool:
 
 
 static func is_procedural_port(id: int) -> bool:
-	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id) or is_settlement_port(id)
+	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id) or is_settlement_port(id) or is_strategy_port(id)
 
 
 static func is_flyby(id: int) -> bool:
@@ -659,6 +726,8 @@ static func _index_generated_systems() -> Dictionary:
 static func system_of_site(id: int) -> int:
 	if not is_site_id(id):
 		return -1
+	if is_strategy_port(id):
+		return int(STRATEGY_COLONIES[id - FIRST_STRATEGY_SITE].system)
 	if is_settlement_port(id):
 		return SETTLEMENT_INDUSTRIAL_SYSTEM if id == FIRST_SETTLEMENT_SITE else SETTLEMENT_SCIENCE_SYSTEM
 	if is_recursive_surface_port(id):

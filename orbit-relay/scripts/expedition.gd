@@ -30,6 +30,7 @@ const PROJECT_FIELDS := ["phase", "sponsor_port", "sponsor", "scan_index", "buil
 
 var _projects: Array[Dictionary] = [_new_project(), _new_project()]
 var lunar := LunarOutpost.new()
+var _strategy: RefCounted
 
 
 func known(system: int) -> bool:
@@ -39,11 +40,17 @@ func known(system: int) -> bool:
 	return index >= 0 and int(_projects[index].phase) != LOCKED
 
 
+func bind_strategy(strategy: RefCounted) -> void:
+	_strategy = strategy
+
+
 func commissioned(system: int) -> bool:
 	if system == Catalog.LUNAR_OUTPOST_SYSTEM:
 		return lunar.commissioned()
 	var index := FRONTIER_SYSTEMS.find(system)
-	return index >= 0 and int(_projects[index].phase) == COMPLETE
+	if index >= 0:
+		return int(_projects[index].phase) == COMPLETE
+	return _strategy != null and int(_strategy.owner(system)) >= 0
 
 
 func status(sim: RefCounted) -> Dictionary:

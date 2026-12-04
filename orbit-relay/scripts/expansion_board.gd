@@ -5,6 +5,7 @@ signal supply_route_requested()
 signal convoy_requested(system: int, id: String)
 signal search_requested(action: String)
 signal lunar_requested(action: String)
+signal strategy_route_requested(faction: int)
 signal dismissed()
 
 const Sector = preload("res://scripts/sector_catalog.gd")
@@ -73,6 +74,14 @@ var _news: Array[Label] = []
 var _touch_buttons: Array[Button] = []
 var _touches: Dictionary[int, Button] = {}
 var _news_finger := -1
+var _fronts_tab: Button
+var _strategy_tab: Button
+var _fronts_content: VBoxContainer
+var _strategy_scroll: ScrollContainer
+var _strategy_rows: Array[Dictionary] = []
+var _strategy_empty: Label
+var _strategy_finger := -1
+var _fronts_card: PanelContainer
 
 
 func build() -> void:
@@ -115,7 +124,9 @@ func open(sim: RefCounted) -> void:
 	_sim = sim
 	_touches.clear()
 	_news_finger = -1
+	_strategy_finger = -1
 	_news_scroll.scroll_vertical = 0
+	_strategy_scroll.scroll_vertical = 0
 	show()
 	refresh()
 
@@ -131,11 +142,14 @@ func refresh() -> void:
 	if _lunar_panel.visible:
 		_refresh_lunar()
 	_refresh_fronts(status)
+	if _strategy_scroll.visible:
+		_refresh_strategy()
 
 
 func close() -> void:
 	_touches.clear()
 	_news_finger = -1
+	_strategy_finger = -1
 	_sim = null
 	hide()
 
@@ -363,8 +377,21 @@ func _refresh_lunar() -> void:
 
 func _build_fronts(body: HBoxContainer) -> void:
 	var card := _card(body, 414.0)
-	_label(card, "Контроль систем", 25, INK)
-	var systems := _column(card, 3)
+	_fronts_card = card.get_parent()
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	card.add_child(tabs)
+	_fronts_tab = _button(tabs, "Контроль систем")
+	_strategy_tab = _button(tabs, "Фракции")
+	for button: Button in [_fronts_tab, _strategy_tab]:
+		button.toggle_mode = true
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_touch_buttons.append(button)
+	_fronts_tab.pressed.connect(_show_strategy.bind(false))
+	_strategy_tab.pressed.connect(_show_strategy.bind(true))
+	_fronts_content = _column(card, 10)
+	_fronts_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var systems := _column(_fronts_content, 3)
 	var displayed_systems := range(Sector.AUTHORED_SYSTEM_COUNT)
 	displayed_systems.append(Sector.LUNAR_OUTPOST_SYSTEM)
 	for id: int in displayed_systems:
@@ -372,20 +399,150 @@ func _build_fronts(body: HBoxContainer) -> void:
 		row["system"] = id
 		_systems.append(row)
 	var divider := HSeparator.new()
-	card.add_child(divider)
-	_convoy_panel = _column(card, 3)
+	_fronts_content.add_child(divider)
+	_convoy_panel = _column(_fronts_content, 3)
 	_label(_convoy_panel, "Конвои фракций", 23, INK)
 	for index in range(Factions.FRONTIER_SYSTEMS.size() * Factions.FACTIONS.size()):
 		_convoys.append(_label(_convoy_panel, "", 16, INK))
-	_label(card, "События фракций", 23, INK)
+	_label(_fronts_content, "События фракций", 23, INK)
 	_news_scroll = ScrollContainer.new()
 	_news_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_news_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_child(_news_scroll)
+	_fronts_content.add_child(_news_scroll)
 	var events := _column(_news_scroll, 8)
 	events.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for index in range(NEWS_LIMIT):
 		_news.append(_label(events, "", 16, MUTED))
+	_build_strategy(card)
+	_show_strategy(false)
+
+
+func _build_strategy(card: VBoxContainer) -> void:
+	_strategy_scroll = ScrollContainer.new()
+	_strategy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_strategy_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_child(_strategy_scroll)
+	var content := _column(_strategy_scroll, 10)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_strategy_empty = _label(content, "Сведения о фракциях пока недоступны.", 17, MUTED)
+	for index in range(Factions.FACTIONS.size()):
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", _style(Color("142733"), Color("355360"), 8, 10))
+		content.add_child(panel)
+		var row := _column(panel, 5)
+		var name := _label(row, "", 20, INK)
+		var budget := _label(row, "", 17, MINT)
+		var goal := _label(row, "", 17, INK)
+		var supplies := _label(row, "", 16, MUTED)
+		var schedule := _label(row, "", 16, AMBER)
+		var station := _label(row, "", 17, MINT)
+		var route := _button(row, "К станции")
+		route.custom_minimum_size.y = 48.0
+		route.pressed.connect(_request_strategy_route.bind(index))
+		_touch_buttons.append(route)
+		_strategy_rows.append({"panel": panel, "name": name, "budget": budget, "goal": goal,
+			"supplies": supplies, "schedule": schedule, "station": station, "route": route, "faction": -1})
+
+
+func _show_strategy(showing: bool) -> void:
+	_fronts_tab.set_pressed_no_signal(not showing)
+	_strategy_tab.set_pressed_no_signal(showing)
+	_fronts_content.visible = not showing
+	_strategy_scroll.visible = showing
+	_fronts_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if showing else Control.SIZE_FILL
+	_fronts_card.custom_minimum_size.y = 0.0
+	if showing:
+		_fit_strategy_height()
+	_touches.clear()
+	_news_finger = -1
+	_strategy_finger = -1
+	if showing and is_open():
+		_refresh_strategy()
+
+
+func _fit_strategy_height() -> void:
+	if not is_instance_valid(_strategy_scroll) or not _strategy_scroll.visible:
+		return
+	var bottom := float(_insets.get_theme_constant("margin_bottom"))
+	var available := get_viewport().get_visible_rect().end.y - bottom - _fronts_card.global_position.y
+	_fronts_card.custom_minimum_size.y = maxf(0.0, floorf(available))
+
+
+func _refresh_strategy() -> void:
+	var rows: Array = _sim.faction_strategy_status()
+	_strategy_empty.visible = rows.is_empty()
+	for index in range(_strategy_rows.size()):
+		var row := _strategy_rows[index]
+		row.panel.visible = index < rows.size()
+		if not row.panel.visible:
+			continue
+		var status: Dictionary = rows[index]
+		row.faction = int(status.id)
+		row.name.text = str(status.name)
+		row.budget.text = "Бюджет · %d кр." % int(status.credits)
+		var goal := int(status.goal_system)
+		var place := "цель пока не выбрана"
+		if Sector.is_system_id(goal):
+			place = "«%s»" % Sector.system(goal).name if _sim.system_known(goal) else "неизвестная система"
+		row.goal.text = "%s · %s" % [str(status.stage_label), place]
+		if str(status.stage) == "scouting":
+			row.goal.text += " · %d/%d" % [int(status.scout_progress), int(status.scout_total)]
+		var shipment: Dictionary = status.shipment
+		row.supplies.text = "Груз в пути · %s" % _strategy_goods(shipment.goods) if not shipment.is_empty() else _strategy_supplies(status)
+		var next := float(status.next_at)
+		row.schedule.visible = next > float(_sim.orbit_time)
+		if row.schedule.visible:
+			var caption := "Прибытие" if str(status.stage) == "transit" else "Следующий этап"
+			row.schedule.text = "%s через %s · %s" % [caption, _remaining(float(status.eta)), _sim.calendar_stamp(next)]
+		var completed: Array = status.completed_ports
+		row.station.text = "Станций пока не введено"
+		if not completed.is_empty():
+			var station := int(completed.back())
+			var system := Sector.system_of_site(station)
+			row.station.text = "Введена · «%s»" % _sim.target_name(station) if _sim.system_known(system) else "Введена станция · система ещё не изучена"
+		row.route.visible = _can_strategy_route(status)
+		row.route.disabled = not row.route.visible
+
+
+static func _strategy_goods(goods: Dictionary) -> String:
+	var entries := PackedStringArray()
+	var ordered := goods.keys()
+	ordered.sort()
+	for good: String in ordered:
+		entries.append("%s ×%d" % [Economy.good_name(good), int(goods[good])])
+	return " · ".join(entries)
+
+
+static func _strategy_supplies(status: Dictionary) -> String:
+	var required: Dictionary = status.requirements
+	if required.is_empty():
+		return "Снабжение · новая поставка не назначена"
+	var delivered: Dictionary = status.delivered
+	var entries := PackedStringArray()
+	var ordered := required.keys()
+	ordered.sort()
+	for good: String in ordered:
+		entries.append("%s %d/%d" % [Economy.good_name(good), int(delivered.get(good, 0)), int(required[good])])
+	return "Снабжение · %s" % " · ".join(entries)
+
+
+func _can_strategy_route(status: Dictionary) -> bool:
+	var port := int(status.get("route_port", -1))
+	return bool(status.get("can_route", false)) and Sector.is_site_id(port) and Sector.is_port(port) \
+		and _sim.system_known(Sector.system_of_site(port)) and _sim.station_operational(port)
+
+
+func _request_strategy_route(index: int) -> void:
+	if not is_open() or not _strategy_scroll.visible or index < 0 or index >= _strategy_rows.size():
+		return
+	var row := _strategy_rows[index]
+	if not row.route.is_visible_in_tree() or row.route.disabled:
+		return
+	for status: Dictionary in _sim.faction_strategy_status():
+		if int(status.id) == int(row.faction) and _can_strategy_route(status):
+			_touches.clear()
+			strategy_route_requested.emit(int(status.id))
+			return
 
 
 func _refresh_project(status: Dictionary) -> void:
@@ -612,19 +769,25 @@ func _input(event: InputEvent) -> void:
 		_touches.erase(event.index)
 		if event.index == _news_finger:
 			_news_finger = -1
+		if event.index == _strategy_finger:
+			_strategy_finger = -1
 		if not event.canceled:
 			if event.pressed:
 				var hit := _button_at(event.position)
 				if hit != null and hit not in _touches.values():
 					_touches[event.index] = hit
-				elif _news_finger < 0 and _news_scroll.get_v_scroll_bar().visible and _news_scroll.get_global_rect().has_point(event.position):
+				elif _news_finger < 0 and _news_scroll.is_visible_in_tree() and _news_scroll.get_v_scroll_bar().visible and _news_scroll.get_global_rect().has_point(event.position):
 					_news_finger = event.index
-			elif button != null and button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(event.position):
+				elif _strategy_finger < 0 and _strategy_scroll.is_visible_in_tree() and _strategy_scroll.get_v_scroll_bar().visible and _strategy_scroll.get_global_rect().has_point(event.position):
+					_strategy_finger = event.index
+			elif button != null and _button_at(event.position) == button:
 				button.pressed.emit()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		if event.index == _news_finger:
 			_news_scroll.scroll_vertical -= roundi(event.relative.y)
+		elif event.index == _strategy_finger:
+			_strategy_scroll.scroll_vertical -= roundi(event.relative.y)
 		else:
 			var held: Button = _touches.get(event.index)
 			if held != null and not held.get_global_rect().has_point(event.position):
@@ -634,7 +797,8 @@ func _input(event: InputEvent) -> void:
 
 func _button_at(point: Vector2) -> Button:
 	for button: Button in _touch_buttons:
-		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
+		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point) \
+				and (not _strategy_scroll.is_ancestor_of(button) or _strategy_scroll.get_global_rect().has_point(point)):
 			return button
 	return null
 
@@ -643,6 +807,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_touches.clear()
 		_news_finger = -1
+		_strategy_finger = -1
 
 
 func _update_insets() -> void:
@@ -660,6 +825,7 @@ func _update_insets() -> void:
 	_insets.add_theme_constant_override("margin_top", ceili(insets.y))
 	_insets.add_theme_constant_override("margin_right", ceili(insets.z))
 	_insets.add_theme_constant_override("margin_bottom", ceili(insets.w))
+	_fit_strategy_height.call_deferred()
 
 
 static func _card(parent: Control, width: float) -> VBoxContainer:

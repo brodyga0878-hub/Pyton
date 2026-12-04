@@ -179,6 +179,7 @@ var _turret_camera_allowed := false
 var _turret_wide_hull := false
 var _turret_mounts := 0
 var _turret_mount_points: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _aft_mount_point := Vector3.ZERO
 var _exterior_position := Vector3.ZERO
 var _cockpit_canopy: CockpitCanopy
 var _ship: Node3D
@@ -481,7 +482,7 @@ func _set_gas_mesh_profile(planet: Node3D) -> void:
 func select_camera_mode(mode: int) -> bool:
 	if mode < 0 or mode >= FlightCamera.MODE_KEYS.size() or mode == _preferred_camera_mode:
 		return false
-	if FlightCamera.is_turret(mode) and not FlightCamera.turret_installed(mode, _turret_mounts):
+	if FlightCamera.is_gun_view(mode) and not _gun_view_installed(mode):
 		return false
 	_preferred_camera_mode = mode
 	if mode == FlightCamera.Mode.ORBIT:
@@ -513,9 +514,25 @@ func turret_weapon_pose(ship: Transform3D) -> Transform3D:
 
 
 func turret_ready(actual_hull_id := "") -> bool:
+	return FlightCamera.is_turret(_preferred_camera_mode) and _gun_view_ready(actual_hull_id)
+
+
+func aft_weapon_pose(ship: Transform3D) -> Transform3D:
+	return ship * FlightCamera.aft_local_pose(_aft_mount_point)
+
+
+func aft_gun_ready(actual_hull_id := "") -> bool:
+	return _preferred_camera_mode == FlightCamera.Mode.AFT_GUN and _gun_view_ready(actual_hull_id)
+
+
+func _gun_view_ready(actual_hull_id: String) -> bool:
 	return (actual_hull_id.is_empty() or actual_hull_id == _ship_hull_id) and _turret_camera_allowed \
-		and FlightCamera.turret_installed(_preferred_camera_mode, _turret_mounts) \
+		and _gun_view_installed(_preferred_camera_mode) \
 		and _camera_director.mode == _preferred_camera_mode and not _camera_director.transitioning()
+
+
+func _gun_view_installed(mode: int) -> bool:
+	return _aft_mount_point != Vector3.ZERO if mode == FlightCamera.Mode.AFT_GUN else FlightCamera.turret_installed(mode, _turret_mounts)
 
 
 func _turret_mount_point(mode: int) -> Vector3:
@@ -556,11 +573,11 @@ func sync(sim: RefCounted, delta: float) -> void:
 	if hull_id != _ship_hull_id:
 		_build_ship_model(hull_id)
 		set_visual_profile(_visual_profile)
-		if FlightCamera.is_turret(_preferred_camera_mode):
-			if FlightCamera.turret_installed(_preferred_camera_mode, _turret_mounts):
-				_camera_director.reset_turret(_preferred_camera_mode)
-			else:
+		if FlightCamera.is_gun_view(_preferred_camera_mode):
+			if not _gun_view_installed(_preferred_camera_mode):
 				_preferred_camera_mode = FlightCamera.Mode.EXTERIOR
+			elif FlightCamera.is_turret(_preferred_camera_mode):
+				_camera_director.reset_turret(_preferred_camera_mode)
 	var position_now: Vector3 = sim.position
 	var docked := int(sim.docked) >= 0
 	var surface_id := int(sim.landed_site)
@@ -700,7 +717,8 @@ func sync(sim: RefCounted, delta: float) -> void:
 		special = _focused_shot(origin, missile_at + course * 8.0)
 	var missile_cut := changed and (mode == FlightCamera.Mode.MISSILE or previous_mode == FlightCamera.Mode.MISSILE)
 	var shot_cut := cut or missile_cut or (forced_exterior and _camera_director.transitioning())
-	camera.transform = _camera_director.sample(_ship.transform, exterior, delta, freighter, shot_cut, special, _turret_mount_point(mode))
+	var weapon_mount := _aft_mount_point if mode == FlightCamera.Mode.AFT_GUN else _turret_mount_point(mode)
+	camera.transform = _camera_director.sample(_ship.transform, exterior, delta, freighter, shot_cut, special, weapon_mount)
 	camera.fov = _camera_director.field_of_view
 	_ship.visible = not in_escape and _camera_director.shows_hull()
 	_sync_escape_models(escape, position_now, heading)
@@ -2077,15 +2095,17 @@ func _build_ship_model(hull_id: String) -> void:
 func _build_turret_fittings(profile: Dictionary) -> void:
 	_turret_mounts = ShipSystems.turret_mounts_for(_ship_hull_id)
 	_turret_mount_points.fill(Vector3.ZERO)
+	var has_aft_mount := (ShipSystems.gun_mounts_for(_ship_hull_id) & ShipSystems.AFT_MOUNT) != 0
+	_aft_mount_point = ShipSystems.aft_muzzle_for(_ship_hull_id) if has_aft_mount else Vector3.ZERO
 	var extent: Vector3 = profile.get("body", Vector3.ZERO)
-	if extent == Vector3.ZERO or _turret_mounts == 0:
+	if (extent == Vector3.ZERO or _turret_mounts == 0) and not has_aft_mount:
 		return
 	var shell := _panel_finish(Color("#6b7f8e"), 0.54, 0.39, Vector2(2, 1), true)
 	var barrel := _panel_finish(Color("#263742"), 0.64, 0.55, Vector2(2, 1), true)
 	var fittings := _fitting(_ship, 0)
 	fittings.name = "TurretHardpoints"
 	for mode: int in [FlightCamera.Mode.TURRET_TOP, FlightCamera.Mode.TURRET_BOTTOM]:
-		if not FlightCamera.turret_installed(mode, _turret_mounts):
+		if extent == Vector3.ZERO or not FlightCamera.turret_installed(mode, _turret_mounts):
 			continue
 		var lower := mode == FlightCamera.Mode.TURRET_BOTTOM
 		var side := -1.0 if lower else 1.0
@@ -2097,6 +2117,13 @@ func _build_turret_fittings(profile: Dictionary) -> void:
 		mount.position = point
 		_box_batch(mount, shell, [[Vector3(0, -side * 0.19, 0), Vector3(0.37, 0.34, 0.45)]])
 		_cylinder(mount, barrel, Vector3(0, -side * 0.04, side * -0.16), 0.07, 0.09, 0.38, 10)
+	if _aft_mount_point != Vector3.ZERO:
+		var aft := Node3D.new()
+		aft.name = "AftFixed"
+		fittings.add_child(aft)
+		aft.position = _aft_mount_point
+		_box_batch(aft, shell, [[Vector3(0, 0, -0.33), Vector3(0.38, 0.37, 0.44)]])
+		_cylinder(aft, barrel, Vector3(0, 0, -0.14), 0.08, 0.11, 0.28, 10)
 
 
 func _build_hull_service_details(profile: Dictionary) -> void:

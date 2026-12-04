@@ -3,6 +3,7 @@ extends RefCounted
 
 const UPPER := 1
 const LOWER := 2
+const AFT := 4
 const BOTH := UPPER | LOWER
 const BEAM := 1
 const COLLECTOR := 2
@@ -13,6 +14,7 @@ const WORKSHOP := BEAM | COLLECTOR | TRACTOR
 
 const MODULES := {"mining_laser": BEAM, "fragment_collector": COLLECTOR, "cargo_tractor": TRACTOR}
 const NAMES := {"mining_laser": "Горный лазер", "fragment_collector": "Сборщик обломков", "cargo_tractor": "Тяговый луч", "hydrogen_scoop": "Сборщик водорода"}
+const AFT_HULLS := ["freighter", "hauler", "bastion", "caravan", "ark", "echelon", "whale", "breakwater"]
 
 # Original service-connection policy: local shuttles, light port interceptors
 # and two landing craft rely on port/canister fuel. Expedition hulls retain intake.
@@ -84,6 +86,10 @@ const MOUNTS := {
 static func turrets(id: String) -> int:
 	var mounts: Vector2i = MOUNTS.get(id, Vector2i.ZERO)
 	return mounts.x
+
+
+static func gun_mounts(id: String) -> int:
+	return turrets(id) | (AFT if id in AFT_HULLS else 0)
 
 
 static func supports(id: String, module: String) -> bool:

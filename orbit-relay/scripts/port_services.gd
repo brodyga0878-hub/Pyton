@@ -46,7 +46,7 @@ const PUMP_MODES := {"off": "Выкл.", "reaction": "В реактивный", 
 const DRIVE_LABELS := {"standard": ShipSystems.STANDARD_DRIVE_NAME, "range": ShipSystems.RANGE_DRIVE_NAME,
 	"military": ShipSystems.MILITARY_DRIVE_NAME}
 const WEAPON_LABELS := {"pulse": "Каскад", "focus": "Нить"}
-const TURRET_POSITIONS := {"upper": "Верхняя турель", "lower": "Нижняя турель"}
+const TURRET_POSITIONS := {"upper": "Верхняя турель", "lower": "Нижняя турель", "aft": "Кормовое орудие"}
 const YARD_OFFER_SLOTS := 2
 const STORED_HULLS_PER_PAGE := 2
 const CATALOG_HULLS_PER_PAGE := 3
@@ -586,9 +586,12 @@ func _refresh_turrets(turrets: Dictionary) -> void:
 		row.title.text = "%s · %s" % [TURRET_POSITIONS[position], name if not weapon.is_empty() else "пусто"]
 		row.detail.text = "Орудие не установлено. Выберите модуль." if weapon.is_empty() else ""
 		if not compatible:
-			row.detail.text = "У этого корпуса нет крепления для этой турели."
-		elif float(state.get("heat", 0.0)) > 0.5:
-			row.detail.text = "Нагрев орудия · %.0f%%" % float(state.heat)
+			row.detail.text = "У этого корпуса нет кормового крепления." if position == "aft" else "У этого корпуса нет крепления для этой турели."
+		elif position == "aft":
+			row.detail.text = "Фиксированное орудие стреляет назад." + (" Выберите модуль." if weapon.is_empty() else "")
+		if compatible and float(state.get("heat", 0.0)) > 0.5:
+			row.detail.text += (" · " if not row.detail.text.is_empty() else "") + "Нагрев · %.0f%%" % float(state.heat)
+		row.choices.visible = compatible or position != "aft"
 		for kind: String in ["pulse", "focus", "remove"]:
 			var action := "combat_turret_%s_%s" % [position, kind]
 			var button := _turret_buttons[action]
@@ -1228,11 +1231,16 @@ static func _yard_catalog_quote_signature(offer: Dictionary) -> Array:
 
 
 static func _turret_fit_line(hull_id: String, compact := false) -> String:
-	match ShipSystems.turret_mounts_for(hull_id):
-		1: return "Турель сверху" if compact else "Турель верхняя"
-		2: return "Турель снизу" if compact else "Турель нижняя"
-		3: return "Турели обе" if compact else "Турели верхняя и нижняя"
-		_: return "Турелей нет"
+	var mounts := ShipSystems.gun_mounts_for(hull_id)
+	var turrets := ""
+	match mounts & 3:
+		1: turrets = "Турель сверху" if compact else "Турель верхняя"
+		2: turrets = "Турель снизу" if compact else "Турель нижняя"
+		3: turrets = "Турели обе" if compact else "Турели верхняя и нижняя"
+	if (mounts & ShipSystems.AFT_MOUNT) != 0:
+		var aft := "Кормовое орудие" if turrets.is_empty() else ("кормовое" if compact else "кормовое орудие")
+		return aft if turrets.is_empty() else turrets + " · " + aft
+	return turrets if not turrets.is_empty() else "Турелей нет"
 
 
 static func _hull_mounts_line(hull_id: String, compact := false) -> String:
@@ -1961,7 +1969,7 @@ func _build_defense() -> void:
 	_defense.add_child(tabs)
 	for page: int in [DefensePage.EQUIPMENT, DefensePage.TURRETS]:
 		var tab := _button(tabs)
-		tab.text = "Оборудование" if page == DefensePage.EQUIPMENT else "Турели"
+		tab.text = "Оборудование" if page == DefensePage.EQUIPMENT else "Орудия"
 		tab.custom_minimum_size = Vector2(150, 44)
 		tab.toggle_mode = true
 		tab.pressed.connect(_select_defense_page.bind(page))
@@ -1993,7 +2001,7 @@ func _build_defense() -> void:
 	_defense_turrets = VBoxContainer.new()
 	_defense_turrets.add_theme_constant_override("separation", 8)
 	body.add_child(_defense_turrets)
-	_label(_defense_turrets, "Верхнее и нижнее орудия оснащаются независимо.", 15, MUTED)
+	_label(_defense_turrets, "Каждое орудие оснащается отдельно.", 15, MUTED)
 	for position: String in TURRET_POSITIONS:
 		var panel := PanelContainer.new()
 		panel.add_theme_stylebox_override("panel", _style(Color("112631"), BORDER, 8, 8))
@@ -2004,10 +2012,10 @@ func _build_defense() -> void:
 		var title := _label(column, TURRET_POSITIONS[position], 19, TEXT)
 		var detail := _label(column, "", 15, MUTED)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_turret_rows[position] = {"title": title, "detail": detail, "panel": panel}
 		var choices := HBoxContainer.new()
 		choices.add_theme_constant_override("separation", 8)
 		column.add_child(choices)
+		_turret_rows[position] = {"title": title, "detail": detail, "panel": panel, "choices": choices}
 		for kind: String in ["pulse", "focus", "remove"]:
 			var action := "combat_turret_%s_%s" % [position, kind]
 			var button := _button(choices)

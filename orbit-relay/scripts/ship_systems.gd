@@ -3,6 +3,7 @@ extends RefCounted
 
 const FleetCatalog := preload("res://scripts/fleet_catalog.gd")
 const Outfitting := preload("res://scripts/hull_outfitting.gd")
+const AFT_MOUNT := Outfitting.AFT
 const UTILITY_FIT_MODULES := ["mining_laser", "fragment_collector", "cargo_tractor"]
 const FIT_MODULES := ["mining_laser", "fragment_collector", "cargo_tractor", "hydrogen_scoop"]
 const MOUNT_MODULE_NAMES := Outfitting.NAMES
@@ -226,12 +227,25 @@ static func turret_mounts_for(id: String) -> int:
 	return Outfitting.turrets(id)
 
 
+static func gun_mounts_for(id: String) -> int:
+	return Outfitting.gun_mounts(id)
+
+
+static func aft_muzzle_for(id: String) -> Vector3:
+	var extent: Vector3 = HULLS[id].get("body", Vector3(1.0, 0.6, 2.5)) if HULLS.has(id) else Vector3.ZERO
+	return Vector3(0.0, 0.0, extent.z + 0.9)
+
+
 static func mounts_module_for(id: String, module: String) -> bool:
 	return Outfitting.supports(id, module)
 
 
 func turret_mounts() -> int:
 	return turret_mounts_for(_hull_id)
+
+
+func gun_mounts() -> int:
+	return gun_mounts_for(_hull_id)
 
 
 func fittings_to_store(id: String) -> Array[String]:

@@ -1,11 +1,11 @@
 extends RefCounted
-## Optional weapons on the upper and lower hardpoints, with their own thermal cycles.
+## Optional weapons, with an independent thermal cycle at each hardpoint.
 
 const Combat := preload("res://scripts/combat_systems.gd")
 const FlightText := preload("res://scripts/flight_text.gd")
 const Mounts := preload("res://scripts/hull_outfitting.gd")
-const SLOTS := {"upper": Mounts.UPPER, "lower": Mounts.LOWER}
-const LABELS := {"upper": "Верхняя турель", "lower": "Нижняя турель"}
+const SLOTS := {"upper": Mounts.UPPER, "lower": Mounts.LOWER, "aft": Mounts.AFT}
+const LABELS := {"upper": "Верхняя турель", "lower": "Нижняя турель", "aft": "Кормовое орудие"}
 const ACTION_PREFIX := "combat_turret_"
 const PULSE_COST := 95
 
@@ -104,12 +104,12 @@ func _stow(slot: String) -> void:
 func fire_denial(slot: String, epoch: float) -> String:
 	var weapon := weapon_at(slot)
 	if weapon.is_empty():
-		return FlightText.text("COMBAT_TURRET_EMPTY_HINT")
+		return FlightText.text("COMBAT_AFT_EMPTY_HINT" if slot == "aft" else "COMBAT_TURRET_EMPTY_HINT")
 	var gun: Dictionary = _fitted[slot]
 	if float(gun.heat) + float(Combat.PROFILES[weapon].heat) > Combat.MAX_HEAT:
-		return "Турель перегрелась. Дождитесь охлаждения."
+		return "Орудие перегрелось. Дождитесь охлаждения."
 	if epoch + Combat.CLOCK_TOLERANCE < float(gun.ready_at):
-		return "Турель перезаряжается."
+		return "Орудие перезаряжается."
 	return ""
 
 
@@ -129,22 +129,23 @@ func snapshot() -> Dictionary:
 	return {"fitted": _fitted.duplicate(true), "reserve": _reserve.duplicate()}
 
 
-func restore(raw: Variant, mounts: int, epoch: float) -> bool:
+func restore(raw: Variant, mounts: int, epoch: float, pre_aft := false) -> bool:
 	if not raw is Dictionary or raw.size() != 2 or not raw.get("fitted") is Dictionary or not raw.get("reserve") is Dictionary:
 		return false
 	var restored := {}
 	var reserve := {}
 	if raw.reserve.size() != Combat.PROFILES.size():
 		return false
+	var limit := SLOTS.size() - int(pre_aft)
 	var total := {}
 	for weapon: String in Combat.PROFILES:
 		var count: Variant = raw.reserve.get(weapon)
-		if not _number(count, 2.0) or float(count) != floorf(float(count)):
+		if not _number(count, float(limit)) or float(count) != floorf(float(count)):
 			return false
 		reserve[weapon] = int(count)
 		total[weapon] = int(count)
 	for slot: Variant in raw.fitted:
-		if not SLOTS.has(slot) or (mounts & int(SLOTS[slot])) == 0:
+		if not SLOTS.has(slot) or (pre_aft and slot == "aft") or (mounts & int(SLOTS[slot])) == 0:
 			return false
 		var gun: Variant = raw.fitted[slot]
 		if not gun is Dictionary or gun.size() != 3 or not gun.get("weapon") is String or not Combat.PROFILES.has(gun.weapon):
@@ -153,7 +154,7 @@ func restore(raw: Variant, mounts: int, epoch: float) -> bool:
 		if not _number(gun.get("heat"), Combat.MAX_HEAT) or not _number(gun.get("ready_at"), latest_ready):
 			return false
 		total[gun.weapon] = int(total[gun.weapon]) + 1
-		if int(total[gun.weapon]) > SLOTS.size():
+		if int(total[gun.weapon]) > limit:
 			return false
 		restored[slot] = {"weapon": gun.weapon, "heat": float(gun.heat), "ready_at": float(gun.ready_at)}
 	_fitted = restored

@@ -37,6 +37,7 @@ const CombatSystems = preload("res://scripts/combat_systems.gd")
 const CombatOrdnance := preload("res://scripts/combat_ordnance.gd")
 const CombatPulse := preload("res://scripts/combat_pulse.gd")
 const TurretBatteries := preload("res://scripts/turret_batteries.gd")
+const FactionStrategy := preload("res://scripts/faction_strategy.gd")
 const EscapePod := preload("res://scripts/escape_pod.gd")
 const ShipMaintenance := preload("res://scripts/ship_maintenance.gd")
 const CombatTargeting = preload("res://scripts/combat_targeting.gd")
@@ -56,7 +57,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 79
+const SAVE_SCHEMA := 80
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -222,6 +223,7 @@ var patrol := Patrol.new()
 var patrol_course := false
 var expedition := Expedition.new()
 var factions := FactionFronts.new()
+var _faction_strategy := FactionStrategy.new()
 var convoy_order := ConvoyOrders.new()
 var passengers := Passengers.new()
 var crew := Crew.new()
@@ -317,6 +319,12 @@ var _rendezvous_gap := 150
 var _rendezvous_offset := Vector3.ZERO
 var _rendezvous_holding := false
 var _entry_site := -1
+
+
+func _init() -> void:
+	_faction_strategy.configure(Catalog.strategy_colonies(), orbit_time)
+	factions.bind_strategy(_faction_strategy)
+	expedition.bind_strategy(_faction_strategy)
 
 
 func start_solar_voyage() -> void:
@@ -727,7 +735,7 @@ func local_ports() -> Array:
 
 func _site_available(index: int, progress: RefCounted, atlas: RefCounted = null) -> bool:
 	var system := Catalog.system_of_site(index)
-	if index == Catalog.LUNAR_OUTPOST_PORT and not progress.commissioned(system):
+	if (index == Catalog.LUNAR_OUTPOST_PORT or Catalog.is_strategy_port(index)) and not progress.commissioned(system):
 		return false
 	if system >= 0 and system < Catalog.CORE_SYSTEM_COUNT:
 		return true
@@ -2827,14 +2835,14 @@ func _activate_yard_hull(id: String) -> bool:
 	if not combat.ordnance.can_resize_rack(rails) or not ship.swap_hull(id):
 		return false
 	combat.ordnance.resize_rack(rails)
-	_turrets.adapt_to(ship.turret_mounts())
+	_turrets.adapt_to(ship.gun_mounts())
 	mining.cargo_capacity = ship.cargo_capacity()
 	return true
 
 
 func _yard_stored_turrets(hull_id: String) -> Array[String]:
 	var names: Array[String] = []
-	for slot in _turrets.stows_for(ShipSystems.turret_mounts_for(hull_id)):
+	for slot in _turrets.stows_for(ShipSystems.gun_mounts_for(hull_id)):
 		names.append(TurretBatteries.LABELS[slot])
 	return names
 
@@ -3099,6 +3107,31 @@ func frontier_status() -> Dictionary:
 	return expedition.status(self)
 
 
+func faction_strategy_status() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for row: Dictionary in _faction_strategy.status(orbit_time).rows:
+		var ports: Array = row.completed_ports
+		var port := int(ports.back()) if not ports.is_empty() else -1
+		row["route_port"] = port
+		row["can_route"] = port >= 0 and port != docked and system_known(Catalog.system_of_site(port)) and station_operational(port) \
+			and not _departure_requested and not _escape.active and jump_seconds_left <= 0.0
+		rows.append(row)
+	return rows
+
+
+func faction_strategy_follow(faction: int) -> bool:
+	for row in faction_strategy_status():
+		if int(row.id) != faction or not row.can_route:
+			continue
+		var port: int = row.route_port
+		if not _route_to_expedition_sponsor(port):
+			return false
+		if Catalog.system_of_site(port) == system_id:
+			_announce("expedition_course", "Курс к станции «%s»." % target_name(port))
+		return true
+	return false
+
+
 func lunar_survey_complete() -> bool:
 	return _reconnaissance.lunar_complete()
 
@@ -3282,7 +3315,7 @@ func combat_equipment_status() -> Dictionary:
 		"missile_slots": ordnance.slots.duplicate(), "missile_slot": ordnance.selected_slot,
 		"missile_loaded": ordnance.loaded_count(),
 		"energy_pulse_count": combat.pulse.count,
-		"turrets": _turrets.status(ship.turret_mounts()),
+		"turrets": _turrets.status(ship.gun_mounts()),
 		"station": station_services_available(),
 	}
 
@@ -3639,7 +3672,7 @@ func launch_energy_pulse() -> bool:
 	return true
 
 
-func combat_status(weapon_pose: Variant = null) -> Dictionary:
+func combat_status(weapon_pose: Variant = null, slot_hint := "") -> Dictionary:
 	var incoming := combat.projectile_status()
 	var active := not incoming.is_empty()
 	var parked := docked >= 0 or landed or jump_seconds_left > 0.0
@@ -3649,7 +3682,7 @@ func combat_status(weapon_pose: Variant = null) -> Dictionary:
 	var decoy := decoy_status()
 	if parked:
 		reason = "Помехи доступны в открытом полёте"
-	var slot := _gun_slot(weapon_pose)
+	var slot := _gun_slot(weapon_pose, slot_hint)
 	var weapon := _gun_weapon(slot)
 	var gun: Dictionary = CombatSystems.PROFILES.get(weapon, {})
 	var heat := combat.heat if slot == "nose" else _turrets.heat_at(slot)
@@ -3658,14 +3691,15 @@ func combat_status(weapon_pose: Variant = null) -> Dictionary:
 			or not missile.projectile.is_empty() or decoy.active),
 		"heat": heat, "shield": combat.shield,
 		"shield_max": CombatSystems.SHIELD_CAPACITY if combat.shield_fitted else 0.0,
-		"weapon": weapon, "name": str(gun.get("name", FlightText.text("COMBAT_TURRET_EMPTY"))), "installed": not gun.is_empty(),
+		"weapon": weapon, "name": str(gun.get("name", FlightText.text("COMBAT_AFT_EMPTY" if slot_hint == "aft" else "COMBAT_TURRET_EMPTY"))),
+		"installed": not gun.is_empty(),
 		"shot_heat": float(gun.get("heat", 0.0)), "damaged": combat.damaged if slot == "nose" else "",
 		"projectile": active, "projectile_distance": position.distance_to(incoming.position) if active else -1.0,
 		"ecm_fitted": combat.ecm_fitted, "ecm_ok": reason.is_empty(), "ecm_reason": reason,
 		"ecm_advanced": combat.ecm_advanced, "incoming_hardened": incoming.get("hardened", false),
 		"missile": missile, "decoy": decoy, "pulse": energy_pulse_status(),
 		"position": incoming.get("position", Vector3.ZERO), "velocity": incoming.get("velocity", Vector3.ZERO),
-		"fire_blocked": _gun_denial(slot),
+		"fire_blocked": _gun_denial(slot, slot_hint),
 	}
 
 
@@ -3677,13 +3711,13 @@ func use_ecm() -> bool:
 	return true
 
 
-func fire_status(weapon_pose: Variant = null) -> Dictionary:
+func fire_status(weapon_pose: Variant = null, slot_hint := "") -> Dictionary:
 	if _ordnance_blocked() or _escape.active:
 		return {"ok": false, "reason": "Огонь доступен в открытом полёте.", "distance": -1.0, "channel": ""}
-	var slot := _gun_slot(weapon_pose)
+	var slot := _gun_slot(weapon_pose, slot_hint)
 	var weapon := _gun_weapon(slot)
 	if weapon.is_empty():
-		return {"ok": false, "reason": _gun_denial(slot), "distance": -1.0, "channel": "", "slot": slot}
+		return {"ok": false, "reason": _gun_denial(slot, slot_hint), "distance": -1.0, "channel": "", "slot": slot}
 	var bonus := float(CombatSystems.PROFILES[weapon].range_bonus)
 	var requested := _targeting.lock_id
 	var locked := _targeting.current(self)
@@ -3702,22 +3736,32 @@ func fire_status(weapon_pose: Variant = null) -> Dictionary:
 	if not locked.is_empty():
 		status.id = locked.id
 	if status.ok:
-		var reason := _gun_denial(slot)
+		var reason := _gun_denial(slot, slot_hint)
 		if not reason.is_empty():
 			status.ok = false
 			status.reason = reason
 	return status
 
 
-func _gun_slot(weapon_pose: Variant) -> String:
+func _gun_slot(weapon_pose: Variant, slot_hint: String) -> String:
 	if weapon_pose == null:
-		return "nose"
+		return "nose" if slot_hint.is_empty() else ""
 	if not weapon_pose is Transform3D or not weapon_pose.is_finite() \
 			or position.distance_squared_to(weapon_pose.origin) > 100.0 \
 			or not is_equal_approx(weapon_pose.basis.z.length_squared(), 1.0):
 		return ""
+	var hull_basis := attitude()
+	if slot_hint == "aft":
+		if (ship.gun_mounts() & ShipSystems.AFT_MOUNT) == 0:
+			return ""
+		var muzzle := position + hull_basis * ShipSystems.aft_muzzle_for(ship.hull_id)
+		if muzzle.distance_squared_to(weapon_pose.origin) > 0.09 or hull_basis.z.dot(-weapon_pose.basis.z) < 0.99999:
+			return ""
+		return "aft"
+	if not slot_hint.is_empty():
+		return ""
 	# Resolve the side in the current hull frame, including when a camera pose is stale.
-	var height := attitude().y.dot(weapon_pose.origin - position)
+	var height := hull_basis.y.dot(weapon_pose.origin - position)
 	if absf(height) <= 0.001:
 		return ""
 	var slot := "upper" if height > 0.0 else "lower"
@@ -3728,9 +3772,9 @@ func _gun_weapon(slot: String) -> String:
 	return combat.weapon if slot == "nose" else _turrets.weapon_at(slot)
 
 
-func _gun_denial(slot: String) -> String:
+func _gun_denial(slot: String, slot_hint: String) -> String:
 	if slot.is_empty():
-		return FlightText.text("CAMERA_TURRET_UNAVAILABLE")
+		return FlightText.text("CAMERA_AFT_UNAVAILABLE" if slot_hint == "aft" else "CAMERA_TURRET_UNAVAILABLE")
 	return combat.fire_denial(orbit_time) if slot == "nose" else _turrets.fire_denial(slot, orbit_time)
 
 
@@ -3792,8 +3836,8 @@ func patrol_action() -> bool:
 	return true
 
 
-func fire_action(weapon_pose: Variant = null) -> bool:
-	var status := fire_status(weapon_pose)
+func fire_action(weapon_pose: Variant = null, slot_hint := "") -> bool:
+	var status := fire_status(weapon_pose, slot_hint)
 	if not status.ok:
 		return false
 	var bonus := float(status.range_bonus)
@@ -4181,7 +4225,7 @@ func maintenance_status() -> Dictionary:
 
 func service_offer(action: String) -> Dictionary:
 	if action.begins_with(TurretBatteries.ACTION_PREFIX):
-		var quote := _turrets.offer(action, ship.turret_mounts(), credits)
+		var quote := _turrets.offer(action, ship.gun_mounts(), credits)
 		quote.allowed = quote.allowed and station_services_available()
 		return quote
 	if action == "combat_unload_missile":
@@ -4228,15 +4272,15 @@ func service_action(action: String) -> bool:
 	if action.begins_with(TurretBatteries.ACTION_PREFIX):
 		if not station_services_available():
 			return false
-		var cost := _turrets.fit(action, ship.turret_mounts(), credits)
+		var cost := _turrets.fit(action, ship.gun_mounts(), credits)
 		if cost < 0:
 			return false
 		credits -= cost
 		if action.ends_with("_remove"):
-			_announce("service_turret_stored", "Турельное орудие снято в резерв.")
+			_announce("service_turret_stored", "Орудие снято в резерв.")
 		else:
-			_announce("service_turret_installed", "Турельное орудие установлено. Списано %d кр." % cost if cost > 0
-				else "Турельное орудие установлено из резерва.")
+			_announce("service_turret_installed", "Орудие установлено. Списано %d кр." % cost if cost > 0
+				else "Орудие установлено из резерва.")
 		return true
 	var module := action.trim_prefix("remove_")
 	if action != module and module in ShipSystems.FIT_MODULES:
@@ -5365,6 +5409,9 @@ func _finish_jump_arrival(mass: float, requested: int) -> void:
 	jump_target = -1 if _jump_route.is_empty() else _jump_route[0]
 	var destination := Catalog.system(system_id)
 	var arrival := int(destination.get("arrival_target", destination.arrival_port))
+	var colony := int(destination.get("strategy_port", -1))
+	if colony >= 0 and station_operational(colony):
+		arrival = colony
 	if not Catalog.is_generated_system(system_id) and not station_operational(arrival):
 		arrival = int(destination.survey_sites[0])
 	target = arrival
@@ -5660,16 +5707,29 @@ func _advance_mission_deadlines() -> void:
 
 func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 	var arrival_epoch := orbit_time + duration
-	var due := factions.next_event_time()
 	# A station's market changes after each front event. Process the preceding
 	# deliveries and supply ticks before switching its risk or jurisdiction.
-	while due <= arrival_epoch:
+	while true:
+		var front_due := factions.next_event_time()
+		var strategy_due := _faction_strategy.next_event_time()
+		var due := minf(front_due, strategy_due)
+		if due > arrival_epoch:
+			break
 		var advance := maxf(0.0, due - orbit_time)
 		if advance > 0.0:
 			_advance_background_clock(advance)
 		# Older saves can retain an overdue frontier deadline. Reschedule that
 		# round at the saved clock instead of replaying elapsed campaigns.
 		var event_time := maxf(due, orbit_time)
+		if strategy_due <= front_due:
+			for event in _faction_strategy.advance(market, event_time, _authorize_strategic_station):
+				_record_strategy_event(event)
+			if in_hyperspace:
+				_advance_mission_deadlines()
+				_apply_convoy_result(convoy_order.step(self, advance))
+			if _faction_strategy.next_event_time() <= strategy_due:
+				break
+			continue
 		var result := factions.advance(event_time)
 		if result.is_empty():
 			break
@@ -5682,7 +5742,6 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 			# Resolve payment before a following round discards the old convoy.
 			# Physical escort and defence still advance in the flight step.
 			_apply_convoy_result(convoy_order.settle_front(self))
-		due = factions.next_event_time()
 	var remainder := maxf(0.0, arrival_epoch - orbit_time)
 	if remainder > 0.0:
 		_advance_background_clock(remainder)
@@ -5691,6 +5750,33 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		_apply_convoy_result(convoy_order.step(self, remainder))
 	else:
 		_refresh_flyby()
+
+
+func _authorize_strategic_station(system: int, port: int, faction: int, _epoch: float) -> bool:
+	return Catalog.is_strategy_port(port) and Catalog.system_of_site(port) == system \
+		and faction >= 0 and faction < FactionFronts.FACTIONS.size() \
+		and _faction_strategy.is_public(system) and factions.owner(system) < 0
+
+
+func _record_strategy_event(event: Dictionary) -> void:
+	var region := int(event.system)
+	var epoch := float(event.at)
+	var authority := FactionFronts.faction_name(int(event.faction))
+	var prefix := "strategy-%d-%d-" % [int(event.faction), region]
+	match event.kind:
+		"scouted":
+			cartography.mark_discovered(region, epoch)
+			news.record(prefix + "survey", "faction_scouted", region, epoch,
+				"Разведчики фракции «%s» обследовали систему «%s»." % [authority, Catalog.system(region).name])
+		"shipment_delivered":
+			news.record(prefix + "supply-%d" % roundi(epoch), "faction_supply_arrival", region, epoch,
+				"Фракция «%s» доставила строительные материалы к станции «%s»." % [authority, target_name(int(event.port))], prefix + "survey")
+		"commissioned":
+			var report := "Станция «%s» принимает корабли. Систему «%s» контролирует фракция «%s»." % [
+				target_name(int(event.port)), Catalog.system(region).name, authority]
+			news.record(prefix + "commission", "faction_commissioned", region, epoch, report, prefix + "survey")
+			if system_id == region:
+				_announce("faction_commissioned", report)
 
 
 func _step(delta: float, steer: Vector2, bank: float, boost_requested: bool, brake: bool, manual_input: bool, translation: Vector3) -> void:
@@ -6542,6 +6628,7 @@ func snapshot() -> Dictionary:
 		"jump_transit": transit,
 		"patrol": patrol.snapshot(), "star_heat": star_heat, "entry_heat": entry_heat,
 		"expedition": expedition.snapshot(), "factions": factions.snapshot(),
+		"faction_strategy": _faction_strategy.snapshot(),
 		"convoy_order": convoy_order.snapshot(),
 		"passengers": passengers.snapshot(),
 		"crew": crew.snapshot(),
@@ -6777,6 +6864,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_RECURSIVE_MOON_SITE
 		elif pre_settlements:
 			site_limit = Catalog.FIRST_SETTLEMENT_SITE
+		elif schema < 80:
+			site_limit = Catalog.FIRST_STRATEGY_PORT_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -6791,6 +6880,14 @@ func restore(state: Dictionary) -> bool:
 		return false
 	var restored_expedition := Expedition.new()
 	var restored_factions := FactionFronts.new()
+	var restored_strategy := FactionStrategy.new()
+	if schema < 80:
+		if not restored_strategy.configure(Catalog.strategy_colonies(), restored_epoch):
+			return false
+	elif not restored_strategy.restore(state.get("faction_strategy"), Catalog.strategy_colonies(), restored_epoch):
+		return false
+	restored_expedition.bind_strategy(restored_strategy)
+	restored_factions.bind_strategy(restored_strategy)
 	var restored_convoy_order := ConvoyOrders.new()
 	var restored_passengers := Passengers.new()
 	var restored_crew := Crew.new()
@@ -6817,6 +6914,9 @@ func restore(state: Dictionary) -> bool:
 	if not pre_cartography:
 		if not restored_cartography.restore(state.get("cartography"), restored_epoch, pre_procedural, systems, site_count, not pre_extended):
 			return false
+		for colony: Dictionary in Catalog.strategy_colonies():
+			if restored_strategy.is_public(int(colony.system)) and not restored_cartography.discovered(int(colony.system)):
+				return false
 		for site: int in restored_cartography.surveyed_sites():
 			if site >= site_limit or not _site_available(site, restored_expedition, restored_cartography):
 				return false
@@ -7345,7 +7445,7 @@ func restore(state: Dictionary) -> bool:
 			rack_capacity, schema < 54):
 		return false
 	var restored_turrets := TurretBatteries.new(restored_ship.turret_mounts() if schema < 79 else 0)
-	if schema >= 79 and not restored_turrets.restore(state.get("turret_batteries"), restored_ship.turret_mounts(), restored_epoch):
+	if schema >= 79 and not restored_turrets.restore(state.get("turret_batteries"), restored_ship.gun_mounts(), restored_epoch, schema < 80):
 		return false
 	if restored_combat.has_active_ordnance() and (restored_escape.active or restored_dock >= 0 or restored_landing >= 0 or not restored_transit.is_empty()):
 		return false
@@ -7561,6 +7661,7 @@ func restore(state: Dictionary) -> bool:
 	patrol = restored_patrol
 	expedition = restored_expedition
 	factions = restored_factions
+	_faction_strategy = restored_strategy
 	convoy_order = restored_convoy_order
 	passengers = restored_passengers
 	crew = restored_crew

@@ -33,6 +33,9 @@ const HEADLINES := {
 	"story_mirror": "Работает резервный маршрут",
 	"story_registry_finale": "Открыт проверенный коридор",
 	"story_mirror_finale": "Резервный маршрут внесён в реестр",
+	"faction_scouted": "Фракция завершила разведку",
+	"faction_supply_arrival": "Прибыли материалы для новой станции",
+	"faction_commissioned": "Открыта станция фракции",
 	SURVEY_KIND: "В атлас внесено новое наблюдение",
 	FREIGHT_KIND: "Груз принят по накладной",
 }

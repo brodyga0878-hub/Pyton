@@ -1,0 +1,130 @@
+extends SceneTree
+
+const Catalog := preload("res://scripts/sector_catalog.gd")
+const Fixture := preload("res://tests/flight_fixture.gd")
+const Flight := preload("res://scripts/flight_sim.gd")
+
+var _checks := 0
+var _failures: Array[String] = []
+
+
+func _initialize() -> void:
+	_test_growth_and_docking()
+	_test_legacy()
+	for failure in _failures:
+		printerr(failure)
+	print("Faction strategy world: %d checks, %d failures" % [_checks, _failures.size()])
+	quit(int(not _failures.is_empty()))
+
+
+func _test_growth_and_docking() -> void:
+	var flight := Flight.new()
+	var candidates := Catalog.strategy_colonies()
+	_expect(candidates.size() == 3 and flight.faction_strategy_status().size() == 2,
+		"The two existing factions have three independent regional projects")
+	for colony: Dictionary in candidates:
+		_expect(not flight.station_operational(colony.port) and flight.factions.owner(colony.system) == -1,
+			"An unbuilt station has no operational berth or jurisdiction")
+	var in_transit := {}
+	for _interval in range(250):
+		flight._advance_world_calendar(10.0)
+		for status in flight.faction_strategy_status():
+			if not status.shipment.is_empty():
+				in_transit = status
+				break
+		if not in_transit.is_empty():
+			break
+	if not _expect(not in_transit.is_empty(), "Faction launches a paid shipment while the pilot stays in the original port"):
+		return
+	_expect(flight.system_id == Catalog.HOME_SYSTEM and flight.docked == 0
+		and flight.system_known(in_transit.goal_system) and not flight.station_operational(in_transit.goal_port),
+		"A distant survey makes the system public before the new dock opens")
+	var checkpoint := flight.snapshot()
+	var cold := Flight.new()
+	if not _expect(cold.restore(checkpoint) and cold.faction_strategy_status() == flight.faction_strategy_status(),
+		"Cold loading restores the exact active faction shipment and budget"):
+		return
+	var corrupted := checkpoint.duplicate(true)
+	corrupted.erase("faction_strategy")
+	var retained := cold.snapshot()
+	_expect(not cold.restore(corrupted) and cold.snapshot() == retained,
+		"The new schema rejects a missing faction ledger atomically")
+	for _interval in range(36):
+		flight._advance_world_calendar(120.0)
+		cold._advance_world_calendar(120.0)
+		if flight.faction_strategy_status().all(func(row: Dictionary) -> bool: return not row.completed_ports.is_empty()):
+			break
+	var statuses := flight.faction_strategy_status()
+	if not _expect(statuses.all(func(row: Dictionary) -> bool: return not row.completed_ports.is_empty())
+		and statuses == cold.faction_strategy_status(), "Both factions finish distinct stations without player action, including after reload"):
+		return
+	for status in statuses:
+		for port: int in status.completed_ports:
+			var system := Catalog.system_of_site(port)
+			_expect(flight.station_operational(port) and flight.factions.owner(system) == status.id
+				and flight.market.stock(port, "ore") > 0 and cold.station_operational(port),
+				"A completed site is an operational port with its sponsor's authority and a market")
+	var reports: Array = flight.news.snapshot().reports
+	_expect(reports.any(func(report: Dictionary) -> bool: return report.kind == "faction_scouted")
+		and reports.any(func(report: Dictionary) -> bool: return report.kind == "faction_supply_arrival")
+		and reports.any(func(report: Dictionary) -> bool: return report.kind == "faction_commissioned"),
+		"The sector journal publishes the survey, actual delivery and opening milestones")
+	_expect(not flight.expedition.commissioned(Catalog.HEATHER_SYSTEM) and not flight.expedition.lunar.commissioned(),
+		"Autonomous construction does not consume the pilot's expedition or Iney milestones")
+	var destination := int(statuses[0].route_port)
+	var destination_system := Catalog.system_of_site(destination)
+	if not _expect(flight.faction_strategy_follow(0) and flight.jump_target == destination_system
+		and _jump(flight, destination_system) and flight.target == destination,
+		"The faction route jumps normally and targets the active orbital station on arrival"):
+		return
+	if not _expect(_dock(flight, destination) and destination in flight.local_ports()
+		and flight.station_services_available(), "A pilot can dock and open the commissioned port's services"):
+		return
+	_expect(cold.restore(flight.snapshot()) and cold.docked == destination and cold.station_services_available()
+		and cold.factions.owner(destination_system) == 0,
+		"Cold loading at a new faction berth keeps its market, access and owner")
+
+
+func _test_legacy() -> void:
+	var old := Flight.new().snapshot()
+	old.schema = 79
+	old.erase("faction_strategy")
+	var pilot := Flight.new()
+	_expect(pilot.restore(old) and pilot.credits == old.credits and pilot.system_id == old.system_id
+		and pilot.faction_strategy_status().size() == 2 and pilot.snapshot().schema == 80,
+		"Schema 79 boots the new factions from the saved calendar without charging the pilot")
+
+
+func _jump(flight: Flight, destination: int) -> bool:
+	if not Fixture.depart(flight):
+		return false
+	flight.change_throttle(0.18)
+	for _frame in range(1800):
+		if flight.jump_status(destination).ok:
+			break
+		flight.update(Fixture.STEP, Vector2.ZERO, 0.0, false, false)
+	if not flight.start_jump():
+		return false
+	for _frame in range(360):
+		flight.update(Fixture.STEP, Vector2.ZERO, 0.0, false, false)
+		if flight.jump_seconds_left <= 0.0:
+			return flight.system_id == destination
+	return false
+
+
+func _dock(flight: Flight, port: int) -> bool:
+	if not flight.select_target(port):
+		return false
+	flight.set_autopilot(true)
+	for _frame in range(9600):
+		flight.update(Fixture.STEP, Vector2.ZERO, 0.0, false, false)
+		if not flight.autopilot:
+			return flight.docked == port
+	return false
+
+
+func _expect(condition: bool, message: String) -> bool:
+	_checks += 1
+	if not condition:
+		_failures.append(message)
+	return condition
