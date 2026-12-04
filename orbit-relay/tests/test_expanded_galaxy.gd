@@ -81,8 +81,9 @@ func _test_catalog() -> void:
 				and row.arrival_target == row.star and Orbit.period(planet) > 0.0
 				and ephemeris.position.is_finite() and not Vector3(ephemeris.velocity).is_zero_approx(),
 				"The generated system has a navigable primary and orbiting survey targets")
-	_expect(targets.size() == Catalog.DESTINATION_COUNT and sectors.size() == 72,
-		"All destinations are uniquely indexed and new systems occupy distinct sectors")
+	var permanent_targets := targets.keys().filter(func(site: int) -> bool: return not Catalog.is_strategy_port(site))
+	_expect(permanent_targets.size() == Catalog.DESTINATION_COUNT and targets.size() == Catalog.DESTINATION_COUNT + Catalog.STRATEGY_COLONIES.size()
+		and sectors.size() == 72, "The catalogue preserves all original destination IDs and gives each strategic port one separate index")
 	var reachable: Array[int] = [HOME, Catalog.VELAR_SYSTEM, Catalog.FRINGE_SYSTEM]
 	var queue := 0
 	var capacity := Flight.new().ship.jump_capacity()
