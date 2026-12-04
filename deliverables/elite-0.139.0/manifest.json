@@ -1,0 +1,125 @@
+{
+  "name": "Elite",
+  "version": "0.139.0",
+  "status": "release_candidate",
+  "source_commit": "82041d4152db73afbea5da903e5fcd5f2dd9485e",
+  "source_archive_files": 316,
+  "runtime_export_commit": "3ced715c410a76edfd81ed811d5eaa93ebd499b0",
+  "source_only_changes_after_export": [
+    "orbit-relay/tests/test_calendar.gd",
+    "orbit-relay/tests/test_expanded_galaxy.gd"
+  ],
+  "content": {
+    "save_schema": 80,
+    "previous_save_schema": 79,
+    "fixed_aft_gun_hulls": [
+      "freighter",
+      "hauler",
+      "bastion",
+      "caravan",
+      "ark",
+      "echelon",
+      "whale",
+      "breakwater"
+    ],
+    "independent_weapon_heat_and_cooldowns": true,
+    "strategic_factions": 2,
+    "strategic_candidate_systems": [
+      7,
+      8,
+      10
+    ],
+    "fleets_buy_actual_market_supplies": true,
+    "new_colonies_open_as_playable_ports": true
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 164,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.138.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 107
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 144,
+      "failures": 0,
+      "assertions_reported": 86898,
+      "suites_reporting_pass_without_assertion_count": [
+        "test_flight",
+        "test_scene"
+      ]
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 251,
+      "assertions": 17015,
+      "failures": 0,
+      "suites": {
+        "test_aft_gun": 19,
+        "test_aft_gun_ui": 59,
+        "test_active_gun_feedback": 13,
+        "test_turret_batteries": 21,
+        "test_turret_hardpoints": 19,
+        "test_turret_fitting_ui": 51,
+        "test_faction_strategy": 131,
+        "test_faction_strategy_ui": 47,
+        "test_faction_strategy_world": 17,
+        "test_strategy_colony_catalog": 140,
+        "test_procedural_galaxy": 149,
+        "test_settlement_architectures": 48,
+        "test_hull_fuel_scoops": 200,
+        "test_hull_loadouts": 204,
+        "test_hull_outfitting_ui": 25,
+        "test_fleet_shipyard": 175,
+        "test_shipyard": 152,
+        "test_approach_hud": 32,
+        "test_touch_combat": 114,
+        "test_gunnery_modes": 17,
+        "test_flight_audio": 68,
+        "test_flight_camera": 80,
+        "test_frontier": 75,
+        "test_frontier_calendar": 24,
+        "test_frontier_voyage": 17,
+        "test_convoys": 46,
+        "test_npc_freight": 194,
+        "test_sector_news": 30,
+        "test_economy": 191,
+        "test_save_phases": 72,
+        "test_save_backup": 46,
+        "test_hyperspace_trails": 42,
+        "test_voyage_upgrade": 29,
+        "test_voyage_import": 81,
+        "test_voyage_library": 34,
+        "test_report": 91,
+        "test_android_report_share": 79,
+        "test_calendar": 71,
+        "test_expanded_galaxy": 14112
+      }
+    },
+    "runtime_upgrade": {
+      "from_version": "0.138.0",
+      "previous_voyage_checks": 13,
+      "resumed_voyage_checks": 17,
+      "previous_outfitting_checks": 8,
+      "resumed_outfitting_checks": 7
+    }
+  },
+  "files": {
+    "Elite-0.139.0-arm64.apk": {
+      "bytes": 37322283,
+      "sha256": "c9e4bdb4708690192d2eddcdaba0b3d2f5b3dc014035c41cb10787b05d7c29de"
+    },
+    "Elite-0.139.0-source.zip": {
+      "bytes": 15064821,
+      "sha256": "e6596bb7f31266b20e275aa2249d8363e07b99cf362aada80665e2454c087f35"
+    }
+  }
+}
