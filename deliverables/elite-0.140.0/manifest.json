@@ -1,0 +1,99 @@
+{
+  "name": "Elite",
+  "version": "0.140.0",
+  "status": "release_candidate",
+  "source_commit": "3b51d60e6153bb64d1d037a7b9bd61f871a68c27",
+  "runtime_export_commit": "373b453795d4ef105286db7c8dc253e093413561",
+  "source_archive_files": 328,
+  "source_only_changes_after_export": [
+    "orbit-relay/tests/test_aft_gun.gd",
+    "orbit-relay/tests/test_faction_strategy_world.gd"
+  ],
+  "content": {
+    "save_schema": 81,
+    "previous_save_schema": 80,
+    "surface_walk_range_m": 65,
+    "personal_surface_bases": 1,
+    "surface_base_warehousing_capacity": 96,
+    "active_captained_round_trips": 1,
+    "max_cargo_per_round_trip": 8,
+    "requires_internet": false
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 165,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.139.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 112
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 151,
+      "failures": 0,
+      "assertions_reported": 87214
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 261,
+      "assertions": 18257,
+      "failures": 0,
+      "suites": {
+        "test_surface_eva_outpost": 15,
+        "test_surface_eva_ui": 45,
+        "test_surface_outpost": 120,
+        "test_surface_outpost_view": 50,
+        "test_player_transport": 44,
+        "test_player_transport_world": 11,
+        "test_player_transport_ui": 31,
+        "test_surface": 10757,
+        "test_surface_rotation": 5329,
+        "test_ground_ports": 86,
+        "test_docking": 196,
+        "test_fleet_shipyard": 175,
+        "test_ship_hangar": 39,
+        "test_yard_hangar_view": 20,
+        "test_shipyard": 152,
+        "test_cargo_console": 28,
+        "test_turret_fitting_ui": 51,
+        "test_market_industry": 65,
+        "test_faction_strategy_world": 17,
+        "test_npc_freight": 194,
+        "test_calendar": 71,
+        "test_time_warp": 33,
+        "test_save_phases": 72,
+        "test_save_backup": 46,
+        "test_voyage_upgrade": 29,
+        "test_voyage_import": 81,
+        "test_voyage_library": 34,
+        "test_report": 91,
+        "test_android_report_share": 79,
+        "test_presentation": 245,
+        "test_approach_hud": 32,
+        "test_aft_gun": 19
+      }
+    },
+    "runtime_upgrade": {
+      "from_version": "0.139.0",
+      "old_landed_checkpoint_checks": 7,
+      "new_landed_checkpoint_checks": 8
+    }
+  },
+  "files": {
+    "Elite-0.140.0-arm64.apk": {
+      "bytes": 37396852,
+      "sha256": "ab8e23858e2fae367d6e79563378dbcb610e498405763309c3f58d290f3cd081"
+    },
+    "Elite-0.140.0-source.zip": {
+      "bytes": 15112087,
+      "sha256": "f55d6f1c0a2db9dc5c013790e52c288d564622775eee9174a3071343b1548900"
+    }
+  }
+}
