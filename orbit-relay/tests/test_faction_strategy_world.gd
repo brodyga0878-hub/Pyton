@@ -91,7 +91,7 @@ func _test_legacy() -> void:
 	old.erase("faction_strategy")
 	var pilot := Flight.new()
 	_expect(pilot.restore(old) and pilot.credits == old.credits and pilot.system_id == old.system_id
-		and pilot.faction_strategy_status().size() == 2 and pilot.snapshot().schema == 80,
+		and pilot.faction_strategy_status().size() == 2 and pilot.snapshot().schema == Flight.SAVE_SCHEMA,
 		"Schema 79 boots the new factions from the saved calendar without charging the pilot")
 
 

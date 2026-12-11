@@ -43,7 +43,7 @@ func _test_mount_and_migration() -> Flight:
 	var migrated := Flight.new()
 	if not _expect(not old.turret_batteries.fitted.has(AFT)
 			and migrated.restore(JSON.parse_string(JSON.stringify(old, "", true, true)))
-			and migrated.snapshot().schema == 80 and migrated.snapshot().turret_batteries == old.turret_batteries
+			and migrated.snapshot().schema == Flight.SAVE_SCHEMA and migrated.snapshot().turret_batteries == old.turret_batteries
 			and migrated.combat_equipment_status().turrets.aft.compatible
 			and migrated.combat_equipment_status().turrets.aft.weapon.is_empty()
 			and migrated.combat_equipment_status().turrets.upper.weapon == Combat.FOCUS
