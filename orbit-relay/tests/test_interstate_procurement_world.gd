@@ -118,14 +118,16 @@ func _test_stock_wake() -> void:
 	if not _expect(_npc(pilot).phase == "waiting_stock" and _npc(pilot).loaded == 0 and _npc(pilot).spent == 0,
 		"A sold-out carrier waits without charging anybody or loading from the protected stock"):
 		return
+	var sleeping := _json(pilot.snapshot())
 	var local_supply := Flight.new()
-	if _expect(local_supply.restore(_json(pilot.snapshot()))
+	if _expect(local_supply.restore(sleeping)
 		and _set_stock(local_supply, Catalog.FRINGE_ARRIVAL_PORT, "ore", Procurement.STOCK_FLOOR + LOT),
 		"Restore the sleeping carrier with ore available to the existing local feeder route"):
 		_advance_to(local_supply, local_supply.orbit_time + 200.0)
 		_expect(_npc(local_supply).completed == 1 and _npc(local_supply).last_source == FRINGE_PORT
 			and local_supply.market.stock(FRINGE_PORT, "ore") == Procurement.STOCK_FLOOR,
 			"A local NPC delivery into Свод wakes the interstate buyer on the same world clock")
+	_test_captain_stock_wake(sleeping)
 	if not _expect(_dock(pilot, QUIET_PORT) and pilot.mining.insert_cargo("ore", LOT),
 		"The pilot can replenish the actual supplier warehouse through its market"):
 		return
@@ -136,6 +138,27 @@ func _test_stock_wake() -> void:
 	_expect(_npc(pilot).phase == "in_transit" and _npc(pilot).source == QUIET_PORT and _npc(pilot).loaded == LOT
 		and pilot.market.stock(QUIET_PORT, "ore") == Procurement.STOCK_FLOOR and pilot.credits == quote.cost,
 		"Selling enough ore wakes procurement with a real transfer and pays the pilot only the market quote")
+
+
+func _test_captain_stock_wake(sleeping: Dictionary) -> void:
+	var pilot := Flight.new()
+	if not _expect(pilot.restore(sleeping), "Restore an independent captain's voyage while the interstate carrier is asleep"):
+		return
+	pilot.credits = 12000
+	if not _expect(pilot.shipyard_action("catalog_purchase", "outline"), "Buy a second hull and keep the first for a local ore voyage"):
+		return
+	var slot := str(pilot.player_transport_status().ships[0].id)
+	var quote := pilot.player_transport_quote(slot, QUIET_PORT, "ore", LOT)
+	if not _expect(quote.allowed and pilot.player_transport_dispatch(slot, QUIET_PORT, "ore", LOT),
+		"Book the player's captain to sell ore into Тихий порт through the normal transport module"):
+		return
+	var cash := pilot.credits
+	_advance_to(pilot, float(quote.arrival_at) + EPSILON)
+	var receipt: Dictionary = pilot.player_transport_status().orders[0]
+	_expect(receipt.revenue > 0 and pilot.credits == cash + int(receipt.revenue)
+		and _npc(pilot).phase == "in_transit" and _npc(pilot).source == QUIET_PORT and _npc(pilot).loaded == LOT
+		and pilot.market.stock(QUIET_PORT, "ore") == Procurement.STOCK_FLOOR,
+		"The captain's sale funds the pilot once and directly wakes the independent buyer")
 
 
 func _test_stock_and_capacity_reservations() -> void:
