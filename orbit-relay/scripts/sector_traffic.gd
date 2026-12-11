@@ -10,6 +10,7 @@ const Text := preload("res://scripts/flight_text.gd")
 const CONVOY_NAMES := ["Конвой Маяков", "Конвой Лиги"]
 const TRADE_PERIOD := 106.0
 const PATROL_PERIOD := 54.0
+const PROCUREMENT_LANE := 5
 
 
 static func contacts(sim: RefCounted) -> Array[Dictionary]:
@@ -30,6 +31,10 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 		else:
 			has_local_service = true
 			result.append(_planetary_contact(sim, service) if service.get("planetary", false) else _freighter_contact(sim, service))
+	if sim.has_method("interstate_procurement_flight"):
+		var carrier := _procurement_contact(sim, sim.interstate_procurement_flight())
+		if not carrier.is_empty():
+			result.append(carrier)
 	if not has_local_service and ports.size() == 1:
 		# The original colony loiterer remains separate from visiting interstellar
 		# freighters, including when they disappear from the local frame to jump.
@@ -127,6 +132,35 @@ static func _freighter_contact(sim: RefCounted, service: Dictionary) -> Dictiona
 		"position": sample.position, "velocity": sample.velocity, "forward": forward.normalized(), "hull": 100.0,
 		"freight": service.duplicate(true),
 	}
+
+
+static func _procurement_contact(sim: RefCounted, voyage: Dictionary) -> Dictionary:
+	if voyage.is_empty() or int(voyage.loaded) <= 0:
+		return {}
+	var now := float(sim.orbit_time)
+	var departed := float(voyage.departed_at)
+	var arrival := float(voyage.arrival_at)
+	var local_seconds := Freight.LOCAL_TRANSIT_SECONDS
+	var holding := bool(voyage.holding)
+	if now < departed or (not holding and now >= arrival):
+		return {}
+	var inbound := holding or now >= arrival - local_seconds
+	if not inbound and now >= departed + local_seconds:
+		return {}
+	var elapsed := now - (arrival - local_seconds if inbound else departed)
+	var fraction := clampf(elapsed / local_seconds, 0.0, 1.0)
+	var progress := smoothstep(0.0, 1.0, fraction)
+	var speed := 6.0 * fraction * (1.0 - fraction) / local_seconds
+	return _interstellar_contact(sim, {
+		"id": voyage.id, "name": voyage.name, "slot": PROCUREMENT_LANE,
+		"origin": voyage.source, "destination": voyage.destination,
+		"local_port": voyage.destination if inbound else voyage.source,
+		"interstellar": true, "visual_phase": "arrival" if inbound else "departure",
+		"local_progress": 1.0 - progress if inbound else progress,
+		"local_speed_fraction": -speed if inbound else speed,
+		"in_transit": not holding, "holding": holding, "good": "ore", "amount": voyage.loaded,
+		"arrival_eta": maxf(0.0, arrival - now),
+	})
 
 
 static func _interstellar_contact(sim: RefCounted, service: Dictionary) -> Dictionary:

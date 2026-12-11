@@ -206,6 +206,39 @@ func status_for(port: int, epoch: float) -> Array[Dictionary]:
 	return result
 
 
+func next_supply_event_time(market: RefCounted, port: int, good: String) -> float:
+	# Wake a waiting buyer only for a cargo arrival or a departure that can
+	# actually bring stock to this terminal. Empty runs can be skipped in bulk.
+	var due := INF
+	for index in range(_ships.size()):
+		var route: Dictionary = ROUTES[index]
+		var endpoint: int = route.ports.find(port)
+		if endpoint < 0 or not _active(index):
+			continue
+		var direction := 1 - endpoint
+		var can_load: bool = route.goods[direction] == good \
+			and _pickup_size(market, int(route.ports[direction]), port, good) > 0
+		var ship := _ships[index]
+		var step: int = ship.step
+		var seed := _route_seed(index)
+		if ship.amount == 0:
+			if can_load:
+				var departure := step + step % 2
+				if _leg_index(departure) % 2 != direction:
+					departure += 2
+				due = minf(due, _event_time(index, departure, seed))
+			continue
+		# A retaining ship cannot load again until it can unload somewhere.
+		var leg := _leg_index(step)
+		for arrival_leg in range(leg, leg + 2):
+			var receiver: int = route.ports[1 - arrival_leg % 2]
+			if (can_load or (ship.good == good and receiver == port)) \
+					and _free_space(market, receiver, str(ship.good)) > 0:
+				due = minf(due, _event_time(index, arrival_leg * 2 + 1, seed))
+				break
+	return due
+
+
 func snapshot() -> Dictionary:
 	var ships := _ships.duplicate(true)
 	var frontier_epochs := _frontier_epochs.duplicate()

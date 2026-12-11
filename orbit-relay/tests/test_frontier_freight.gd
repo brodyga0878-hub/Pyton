@@ -6,6 +6,7 @@ const Flight := preload("res://scripts/flight_sim.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Expedition := preload("res://scripts/expedition.gd")
+const Industry := preload("res://scripts/interstate_industry.gd")
 const NpcFreight := preload("res://scripts/npc_freight.gd")
 const HOME := Catalog.HOME_SYSTEM
 const FRINGE := Catalog.FRINGE_SYSTEM
@@ -323,6 +324,13 @@ func _total_goods(flight: Flight) -> Dictionary:
 	for record: Dictionary in flight.freight.snapshot().ships:
 		if record.amount > 0:
 			totals[record.good] += record.amount
+	# Count ore aboard the Velar carrier and at the factory. Reconcile conversion
+	# separately so this can still detect cargo lost by other freight services.
+	var industry := flight.interstate_industry_status()
+	var batches := int(industry.produced) / Industry.OUTPUT_PER_BATCH
+	totals.ore += int(industry.npc.loaded) + int(industry.ore) + batches * Industry.ORE_PER_BATCH
+	totals.power_cells += batches * Industry.POWER_PER_BATCH
+	totals.circuits -= int(industry.produced)
 	return totals
 
 

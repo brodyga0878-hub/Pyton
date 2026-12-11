@@ -6,6 +6,7 @@ const Flight := preload("res://scripts/flight_sim.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Expedition := preload("res://scripts/expedition.gd")
+const Industry := preload("res://scripts/interstate_industry.gd")
 const NpcFreight := preload("res://scripts/npc_freight.gd")
 const OrbitRelay := preload("res://main.tscn")
 const HOME := Catalog.HOME_SYSTEM
@@ -28,6 +29,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_remote_shipments()
 	_test_capacity_guards()
+	_test_supply_event_projection()
 	_test_mid_leg_restart()
 	_test_rounded_arrival_restart()
 	_test_interval_and_migration()
@@ -138,6 +140,30 @@ func _test_mid_leg_restart() -> void:
 	_expect(resumed.market.snapshot() == flight.market.snapshot() and resumed.freight.snapshot() == flight.freight.snapshot()
 		and _service(resumed, HOME, 0).last_delivered == NpcFreight.CAPACITY,
 		"Once resumed, the same leg unloads only once and the next dock schedule remains deterministic")
+
+
+func _test_supply_event_projection() -> void:
+	var market := Economy.new()
+	var freight := NpcFreight.new()
+	var origin := Catalog.FRINGE_ARRIVAL_PORT
+	var destination := Catalog.FRINGE_SECOND_PORT
+	var floor_stock := NpcFreight.STOCK_FLOOR
+	market.change_stock(origin, "ore", floor_stock - market.stock(origin, "ore"))
+	_expect(is_inf(freight.next_supply_event_time(market, destination, "ore")),
+		"Empty freighter trips are skipped when the source has no ore above its trading floor")
+	market.change_stock(origin, "ore", 3)
+	var start := market.stock(destination, "ore")
+	_expect(freight.next_supply_event_time(market, destination, "ore") == FIRST_DEPARTURE
+		and is_inf(freight.next_supply_event_time(market, 1, "ore")),
+		"Only the terminal with a viable incoming ore lane exposes the actual next pickup")
+	freight.advance(market, 0.0, FIRST_DEPARTURE)
+	_expect(freight.next_supply_event_time(market, destination, "ore") == FIRST_ARRIVAL
+		and market.stock(destination, "ore") == start and market.stock(origin, "ore") == floor_stock,
+		"Loaded ore has one exact arrival even after the seller is down to its reserve")
+	freight.advance(market, FIRST_DEPARTURE, FIRST_ARRIVAL)
+	_expect(is_inf(freight.next_supply_event_time(market, destination, "ore"))
+		and market.stock(destination, "ore") == start + 3,
+		"After the waiting shipment arrives, other empty legs do not schedule a wake-up")
 
 
 func _test_rounded_arrival_restart() -> void:
@@ -782,6 +808,12 @@ func _supplies(flight: Flight) -> Dictionary:
 		for route: Dictionary in flight.freight.services(system, flight.orbit_time):
 			if route.amount > 0:
 				totals[route.good] += route.amount
+	# Include ore in the carrier and at Velar, then back out completed recipes.
+	var industry := flight.interstate_industry_status()
+	var carrier: Dictionary = industry.get("npc", {})
+	var batches := floori(float(industry.produced) / Industry.OUTPUT_PER_BATCH)
+	totals.ore += int(carrier.get("loaded", 0)) + int(industry.ore) + batches * Industry.ORE_PER_BATCH
+	totals.circuits -= int(industry.produced)
 	return totals
 
 

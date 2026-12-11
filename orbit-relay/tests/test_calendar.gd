@@ -6,6 +6,7 @@ const Catalog := preload("res://scripts/sector_catalog.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Crew := preload("res://scripts/crew.gd")
 const Freight := preload("res://scripts/npc_freight.gd")
+const Industry := preload("res://scripts/interstate_industry.gd")
 const Fixture := preload("res://tests/flight_fixture.gd")
 const Session := preload("res://scripts/session_io.gd")
 const Main := preload("res://main.tscn")
@@ -98,11 +99,15 @@ func _test_midnight_and_freight() -> void:
 	for through: float in [160.25, 360.25, 720.25, 86478.25]:
 		_tick_until(resumed, through)
 		_tick_until(reference, through, 7.0)
+		var accelerated_state := resumed.snapshot()
+		var normal_state := reference.snapshot()
 		_expect(resumed.orbit_time == reference.orbit_time and resumed.clock_status().stamp == reference.clock_status().stamp
 			and resumed.market.snapshot() == reference.market.snapshot() and resumed.freight.snapshot() == reference.freight.snapshot()
-			and resumed.snapshot().faction_strategy == reference.snapshot().faction_strategy
+			and accelerated_state.faction_strategy == normal_state.faction_strategy
+			and accelerated_state.interstate_procurement == normal_state.interstate_procurement
+			and accelerated_state.interstate_industry == normal_state.interstate_industry
 			and _supplies(resumed) == supplies,
-			"The accelerated clock and normal clock agree across freight and faction construction at t=%.2f" % through)
+			"Normal and accelerated clocks agree across freight, construction and manufacturing at t=%.2f" % through)
 	_expect(resumed.clock_status().stamp == "03.01.2478 · 00:00:00",
 		"A full accelerated civil day reaches the following midnight with conserved cargo")
 
@@ -418,6 +423,12 @@ func _supplies(flight: Flight) -> Dictionary:
 			for good: String in shipment.goods:
 				if totals.has(good):
 					totals[good] += int(shipment.goods[good])
+	# Ore leaves the market while aboard or stored at the factory. The factory
+	# consumes even more ore and contributes new circuits after each batch.
+	var industry := flight.interstate_industry_status()
+	var batches := int(industry.produced) / Industry.OUTPUT_PER_BATCH
+	totals.ore += int(industry.npc.loaded) + int(industry.ore) + batches * Industry.ORE_PER_BATCH
+	totals.circuits -= int(industry.produced)
 	return totals
 
 

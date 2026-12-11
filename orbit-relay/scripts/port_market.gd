@@ -34,6 +34,10 @@ const INDUSTRY_FACTORY_PHASES := {
 	"waiting_power": "Не хватает энергоячеек", "output_full": "Склад продукции заполнен",
 	"clock_limit": "Достигнут предел календаря",
 }
+const INDUSTRY_CARRIER_PHASES := {
+	"waiting_stock": "Ждёт руду в портах снабжения", "waiting_capacity": "Ждёт места на складе завода",
+	"waiting_budget": "Ждёт финансирования", "holding": "Ждёт разгрузки", "closed": "Поставки приостановлены",
+}
 const PASSENGER_OFFER_COUNT := 3
 
 var _sim: RefCounted
@@ -60,6 +64,7 @@ var _industry_notice: Label
 var _industry_factory: Label
 var _industry_warehouse: Label
 var _industry_treasury: Label
+var _industry_carrier: Label
 var _industry_buttons: Dictionary[String, Button] = {}
 var _industry_quotes: Dictionary[String, Array] = {}
 var _freight_scroll: ScrollContainer
@@ -651,7 +656,7 @@ static func _eta(seconds: float) -> String:
 
 func _build_industry() -> void:
 	var order := _card(_industry_page, 290.0, true)
-	_label(order, "Межсистемный заказ", 23, TEXT)
+	_label(order, "Заказ пилота", 23, TEXT)
 	_industry_route = _industry_line(order, 16, MUTED)
 	var shipment := _row(order, 8)
 	_commodity_icon(shipment, 30.0).select("ore", _good_accent("ore"))
@@ -672,6 +677,7 @@ func _build_industry() -> void:
 	_industry_factory = _industry_line(factory, 18, TEXT)
 	_industry_warehouse = _industry_line(factory, 16, MUTED)
 	_industry_treasury = _industry_line(factory, 17, MINT)
+	_industry_carrier = _industry_line(factory, 16, TEXT)
 
 
 static func _industry_line(parent: Container, font: int, tint: Color) -> Label:
@@ -705,6 +711,7 @@ func _refresh_industry(status: Dictionary) -> void:
 	_industry_warehouse.text = "Руда у завода %d ед.\nЭнергоячейки в порту %d ед.\nМикросхемы в порту %d ед. · выпущено %d ед." % [
 		int(status.get("ore", 0)), int(status.get("power", 0)), int(status.get("circuits", 0)), int(status.get("produced", 0))]
 	_industry_treasury.text = "Казна Веларской лиги · %d кр." % int(status.get("treasury", 0))
+	_refresh_industry_carrier(status.get("npc", {}))
 	for action: String in _industry_buttons:
 		var button := _industry_buttons[action]
 		var quote := _industry_quote(status, action)
@@ -719,6 +726,32 @@ func _refresh_industry(status: Dictionary) -> void:
 			"accept": button.visible = phase == "open" or available
 			"route": button.visible = phase == "in_transit" and available
 			"deliver": button.visible = phase == "in_transit" and int(_sim.docked) == int(status.get("destination", -1))
+
+
+func _refresh_industry_carrier(carrier: Dictionary) -> void:
+	var phase := str(carrier.get("phase", "inactive"))
+	_industry_carrier.visible = phase != "inactive"
+	if not _industry_carrier.visible:
+		return
+	var name := str(carrier.get("name", "Грузовик"))
+	var loaded := int(carrier.get("loaded", 0))
+	var eta := float(carrier.get("eta", -1.0))
+	var reason := str(carrier.get("reason", INDUSTRY_CARRIER_PHASES.get(phase, "")))
+	if loaded > 0:
+		var source := str(carrier.get("source_name", ""))
+		_industry_carrier.text = "%s · руда %d ед." % [name, loaded]
+		if not source.is_empty():
+			_industry_carrier.text += "\n" + source
+		if phase == "in_transit" and eta > 0.0:
+			_industry_carrier.text += " · %s" % _eta(eta)
+	elif int(carrier.get("completed", 0)) > 0:
+		_industry_carrier.text = "%s · рейсов выполнено %d" % [name, int(carrier.completed)]
+	else:
+		_industry_carrier.text = name
+	if phase == "scheduled" and eta > 0.0:
+		reason = "Отправление через %s" % _eta(eta)
+	if not reason.is_empty():
+		_industry_carrier.text += "\n" + reason
 
 
 func _industry_quote(status: Dictionary, action: String) -> Array:

@@ -43,6 +43,7 @@ const SurfaceOutpost := preload("res://scripts/surface_outpost.gd")
 const PlayerTransport := preload("res://scripts/player_transport.gd")
 const InterstateIndustry := preload("res://scripts/interstate_industry.gd")
 const StateFinance := preload("res://scripts/state_finance.gd")
+const InterstateProcurement := preload("res://scripts/interstate_procurement.gd")
 const EscapePod := preload("res://scripts/escape_pod.gd")
 const ShipMaintenance := preload("res://scripts/ship_maintenance.gd")
 const CombatTargeting = preload("res://scripts/combat_targeting.gd")
@@ -62,13 +63,16 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 82
+const SAVE_SCHEMA := 83
 const INDUSTRY_SOURCE := 0
+const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
 const INDUSTRY_AUTHORITY := 1
-const INDUSTRY_LOT := 8
+const INDUSTRY_LOT := InterstateProcurement.LOT
 const INDUSTRY_GROSS := 480
 const INDUSTRY_DUTY := 24
+const INDUSTRY_CARRIER_NAME := InterstateProcurement.NAME
+const INDUSTRY_CARRIER_ID := "freighter-velar-ore"
 const BANK_LOAN := 300
 const BANK_PAYMENT := 100
 const CONTRACT_EXPIRED := 3
@@ -236,8 +240,10 @@ var _player_transport := PlayerTransport.new()
 var market := Economy.new()
 var _interstate_industry := InterstateIndustry.new()
 var _state_finance := StateFinance.new()
+var _interstate_procurement := InterstateProcurement.new()
 var _industry_order_id := 0
 var _industry_order_settled := false
+var _industry_order_source := -1
 var freight := NpcFreight.new()
 var patrol := Patrol.new()
 var patrol_course := false
@@ -343,6 +349,7 @@ var _entry_site := -1
 
 
 func _init() -> void:
+	_interstate_procurement.activate(orbit_time)
 	_faction_strategy.configure(Catalog.strategy_colonies(), orbit_time)
 	factions.bind_strategy(_faction_strategy)
 	expedition.bind_strategy(_faction_strategy)
@@ -2361,31 +2368,43 @@ func market_contact() -> Dictionary:
 
 func interstate_industry_status() -> Dictionary:
 	var factory := _interstate_industry.status(market, orbit_time)
-	var active_order := _industry_order_id > 0 and not _industry_order_settled
+	var active_order := _industry_order_pending()
 	var id := _industry_order_id if active_order else _industry_order_id + 1
 	var quote := _state_finance.supply_quote(INDUSTRY_AUTHORITY, INDUSTRY_GROSS, INDUSTRY_DUTY, credits,
-		_industry_reference(id))
+		_next_industry_invoice())
 	var available := station_services_available()
 	var room := int(factory.ore_capacity) - int(factory.ore) >= INDUSTRY_LOT
+	var carrier_reserve := 0 if active_order else _interstate_procurement.loaded()
+	var acceptance_room := int(factory.ore_capacity) - int(factory.ore) >= INDUSTRY_LOT + carrier_reserve
+	var acceptance_funds := carrier_reserve == 0 or int(quote.treasury) >= INDUSTRY_GROSS * 2 - INDUSTRY_DUTY
 	var enough_time := orbit_time <= SAVE_CLOCK_LIMIT - InterstateIndustry.CYCLE_SECONDS
 	var owned := mining.cargo_amount(InterstateIndustry.ORE)
+	var source := _industry_order_source if active_order else (docked if docked in INDUSTRY_SOURCES else INDUSTRY_SOURCE)
+	var carrier := _interstate_procurement.status(orbit_time)
+	carrier["source_name"] = _industry_port_name(int(carrier.source))
+	carrier["last_source_name"] = _industry_port_name(int(carrier.last_source))
 	var reason := ""
 	if not quote.ok:
 		reason = quote.reason
 	elif not enough_time:
 		reason = "Достигнут предел игрового календаря"
-	elif not room:
+	elif not acceptance_room:
 		reason = "Склад сырья завода полон"
+	elif not acceptance_funds:
+		reason = "Средства зарезервированы под груз в пути"
 	elif active_order:
 		reason = "Подготовьте %d ед. руды" % INDUSTRY_LOT if owned < INDUSTRY_LOT else "Доставьте руду в порт назначения"
+	elif docked not in INDUSTRY_SOURCES:
+		reason = "Заказ доступен на Маяке-7, в Тихом порту и на Своде"
 	return {"visible": available, "active": factory.active,
 		"phase": "in_transit" if active_order else ("settled" if _industry_order_settled else "open"),
 		"id": id, "reason": reason, "factory_phase": factory.phase, "factory_reason": factory.reason,
-		"source": INDUSTRY_SOURCE, "source_name": "Гелион · %s" % target_name(INDUSTRY_SOURCE),
-		"destination": INDUSTRY_DESTINATION, "destination_name": "Велар · %s" % target_name(INDUSTRY_DESTINATION),
+		"source": source, "source_name": _industry_port_name(source),
+		"destination": INDUSTRY_DESTINATION, "destination_name": _industry_port_name(INDUSTRY_DESTINATION), "npc": carrier,
 		"quantity": INDUSTRY_LOT, "owned_ore": owned, "gross": INDUSTRY_GROSS, "duty": INDUSTRY_DUTY,
 		"net": INDUSTRY_GROSS - INDUSTRY_DUTY, "treasury": quote.treasury,
-		"can_accept": available and docked == INDUSTRY_SOURCE and not active_order and room and quote.ok and enough_time,
+		"can_accept": available and docked in INDUSTRY_SOURCES and not active_order and acceptance_room
+			and acceptance_funds and quote.ok and enough_time,
 		"can_route": available and active_order and docked != INDUSTRY_DESTINATION,
 		"can_deliver": available and docked == INDUSTRY_DESTINATION and active_order and room and quote.ok and enough_time
 			and owned >= INDUSTRY_LOT and mining.phase == MiningRig.STOWED,
@@ -2401,31 +2420,113 @@ func interstate_industry_action(action: String) -> bool:
 				return false
 			_industry_order_id += 1
 			_industry_order_settled = false
-			_announce("industry_order_accepted", "Заказ принят. Доставьте 8 ед. руды на завод Веларской лиги.")
+			_industry_order_source = docked
+			_announce("industry_order_accepted", "Заказ принят в порту «%s». Доставьте %d ед. руды на завод Веларской лиги." % [
+				target_name(docked), INDUSTRY_LOT])
 		"route":
 			return offer.can_route and _route_to_expedition_sponsor(INDUSTRY_DESTINATION)
 		"deliver":
 			if not offer.can_deliver or not mining.remove_cargo(InterstateIndustry.ORE, INDUSTRY_LOT):
 				return false
-			var checkpoint := _interstate_industry.snapshot()
-			if not _interstate_industry.receive_ore(INDUSTRY_LOT, orbit_time):
+			var net := _settle_industry_ore(orbit_time, credits)
+			if net < 0:
 				mining.insert_cargo(InterstateIndustry.ORE, INDUSTRY_LOT)
 				return false
-			var receipt := _state_finance.settle_supply(INDUSTRY_AUTHORITY, INDUSTRY_GROSS, INDUSTRY_DUTY, credits,
-				orbit_time, _industry_reference(_industry_order_id))
-			if not receipt.ok:
-				_interstate_industry.restore(checkpoint, orbit_time)
-				mining.insert_cargo(InterstateIndustry.ORE, INDUSTRY_LOT)
-				return false
-			credits += int(receipt.credit_delta)
+			credits += net
 			_industry_order_settled = true
-			var report := "Завод Велара принял 8 ед. руды. Выплачено %d кр., пошлина %d кр." % [
-				int(receipt.credit_delta), INDUSTRY_DUTY]
+			if _interstate_procurement.phase() == "waiting_budget":
+				_interstate_procurement.wake(orbit_time)
+			var report := "Завод Велара принял %d ед. руды. Выплачено %d кр., пошлина %d кр." % [INDUSTRY_LOT, net, INDUSTRY_DUTY]
 			news.record(_industry_reference(_industry_order_id), "industry_supply_received", Catalog.VELAR_SYSTEM, orbit_time, report)
 			_announce("industry_supply_received", report)
 		_:
 			return false
 	return true
+
+
+func _industry_order_pending() -> bool:
+	return _industry_order_id > 0 and not _industry_order_settled
+
+
+func _next_industry_invoice() -> String:
+	return _industry_reference(_industry_order_id - int(_industry_order_pending()) + _interstate_procurement.completed() + 1)
+
+
+func _settle_industry_ore(epoch: float, wallet: int) -> int:
+	var checkpoint := _interstate_industry.snapshot()
+	if not _interstate_industry.receive_ore(INDUSTRY_LOT, epoch):
+		return -1
+	var receipt := _state_finance.settle_supply(INDUSTRY_AUTHORITY, INDUSTRY_GROSS, INDUSTRY_DUTY, wallet,
+		epoch, _next_industry_invoice())
+	if not receipt.ok:
+		_interstate_industry.restore(checkpoint, epoch)
+		return -1
+	return int(receipt.credit_delta)
+
+
+func _industry_port_name(port: int) -> String:
+	var region := Catalog.system_of_site(port)
+	return "%s · %s" % [Catalog.system(region).name, target_name(port)] if region >= 0 else ""
+
+
+func interstate_procurement_flight() -> Dictionary:
+	var service := _interstate_procurement.flight()
+	if not service.is_empty():
+		service.merge({"id": INDUSTRY_CARRIER_ID, "name": INDUSTRY_CARRIER_NAME,
+			"destination": INDUSTRY_DESTINATION, "holding": _interstate_procurement.phase() == "holding"})
+	return service
+
+
+
+func _industry_dispatch_limit(epoch: float) -> String:
+	if epoch + InterstateProcurement.TRANSIT_SECONDS + InterstateIndustry.CYCLE_SECONDS > SAVE_CLOCK_LIMIT:
+		return "closed"
+	var reserve := int(_industry_order_pending())
+	var quote := _state_finance.supply_quote(INDUSTRY_AUTHORITY, INDUSTRY_GROSS, INDUSTRY_DUTY, 0, _next_industry_invoice())
+	if not quote.ok:
+		return "closed"
+	if int(quote.treasury) < INDUSTRY_GROSS + reserve * (INDUSTRY_GROSS - INDUSTRY_DUTY):
+		return "waiting_budget"
+	var factory := _interstate_industry.status(market, epoch)
+	return "ready" if int(factory.ore_capacity) - int(factory.ore) >= INDUSTRY_LOT * (1 + reserve) else "waiting_capacity"
+
+
+func _industry_source_profile(port: int) -> Dictionary:
+	return market_profile(port) if station_operational(port) else {}
+
+
+func _carrier_ore_received(_source: int, amount: int, epoch: float) -> int:
+	return _settle_industry_ore(epoch, 0) if amount == INDUSTRY_LOT else -1
+
+
+func _advance_industry_carrier(epoch: float) -> void:
+	var limit := _industry_dispatch_limit(epoch) if _interstate_procurement.loaded() == 0 else "ready"
+	var event := _interstate_procurement.advance(market, epoch, limit, _carrier_ore_received, _industry_source_profile)
+	match event.get("kind", ""):
+		"departed":
+			_interstate_industry.activate(epoch)
+		"delivered":
+			var report := "%s доставил на Велар %d ед. руды из порта «%s». Выплачено %d кр., пошлина %d кр." % [
+				INDUSTRY_CARRIER_NAME, int(event.amount), target_name(int(event.source)), int(event.net), INDUSTRY_DUTY]
+			news.record("npc-industry-%d" % int(event.completed), "industry_supply_received", Catalog.VELAR_SYSTEM, epoch, report)
+
+
+func _next_industry_stock_event() -> float:
+	if _interstate_procurement.phase() != "waiting_stock" or is_finite(_interstate_procurement.next_event_time()):
+		return INF
+	var due := INF
+	for port: int in InterstateProcurement.SOURCES:
+		due = minf(due, freight.next_supply_event_time(market, port, InterstateIndustry.ORE))
+	return maxf(orbit_time + InterstateIndustry.CLOCK_TOLERANCE, due) if due <= orbit_time else due
+
+
+func _wake_industry_carrier_for_stock() -> void:
+	if _interstate_procurement.phase() != "waiting_stock":
+		return
+	for port: int in InterstateProcurement.SOURCES:
+		if market.stock(port, InterstateIndustry.ORE) >= INDUSTRY_LOT + InterstateProcurement.STOCK_FLOOR:
+			_interstate_procurement.wake(orbit_time)
+			return
 
 
 static func _industry_reference(id: int) -> String:
@@ -3286,6 +3387,8 @@ func market_trade(good: String, side: String, quantity: int, hidden := false) ->
 		if not _sell_market_cargo(good, quantity, hidden):
 			return false
 		credits += int(quote.cost)
+		if not hidden and good == InterstateIndustry.ORE and docked in InterstateProcurement.SOURCES:
+			_wake_industry_carrier_for_stock()
 	var message: String
 	var name := Economy.good_name(good)
 	if side == "buy":
@@ -6074,7 +6177,10 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		var strategy_due := _faction_strategy.next_event_time()
 		var transport_due := _player_transport.next_event_time()
 		var industry_due := _interstate_industry.next_event_time()
-		var due := minf(minf(front_due, strategy_due), minf(transport_due, industry_due))
+		var carrier_due := _interstate_procurement.next_event_time()
+		var stock_due := _next_industry_stock_event()
+		var regular_due := minf(minf(front_due, strategy_due), minf(transport_due, industry_due))
+		var due := minf(regular_due, minf(carrier_due, stock_due))
 		if due > arrival_epoch:
 			break
 		var advance := maxf(0.0, due - orbit_time)
@@ -6083,8 +6189,22 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		# Older saves can retain an overdue frontier deadline. Reschedule that
 		# round at the saved clock instead of replaying elapsed campaigns.
 		var event_time := maxf(due, orbit_time)
+		if stock_due == due:
+			_wake_industry_carrier_for_stock()
+			if in_hyperspace:
+				_advance_mission_deadlines()
+				_apply_convoy_result(convoy_order.step(self, advance))
+			continue
+		if carrier_due < regular_due:
+			_advance_industry_carrier(event_time)
+			if in_hyperspace:
+				_advance_mission_deadlines()
+				_apply_convoy_result(convoy_order.step(self, advance))
+			continue
 		if industry_due < minf(front_due, minf(strategy_due, transport_due)):
-			_interstate_industry.advance(market, event_time)
+			var batch := _interstate_industry.advance(market, event_time)
+			if batch.get("produced", 0) > 0 and _interstate_procurement.phase() in ["waiting_capacity", "holding"]:
+				_interstate_procurement.wake(event_time)
 			if in_hyperspace:
 				_advance_mission_deadlines()
 				_apply_convoy_result(convoy_order.step(self, advance))
@@ -6093,6 +6213,7 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 			continue
 		if transport_due <= minf(front_due, strategy_due):
 			_apply_transport_result(_player_transport.advance(market, event_time, 1000000000 - credits))
+			_wake_industry_carrier_for_stock()
 			if in_hyperspace:
 				_advance_mission_deadlines()
 				_apply_convoy_result(convoy_order.step(self, advance))
@@ -7013,7 +7134,8 @@ func snapshot() -> Dictionary:
 		"expedition": expedition.snapshot(), "factions": factions.snapshot(),
 		"faction_strategy": _faction_strategy.snapshot(),
 		"interstate_industry": _interstate_industry.snapshot(),
-		"industry_order": {"id": _industry_order_id, "settled": _industry_order_settled},
+		"industry_order": {"id": _industry_order_id, "settled": _industry_order_settled, "source": _industry_order_source},
+		"interstate_procurement": _interstate_procurement.snapshot(),
 		"state_finance": _state_finance.snapshot(),
 		"convoy_order": convoy_order.snapshot(),
 		"passengers": passengers.snapshot(),
@@ -7153,11 +7275,19 @@ func restore(state: Dictionary) -> bool:
 		restored_epoch = float(state.orbit_time)
 	var restored_finance := StateFinance.new()
 	var restored_industry := InterstateIndustry.new()
+	var restored_procurement := InterstateProcurement.new()
 	var restored_order_id := 0
 	var restored_order_settled := false
+	var restored_order_source := -1
+	if schema >= 83:
+		var carrier: Variant = state.get("interstate_procurement")
+		if not carrier is Dictionary or carrier.is_empty() or not restored_procurement.restore(carrier, restored_epoch):
+			return false
+	else:
+		restored_procurement.activate(restored_epoch)
 	if schema >= 82:
 		var order: Variant = state.get("industry_order")
-		if not order is Dictionary or order.size() != 2 or not _integer(order.get("id"), 0, 10000000) \
+		if not order is Dictionary or order.size() != (3 if schema >= 83 else 2) or not _integer(order.get("id"), 0, 10000000) \
 				or not order.get("settled") is bool or (int(order.id) == 0 and order.settled):
 			return false
 		if not restored_finance.restore(state.get("state_finance"), restored_epoch) \
@@ -7165,13 +7295,31 @@ func restore(state: Dictionary) -> bool:
 			return false
 		restored_order_id = int(order.id)
 		restored_order_settled = bool(order.settled)
-		var completed := restored_order_id if restored_order_settled else maxi(0, restored_order_id - 1)
+		if schema >= 83:
+			if not _integer(order.get("source"), -1, Catalog.FRINGE_SECOND_PORT) \
+					or (int(order.source) not in INDUSTRY_SOURCES if restored_order_id > 0 else int(order.source) != -1):
+				return false
+			restored_order_source = int(order.source)
+		elif restored_order_id > 0:
+			restored_order_source = INDUSTRY_SOURCE
+		var player_completed := restored_order_id if restored_order_settled else maxi(0, restored_order_id - 1)
+		var carrier_completed := restored_procurement.completed()
+		var carrier_loaded := restored_procurement.loaded()
+		var completed := player_completed + carrier_completed
 		var authority: Dictionary = restored_finance.status(restored_epoch).treasuries[INDUSTRY_AUTHORITY]
 		var expected := _industry_reference(completed) if completed > 0 else ""
-		if restored_industry.active() != (restored_order_id > 0) or authority.last_reference != expected \
+		if restored_industry.active() != (restored_order_id > 0 or carrier_completed > 0 or carrier_loaded > 0) \
+				or int(restored_procurement.status(restored_epoch).received) != carrier_completed * (INDUSTRY_GROSS - INDUSTRY_DUTY) \
+				or authority.last_reference != expected \
 				or int(authority.payouts) != completed * INDUSTRY_GROSS or int(authority.tariffs) != completed * INDUSTRY_DUTY \
 				or int(restored_industry.snapshot().get("ore_received", 0)) != completed * INDUSTRY_LOT:
 			return false
+		var pending_lots := int(restored_order_id > player_completed) + int(carrier_loaded > 0)
+		if pending_lots > 0:
+			var factory := restored_industry.status(null, restored_epoch)
+			if int(factory.ore) + pending_lots * INDUSTRY_LOT > int(factory.ore_capacity) \
+					or int(authority.balance) < INDUSTRY_GROSS * pending_lots - INDUSTRY_DUTY * (pending_lots - 1):
+				return false
 	var restored_system := Catalog.HOME_SYSTEM
 	var restored_jump := -1
 	var systems := Catalog.PRE_REACH_SYSTEM_COUNT if pre_reach else Catalog.SYSTEM_COUNT
@@ -8084,8 +8232,10 @@ func restore(state: Dictionary) -> bool:
 	market = restored_market
 	_state_finance = restored_finance
 	_interstate_industry = restored_industry
+	_interstate_procurement = restored_procurement
 	_industry_order_id = restored_order_id
 	_industry_order_settled = restored_order_settled
+	_industry_order_source = restored_order_source
 	freight = restored_freight
 	patrol = restored_patrol
 	expedition = restored_expedition
