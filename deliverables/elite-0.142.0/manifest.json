@@ -1,0 +1,107 @@
+{
+  "name": "Elite",
+  "version": "0.142.0",
+  "status": "release_candidate",
+  "source_commit": "fc8486b3591e67e55ac575dc51f51f38ea020d66",
+  "runtime_export_commit": "6f62dc07a09038d4057e66d229212e96ce99e47c",
+  "source_archive_files": 339,
+  "source_only_changes_after_export": [
+    "orbit-relay/tests/test_interstate_procurement_world.gd"
+  ],
+  "content": {
+    "save_schema": 83,
+    "previous_save_schema": 82,
+    "interstate_ore_orders": true,
+    "industrial_circuit_batches": true,
+    "npc_interstate_procurement": true,
+    "player_supply_ports": [
+      "Маяк-7",
+      "Тихий порт",
+      "Свод"
+    ],
+    "jurisdiction_treasuries": 2,
+    "commercial_credit": true,
+    "requires_internet": false
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 167,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.141.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 115
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 159,
+      "failures": 0,
+      "assertions_reported": 87453
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 267,
+      "assertions": 1689,
+      "failures": 0,
+      "suites": {
+        "test_android_report_share": 79,
+        "test_calendar": 71,
+        "test_cargo_console": 28,
+        "test_economy": 191,
+        "test_faction_strategy_world": 17,
+        "test_fleet_shipyard": 175,
+        "test_interstate_industry": 17,
+        "test_interstate_industry_ui": 47,
+        "test_interstate_procurement": 19,
+        "test_interstate_procurement_contact": 16,
+        "test_interstate_procurement_world": 41,
+        "test_interstate_voyage": 19,
+        "test_market_industry": 65,
+        "test_npc_freight": 198,
+        "test_player_transport": 44,
+        "test_player_transport_ui": 31,
+        "test_player_transport_world": 11,
+        "test_port_accounts": 28,
+        "test_port_bank_ui": 16,
+        "test_report": 91,
+        "test_save_backup": 46,
+        "test_shipyard": 152,
+        "test_state_finance": 60,
+        "test_surface_eva_outpost": 15,
+        "test_voyage_entry": 68,
+        "test_voyage_import": 81,
+        "test_voyage_library": 34,
+        "test_voyage_upgrade": 29
+      }
+    },
+    "runtime_upgrade": {
+      "from_version": "0.141.0",
+      "source_apk_sha256": "1d595075fdddad76778b3cf41d71ecaf5313f101bf7a2ec53dfadb09bd3947c0",
+      "cases": [
+        "pending_ore_delivery",
+        "paid_invoice",
+        "factory_cycle",
+        "bank_installment",
+        "diagnostic_zip"
+      ],
+      "old_industrial_checkpoints": 12,
+      "new_industrial_checkpoints": 14
+    }
+  },
+  "files": {
+    "Elite-0.142.0-arm64.apk": {
+      "bytes": 37442421,
+      "sha256": "74cf8d8d02426e6577e24f6d815266e936a29452cd56cea98c485c91a36b2ef8"
+    },
+    "Elite-0.142.0-source.zip": {
+      "bytes": 15152923,
+      "sha256": "4e27c2732871cad1bddd2650897d6c21df1b7fb6f98627d63fab515d43702861"
+    }
+  }
+}
