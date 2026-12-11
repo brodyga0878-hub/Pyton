@@ -29,6 +29,9 @@ const SHORTCUT_BAR := Rect2(26, 131, 584, 48)
 const HUD_GAP := 8.0
 const COURSE_PAD := Rect2(26, -170, 172, 144)
 const ROLL_PAD := Rect2(210, -108, 112, 82)
+const EVA_LOOK_PAD := Rect2(-198, -108, 172, 82)
+const EVA_EXIT_ROW := Rect2(26, -82, 148, 52)
+const EVA_SHIP_ARROWS := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
 const CAMERA_CONTROL := Rect2(202, -171, 180, 52)
 const BOTTOM_CONTROL := Rect2(-274, -74, 548, 48)
 const BOTTOM_CONTROL_MIN_WIDTH := 1280.0
@@ -61,6 +64,12 @@ var _bank: SteeringPad
 var _flight_modes: HBoxContainer
 var _camera_controls: HBoxContainer
 var _bottom_controls: HBoxContainer
+var _eva_screen: Control
+var _eva_exit_row: HBoxContainer
+var _eva_site: Label
+var _eva_direction: Label
+var _eva_active := false
+var _eva_can_board := false
 var _camera_instrument: Label
 var _translation_controls: HBoxContainer
 var _course_card: PanelContainer
@@ -527,6 +536,7 @@ func build() -> void:
 	_build_bottom_controls()
 	_build_navigation_drawer()
 	_build_rescue_panel()
+	_build_eva()
 	_navigation_blockers.assign([
 		_course_card, _shortcuts, _instruments, _steer, _bank, _camera_controls,
 		_flight_modes, _translation_controls, _commands_panel, _right_panel, _notice_panel,
@@ -618,6 +628,80 @@ func _build_bottom_controls() -> void:
 	_actions["camera_turret_top"].toggle_mode = true
 	_actions["camera_turret_bottom"].toggle_mode = true
 	_bottom_controls.hide()
+
+func _build_eva() -> void:
+	_eva_exit_row = HBoxContainer.new()
+	_pin(_eva_exit_row, _safe, Vector2(0, 1), EVA_EXIT_ROW)
+	_button(_eva_exit_row, "eva_exit", Text.text("EVA_EXIT"))
+	_eva_exit_row.hide()
+
+	_eva_screen = Control.new()
+	_eva_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_eva_screen)
+	_eva_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var status := _panel(_eva_screen, Vector2(0.5, 0), Rect2(-164, 24, 328, 66))
+	_eva_site = _label(status, 19, CYAN)
+	_eva_site.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_eva_site.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_eva_direction = _label(status, 17, INK)
+	_eva_direction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var reports := VBoxContainer.new()
+	_pin(reports, _eva_screen, Vector2(1, 0), Rect2(-143, 24, 117, 52))
+	_button(reports, "eva_report", Text.text("EVA_REPORT"))
+	_button(reports, "eva_resume", Text.text("EVA_RESUME"))
+	_actions["eva_resume"].hide()
+	var outpost := HBoxContainer.new()
+	_pin(outpost, _eva_screen, Vector2.ZERO, Rect2(26, 24, 142, 52))
+	_button(outpost, "eva_outpost", Text.text("EVA_OUTPOST"))
+	var boarding := HBoxContainer.new()
+	_pin(boarding, _eva_screen, Vector2(0.5, 1), Rect2(-105, -78, 210, 52))
+	_button(boarding, "eva_board", Text.text("EVA_BOARD"))
+	_actions["eva_board"].add_theme_color_override("font_color", CYAN)
+	_eva_screen.hide()
+
+func sync_eva(status: Dictionary, ship_position: Vector3, site_name: String, outpost_available := false) -> void:
+	var active := bool(status.get("active", false))
+	if active != _eva_active:
+		clear_held_input()
+		close_navigation()
+		close_quick_menu()
+		_eva_active = active
+		_eva_screen.visible = active
+		_safe.visible = not active
+		_marks.visible = not active
+		var pad_parent := _eva_screen if active else _safe
+		_steer.reparent(pad_parent, false)
+		_bank.reparent(pad_parent, false)
+		_pin(_steer, pad_parent, Vector2(0, 1), COURSE_PAD)
+		_pin(_bank, pad_parent, Vector2(1, 1) if active else Vector2(0, 1), EVA_LOOK_PAD if active else ROLL_PAD)
+		_apply_touch_layout()
+		if not active:
+			_update_translation_mode()
+			_bank.caption = "КРЕН"
+			_bank.queue_redraw()
+	_eva_exit_row.visible = bool(status.get("available", false)) and not active
+	_actions["eva_exit"].text = Text.text("EVA_EXIT")
+	_eva_can_board = active and bool(status.get("can_board", false))
+	if active:
+		_steer.caption = Text.text("EVA_MOVEMENT")
+		_bank.caption = Text.text("EVA_TURN")
+		_steer.visible = _input_enabled
+		_bank.visible = _input_enabled
+		_eva_site.text = site_name
+		var axes: Basis = status.basis
+		var toward_ship: Vector3 = axes.transposed() * (ship_position - Vector3(status.position))
+		var arrow_index := posmod(roundi(atan2(toward_ship.x, -toward_ship.z) / (PI / 4.0)), EVA_SHIP_ARROWS.size())
+		var arrow: String = "·" if _eva_can_board else EVA_SHIP_ARROWS[arrow_index]
+		_eva_direction.text = Text.text("EVA_SHIP_RANGE") % [arrow, float(status.get("distance", 0.0))]
+		_actions["eva_board"].text = Text.text("EVA_BOARD")
+		_actions["eva_board"].tooltip_text = Text.text("EVA_BOARD_HINT") if not _eva_can_board else str(status.get("reason", ""))
+		_actions["eva_board"].disabled = not _input_enabled or not _eva_can_board
+		_actions["eva_report"].text = Text.text("EVA_REPORT")
+		_actions["eva_resume"].text = Text.text("EVA_RESUME")
+		_actions["eva_resume"].visible = _time_paused
+		_actions["eva_outpost"].text = Text.text("EVA_OUTPOST")
+		_actions["eva_outpost"].visible = outpost_available
 
 func _sync_bottom_controls() -> void:
 	var airborne := _input_enabled and not _parked and not _jumping and not _in_escape
@@ -2167,7 +2251,8 @@ func set_touch_preferences(sensitivity: int, mirrored: bool) -> void:
 
 func _apply_touch_layout() -> void:
 	_place_touch_control(_steer, COURSE_PAD, false)
-	_place_touch_control(_bank, ROLL_PAD, false)
+	_place_touch_control(_bank, EVA_LOOK_PAD if _eva_active else ROLL_PAD, _eva_active)
+	_place_touch_control(_eva_exit_row, EVA_EXIT_ROW, false)
 	_place_touch_control(_camera_controls, CAMERA_CONTROL, false)
 	if not _compact_flight:
 		_place_touch_control(_flight_modes, FLIGHT_MODE_ROW, false)
@@ -2234,6 +2319,7 @@ func _refresh_disabled_actions() -> void:
 		blocked = blocked or (action == "camera_turret_top" and not FlightCamera.turret_installed(FlightCamera.Mode.TURRET_TOP, _turret_mounts))
 		blocked = blocked or (action == "camera_turret_bottom" and not FlightCamera.turret_installed(FlightCamera.Mode.TURRET_BOTTOM, _turret_mounts))
 		blocked = blocked or (action == "camera_aft_gun" and not _aft_mount_installed)
+		blocked = blocked or (action == "eva_board" and not _eva_can_board)
 		blocked = blocked or (action == "combat_computer" and not _navigation_computer_ready)
 		blocked = blocked or (_turret_control and action in ["boost", "brake", "translation_forward", "translation_reverse"])
 		blocked = blocked or (RIG_ACTIONS.has(action) and not _rig_status.get(RIG_ACTIONS[action], false))
@@ -2252,6 +2338,20 @@ func move_input() -> Vector2:
 	var vertical := float(_key(KEY_W, KEY_UP)) - float(_key(KEY_S, KEY_DOWN))
 	var touch := Vector2.ZERO if _translation_mode else _steer.axis * _touch_gain
 	return (touch + Vector2(horizontal, vertical)).limit_length()
+
+func eva_walk_input() -> Vector2:
+	if not _eva_active or not _input_enabled or _time_paused:
+		return Vector2.ZERO
+	var strafe := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+	var forward := float(_key(KEY_W, KEY_UP)) - float(_key(KEY_S, KEY_DOWN))
+	return (_steer.axis * _touch_gain + Vector2(strafe, forward)).limit_length()
+
+func eva_look_input() -> float:
+	if not _eva_active or not _input_enabled or _time_paused:
+		return 0.0
+	var left := float(Input.is_physical_key_pressed(KEY_LEFT))
+	var right := float(Input.is_physical_key_pressed(KEY_RIGHT))
+	return clampf(left - right - _bank.axis.x * _touch_gain, -1.0, 1.0)
 
 func translation_input() -> Vector3:
 	if _parked or _in_escape or _jumping or _time_paused or _turret_control or not _input_enabled:
@@ -2303,6 +2403,10 @@ func _update_safe_area() -> void:
 	_safe.offset_top = maxf(0.0, safe_area.position.y * scale.y)
 	_safe.offset_right = minf(0.0, (safe_area.end.x - window_size.x) * scale.x)
 	_safe.offset_bottom = minf(0.0, (safe_area.end.y - window_size.y) * scale.y)
+	_eva_screen.offset_left = _safe.offset_left
+	_eva_screen.offset_right = _safe.offset_right
+	_eva_screen.offset_top = _safe.offset_top
+	_eva_screen.offset_bottom = _safe.offset_bottom
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(_hud) or not _input_enabled:

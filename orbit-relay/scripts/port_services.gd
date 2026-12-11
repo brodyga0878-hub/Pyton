@@ -7,6 +7,7 @@ signal cargo_pod_requested(action: String)
 signal crew_requested(action: String, member: int)
 signal ship_exchange_requested(hull: String)
 signal ship_yard_requested(action: String, id: String)
+signal player_transport_requested(id: String, destination: int, good: String, quantity: int)
 signal customs_payment_requested()
 signal law_radio_requested()
 signal fuel_module_removed(module: String)
@@ -59,7 +60,7 @@ const YARD_CATALOG_ROLES := {
 enum StationPage { SERVICES, CREW, YARD, CUSTOMS, MINING, BERTH }
 enum EquipmentPage { FLIGHT, DEFENSE, NAVIGATION, ORDNANCE, MILITARY, RIGS }
 enum DefensePage { EQUIPMENT, TURRETS }
-enum YardPage { OFFERS, HANGAR, CATALOG }
+enum YardPage { OFFERS, HANGAR, CATALOG, TRANSPORT }
 
 var _sim: RefCounted
 var _insets: MarginContainer
@@ -121,6 +122,30 @@ var _yard_stored_prev: Button
 var _yard_stored_next: Button
 var _yard_stored_position: Label
 var _yard_stored_page := 0
+var _transport: VBoxContainer
+var _transport_scroll: ScrollContainer
+var _transport_notice: Label
+var _transport_ship_button: Button
+var _transport_destination_button: Button
+var _transport_good_button: Button
+var _transport_quantity_label: Label
+var _transport_less: Button
+var _transport_more: Button
+var _transport_max: Button
+var _transport_finances: Label
+var _transport_dispatch: Button
+var _transport_cancel: Button
+var _transport_orders_label: Label
+var _transport_ships: Array = []
+var _transport_destinations: Array = []
+var _transport_goods: Array = []
+var _transport_ship_id := ""
+var _transport_destination := -1
+var _transport_good := "ore"
+var _transport_quantity := 1
+var _transport_limit := 0
+var _transport_signature: Array = []
+var _transport_cancel_order_id := -1
 var _yard_sale: VBoxContainer
 var _yard_sale_summary: Label
 var _yard_sale_confirm: Button
@@ -355,9 +380,16 @@ func open(sim: RefCounted, fuel_only := false) -> void:
 	_sync_defense_page()
 	_mining_scroll.scroll_vertical = 0
 	_defense_scroll.scroll_vertical = 0
+	_transport_scroll.scroll_vertical = 0
 	_yard_page = YardPage.OFFERS
 	_yard_stored_page = 0
 	_yard_sale_id = ""
+	_transport_ship_id = ""
+	_transport_destination = -1
+	_transport_good = "ore"
+	_transport_quantity = 1
+	_transport_signature.clear()
+	_transport_cancel_order_id = -1
 	_yard_catalog_models = _sim.shipyard_catalog_entries()
 	_yard_catalog_filter_index = 0
 	_yard_catalog_page = 0
@@ -915,7 +947,7 @@ func _build_yard(parent: VBoxContainer) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	_yard.add_child(tabs)
-	var yard_labels := {YardPage.OFFERS: "В продаже", YardPage.CATALOG: "Каталог", YardPage.HANGAR: "Ангар"}
+	var yard_labels := {YardPage.OFFERS: "В продаже", YardPage.CATALOG: "Каталог", YardPage.HANGAR: "Ангар", YardPage.TRANSPORT: "Рейсы"}
 	for page: YardPage in yard_labels:
 		var tab := _button(tabs)
 		tab.text = yard_labels[page]
@@ -938,6 +970,7 @@ func _build_yard(parent: VBoxContainer) -> void:
 	terms.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_build_yard_catalog()
 	_build_yard_hangar()
+	_build_player_transport()
 	_yard.hide()
 
 
@@ -977,6 +1010,7 @@ func _refresh_yard() -> void:
 	_yard_offers.visible = _yard_page == YardPage.OFFERS
 	_yard_catalog.visible = _yard_page == YardPage.CATALOG
 	_yard_hangar.visible = _yard_page == YardPage.HANGAR
+	_transport.visible = _yard_page == YardPage.TRANSPORT
 	for page: int in _yard_tabs:
 		var tab := _yard_tabs[page]
 		tab.set_pressed_no_signal(page == _yard_page)
@@ -985,6 +1019,7 @@ func _refresh_yard() -> void:
 		YardPage.OFFERS: _refresh_yard_offers()
 		YardPage.CATALOG: _refresh_yard_catalog()
 		YardPage.HANGAR: _refresh_yard_hangar()
+		YardPage.TRANSPORT: _refresh_player_transport()
 
 
 func _select_yard_page(page: YardPage) -> void:
@@ -993,6 +1028,7 @@ func _select_yard_page(page: YardPage) -> void:
 	_yard_page = page
 	_yard_sale_id = ""
 	_touches.clear()
+	_scroll_gestures.clear()
 	_refresh_yard()
 
 
@@ -1301,6 +1337,230 @@ func _request_yard_catalog_action(action: String) -> void:
 	if (action == "catalog_purchase" and offer.purchase_ok) or (action == "catalog_exchange" and offer.available):
 		_touches.clear()
 		ship_yard_requested.emit(action, _yard_catalog_id)
+
+
+func _build_player_transport() -> void:
+	_transport = VBoxContainer.new()
+	_yard.add_child(_transport)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 8)
+	_transport_scroll = _add_equipment_scroll(_transport, body)
+	_transport_notice = _label(body, "", 16, MUTED)
+	_transport_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var route := HBoxContainer.new()
+	route.add_theme_constant_override("separation", 8)
+	body.add_child(route)
+	_transport_ship_button = _transport_button(route, "Борт")
+	_transport_destination_button = _transport_button(route, "Порт сбыта")
+	_transport_ship_button.pressed.connect(_cycle_player_transport.bind("ship"))
+	_transport_destination_button.pressed.connect(_cycle_player_transport.bind("destination"))
+	var manifest := HBoxContainer.new()
+	manifest.add_theme_constant_override("separation", 8)
+	body.add_child(manifest)
+	_transport_good_button = _transport_button(manifest, "Товар")
+	_transport_good_button.pressed.connect(_cycle_player_transport.bind("good"))
+	_transport_less = _transport_button(manifest, "−")
+	_transport_less.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_transport_less.custom_minimum_size.x = 52
+	_transport_less.pressed.connect(_change_player_transport_quantity.bind(-1))
+	_transport_quantity_label = _label(manifest, "1 ед.", 17, TEXT)
+	_transport_quantity_label.custom_minimum_size.x = 60
+	_transport_quantity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_transport_quantity_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_transport_more = _transport_button(manifest, "+")
+	_transport_more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_transport_more.custom_minimum_size.x = 52
+	_transport_more.pressed.connect(_change_player_transport_quantity.bind(1))
+	_transport_max = _transport_button(manifest, "Макс.")
+	_transport_max.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_transport_max.custom_minimum_size.x = 82
+	_transport_max.pressed.connect(_change_player_transport_quantity.bind(0))
+	_transport_finances = _label(body, "", 16, MINT)
+	_transport_finances.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	body.add_child(actions)
+	_transport_dispatch = _transport_button(actions, "Нанять капитана и отправить")
+	_transport_dispatch.pressed.connect(_request_player_transport)
+	_transport_cancel = _transport_button(actions, "Отменить рейс")
+	_transport_cancel.pressed.connect(_cancel_player_transport)
+	_transport_orders_label = _label(body, "", 16, TEXT)
+	_transport_orders_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_transport.hide()
+
+
+func _transport_button(parent: Container, title: String) -> Button:
+	var button := _button(parent)
+	button.text = title
+	button.custom_minimum_size.y = 46
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	button.add_theme_font_size_override("font_size", 16)
+	return button
+
+
+func _refresh_player_transport() -> void:
+	var status: Dictionary = _sim.player_transport_status()
+	_transport_ships = status.get("ships", [])
+	_transport_destinations = status.get("destinations", [])
+	_transport_goods = status.get("goods", [])
+	var ship: Dictionary = {}
+	for candidate: Dictionary in _transport_ships:
+		if str(candidate.id) == _transport_ship_id:
+			ship = candidate
+			break
+	if ship.is_empty() and not _transport_ships.is_empty():
+		ship = _transport_ships[0]
+		for candidate: Dictionary in _transport_ships:
+			if bool(candidate.get("available", false)):
+				ship = candidate
+				break
+	_transport_ship_id = str(ship.get("id", ""))
+	var destination: Dictionary = {}
+	for candidate: Dictionary in _transport_destinations:
+		if int(candidate.id) == _transport_destination:
+			destination = candidate
+			break
+	if destination.is_empty() and not _transport_destinations.is_empty():
+		destination = _transport_destinations[0]
+	_transport_destination = int(destination.get("id", -1))
+	if _transport_good not in _transport_goods:
+		_transport_good = str(_transport_goods[0]) if not _transport_goods.is_empty() else "ore"
+	var quote: Dictionary = _sim.player_transport_quote(_transport_ship_id, _transport_destination, _transport_good, _transport_quantity)
+	_transport_limit = maxi(0, int(quote.get("limit", 0)))
+	var quantity := clampi(_transport_quantity, 1, maxi(1, _transport_limit))
+	if quantity != _transport_quantity:
+		_transport_quantity = quantity
+		quote = _sim.player_transport_quote(_transport_ship_id, _transport_destination, _transport_good, _transport_quantity)
+	var signature := _player_transport_quote_signature(quote)
+	if signature != _transport_signature:
+		_cancel_button_touch(_transport_dispatch)
+		_transport_signature = signature
+	_transport_ship_button.text = "Борт %s: %s" % [_transport_ship_id.trim_prefix("hangar-"), str(ship.get("name", "нет свободного"))] if not ship.is_empty() else "Борт: нет свободного"
+	_transport_ship_button.tooltip_text = str(ship.get("reason", ""))
+	_transport_destination_button.text = "Сбыт: %s" % str(destination.get("name", "нет местного порта"))
+	_transport_destination_button.tooltip_text = _transport_destination_button.text
+	_transport_good_button.text = "Груз: %s" % Economy.good_name(_transport_good)
+	_transport_quantity_label.text = "%d ед." % _transport_quantity
+	_transport_ship_button.disabled = _transport_ships.size() < 2
+	_transport_destination_button.disabled = _transport_destinations.size() < 2
+	_transport_good_button.disabled = _transport_goods.size() < 2
+	_transport_less.disabled = _transport_quantity <= 1
+	_transport_more.disabled = _transport_quantity >= _transport_limit
+	_transport_max.disabled = _transport_quantity >= _transport_limit
+	_transport_notice.text = "Капитан доставит груз и вернёт борт на верфь. Рейс идёт после закрытия служб."
+	if _transport_ships.is_empty():
+		_transport_notice.text = "Нужен собственный корабль в ангаре этого порта. При покупке нового корпуса прежний остаётся на хранении."
+	var cost := int(quote.get("cost", 0))
+	_transport_finances.text = "Расходы: груз %d · топливо %d · капитан %d = %d кр.\nОценка продажи %d кр. · итог %+d кр. · рейс %s" % [
+		int(quote.get("goods_cost", 0)), int(quote.get("fuel_cost", 0)), int(quote.get("captain_fee", quote.get("wages", 0))), cost,
+		int(quote.get("revenue", 0)), int(quote.get("profit", 0)), _player_transport_eta(float(quote.get("duration", 0.0)))]
+	if not bool(quote.get("allowed", false)):
+		_transport_finances.text += "\n" + str(quote.get("reason", "Нет доступного рейса"))
+	_transport_dispatch.disabled = not bool(quote.get("allowed", false))
+	_transport_dispatch.text = "Нанять и отправить · %d кр." % cost
+	_transport_dispatch.tooltip_text = "Капитан закупит груз со склада порта и выполнит один местный рейс с возвратом."
+	var orders: Array = status.get("orders", [])
+	_transport_orders_label.text = _player_transport_order_text(orders)
+	_transport_orders_label.visible = not orders.is_empty()
+	var cancellable: Dictionary = {}
+	for order: Dictionary in orders:
+		if bool(order.get("can_cancel", false)):
+			cancellable = order
+			break
+	var cancel_id := int(cancellable.get("order_id", -1))
+	if cancel_id != _transport_cancel_order_id:
+		_cancel_button_touch(_transport_cancel)
+		_transport_cancel_order_id = cancel_id
+	_transport_cancel.visible = not cancellable.is_empty()
+	_transport_cancel.disabled = not _transport_cancel.visible
+
+
+func _player_transport_quote_signature(quote: Dictionary) -> Array:
+	return [_transport_ship_id, _transport_destination, _transport_good, _transport_quantity,
+		quote.get("allowed", false), quote.get("reason", ""), quote.get("limit", 0), quote.get("cost", 0),
+		quote.get("goods_cost", 0), quote.get("fuel_cost", 0), quote.get("captain_fee", quote.get("wages", 0)),
+		quote.get("revenue", 0), quote.get("profit", 0)]
+
+
+func _cycle_player_transport(field: String) -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.TRANSPORT:
+		return
+	_touches.clear()
+	_scroll_gestures.clear()
+	match field:
+		"ship":
+			for index in range(_transport_ships.size()):
+				if str(_transport_ships[index].id) == _transport_ship_id:
+					_transport_ship_id = str(_transport_ships[(index + 1) % _transport_ships.size()].id)
+					break
+		"destination":
+			for index in range(_transport_destinations.size()):
+				if int(_transport_destinations[index].id) == _transport_destination:
+					_transport_destination = int(_transport_destinations[(index + 1) % _transport_destinations.size()].id)
+					break
+		"good":
+			if not _transport_goods.is_empty():
+				_transport_good = str(_transport_goods[(_transport_goods.find(_transport_good) + 1) % _transport_goods.size()])
+	_refresh_player_transport()
+
+
+func _change_player_transport_quantity(delta: int) -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.TRANSPORT:
+		return
+	_touches.clear()
+	_transport_quantity = _transport_limit if delta == 0 else clampi(_transport_quantity + delta, 1, maxi(1, _transport_limit))
+	_refresh_player_transport()
+
+
+func _request_player_transport() -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.TRANSPORT:
+		return
+	var quote: Dictionary = _sim.player_transport_quote(_transport_ship_id, _transport_destination, _transport_good, _transport_quantity)
+	if not bool(quote.get("allowed", false)) or _player_transport_quote_signature(quote) != _transport_signature:
+		_refresh_player_transport()
+		return
+	_touches.clear()
+	_scroll_gestures.clear()
+	player_transport_requested.emit(_transport_ship_id, _transport_destination, _transport_good, _transport_quantity)
+	if is_open() and _yard_page == YardPage.TRANSPORT:
+		_transport_scroll.ensure_control_visible.call_deferred(_transport_orders_label)
+
+
+func _cancel_player_transport() -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.TRANSPORT:
+		return
+	var status: Dictionary = _sim.player_transport_status()
+	for order: Dictionary in status.get("orders", []):
+		if bool(order.get("can_cancel", false)) and int(order.get("order_id", -1)) == _transport_cancel_order_id:
+			_touches.clear()
+			service_requested.emit("player_transport_cancel")
+			return
+
+
+func _player_transport_order_text(orders: Array) -> String:
+	var entries := PackedStringArray()
+	var phases := {"booked": "Готовится к вылету", "transit": "Доставляет груз", "waiting": "Ожидает разгрузки",
+		"returning": "Возвращается", "completed": "Рейс завершён", "cancelled": "Рейс отменён", "idle": "Нет рейса"}
+	for order: Dictionary in orders:
+		var origin := int(order.get("origin", -1))
+		var destination := int(order.get("destination", -1))
+		var phase := str(order.get("phase", "idle"))
+		var text := "%s · %s · экипаж %d\n%s → %s → %s\n%s ×%d · на борту %d · до этапа %s\nРасходы %d кр. · получено %d кр. · итог %+d кр." % [
+			str(phases.get(phase, phase)), str(order.get("captain_name", "Наёмный капитан")), int(order.get("crew_count", 1)), _sim.target_name(origin), _sim.target_name(destination), _sim.target_name(origin),
+			Economy.good_name(str(order.get("good", "ore"))), int(order.get("quantity", 0)), int(order.get("cargo_remaining", 0)),
+			_player_transport_eta(float(order.get("eta", 0.0))), int(order.get("cost", 0)), int(order.get("revenue", 0)), int(order.get("profit", 0))]
+		if phase == "cancelled":
+			text += "\nВозврат %d кр. · зачислено %d кр." % [int(order.get("cost", 0)), int(order.get("paid_out", 0))]
+		if int(order.get("pending_credit", 0)) > 0:
+			text += "\nОжидает зачисления: %d кр. Освободите место в балансе." % int(order.pending_credit)
+		entries.append(text)
+	return "\n\n".join(entries)
+
+
+static func _player_transport_eta(seconds: float) -> String:
+	var value := ceili(maxf(0.0, seconds))
+	return "%d:%02d" % [value / 60, value % 60]
 
 
 func _build_yard_hangar() -> void:
@@ -2221,6 +2481,9 @@ func _button_at(point: Vector2) -> Button:
 			buttons.append_array(_yard_catalog_rows)
 			buttons.append_array([_yard_catalog_filter, _yard_catalog_prev, _yard_catalog_next,
 				_yard_catalog_purchase, _yard_catalog_exchange])
+		elif _yard_page == YardPage.TRANSPORT:
+			buttons.append_array([_transport_ship_button, _transport_destination_button, _transport_good_button,
+				_transport_less, _transport_more, _transport_max, _transport_dispatch, _transport_cancel])
 		elif _yard_sale_id.is_empty():
 			buttons.append_array([_yard_stored_prev, _yard_stored_next])
 			for row: Dictionary in _yard_stored_rows:
@@ -2247,7 +2510,7 @@ func _button_at(point: Vector2) -> Button:
 func _button_touchable_at(button: Button, point: Vector2) -> bool:
 	if button.disabled or not button.is_visible_in_tree() or not button.get_global_rect().has_point(point):
 		return false
-	for scroll: ScrollContainer in [_mining_scroll, _defense_scroll]:
+	for scroll: ScrollContainer in [_mining_scroll, _defense_scroll, _transport_scroll]:
 		if scroll.is_ancestor_of(button):
 			var exposed := scroll.get_global_rect().intersection(button.get_global_rect())
 			return exposed.size.y >= 44.0 and exposed.has_point(point)
@@ -2255,7 +2518,7 @@ func _button_touchable_at(button: Button, point: Vector2) -> bool:
 
 
 func _scroll_at(point: Vector2) -> ScrollContainer:
-	for scroll: ScrollContainer in [_mining_scroll, _defense_scroll]:
+	for scroll: ScrollContainer in [_mining_scroll, _defense_scroll, _transport_scroll]:
 		if scroll.is_visible_in_tree() and scroll.get_global_rect().has_point(point):
 			return scroll
 	return null
@@ -2298,6 +2561,7 @@ func _update_insets() -> void:
 	var usable_height := get_viewport().get_visible_rect().size.y - insets.y - insets.w
 	_mining_scroll.custom_minimum_size.y = clampf(usable_height - 280.0, 136.0, 380.0)
 	_defense_scroll.custom_minimum_size.y = clampf(usable_height - 280.0, 136.0, 380.0)
+	_transport_scroll.custom_minimum_size.y = clampf(usable_height - 210.0, 160.0, 420.0)
 	_touches.clear()
 	_scroll_gestures.clear()
 

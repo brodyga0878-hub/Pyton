@@ -12,11 +12,14 @@ const ShipSystems = preload("res://scripts/ship_systems.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
 const AtmosphereView = preload("res://scripts/atmosphere_view.gd")
 const FlightCamera = preload("res://scripts/flight_camera.gd")
+const SurfaceOutpostView = preload("res://scripts/surface_outpost_view.gd")
 const STAR_DISTANCE := 2700.0
 const STATION_RADIAL_SEGMENTS := 20
 const BACKDROP_ORBIT_SECONDS := 28800.0
 const CLOUD_CYCLE_SECONDS := 1080.0
 const CAMERA_SURFACE_CLEARANCE := 2.0
+const EVA_EYE_HEIGHT := 1.65
+const EVA_FOV := 72.0
 const REMOTE_RIG_VIEW_DISTANCE := 480.0
 const FRAGMENT_VIEW_DISTANCE := 420.0
 const FRAGMENT_ROLL_AXIS := Vector3(0.36, 0.80, 0.48)
@@ -183,6 +186,7 @@ var _aft_mount_point := Vector3.ZERO
 var _exterior_position := Vector3.ZERO
 var _cockpit_canopy: CockpitCanopy
 var _ship: Node3D
+var _outpost_view := SurfaceOutpostView.new()
 var _ship_hull_id := ShipSystems.STARTER_HULL
 var _landing_gear: Node3D
 var _gear_struts: Array[MeshInstance3D] = []
@@ -280,6 +284,8 @@ func build() -> void:
 	add_child(_fill)
 
 	_build_ship_model(_ship_hull_id)
+	_outpost_view.name = "SurfaceOutpost"
+	add_child(_outpost_view)
 	_mining_rig = MiningRigView.new()
 	add_child(_mining_rig)
 	_build_mining_pulse()
@@ -556,7 +562,7 @@ func set_navigation_corridor(guide: Dictionary) -> void:
 	_navigation_corridor.transform = Transform3D(frame, start)
 
 
-func sync(sim: RefCounted, delta: float) -> void:
+func sync(sim: RefCounted, delta: float, eva: Dictionary = {}, outpost: Dictionary = {}) -> void:
 	if not is_instance_valid(camera):
 		build()
 	if _system_id != int(sim.system_id):
@@ -723,6 +729,12 @@ func sync(sim: RefCounted, delta: float) -> void:
 	_ship.visible = not in_escape and _camera_director.shows_hull()
 	_sync_escape_models(escape, position_now, heading)
 	_cockpit_canopy.sync(_camera_director.cockpit_mix)
+	if eva.get("active", false):
+		var surface_frame: Basis = eva.basis
+		var eye: Vector3 = Vector3(eva.position) + surface_frame.y * EVA_EYE_HEIGHT
+		var forward: Vector3 = Vector3(eva.forward) - surface_frame.y * 0.075
+		camera.transform = Transform3D(Basis.looking_at(forward.normalized(), surface_frame.y), eye)
+		camera.fov = EVA_FOV
 	_stars.position = camera.position
 	for site_id: int in _stellar_views:
 		var star := _stellar_views[site_id]
@@ -779,6 +791,7 @@ func sync(sim: RefCounted, delta: float) -> void:
 		var deposit: Transform3D = sim.surface_deposit() if landed else _ship.global_transform
 		_mining_rig.sync(_ship.global_transform, deposit, int(sim.mining.phase) if landed else MiningRig.STOWED, sim.mining.progress(), float(sim.elapsed))
 	_sync_fragments(sim.local_fragments(), position_now, float(sim.orbit_time))
+	_outpost_view.sync({} if transit else outpost, _visual_profile)
 	_sync_cargo_pods([] if transit else sim.local_cargo_pods(), position_now, epoch)
 	_sync_surface_processor(sim, position_now, transit)
 	_sync_mining_pulse({} if transit else sim.orbital_mining_beam())

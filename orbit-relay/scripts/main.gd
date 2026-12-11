@@ -20,6 +20,7 @@ const ExpansionBoard = preload("res://scripts/expansion_board.gd")
 const ReconPanel = preload("res://scripts/recon_panel.gd")
 const OperationsPanel = preload("res://scripts/operations_panel.gd")
 const FlightCommsView = preload("res://scripts/flight_comms_view.gd")
+const SurfaceOutpostPanel = preload("res://scripts/surface_outpost_panel.gd")
 const SessionIO = preload("res://scripts/session_io.gd")
 const VoyageMenu = preload("res://scripts/voyage_menu.gd")
 const VoyageLibrary = preload("res://scripts/voyage_library.gd")
@@ -53,6 +54,7 @@ var _frontier := ExpansionBoard.new()
 var _recon := ReconPanel.new()
 var _operations_panel := OperationsPanel.new()
 var _comms := FlightCommsView.new()
+var _surface_outpost := SurfaceOutpostPanel.new()
 var _voyages := VoyageMenu.new()
 var _voyage_picker: FileDialog
 var _flight_active := false
@@ -131,6 +133,7 @@ func _ready() -> void:
 	_services.crew_requested.connect(_crew_action)
 	_services.ship_exchange_requested.connect(_ship_exchange)
 	_services.ship_yard_requested.connect(_ship_yard_action)
+	_services.player_transport_requested.connect(_player_transport_dispatch)
 	_services.customs_payment_requested.connect(_customs_pay)
 	_services.law_radio_requested.connect(_open_law_radio)
 	_services.dismissed.connect(_close_services)
@@ -152,6 +155,7 @@ func _ready() -> void:
 	_journal.career_requested.connect(_career_dispatch)
 	_journal.story_requested.connect(_story_action)
 	_journal.operations_requested.connect(_open_operations)
+	_journal.surface_outpost_requested.connect(_open_surface_outpost_from_journal)
 	_journal.rig_selected.connect(_select_rig_slot)
 	_journal.subscription_requested.connect(_subscribe_news)
 	_journal.calendar_wait_requested.connect(_calendar_wait)
@@ -178,6 +182,10 @@ func _ready() -> void:
 	_comms.build()
 	_comms.command_requested.connect(_comms_action)
 	_comms.dismissed.connect(_close_comms)
+	add_child(_surface_outpost)
+	_surface_outpost.build()
+	_surface_outpost.action_requested.connect(_surface_outpost_action)
+	_surface_outpost.dismissed.connect(_close_surface_outpost)
 	add_child(_voyages)
 	_voyages.build()
 	_voyages.action_requested.connect(_voyage_action)
@@ -208,14 +216,18 @@ func _process(delta: float) -> void:
 
 
 func _overlay_open() -> bool:
-	return _combat_computer.visible or _voyages.is_open() or _report.visible or _map.is_open() or _galaxy.is_open() or _services.is_open() or _market.is_open() or _settings.is_open() or _journal.is_open() or _frontier.is_open() or _recon.is_open() or _operations_panel.is_open() or _comms.is_open()
+	return _combat_computer.visible or _voyages.is_open() or _report.visible or _map.is_open() or _galaxy.is_open() or _services.is_open() or _market.is_open() or _settings.is_open() or _journal.is_open() or _frontier.is_open() or _recon.is_open() or _operations_panel.is_open() or _comms.is_open() or _surface_outpost.is_open()
 
 
 func _physics_process(delta: float) -> void:
 	if _application_paused or not _flight_active or flight.time_paused or (_overlay_open() and not _combat_computer.visible):
 		return
-	var steering := presentation.pilot_steering(_hud.move_input())
-	flight.update(delta, steering, _hud.roll_input(), _hud.boost_held(), _hud.brake_held(), _hud.translation_input())
+	if flight.eva_status().active:
+		flight.update(delta, Vector2.ZERO, 0.0, false, false)
+		flight.eva_move(delta, _hud.eva_walk_input(), _hud.eva_look_input() * delta * 1.65)
+	else:
+		var steering := presentation.pilot_steering(_hud.move_input())
+		flight.update(delta, steering, _hud.roll_input(), _hud.boost_held(), _hud.brake_held(), _hud.translation_input())
 	if _hud.fire_held():
 		var weapon_pose: Variant = _active_weapon_pose()
 		if (weapon_pose == null and (FlightCamera.is_gun_view(_view.preferred_camera_mode()) or not _view.shows_forward_aim())
@@ -238,6 +250,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_display(delta: float) -> void:
+	var eva := flight.eva_status()
+	var outpost := flight.surface_outpost_status()
 	var preferred := _view.preferred_camera_mode()
 	var airborne := _cockpit_available()
 	var gun_view := FlightCamera.is_gun_view(preferred)
@@ -249,7 +263,7 @@ func _update_display(delta: float) -> void:
 	elif gun_view and _active_weapon_pose() == null:
 		_hud.release_fire()
 		_held_fire_lock = ""
-	_view.sync(flight, delta)
+	_view.sync(flight, delta, eva, outpost)
 	_camera_mode = _view.preferred_camera_mode()
 	var instruments_visible := airborne and not _overlay_open()
 	_hud.set_orbit_control(instruments_visible and _camera_mode == FlightCamera.Mode.ORBIT)
@@ -268,6 +282,7 @@ func _update_display(delta: float) -> void:
 					aim_lock_available = true
 					break
 	_hud.sync(flight, delta, aim_lock_available, combat_aim, weapon_pose, _weapon_slot_hint())
+	_hud.sync_eva(eva, flight.position, flight.target_name(int(eva.site)) if eva.active else "", bool(outpost.get("available", false)))
 	var combat_lock := flight.combat_lock_contact()
 	var final_approach := flight.autopilot and flight.autopilot_phase in ["Стыковка", "Посадка", "Выпуск шасси", "Вход в зону сбора"]
 	var marker := flight.target_contact(flight.target) if final_approach else flight.target_gate(flight.target)
@@ -562,8 +577,26 @@ func _handle_action(action: String) -> void:
 	if action == "voyages":
 		_open_voyages()
 		return
-	if action == "report":
+	if action in ["report", "eva_report"]:
 		_open_report()
+		return
+	var eva := flight.eva_status()
+	if action in ["eva_exit", "eva_board", "eva_toggle"]:
+		var board := action == "eva_board" or (action == "eva_toggle" and bool(eva.active))
+		_clear_interrupted_input()
+		if flight.eva_action("board" if board else "exit"):
+			_deliver_notice()
+			_save()
+		elif not flight.status_event.is_empty():
+			_deliver_notice()
+		_update_display(0.0)
+		return
+	if action == "eva_outpost":
+		if eva.active and flight.surface_outpost_status().available:
+			_hud.set_input_enabled(false)
+			_surface_outpost.open(flight)
+		return
+	if eva.active and action not in ["settings", "time_pause", "eva_resume"]:
 		return
 	if flight.escape_status().active and action not in ["rescue_signal", "time_pause", "settings", "camera"]:
 		return
@@ -685,7 +718,7 @@ func _handle_action(action: String) -> void:
 			flight.scoop_action()
 		"time":
 			flight.cycle_time_scale()
-		"time_pause":
+		"time_pause", "eva_resume":
 			flight.toggle_time_pause()
 		"services":
 			if flight.station_services_available():
@@ -1167,6 +1200,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if event.physical_keycode == KEY_ESCAPE:
 			_comms.handle_back()
 		return
+	if _surface_outpost.is_open():
+		if event.physical_keycode == KEY_ESCAPE:
+			_close_surface_outpost()
+		return
+	if event.physical_keycode == KEY_BACKSPACE or (event.physical_keycode == KEY_ESCAPE and flight.eva_status().active):
+		_handle_action("eva_toggle")
+		get_viewport().set_input_as_handled()
+		return
 	if event.physical_keycode == KEY_F12:
 		_hud.toggle_navigation()
 		get_viewport().set_input_as_handled()
@@ -1263,6 +1304,10 @@ func _notification(what: int) -> void:
 			_close_operations()
 		elif _comms.is_open():
 			_comms.handle_back()
+		elif _surface_outpost.is_open():
+			_close_surface_outpost()
+		elif flight.eva_status().active:
+			_handle_action("eva_board")
 		elif _hud.close_navigation() or _hud.close_quick_menu():
 			return
 		elif _camera_mode == FlightCamera.Mode.ORBIT:
@@ -1668,6 +1713,17 @@ func _ship_yard_action(action: String, id: String) -> void:
 	_services.refresh()
 
 
+func _player_transport_dispatch(id: String, destination: int, good: String, quantity: int) -> void:
+	if not _services.is_open() or not flight.shipyard_available():
+		return
+	var dispatched: bool = flight.player_transport_dispatch(id, destination, good, quantity)
+	_deliver_notice()
+	if dispatched:
+		_save()
+		_update_display(0.0)
+	_services.refresh()
+
+
 func _close_services() -> void:
 	_services.close()
 	_hud.set_input_enabled(true)
@@ -1945,6 +2001,33 @@ func _comms_action(action: String) -> void:
 func _close_comms() -> void:
 	_comms.close()
 	_hud.set_input_enabled(true)
+
+
+func _surface_outpost_action(action: String, good: String, count: int) -> void:
+	if not _surface_outpost.is_open():
+		return
+	var accepted := flight.surface_outpost_action(action, good, count)
+	_deliver_notice()
+	if accepted:
+		_save()
+		if action == "route":
+			_close_surface_outpost()
+			return
+		_update_display(0.0)
+	_surface_outpost.refresh()
+
+
+func _open_surface_outpost_from_journal() -> void:
+	if not _journal.is_open() or not flight.surface_outpost_status().can_route:
+		return
+	_journal.close()
+	_surface_outpost.open(flight)
+
+
+func _close_surface_outpost() -> void:
+	_surface_outpost.close()
+	_hud.set_input_enabled(true)
+	_update_display(0.0)
 
 
 func _subscribe_news(id: String) -> void:

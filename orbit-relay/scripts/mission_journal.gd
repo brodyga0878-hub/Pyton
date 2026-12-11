@@ -7,6 +7,7 @@ signal subscription_requested(id: String)
 signal calendar_wait_requested(epoch: float)
 signal calendar_mode_requested(watch: bool)
 signal operations_requested()
+signal surface_outpost_requested()
 signal rig_selected(slot: int)
 signal dismissed()
 
@@ -115,6 +116,7 @@ var _story_date: Label
 var _story_choices: GridContainer
 var _story_options: Array[Dictionary] = []
 var _operations_button: Button
+var _outpost_button: Button
 var _close_button: Button
 var _follow_buttons: Dictionary[String, Button] = {}
 var _touches: Dictionary[int, Button] = {}
@@ -151,6 +153,9 @@ func build() -> void:
 	_clock_readout.add_theme_font_size_override("font_size", 16)
 	_clock_readout.tooltip_text = "Выбрать дату ожидания"
 	_clock_readout.pressed.connect(_toggle_calendar)
+	_outpost_button = _button(header, Text.text("JOURNAL_OUTPOST"))
+	_outpost_button.pressed.connect(surface_outpost_requested.emit)
+	_outpost_button.hide()
 	_close_button = _button(header, "Закрыть")
 	_close_button.custom_minimum_size.x = 128.0
 	_close_button.pressed.connect(func() -> void: dismissed.emit())
@@ -227,6 +232,7 @@ func refresh() -> void:
 		return
 	_refresh_locale()
 	_location.text = Text.text("JOURNAL_SYSTEM") % Sector.system(_sim.system_id).name
+	_outpost_button.visible = bool(_sim.surface_outpost_status().get("can_route", false))
 	var clock: Dictionary = _sim.clock_status()
 	_clock_readout.text = str(clock.stamp)
 	if clock.paused:
@@ -1007,6 +1013,8 @@ func _track_story_drag(event: InputEvent) -> bool:
 func _button_at(point: Vector2) -> Button:
 	if _close_button.get_global_rect().has_point(point):
 		return _close_button
+	if _outpost_button.is_visible_in_tree() and _outpost_button.get_global_rect().has_point(point):
+		return _outpost_button
 	if _clock_readout.get_global_rect().has_point(point):
 		return _clock_readout
 	for tab: Button in [_work_tab, _passenger_tab, _rig_tab, _career_tab, _story_tab, _news_tab]:
@@ -1093,6 +1101,7 @@ func _refresh_locale() -> void:
 	_story_tab.text = Text.text("JOURNAL_STORY")
 	_news_tab.text = Text.text("JOURNAL_NEWS")
 	_operations_button.text = Text.text("JOURNAL_OPERATIONS")
+	_outpost_button.text = Text.text("JOURNAL_OUTPOST")
 
 
 static func _card(parent: Control) -> VBoxContainer:

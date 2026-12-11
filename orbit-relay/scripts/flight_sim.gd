@@ -38,6 +38,9 @@ const CombatOrdnance := preload("res://scripts/combat_ordnance.gd")
 const CombatPulse := preload("res://scripts/combat_pulse.gd")
 const TurretBatteries := preload("res://scripts/turret_batteries.gd")
 const FactionStrategy := preload("res://scripts/faction_strategy.gd")
+const SurfaceEva := preload("res://scripts/surface_eva.gd")
+const SurfaceOutpost := preload("res://scripts/surface_outpost.gd")
+const PlayerTransport := preload("res://scripts/player_transport.gd")
 const EscapePod := preload("res://scripts/escape_pod.gd")
 const ShipMaintenance := preload("res://scripts/ship_maintenance.gd")
 const CombatTargeting = preload("res://scripts/combat_targeting.gd")
@@ -57,7 +60,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 80
+const SAVE_SCHEMA := 81
 const CONTRACT_EXPIRED := 3
 const FLYBY_SCAN_RANGE := 7800.0
 const FLYBY_TRACK_RANGE := 1200.0
@@ -209,6 +212,8 @@ var _departure_seconds := -1.0
 var landed_site := -1
 var _flyby_site := -1
 var landing_direction := Vector3.ZERO
+var _eva := SurfaceEva.new()
+var _outpost := SurfaceOutpost.new()
 var landed: bool:
 	get:
 		return landed_site >= 0
@@ -217,6 +222,7 @@ var gear_deployed := false
 var mining := MiningRig.new()
 var ship := ShipSystems.new()
 var _ship_hangar := ShipHangar.new()
+var _player_transport := PlayerTransport.new()
 var market := Economy.new()
 var freight := NpcFreight.new()
 var patrol := Patrol.new()
@@ -304,6 +310,7 @@ var _dos_commander: Dictionary = {}
 var _approach_committed := false
 var _rig_approach := false
 var _processor_approach := false
+var _outpost_approach := Vector3.ZERO
 var _departure_site := -1
 var _departure_leg := 0
 var _departure_axis := Vector3.ZERO
@@ -462,6 +469,8 @@ func toggle_time_pause() -> bool:
 
 
 func time_status() -> Dictionary:
+	if _eva.active():
+		return {"allowed": false, "reason": "На поверхности вне корабля"}
 	if _escape.active:
 		return {"allowed": false, "reason": "Спасательная капсула ожидает буксир"}
 	if _law.is_tracking():
@@ -774,6 +783,8 @@ func _installation_direction(index: int) -> Vector3:
 		return remote_rig.direction
 	if _processor_approach and _processor.site == index:
 		return _processor.direction
+	if _outpost.site == index:
+		return _outpost_approach
 	return Vector3.ZERO
 
 
@@ -1477,6 +1488,7 @@ func set_autopilot(enabled: bool) -> void:
 		return
 	_rig_approach = false
 	_processor_approach = false
+	_outpost_approach = Vector3.ZERO
 	cancel_dock_sync()
 	patrol_course = false
 	project_course = false
@@ -1884,6 +1896,157 @@ func landed_basis() -> Basis:
 	return Terrain.spin_basis(landed_site, orbit_time) * Terrain.basis(landed_site, landing_direction) if landed else Basis.IDENTITY
 
 
+func eva_status() -> Dictionary:
+	var active := _eva.active()
+	var available := landed and not Catalog.is_flyby(landed_site) and not _escape.active and jump_seconds_left <= 0.0
+	var status := {"available": available, "active": active, "can_board": false, "distance": 0.0,
+		"reason": "Посадите корабль на твёрдое тело", "site": landed_site, "position": position,
+		"basis": Basis.IDENTITY, "forward": Vector3.FORWARD}
+	if not active:
+		return status
+	var spin := Terrain.spin_basis(landed_site, orbit_time)
+	var normal := spin * Terrain.normal(landed_site, _eva.direction)
+	var facing := spin * _eva.heading
+	var distance := _eva.distance_from(landed_site, landing_direction)
+	status.can_board = distance <= SurfaceEva.BOARD_RANGE
+	status.reason = "" if status.can_board else "Вернитесь к кораблю, чтобы подняться на борт"
+	status.distance = distance
+	status.position = target_position(landed_site) + spin * Terrain.point(landed_site, _eva.direction)
+	status.basis = Basis.looking_at(facing, normal)
+	status.forward = facing
+	return status
+
+
+func eva_action(action: String) -> bool:
+	var status := eva_status()
+	if action == "exit" and status.available and not status.active:
+		if not _eva.exit_ship(landed_site, landing_direction):
+			_announce("eva_denied", "У люка слишком крутой склон. Выберите более ровный участок.")
+			return false
+		reset_time_scale()
+		_announce("eva_exit", "Вы на поверхности. Для взлёта сначала вернитесь на борт.")
+		return true
+	if action == "board" and status.active and status.can_board:
+		_eva.clear()
+		_announce("eva_boarded", "Вы на борту. Корабль готов к дальнейшим действиям.")
+		return true
+	return false
+
+
+func eva_move(delta: float, local: Vector2, look: float) -> void:
+	if not _eva.active() or not landed or time_paused:
+		return
+	var obstacle := _outpost.local_transform().origin if _outpost.site == landed_site else Vector3.ZERO
+	_eva.walk(landed_site, landing_direction, delta, local, look, obstacle, SurfaceOutpost.FOOTPRINT_RADIUS)
+
+
+func surface_outpost_status() -> Dictionary:
+	var status := _outpost.status()
+	var local: Transform3D = status.local_transform
+	var same_system := _outpost.active() and Catalog.system_of_site(_outpost.site) == system_id
+	var same_site := _eva.active() and _outpost.site == landed_site
+	var near := same_site and _eva.distance_from(landed_site, _outpost.direction) <= 8.0
+	status["available"] = _eva.active()
+	status["can_route"] = _outpost.active() and not landed and not _departure_requested and not _escape.active and jump_seconds_left <= 0.0
+	status["same_system"] = same_system
+	status["site_name"] = target_name(_outpost.site)
+	status["near"] = near
+	status["position"] = Vector3.ZERO
+	status["basis"] = Basis.IDENTITY
+	status["stock"] = status.cargo
+	var cargo := {}
+	if _eva.active():
+		for good: String in Economy.GOODS:
+			var amount := mining.cargo_amount(good)
+			if amount > 0:
+				cargo[good] = amount
+	status["cargo"] = cargo
+	status["cargo_free"] = mining.free_capacity()
+	status["can_build_beacon"] = false
+	status["can_build_warehouse"] = false
+	status["can_transfer"] = near and _outpost.stage == SurfaceOutpost.WAREHOUSE and mining.phase == MiningRig.STOWED
+	status["reason"] = "Подойдите к маяку" if _outpost.active() and not near else ""
+	if same_system:
+		var spin := Terrain.spin_basis(_outpost.site, orbit_time)
+		status.position = target_position(_outpost.site) + spin * local.origin
+		status.basis = Basis(spin * local.basis.x, spin * local.basis.z, -(spin * local.basis.y))
+	if _eva.active():
+		if not _outpost.active():
+			status.reason = _outpost_beacon_denial()
+			status.can_build_beacon = str(status.reason).is_empty()
+		elif _outpost.stage == SurfaceOutpost.BEACON and near:
+			status.can_build_warehouse = _outpost.can_build_warehouse(mining)
+			status.reason = "Нужны материалы в трюме и убранный бортовой бур" if not status.can_build_warehouse else ""
+	return status
+
+
+func _outpost_beacon_denial() -> String:
+	if _eva.distance_from(landed_site, landing_direction) < 11.0:
+		return "Отойдите от корабля минимум на 11 м"
+	var placement := SurfaceOutpost.placement_status(landed_site, _eva.direction)
+	if not placement.allowed:
+		return placement.reason
+	for unit: RefCounted in _rig_fleet.units:
+		if unit.site_id == landed_site and _eva.distance_from(landed_site, unit.direction) < 8.0:
+			return "Отойдите от установленного бура"
+	if _processor.site == landed_site and _eva.distance_from(landed_site, _processor.direction) < 8.0:
+		return "Отойдите от медлаборатории"
+	if not _outpost.can_build_beacon(mining, landed_site, _eva.direction):
+		return "Нужны материалы в трюме и убранный бортовой бур"
+	return ""
+
+
+func surface_outpost_action(action: String, good := "", count := 1) -> bool:
+	if action == "route" and surface_outpost_status().can_route:
+		var region := Catalog.system_of_site(_outpost.site)
+		if region != system_id:
+			return _plan_expedition_jump(region)
+		if select_target(_outpost.site):
+			if docked < 0 and ship.autopilot_fitted:
+				var patch := _outpost_landing_patch()
+				if patch != Vector3.ZERO:
+					set_autopilot(true)
+					_outpost_approach = patch
+					var offset := position - target_position(_outpost.site)
+					var clearance := float(Catalog.site(_outpost.site).radius) * Terrain.MAX_RADIUS_FACTOR + 20.0
+					if offset.length() < clearance:
+						_departure_site = _outpost.site
+						_departure_axis = offset.normalized()
+						_departure_leg = 1
+			_announce("surface_outpost_route", "Выбрана база на «%s»." % target_name(_outpost.site))
+			return true
+		return false
+	if not _eva.active():
+		return false
+	var status := surface_outpost_status()
+	match action:
+		"beacon":
+			if not status.can_build_beacon or not _outpost.build_beacon(mining, landed_site, _eva.direction):
+				return false
+			_announce("surface_outpost_built", "Маяк базы установлен на «%s»." % target_name(landed_site))
+		"warehouse":
+			if not status.can_build_warehouse or not _outpost.build_warehouse(mining):
+				return false
+			_announce("surface_outpost_warehouse", "Склад базы готов. Вместимость 96 единиц.")
+		"store":
+			return status.can_transfer and _outpost.store(mining, good, count)
+		"withdraw":
+			return status.can_transfer and _outpost.withdraw(mining, good, count)
+		_:
+			return false
+	return true
+
+
+func _outpost_landing_patch() -> Vector3:
+	var local := _outpost.local_transform()
+	for tangent: Vector3 in [local.basis.x, -local.basis.x, local.basis.y, -local.basis.y]:
+		var patch := (local.origin + tangent * 15.0).normalized()
+		if SurfaceOutpost.placement_status(_outpost.site, patch).allowed \
+				and Terrain.point(_outpost.site, patch).distance_to(local.origin) >= 10.0:
+			return patch
+	return Vector3.ZERO
+
+
 func surface_deposit() -> Transform3D:
 	if not landed:
 		return Transform3D(Basis.IDENTITY, position)
@@ -1892,6 +2055,9 @@ func surface_deposit() -> Transform3D:
 
 
 func dock_action() -> bool:
+	if _eva.active():
+		_announce("eva_board_first", "Перед взлётом вернитесь в корабль.")
+		return false
 	if docked >= 0:
 		if not _law.can_depart():
 			_announce("law_departure_denied", "Корабль задержан. Откройте связь для освобождения.")
@@ -2876,8 +3042,11 @@ func _stored_hull_offer(record: Dictionary) -> Dictionary:
 	var hull_id := str(record.hull)
 	var name := str(ShipSystems.profile(hull_id).name)
 	var price := ShipHangar.appraisal(record)
+	var id := ShipHangar.key(record.slot)
 	var reason := ""
-	if not shipyard_available() or docked != berth:
+	if _player_transport.locked(id):
+		reason = "Корабль выполняет транспортный рейс"
+	elif not shipyard_available() or docked != berth:
 		reason = "Сделка доступна на верфи «%s»" % target_name(berth)
 	var switch_reason := reason
 	var sale_reason := reason
@@ -2888,7 +3057,7 @@ func _stored_hull_offer(record: Dictionary) -> Dictionary:
 		if price > 1000000000 - credits:
 			sale_reason = "Для выплаты нужен запас по балансу"
 	return {
-		"id": ShipHangar.key(record.slot), "hull": hull_id, "name": name, "port": berth, "missile_rails": ShipSystems.missile_rails_for(hull_id),
+		"id": id, "hull": hull_id, "name": name, "port": berth, "missile_rails": ShipSystems.missile_rails_for(hull_id),
 		"condition": float(record.condition), "sell_price": price,
 		"stores_modules": ship.fittings_to_store(hull_id),
 		"stores_turrets": _yard_stored_turrets(hull_id),
@@ -2922,6 +3091,67 @@ func shipyard_action(action: String, id: String) -> bool:
 		_announce("ship_sold", "%s продан за %d кр." % [offer.name, int(offer.sell_price)])
 		return true
 	return false
+
+
+func player_transport_status() -> Dictionary:
+	var ships: Array[Dictionary] = []
+	var destinations: Array[Dictionary] = []
+	for record: Dictionary in _ship_hangar.rows():
+		var profile := ShipSystems.profile(record.hull)
+		var id := ShipHangar.key(record.slot)
+		var present := int(record.port) == docked and shipyard_available()
+		var usable := present and not _player_transport.locked(id) and float(record.condition) > ShipSystems.MIN_HULL
+		ships.append({"id": id, "name": profile.name, "port": int(record.port), "capacity": int(profile.cargo),
+			"available": usable, "reason": "На другой верфи" if not present else ("Недоступен" if not usable else "")})
+	if shipyard_available() and _transport_port(docked):
+		for port: int in local_ports():
+			if port != docked and _transport_port(port):
+				destinations.append({"id": port, "name": target_name(port)})
+	var orders: Array[Dictionary] = []
+	var active := _player_transport.status(orbit_time)
+	if active.phase != "idle":
+		active.can_cancel = active.can_cancel and shipyard_available() and docked == int(active.origin)
+		orders.append(active)
+	return {"ships": ships, "destinations": destinations,
+		"goods": ["ore", "crystal", "ice", "circuits", "medical"], "orders": orders}
+
+
+func player_transport_quote(slot: String, destination: int, good: String, quantity: int) -> Dictionary:
+	var record := _ship_hangar.find(slot)
+	if not shipyard_available() or not _transport_port(docked) or record.is_empty() or int(record.port) != docked:
+		return {"allowed": false, "reason": "Выберите корабль на этой верфи", "limit": 0}
+	if not _transport_port(destination) or destination == docked or Catalog.system_of_site(destination) != system_id:
+		return {"allowed": false, "reason": "Выберите другой орбитальный порт в этой системе", "limit": 0}
+	if float(record.condition) <= ShipSystems.MIN_HULL:
+		return {"allowed": false, "reason": "Сначала восстановите корпус", "limit": 0}
+	var quote := _player_transport.quote(slot, str(record.hull), docked, destination, good, quantity, orbit_time, market, credits)
+	quote["revenue"] = int(quote.get("estimated_revenue", 0))
+	quote["profit"] = int(quote.get("estimated_profit", 0))
+	quote["captain_fee"] = int(quote.get("wages", 0)) + int(quote.get("hire_cost", 0))
+	quote["limit"] = mini(8, mini(int(ShipSystems.profile(record.hull).cargo), market.stock(docked, good)))
+	return quote
+
+
+func player_transport_dispatch(slot: String, destination: int, good: String, quantity: int) -> bool:
+	if not player_transport_quote(slot, destination, good, quantity).allowed:
+		return false
+	var record := _ship_hangar.find(slot)
+	var booked := _player_transport.dispatch(slot, str(record.hull), docked, destination, good, quantity, orbit_time, market, credits)
+	if not booked.ok:
+		return false
+	credits -= int(booked.cost)
+	_announce("player_transport_booked", "Капитан принял груз. Маршрут через «%s», расходы %d кр." % [target_name(destination), int(booked.cost)])
+	return true
+
+
+func _transport_port(port: int) -> bool:
+	return station_operational(port) and not Ground.is_port(port)
+
+
+func _apply_transport_result(result: Dictionary) -> void:
+	credits += int(result.get("credit_delta", 0))
+	if str(result.get("event", "")) != "" and str(result.get("message", "")) != "":
+		_announce(str(result.event), str(result.message))
 
 
 func _purchase_hull(id: String, catalog_order: bool) -> bool:
@@ -4269,6 +4499,13 @@ func service_offer(action: String) -> Dictionary:
 
 
 func service_action(action: String) -> bool:
+	if action == "player_transport_cancel":
+		var order := _player_transport.status(orbit_time)
+		if not shipyard_available() or not order.can_cancel or docked != int(order.origin):
+			return false
+		var canceled := _player_transport.cancel(market, orbit_time, 1000000000 - credits)
+		_apply_transport_result(canceled)
+		return bool(canceled.ok)
 	if action.begins_with(TurretBatteries.ACTION_PREFIX):
 		if not station_services_available():
 			return false
@@ -5712,7 +5949,8 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 	while true:
 		var front_due := factions.next_event_time()
 		var strategy_due := _faction_strategy.next_event_time()
-		var due := minf(front_due, strategy_due)
+		var transport_due := _player_transport.next_event_time()
+		var due := minf(minf(front_due, strategy_due), transport_due)
 		if due > arrival_epoch:
 			break
 		var advance := maxf(0.0, due - orbit_time)
@@ -5721,6 +5959,14 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		# Older saves can retain an overdue frontier deadline. Reschedule that
 		# round at the saved clock instead of replaying elapsed campaigns.
 		var event_time := maxf(due, orbit_time)
+		if transport_due <= minf(front_due, strategy_due):
+			_apply_transport_result(_player_transport.advance(market, event_time, 1000000000 - credits))
+			if in_hyperspace:
+				_advance_mission_deadlines()
+				_apply_convoy_result(convoy_order.step(self, advance))
+			if _player_transport.next_event_time() <= transport_due:
+				break
+			continue
 		if strategy_due <= front_due:
 			for event in _faction_strategy.advance(market, event_time, _authorize_strategic_station):
 				_record_strategy_event(event)
@@ -5745,6 +5991,8 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 	var remainder := maxf(0.0, arrival_epoch - orbit_time)
 	if remainder > 0.0:
 		_advance_background_clock(remainder)
+	if _player_transport.pending_credit() > 0 and credits < 1000000000:
+		_apply_transport_result(_player_transport.collect_receipt(1000000000 - credits, orbit_time))
 	if in_hyperspace:
 		_advance_mission_deadlines()
 		_apply_convoy_result(convoy_order.step(self, remainder))
@@ -6620,8 +6868,11 @@ func snapshot() -> Dictionary:
 		"contract_route_id": contract_route_id, "contract_leg": contract_leg,
 		"landed_site": landed_site, "planned_target": planned_target, "flyby_site": _flyby_site, "mining": mining.snapshot(),
 		"landing_direction": [landing_direction.x, landing_direction.y, landing_direction.z],
+		"surface_eva": _eva.snapshot(),
+		"surface_outpost": _outpost.snapshot(),
 		"gear_extension": gear_extension, "gear_deployed": gear_deployed,
 		"ship": ship.snapshot(), "ship_hangar": _ship_hangar.snapshot(), "military_drive": ship.military_snapshot(),
+		"player_transport": _player_transport.snapshot(),
 		"market": market.snapshot(), "freight": freight.snapshot(),
 		"market_contacts": market.hidden_snapshot(),
 		"system_id": system_id, "jump_target": jump_target, "jump_route": _jump_route.duplicate(),
@@ -7087,6 +7338,13 @@ func restore(state: Dictionary) -> bool:
 	var restored_hangar := ShipHangar.new()
 	if schema >= 52 and not restored_hangar.restore(state.get("ship_hangar"),
 		func(port: int) -> bool: return _is_shipyard_port(port) and _site_available(port, restored_expedition, restored_cartography)):
+		return false
+	var restored_transport := PlayerTransport.new()
+	if schema >= 81 and not restored_transport.restore(state.get("player_transport"), restored_epoch,
+			func(slot: String, hull: String, port: int) -> bool:
+				var record := restored_hangar.find(slot)
+				return not record.is_empty() and record.hull == hull and record.port == port,
+			func(port: int) -> bool: return available_port.call(port) and not Ground.is_port(port)):
 		return false
 	var restored_ship := ShipSystems.new()
 	var restored_escape := EscapePod.new()
@@ -7627,6 +7885,14 @@ func restore(state: Dictionary) -> bool:
 	var velocity_limit := MAX_SAVED_SPEED if schema >= 6 else MAX_SPEED * 1.56
 	if restored_velocity.length() > velocity_limit or (restored_in_flight and _blocked(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)):
 		return false
+	var restored_eva := SurfaceEva.new()
+	var restored_outpost := SurfaceOutpost.new()
+	if schema >= 81 and not restored_outpost.restore(state.get("surface_outpost"), site_limit,
+			func(site: int) -> bool: return _site_available(site, restored_expedition, restored_cartography)):
+		return false
+	if schema >= 81 and (not restored_eva.restore(state.get("surface_eva"), restored_landing, restored_direction)
+			or (restored_eva.active() and (restored_escape.active or Catalog.is_flyby(restored_landing)))):
+		return false
 	set_autopilot(false)
 	position = restored_position
 	velocity = restored_velocity
@@ -7651,11 +7917,14 @@ func restore(state: Dictionary) -> bool:
 	landed_site = restored_landing
 	_flyby_site = restored_flyby
 	landing_direction = restored_direction
+	_eva = restored_eva
+	_outpost = restored_outpost
 	gear_extension = restored_gear
 	gear_deployed = restored_gear_command
 	mining = restored_mining
 	ship = restored_ship
 	_ship_hangar = restored_hangar
+	_player_transport = restored_transport
 	market = restored_market
 	freight = restored_freight
 	patrol = restored_patrol
