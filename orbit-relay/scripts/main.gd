@@ -143,6 +143,7 @@ func _ready() -> void:
 	_market.courier_requested.connect(_accept_courier)
 	_market.courier_delivery_requested.connect(_deliver_courier)
 	_market.passenger_requested.connect(_passenger_action)
+	_market.interstate_industry_requested.connect(_interstate_industry_action)
 	_market.dismissed.connect(_close_market)
 	add_child(_settings)
 	_settings.build()
@@ -1588,8 +1589,10 @@ func _close_galaxy() -> void:
 func _service_purchase(action: String) -> void:
 	if not _services.is_open():
 		return
-	flight.service_action(action)
+	var changed := flight.service_action(action)
 	_deliver_notice()
+	if changed and action in ["bank_borrow", "bank_repay"]:
+		_save()
 	_services.refresh()
 	_update_display(0.0)
 
@@ -1735,6 +1738,18 @@ func _market_trade(good: String, side: String, quantity: int, hidden: bool) -> v
 		_deliver_notice()
 		if hidden:
 			_save()
+		_update_display(0.0)
+	_market.refresh()
+
+
+func _interstate_industry_action(action: String) -> void:
+	if not _market.is_open():
+		return
+	if flight.interstate_industry_action(action):
+		_deliver_notice()
+		_save()
+		if action == "route":
+			_close_market()
 		_update_display(0.0)
 	_market.refresh()
 

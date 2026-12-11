@@ -41,6 +41,7 @@ const APPROACH_ACTIONS := ["target", "autopilot", "dock_clearance", "dock_sync",
 const FLIGHT_MODE_ROW := Rect2(26, -224, 350, 46)
 const TRANSLATION_ROW := Rect2(26, -279, 296, 46)
 const ACTION_COLUMN := Rect2(-340, -215, 314, 189)
+const COMMANDS_PANEL := Rect2(-258, -143, 503, 117)
 const TOUCH_GAINS := [0.72, 1.0, 1.36]
 const CONTACT_NOTICE_DISTANCE := 1100.0
 const HOLD_ACTIONS := ["boost", "brake", "translation_forward", "translation_reverse", "fire"]
@@ -387,7 +388,7 @@ func build() -> void:
 	_camera_controls.hide()
 	_build_flight_modes()
 
-	var center := _panel(_safe, Vector2(0.5, 1), Rect2(-258, -143, 503, 117))
+	var center := _panel(_safe, Vector2(0.5, 1), COMMANDS_PANEL)
 	_commands_panel = center.get_parent() as PanelContainer
 	_guidance = _label(center, 17, INK)
 	_guidance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1220,6 +1221,14 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	var lift := BOTTOM_CONTROL_RISE if _bottom_controls.visible else 0.0
 	_commands_panel.offset_top = (-160.0 if show_progress else -143.0) - lift
 	_commands_panel.offset_bottom = -26.0 - lift
+	_commands_panel.offset_left = COMMANDS_PANEL.position.x
+	_commands_panel.offset_right = COMMANDS_PANEL.end.x
+	if docked and port_services:
+		var port_inner_edge := _safe.size.x * 0.5 + ACTION_COLUMN.position.x
+		if _touch_mirrored:
+			_commands_panel.offset_left = maxf(COMMANDS_PANEL.position.x, 10.0 - port_inner_edge)
+		else:
+			_commands_panel.offset_right = minf(COMMANDS_PANEL.end.x, port_inner_edge - 10.0)
 	_notice_panel.offset_top = (-215.0 if show_progress else -199.0) - lift
 	_notice_panel.offset_bottom = (-169.0 if show_progress else -153.0) - lift
 	_lift_blocked = landed and mining.phase != MiningRig.STOWED

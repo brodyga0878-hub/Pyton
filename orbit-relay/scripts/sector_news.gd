@@ -36,6 +36,7 @@ const HEADLINES := {
 	"faction_scouted": "Фракция завершила разведку",
 	"faction_supply_arrival": "Прибыли материалы для новой станции",
 	"faction_commissioned": "Открыта станция фракции",
+	"industry_supply_received": "Завод Велара получил руду",
 	SURVEY_KIND: "В атлас внесено новое наблюдение",
 	FREIGHT_KIND: "Груз принят по накладной",
 }

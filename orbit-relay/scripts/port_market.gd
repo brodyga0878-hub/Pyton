@@ -4,6 +4,7 @@ signal trade_requested(good: String, side: String, quantity: int, hidden: bool)
 signal courier_requested(route_id: String)
 signal courier_delivery_requested()
 signal passenger_requested(action: String, destination: int)
+signal interstate_industry_requested(action: String)
 signal dismissed()
 
 const Economy := preload("res://scripts/port_economy.gd")
@@ -25,6 +26,14 @@ const INTERSTELLAR_PHASES := {
 	"waiting": "Стоянка", "departure": "Отход от порта",
 	"hyperspace": "Гиперпереход", "arrival": "Заход в порт",
 }
+const INDUSTRY_ORDER_PHASES := {
+	"open": "Заказ открыт", "in_transit": "Заказ принят", "settled": "Партия доставлена",
+}
+const INDUSTRY_FACTORY_PHASES := {
+	"inactive": "Ожидает первый заказ", "waiting_ore": "Не хватает руды", "producing": "Выпускает микросхемы",
+	"waiting_power": "Не хватает энергоячеек", "output_full": "Склад продукции заполнен",
+	"clock_limit": "Достигнут предел календаря",
+}
 const PASSENGER_OFFER_COUNT := 3
 
 var _sim: RefCounted
@@ -37,11 +46,22 @@ var _courier_tab: Button
 var _passenger_tab: Button
 var _freight_tab: Button
 var _contact_tab: Button
+var _industry_tab: Button
 var _close_button: Button
 var _market_page: HBoxContainer
 var _courier_page: HBoxContainer
 var _passenger_page: HBoxContainer
 var _freight_page: VBoxContainer
+var _industry_page: HBoxContainer
+var _industry_route: Label
+var _industry_manifest: Label
+var _industry_payment: Label
+var _industry_notice: Label
+var _industry_factory: Label
+var _industry_warehouse: Label
+var _industry_treasury: Label
+var _industry_buttons: Dictionary[String, Button] = {}
+var _industry_quotes: Dictionary[String, Array] = {}
 var _freight_scroll: ScrollContainer
 var _freight_list: VBoxContainer
 var _freight_count: Label
@@ -130,25 +150,29 @@ func build() -> void:
 	_courier_tab = _button(tabs, "Рейсы", 44.0)
 	_passenger_tab = _button(tabs, "Пассажиры", 44.0)
 	_freight_tab = _button(tabs, "Снабжение", 44.0)
+	_industry_tab = _button(tabs, "Поставки", 44.0)
 	_contact_tab = _button(tabs, "Контакты", 44.0)
-	for tab in [_market_tab, _courier_tab, _passenger_tab, _freight_tab, _contact_tab]:
+	for tab in [_market_tab, _courier_tab, _passenger_tab, _freight_tab, _industry_tab, _contact_tab]:
 		tab.toggle_mode = true
 		tab.custom_minimum_size.x = 145.0
 	_market_tab.pressed.connect(_show_courier.bind(false))
 	_courier_tab.pressed.connect(_show_courier.bind(true))
 	_passenger_tab.pressed.connect(_show_page.bind("passenger"))
 	_freight_tab.pressed.connect(_show_page.bind("freight"))
+	_industry_tab.pressed.connect(_show_page.bind("industry"))
 	_contact_tab.pressed.connect(_show_page.bind("contact"))
 	_market_page = _row(page, 16)
 	_courier_page = _row(page, 16)
 	_passenger_page = _row(page, 16)
 	_freight_page = _column(page, 10)
-	for body in [_market_page, _courier_page, _passenger_page, _freight_page]:
+	_industry_page = _row(page, 12)
+	for body in [_market_page, _courier_page, _passenger_page, _freight_page, _industry_page]:
 		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_build_market()
 	_build_courier()
 	_build_passengers()
 	_build_freight()
+	_build_industry()
 	get_viewport().size_changed.connect(_update_insets)
 	_update_insets()
 	hide()
@@ -170,6 +194,7 @@ func open(sim: RefCounted) -> void:
 
 func close() -> void:
 	_touches.clear()
+	_industry_quotes.clear()
 	_freight_drag = -1
 	_sim = null
 	hide()
@@ -194,7 +219,14 @@ func refresh() -> void:
 	_balance.text = "Баланс %d кр." % int(_sim.credits)
 	_hold.text = "Трюм %d / %d ед." % [int(_sim.mining.ore_hold), int(_sim.mining.cargo_capacity)]
 	_contact_tab.visible = not _sim.market_contact().is_empty()
-	if _freight_page.visible:
+	var industry := _industry_status()
+	_industry_tab.visible = bool(industry.get("visible", not industry.is_empty()))
+	if _industry_page.visible:
+		if _industry_tab.visible:
+			_refresh_industry(industry)
+		else:
+			_show_page("market")
+	elif _freight_page.visible:
 		_refresh_freight()
 	elif _passenger_page.visible:
 		_refresh_passengers()
@@ -338,11 +370,13 @@ func _show_page(page: String) -> void:
 	_courier_page.visible = page == "courier"
 	_passenger_page.visible = page == "passenger"
 	_freight_page.visible = page == "freight"
+	_industry_page.visible = page == "industry"
 	_market_tab.set_pressed_no_signal(page == "market")
 	_contact_tab.set_pressed_no_signal(_hidden_market)
 	_courier_tab.set_pressed_no_signal(page == "courier")
 	_passenger_tab.set_pressed_no_signal(page == "passenger")
 	_freight_tab.set_pressed_no_signal(page == "freight")
+	_industry_tab.set_pressed_no_signal(page == "industry")
 	refresh()
 
 
@@ -613,6 +647,100 @@ func _freight_port_name(port: int, interstellar: bool) -> String:
 static func _eta(seconds: float) -> String:
 	var total := maxi(0, ceili(seconds))
 	return "%d:%02d" % [total / 60, total % 60]
+
+
+func _build_industry() -> void:
+	var order := _card(_industry_page, 290.0, true)
+	_label(order, "Межсистемный заказ", 23, TEXT)
+	_industry_route = _industry_line(order, 16, MUTED)
+	var shipment := _row(order, 8)
+	_commodity_icon(shipment, 30.0).select("ore", _good_accent("ore"))
+	_industry_manifest = _industry_line(shipment, 17, TEXT)
+	_industry_manifest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_industry_payment = _industry_line(order, 16, MINT)
+	_industry_notice = _industry_line(order, 16, MUTED)
+	_spacer(order)
+	var actions := _row(order, 8)
+	for action: String in ["accept", "route", "deliver"]:
+		var caption: String = {"accept": "Принять заказ", "route": "К порту сбыта", "deliver": "Сдать руду"}[action]
+		var button := _button(actions, caption, 48.0, true)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_request_industry_action.bind(action))
+		_industry_buttons[action] = button
+	var factory := _card(_industry_page, 270.0, true)
+	_label(factory, "Завод Велара", 23, TEXT)
+	_industry_factory = _industry_line(factory, 18, TEXT)
+	_industry_warehouse = _industry_line(factory, 16, MUTED)
+	_industry_treasury = _industry_line(factory, 17, MINT)
+
+
+static func _industry_line(parent: Container, font: int, tint: Color) -> Label:
+	var label := _label(parent, "", font, tint)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+
+func _industry_status() -> Dictionary:
+	return _sim.interstate_industry_status() if _sim != null and _sim.has_method("interstate_industry_status") else {}
+
+
+func _refresh_industry(status: Dictionary) -> void:
+	var phase := str(status.get("phase", "open"))
+	var source := str(status.get("source_name", "Гелион"))
+	var destination := str(status.get("destination_name", "Велар"))
+	var quantity := int(status.get("quantity", 0))
+	_industry_route.text = "%s → %s" % [source, destination]
+	_industry_manifest.text = "Руда · %d ед. · в трюме %d" % [quantity, int(status.get("owned_ore", 0))]
+	_industry_payment.text = "К получению %d кр.\nСумма %d кр. · пошлина %d кр." % [
+		int(status.get("net", 0)), int(status.get("gross", 0)), int(status.get("duty", 0))]
+	var reason := str(status.get("reason", ""))
+	_industry_notice.text = str(INDUSTRY_ORDER_PHASES.get(phase, "Заказ"))
+	if not reason.is_empty():
+		_industry_notice.text += "\n" + reason
+	var eta := float(status.get("eta", -1.0))
+	var factory_phase := str(status.get("factory_phase", "inactive"))
+	_industry_factory.text = str(INDUSTRY_FACTORY_PHASES.get(factory_phase, status.get("factory_reason", "Производство")))
+	if eta > 0.0:
+		_industry_factory.text += " · %s" % _eta(eta)
+	_industry_warehouse.text = "Руда у завода %d ед.\nЭнергоячейки в порту %d ед.\nМикросхемы в порту %d ед. · выпущено %d ед." % [
+		int(status.get("ore", 0)), int(status.get("power", 0)), int(status.get("circuits", 0)), int(status.get("produced", 0))]
+	_industry_treasury.text = "Казна Веларской лиги · %d кр." % int(status.get("treasury", 0))
+	for action: String in _industry_buttons:
+		var button := _industry_buttons[action]
+		var quote := _industry_quote(status, action)
+		if _industry_quotes.get(action, []) != quote:
+			for finger: int in _touches.keys():
+				if _touches[finger] == button:
+					_touches.erase(finger)
+			_industry_quotes[action] = quote
+		var available := bool(quote[0])
+		button.disabled = not available
+		match action:
+			"accept": button.visible = phase == "open" or available
+			"route": button.visible = phase == "in_transit" and available
+			"deliver": button.visible = phase == "in_transit" and int(_sim.docked) == int(status.get("destination", -1))
+
+
+func _industry_quote(status: Dictionary, action: String) -> Array:
+	var quote := [bool(status.get("can_" + action, false)), int(_sim.docked), status.get("phase", ""),
+		status.get("id", 0), status.get("source", -1), status.get("destination", -1)]
+	if action in ["accept", "deliver"]:
+		quote.append_array([status.get("quantity", 0), status.get("gross", 0), status.get("duty", 0), status.get("net", 0)])
+	if action == "deliver":
+		quote.append(status.get("owned_ore", 0))
+	return quote
+
+
+func _request_industry_action(action: String) -> void:
+	if not is_open() or not _industry_page.visible or not _industry_buttons.has(action):
+		return
+	var status := _industry_status()
+	var quote := _industry_quote(status, action)
+	if not bool(status.get("visible", not status.is_empty())) or not bool(quote[0]) or _industry_quotes.get(action, []) != quote:
+		refresh()
+		return
+	interstate_industry_requested.emit(action)
+	refresh()
 
 
 func _refresh_market() -> void:
@@ -895,7 +1023,7 @@ func _update_insets() -> void:
 	var compact := available < 990.0
 	_compact_passengers = compact or get_viewport().get_visible_rect().size.y - insets.y - insets.w < 500.0
 	_station.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
-	for button: Button in [_market_tab, _courier_tab, _passenger_tab, _freight_tab, _contact_tab]:
+	for button: Button in [_market_tab, _courier_tab, _passenger_tab, _freight_tab, _industry_tab, _contact_tab]:
 		button.custom_minimum_size.x = 112.0 if compact else 145.0
 	_passenger_offer_panel.custom_minimum_size.x = 380.0 if compact else 530.0
 	_passenger_manifest_panel.custom_minimum_size.x = 322.0 if compact else 414.0

@@ -57,7 +57,7 @@ const YARD_CATALOG_ROLES := {
 	"freighter": "Грузовые", "heavy": "Тяжёлые", "carrier": "Носители",
 }
 
-enum StationPage { SERVICES, CREW, YARD, CUSTOMS, MINING, BERTH }
+enum StationPage { SERVICES, CREW, YARD, CUSTOMS, MINING, BERTH, BANK }
 enum EquipmentPage { FLIGHT, DEFENSE, NAVIGATION, ORDNANCE, MILITARY, RIGS }
 enum DefensePage { EQUIPMENT, TURRETS }
 enum YardPage { OFFERS, HANGAR, CATALOG, TRANSPORT }
@@ -68,6 +68,14 @@ var _title: Label
 var _port_details: HBoxContainer
 var _station: Label
 var _balance: Label
+var _bank_toggle: Button
+var _bank: VBoxContainer
+var _bank_lender: Label
+var _bank_terms: Label
+var _bank_due: Label
+var _bank_borrow: Button
+var _bank_repay: Button
+var _bank_quotes: Dictionary[String, Dictionary] = {}
 var _gauges: HBoxContainer
 var _fuel: Label
 var _fuel_level: ProgressBar
@@ -281,6 +289,10 @@ func build() -> void:
 	_station = _label(_port_details, "", 20, MINT)
 	_station.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_balance = _label(_port_details, "", 20, TEXT)
+	_bank_toggle = _button(_port_details)
+	_bank_toggle.custom_minimum_size = Vector2(108.0, 44.0)
+	_bank_toggle.text = "Банк"
+	_bank_toggle.pressed.connect(_toggle_station_page.bind(StationPage.BANK))
 
 	_gauges = HBoxContainer.new()
 	_gauges.add_theme_constant_override("separation", 22)
@@ -309,6 +321,7 @@ func build() -> void:
 	_build_yard(content)
 	_build_customs(content)
 	_build_berth(content)
+	_build_bank(content)
 	_equipment = VBoxContainer.new()
 	_equipment.add_theme_constant_override("separation", 8)
 	content.add_child(_equipment)
@@ -390,6 +403,7 @@ func open(sim: RefCounted, fuel_only := false) -> void:
 	_transport_quantity = 1
 	_transport_signature.clear()
 	_transport_cancel_order_id = -1
+	_bank_quotes.clear()
 	_yard_catalog_models = _sim.shipyard_catalog_entries()
 	_yard_catalog_filter_index = 0
 	_yard_catalog_page = 0
@@ -427,11 +441,15 @@ func refresh() -> void:
 	else:
 		_station.text = _sim.target_name(_sim.docked)
 		_balance.text = "Баланс %d кр." % _sim.credits
+		if _station_page == StationPage.BANK and not _bank_available():
+			_station_page = StationPage.SERVICES
+			_show_page()
 		match _station_page:
 			StationPage.CREW: _refresh_crew()
 			StationPage.YARD: _refresh_yard()
 			StationPage.CUSTOMS: _refresh_customs()
 			StationPage.BERTH: _refresh_berth()
+			StationPage.BANK: _refresh_bank()
 			StationPage.MINING:
 				match _equipment_page:
 					EquipmentPage.FLIGHT: _refresh_flight_equipment()
@@ -738,6 +756,7 @@ func _show_page() -> void:
 	var yard_open := not _fuel_only and _station_page == StationPage.YARD
 	var customs_open := not _fuel_only and _station_page == StationPage.CUSTOMS
 	var berth_open := not _fuel_only and _station_page == StationPage.BERTH
+	var bank_open := not _fuel_only and _station_page == StationPage.BANK
 	var mining_open := not _fuel_only and _station_page == StationPage.MINING
 	_title.text = "Портовые службы"
 	if _fuel_only:
@@ -750,6 +769,8 @@ func _show_page() -> void:
 		_title.text = "Таможня"
 	elif berth_open:
 		_title.text = "Портовый счёт"
+	elif bank_open:
+		_title.text = "Банк"
 	elif mining_open:
 		_title.text = "Оснащение корабля"
 	_crew_toggle.text = "Сервис" if crew_open else "Экипаж"
@@ -763,12 +784,15 @@ func _show_page() -> void:
 	_mining_toggle.text = "Сервис" if mining_open else "Оснащение"
 	_mining_toggle.visible = not _fuel_only
 	_port_details.visible = not _fuel_only
-	_gauges.visible = not (crew_open or yard_open or customs_open or berth_open or mining_open)
+	_bank_toggle.visible = not _fuel_only and (bank_open or _station_page == StationPage.SERVICES) and _bank_available()
+	_bank_toggle.text = "К службам" if bank_open else "Банк"
+	_gauges.visible = not (crew_open or yard_open or customs_open or berth_open or bank_open or mining_open)
 	_services.visible = not _fuel_only and _station_page == StationPage.SERVICES
 	_crew.visible = crew_open
 	_yard.visible = yard_open
 	_customs.visible = customs_open
 	_berth.visible = berth_open
+	_bank.visible = bank_open
 	_equipment.visible = mining_open
 	_mining_section.visible = _equipment_page == EquipmentPage.FLIGHT
 	_mining_scroll.visible = _equipment_page == EquipmentPage.FLIGHT
@@ -790,6 +814,8 @@ func _toggle_station_page(page: StationPage) -> void:
 	if not is_open() or _fuel_only:
 		return
 	if page == StationPage.YARD and not _sim.shipyard_available():
+		return
+	if page == StationPage.BANK and _station_page != page and not _bank_available():
 		return
 	_station_page = StationPage.SERVICES if _station_page == page else page
 	_yard_sale_id = ""
@@ -1897,6 +1923,95 @@ func _request_berth_action(action: String) -> void:
 		service_requested.emit(action)
 
 
+func _build_bank(parent: VBoxContainer) -> void:
+	_bank = VBoxContainer.new()
+	_bank.add_theme_constant_override("separation", 8)
+	parent.add_child(_bank)
+	_bank_lender = _label(_bank, "", 20, MINT)
+	_bank_terms = _label(_bank, "", 18, TEXT)
+	_bank_terms.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bank_due = _label(_bank, "", 17, MUTED)
+	_bank_due.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var actions := HBoxContainer.new()
+	_bank.add_child(actions)
+	_bank_borrow = _button(actions)
+	_bank_repay = _button(actions)
+	for button: Button in [_bank_borrow, _bank_repay]:
+		button.custom_minimum_size.y = 48.0
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bank_borrow.pressed.connect(_request_bank.bind("bank_borrow"))
+	_bank_repay.pressed.connect(_request_bank.bind("bank_repay"))
+	_bank.hide()
+
+
+func _bank_status() -> Dictionary:
+	return _sim.state_finance_status() if _sim != null and _sim.has_method("state_finance_status") else {}
+
+
+func _bank_available() -> bool:
+	return bool(_bank_status().get("available", false))
+
+
+func _refresh_bank() -> void:
+	var status := _bank_status()
+	var borrow := _bank_quote("bank_borrow", status)
+	var repay := _bank_quote("bank_repay", status)
+	_bank_lender.text = str(status.get("bank_name", "Расчётный банк"))
+	_bank_lender.text += " · Резерв %d кр." % int(status.get("bank_reserve", 0))
+	if bool(status.get("loan_active", false)):
+		_bank_terms.text = "Остаток к оплате %d кр. · Получено %d кр. · Проценты %d кр." % [
+			int(status.get("remaining", 0)), int(status.get("principal", 0)), int(status.get("interest", 0))]
+		var due := float(status.get("due", -1.0))
+		_bank_due.text = "Вернуть до %s" % _sim.calendar_stamp(due) if due >= 0.0 else ""
+		if bool(status.get("overdue", false)):
+			_bank_due.text += " · Просрочен"
+	else:
+		var principal := int(borrow.principal)
+		_bank_terms.text = "Кредит %d кр. · Проценты %d кр. · К возврату %d кр." % [
+			principal, int(borrow.interest), int(borrow.total)]
+		_bank_due.text = "Срок %d игровых мин." % ceili(float(status.get("duration", 900.0)) / 60.0)
+		if not borrow.allowed and not str(borrow.reason).is_empty():
+			_bank_due.text += " · " + str(borrow.reason)
+	_bank_due.add_theme_color_override("font_color", AMBER if bool(status.get("overdue", false)) else MUTED)
+	_bank_borrow.visible = not bool(status.get("loan_active", false))
+	_bank_repay.visible = not _bank_borrow.visible
+	_bank_borrow.text = "Получить %d кр." % int(borrow.principal)
+	_bank_repay.text = "Внести %d кр." % int(repay.amount) if int(repay.amount) > 0 else "Нет средств для оплаты"
+	_set_bank_quote("bank_borrow", _bank_borrow, borrow)
+	_set_bank_quote("bank_repay", _bank_repay, repay)
+
+
+func _bank_quote(action: String, status: Dictionary) -> Dictionary:
+	var available := bool(status.get("available", false))
+	var offer: Dictionary = _sim.service_offer(action) if available else {}
+	var amount := int(offer.get("cost", 0))
+	var principal := int(offer.get("principal", amount))
+	var interest := int(offer.get("interest", ceili(principal * float(status.get("interest_percent", 0)) / 100.0)))
+	return {"port": int(_sim.docked), "allowed": available and bool(offer.get("allowed", false)),
+		"amount": amount, "principal": principal, "interest": interest, "total": int(offer.get("total", principal + interest)),
+		"reason": str(offer.get("reason", "")),
+		"opened_at": float(status.get("opened_at", -1.0)), "remaining": int(status.get("remaining", 0))}
+
+
+func _set_bank_quote(action: String, button: Button, quote: Dictionary) -> void:
+	if _bank_quotes.get(action, {}) != quote:
+		_cancel_button_touch(button)
+		_bank_quotes[action] = quote
+	button.disabled = not quote.allowed
+	button.tooltip_text = str(quote.reason)
+
+
+func _request_bank(action: String) -> void:
+	if not is_open() or _fuel_only or _station_page != StationPage.BANK:
+		return
+	var quote := _bank_quote(action, _bank_status())
+	if not quote.allowed or quote != _bank_quotes.get(action, {}):
+		_refresh_bank()
+		return
+	_touches.clear()
+	service_requested.emit(action)
+
+
 func _refresh_transfers() -> void:
 	var hold: RefCounted = _sim.mining
 	_hydrogen.text = "Канистры водорода: %d · до %d ед. топлива из каждой" % [
@@ -2467,6 +2582,8 @@ func _button_at(point: Vector2) -> Button:
 		return _berth_toggle
 	if _mining_toggle.is_visible_in_tree() and _mining_toggle.get_global_rect().has_point(point):
 		return _mining_toggle
+	if _button_touchable_at(_bank_toggle, point):
+		return _bank_toggle
 	var buttons: Array = _action_buttons.values() + [_military_select]
 	if _fuel_only:
 		buttons = _transfer_buttons.values() + _pump_buttons.values() + [_discard_choice, _discard_button, _cargo_pod_track, _cargo_pod_collect]
@@ -2494,6 +2611,8 @@ func _button_at(point: Vector2) -> Button:
 		buttons = [_customs_pay, _law_radio]
 	elif _station_page == StationPage.BERTH:
 		buttons = [_berth_pay, _berth_defer, _civic_donate]
+	elif _station_page == StationPage.BANK:
+		buttons = [_bank_borrow, _bank_repay]
 	elif _station_page == StationPage.MINING:
 		buttons += _equipment_tabs.values()
 		match _equipment_page:
