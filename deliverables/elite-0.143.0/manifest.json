@@ -1,0 +1,113 @@
+{
+  "name": "Elite",
+  "version": "0.143.0",
+  "status": "release_candidate",
+  "source_commit": "5e7631cc97dfe2435aafbf79d635a50c09d2a87e",
+  "runtime_export_commit": "5e7631cc97dfe2435aafbf79d635a50c09d2a87e",
+  "source_archive_files": 341,
+  "source_only_changes_after_export": [],
+  "content": {
+    "save_schema": 83,
+    "previous_save_schema": 83,
+    "solar_bodies": 40,
+    "hyg_stellar_entries": 4380,
+    "solar_body_identity_search": true,
+    "stellar_catalog_identifiers": true,
+    "requires_internet": false
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 168,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.142.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 115
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 161,
+      "failures": 0,
+      "assertions_reported": 87585
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 267,
+      "assertions": 47316,
+      "failures": 0,
+      "suites": {
+        "test_android_report_share": 79,
+        "test_astronomical_ephemeris": 526,
+        "test_calendar": 71,
+        "test_cartography": 56,
+        "test_cockpit_navigation": 26,
+        "test_crew": 50,
+        "test_economy": 191,
+        "test_fleet_shipyard": 175,
+        "test_galactic_atlas": 77,
+        "test_galactic_routes": 59,
+        "test_interstate_industry": 17,
+        "test_interstate_industry_ui": 47,
+        "test_interstate_procurement": 19,
+        "test_interstate_procurement_contact": 16,
+        "test_interstate_procurement_world": 41,
+        "test_interstate_voyage": 19,
+        "test_measured_star_search": 21,
+        "test_npc_freight": 198,
+        "test_orbit_planning": 59,
+        "test_physical_dossier": 101,
+        "test_procedural_galaxy": 149,
+        "test_reference_frames": 54,
+        "test_report": 91,
+        "test_save_backup": 46,
+        "test_sector": 405,
+        "test_shipyard": 152,
+        "test_solar_identity": 105,
+        "test_solar_object_map": 16,
+        "test_solar_voyage": 16,
+        "test_stellar_catalog": 39442,
+        "test_stellar_comparison": 33,
+        "test_stellar_groups": 4406,
+        "test_stellar_lighting": 14,
+        "test_stellar_reference_copy": 43,
+        "test_stellar_waypoints": 41,
+        "test_system_dossier": 277,
+        "test_voyage_entry": 68,
+        "test_voyage_import": 81,
+        "test_voyage_upgrade": 29
+      },
+      "startup_passed": true
+    },
+    "runtime_upgrade": {
+      "source_apk_sha256": "74cf8d8d02426e6577e24f6d815266e936a29452cd56cea98c485c91a36b2ef8",
+      "old_checks": 10,
+      "new_checks": 17,
+      "verified_old_files": 4,
+      "cases": [
+        "solar_landing_and_observation",
+        "named_voyage",
+        "diagnostics_zip",
+        "hired_named_crew",
+        "market_cargo_and_bank_loan",
+        "active_npc_procurement_and_treasury_settlement"
+      ],
+      "from_version": "0.142.0"
+    }
+  },
+  "files": {
+    "Elite-0.143.0-arm64.apk": {
+      "bytes": 37450613,
+      "sha256": "a08fcfad2cb0b229ed9b494cb84e8c7dfb833dc74c383339a077e61a357d970e"
+    },
+    "Elite-0.143.0-source.zip": {
+      "bytes": 15161984,
+      "sha256": "6f50e2923cf191487fa960b3794b59cc001257f02d11d6a8ba8938dd1defd7b8"
+    }
+  }
+}
