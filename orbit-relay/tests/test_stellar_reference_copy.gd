@@ -58,6 +58,9 @@ func run() -> void:
 		expect(map._star_copy_button.text != "Скопировано" and "недоступен" in map._star_copy_button.tooltip_text,
 			"Headless export signals the value without pretending that an unavailable clipboard was written")
 	expect(f.snapshot() == original and map._plan_button.disabled, "Copying an unknown measured record changes no saved state or route permission")
+	await query("GJ 551")
+	expect(map._listed_systems() == [proxima] and not map._star_copy_button.disabled
+		and f.snapshot() == original, "The public GJ alias resolves the same record in the actual chart without modifying the flight")
 	for projection in range(2):
 		tap(map._projection_button)
 		await process_frame

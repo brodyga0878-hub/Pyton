@@ -33,6 +33,28 @@ const FACT_SOURCES := [
 ]
 const SCALE_NOTICE := "Расстояния между планетами: 1 а.е. = 2000 единиц сцены. Радиусы тел и орбиты спутников увеличены для видимости; физические величины приведены отдельно."
 const APPROXIMATE_ORIENTATION := "Ориентация и начальная фаза этой орбиты схематичны; точное положение на календарную дату не заявляется."
+const HORIZONS := "https://ssd.jpl.nasa.gov/horizons/"
+const MINOR_BODIES := "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html"
+const SATELLITE_NAMES := "https://ssd.jpl.nasa.gov/sats/discovery.html"
+const NAIF_CODES := {
+	"sun": 10,
+	"mercury": 199, "venus": 299, "earth": 399, "moon": 301,
+	"mars": 499, "phobos": 401, "deimos": 402,
+	"jupiter": 599, "io": 501, "europa": 502, "ganymede": 503, "callisto": 504,
+	"saturn": 699, "mimas": 601, "enceladus": 602, "tethys": 603,
+	"dione": 604, "rhea": 605, "titan": 606, "iapetus": 608,
+	"uranus": 799, "ariel": 701, "umbriel": 702, "titania": 703, "oberon": 704, "miranda": 705,
+	"neptune": 899, "triton": 801, "nereid": 802,
+	"pluto": 999, "charon": 901,
+}
+const MINOR_PLANET_NUMBERS := {"ceres": 1, "pluto": 134340, "haumea": 136108, "makemake": 136472, "eris": 136199}
+const OUTER_SATELLITE_DESIGNATIONS := {
+	"hiiaka": ["Haumea I", "S/2005 (2003 EL61) 1"],
+	"namaka": ["Haumea II", "S/2005 (2003 EL61) 2"],
+	"dysnomia": ["Eris I", "S/2005 (2003 UB313) 1"],
+}
+
+static var _identity_keys: Array[PackedStringArray] = []
 
 # JPL rows: [a AU, e, i deg, mean longitude deg, longitude of perihelion deg,
 # longitude of ascending node deg, sidereal period days]. The angles are J2000.
@@ -177,6 +199,100 @@ const BODIES := [
 ]
 
 
+static func identity_at(index: int) -> Dictionary:
+	if index < 0 or index >= BODIES.size():
+		return {}
+	var body: Dictionary = BODIES[index]
+	var key: String = body.key
+	var official := "Hiʻiaka" if key == "hiiaka" else key.capitalize()
+	var designations := PackedStringArray()
+	var source := "NASA/JPL · Horizons"
+	var source_url := HORIZONS
+	if NAIF_CODES.has(key):
+		var code := int(NAIF_CODES[key])
+		designations.append_array(PackedStringArray(["JPL %d" % code, "NAIF %d" % code]))
+	if MINOR_PLANET_NUMBERS.has(key):
+		var number := int(MINOR_PLANET_NUMBERS[key])
+		designations.append_array(PackedStringArray(["(%d) %s" % [number, official], "MPC %d" % number]))
+		if not NAIF_CODES.has(key):
+			source = "NASA/JPL · Small-Body Database"
+			source_url = MINOR_BODIES
+	elif OUTER_SATELLITE_DESIGNATIONS.has(key):
+		designations.append_array(PackedStringArray(OUTER_SATELLITE_DESIGNATIONS[key]))
+		source = "NASA/JPL · Реестр спутников"
+		source_url = SATELLITE_NAMES
+	elif key == "halley":
+		designations.append("1P/Halley")
+		source = "NASA/JPL · Small-Body Database"
+		source_url = MINOR_BODIES
+	return {"name": str(body.name), "official_name": official, "designations": designations,
+		"source": source, "source_url": source_url}
+
+
+static func search(query: String, limit := SITE_COUNT) -> Array[int]:
+	var results: Array[int] = []
+	if query.length() > 96 or limit <= 0:
+		return results
+	var key := _identity_search_key(query)
+	if key.is_empty():
+		return results
+	_prepare_identity_search()
+	# A number denotes a catalogue identity, not a match within a longer number.
+	var exact_only := key.is_valid_int() or (key.begins_with("jpl") and key.substr(3).is_valid_int()) \
+		or (key.begins_with("naif") and key.substr(4).is_valid_int()) \
+		or (key.begins_with("mpc") and key.substr(3).is_valid_int())
+	var prefixes: Array[int] = []
+	var partials: Array[int] = []
+	for index in range(_identity_keys.size()):
+		var keys := _identity_keys[index]
+		if key in keys:
+			results.append(index)
+		elif not exact_only:
+			var partial := false
+			for alias: String in keys:
+				if alias.begins_with(key):
+					prefixes.append(index)
+					partial = false
+					break
+				partial = partial or key in alias
+			if partial:
+				partials.append(index)
+	results.append_array(prefixes)
+	results.append_array(partials)
+	results.resize(mini(limit, results.size()))
+	return results
+
+
+static func _prepare_identity_search() -> void:
+	if not _identity_keys.is_empty():
+		return
+	for index in range(BODIES.size()):
+		var identity := identity_at(index)
+		var aliases := PackedStringArray([identity.name, identity.official_name])
+		aliases.append_array(identity.designations)
+		var key: String = BODIES[index].key
+		if NAIF_CODES.has(key):
+			aliases.append(str(NAIF_CODES[key]))
+		if MINOR_PLANET_NUMBERS.has(key):
+			aliases.append(str(MINOR_PLANET_NUMBERS[key]))
+		if key == "sun":
+			aliases.append("Sol")
+		elif key == "halley":
+			aliases.append_array(PackedStringArray(["1P", "Halley's Comet"]))
+		var keys := PackedStringArray()
+		for alias: String in aliases:
+			keys.append(_identity_search_key(alias))
+		_identity_keys.append(keys)
+
+
+static func _identity_search_key(value: String) -> String:
+	var key := ""
+	for character: String in value.to_lower().replace("ё", "е"):
+		if character not in " \t\r\n -/()_'’ʻ.,:":
+			key += character
+	return key
+
+
 static func build(first_site: int, position: Vector3) -> Dictionary:
 	var sites: Array[Dictionary] = []
 	var targets: Array[int] = []
@@ -222,6 +338,7 @@ static func _site(row: Dictionary, index: int, first_site: int) -> Dictionary:
 		"radius": radius, "pad_offset": radius, "gate_offset": radius + 90.0,
 		"seed": 2451545 + index * 7919, "surface_color": row.color,
 		"accent": Color(row.color).lightened(0.18), "astronomical_body": str(row.key),
+		"identity": identity_at(index),
 		"orbit_parent": first_site + int(row.parent) if row.has("parent") else -1,
 	}
 	var facts := {

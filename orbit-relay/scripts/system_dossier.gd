@@ -291,6 +291,10 @@ static func briefing_sections(briefing: Dictionary) -> Dictionary:
 	match str(briefing.source):
 		"hyg":
 			sections.source = "%s · %s · %s" % [catalog.catalog, catalog.catalog_id, catalog.epoch]
+			var original_label := str(catalog.get("source_label", ""))
+			if not original_label.is_empty():
+				var label := "Метка компоненты в HYG" if bool(catalog.get("unofficial_hyg_companion_name", false)) else "Запись в HYG"
+				sections.source += "\n%s · %s" % [label, original_label]
 			var distance := float(catalog.get("distance_ly", 0.0))
 			if is_finite(distance) and distance > 0.0:
 				sections.source += "\nОт Солнца · %s св. л." % _decimal(distance)
@@ -299,11 +303,11 @@ static func briefing_sections(briefing: Dictionary) -> Dictionary:
 				sections.source += "\nСпектральный класс · " + spectral
 			sections.bodies = "Запись описывает отдельную звезду или компоненту. Сведения о планетах в HYG отсутствуют."
 		"solar":
-			sections.source = "Справочные данные NASA и JPL · %s\nМасштаб полёта и параметры входа заданы в симуляции." % str(catalog.get("epoch", ""))
+			sections.source = "Справочные данные NASA и JPL · %s\nНазвания и обозначения тел по астрономическим каталогам. Масштаб полёта и параметры входа заданы в симуляции." % str(catalog.get("epoch", ""))
 		"generated":
-			sections.source = "Процедурная система кампании. Тела и параметры для полёта рассчитаны генератором."
+			sections.source = "Процедурная система кампании. Названия, тела и параметры для полёта определяет генератор."
 		_:
-			sections.source = "Система кампании. Тела и параметры для полёта заданы авторами."
+			sections.source = "Система кампании. Названия, тела и параметры для полёта заданы авторами."
 	if briefing.source != "hyg":
 		var bodies: Dictionary = briefing.bodies
 		sections.bodies = "Звёзды %d · твёрдые планеты %d · гиганты %d\nСпутники %d · астероиды %d · кометы %d" % [

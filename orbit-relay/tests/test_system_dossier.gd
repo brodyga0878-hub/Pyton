@@ -248,6 +248,7 @@ func _test_briefing(map: GalaxyMap) -> void:
 			and public_brief.catalog.hip_id == 24608 and public_brief.support.is_empty() and public_brief.climates.is_empty()
 			and map._plan_button.disabled and map._candidate == capella and not flight.plan_jump(capella)
 			and "HYG Database 4.1" in map._dossier_briefing_source.text
+			and "Запись в HYG · Capella" in map._dossier_briefing_source.text
 			and "Сведения о планетах в HYG отсутствуют" in map._dossier_briefing_bodies.text
 			and "радиоскан" in map._dossier_briefing_support.text,
 			"A public stellar record exposes its source without exposing gameplay information or unlocking routes")
@@ -275,6 +276,7 @@ func _test_briefing(map: GalaxyMap) -> void:
 		var before_copy := flight.snapshot()
 		var star_report := _copy_from_map(map, "Copy the public stellar briefing")
 		_expect(star_report.begins_with("Сводка системы · Капелла") and str(public_brief.catalog.catalog_id) in star_report
+			and "Запись в HYG · Capella" in star_report
 			and str(public_brief.catalog.epoch) in star_report and str(public_brief.catalog.source_url) in star_report
 			and str(public_brief.catalog.license) in star_report and str(public_brief.catalog.license_url) in star_report
 			and "радиоскан" in star_report and "Атмосфера и подлёт\n" not in star_report

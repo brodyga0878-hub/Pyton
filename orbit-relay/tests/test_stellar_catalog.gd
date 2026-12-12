@@ -35,6 +35,7 @@ func _initialize() -> void:
 		previous_id = id
 	_expect(near_count == 4059, "Exactly4059 valid source records lie within100ly")
 	_test_neighbors()
+	_test_nearby_designations()
 	_test_invalid()
 	print("Measured stellar catalog: %d checks, %d failures" % [_checks, _failures.size()])
 	for failure in _failures:
@@ -80,6 +81,35 @@ func _test_invalid() -> void:
 	_expect(Stars.index_for_hyg(0) == -1 and Stars.index_for_hyg(-1) == -1 and Stars.index_for_hyg(9999999) == -1,
 		"Sol and unknown source IDs have no accidental catalog index")
 	_expect(Stars.metadata_at(-1).is_empty() and Stars.metadata_at(Stars.COUNT).is_empty(), "Invalid metadata requests return no invented values")
+
+
+func _test_nearby_designations() -> void:
+	var proxima := Stars.index_for_hyg(70666)
+	var alpha_a := Stars.index_for_hyg(71456)
+	var alpha_b := Stars.index_for_hyg(71453)
+	var compact := Stars.resolve_reference("gJ-551")
+	_expect(Stars.resolve_reference("Gl 551").matches == [proxima] and compact.matches == [proxima] \
+		and compact.is_reference and compact.canonical_reference == Stars.resolve_reference("HYG 70666").canonical_reference,
+		"Current and historical Gliese prefixes resolve the same stable HYG identity")
+	_expect(Stars.resolve_reference("GJ 559 a").matches == [alpha_a] and Stars.resolve_reference("GL559B").matches == [alpha_b],
+		"Case, optional spacing and suffix preserve the component identity")
+	var components := Stars.resolve_reference("GJ 559")
+	_expect(components.status == "ambiguous" and components.matches.has(alpha_a) and components.matches.has(alpha_b)
+		and components.matches.size() == 2 and not components.has("canonical_reference"),
+		"A component-free alias does not guess which component was intended")
+	var decimal := Stars.index_for_hyg(1496)
+	var integer := Stars.index_for_hyg(19374)
+	_expect(Stars.resolve_reference("GJ 16.1").matches == [decimal] and Stars.resolve_reference("Gl 161").matches == [integer]
+		and Stars.search("GJ 16.1", 1) == [decimal] and Stars.search("GJ161", 1) == [integer],
+		"Structured searches preserve a meaningful number separator and rank each exact match first")
+	var woolley := Stars.index_for_hyg(20500)
+	_expect(Stars.resolve_reference("Wo 9155 a").matches == [woolley] and Stars.resolve_reference("GJ 9155A").matches == [woolley]
+		and Stars.resolve_reference("Wo 3013").status == "not_found" and Stars.resolve_reference("Gl 3013").status == "not_found",
+		"Legacy Woolley names resolve only in the documented series, with the original component")
+	for malformed: String in ["Gl 16..1", "GJ 559 a b", "Wo 9008.xyz", "HYG 70666.0"]:
+		_expect(Stars.resolve_reference(malformed).status == "invalid", "Malformed catalogue references are rejected: " + malformed)
+	_expect(Stars.search("Gl 16..1").is_empty() and Stars.resolve_reference("Wolf359").status == "resolved"
+		and Stars.resolve_reference("HIP-70890").matches == [proxima], "Nearby catalogue aliases do not change unrelated keyword and HIP searches")
 
 
 func _expect(condition: bool, message: String) -> void:

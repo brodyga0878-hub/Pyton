@@ -318,7 +318,7 @@ func _build_chart(parent: HBoxContainer) -> void:
 	_star_search_row.add_theme_constant_override("separation", 7)
 	column.add_child(_star_search_row)
 	_star_search = LineEdit.new()
-	_star_search.placeholder_text = "Найти звезду: Проксима, Сириус, HIP 70890"
+	_star_search.placeholder_text = "Имя звезды, HIP 70890 или GJ 551"
 	_star_search.max_length = 256
 	_star_search.custom_minimum_size.y = 42
 	_star_search.clear_button_enabled = true
@@ -793,7 +793,7 @@ func _refresh_star_reference() -> void:
 	_refresh_component_button(reference)
 	if reference.status != "resolved":
 		_star_reference.text = str(reference.get("reason", "Уточните звёздную запись."))
-		_star_reference.tooltip_text = 'Идентификаторы HIP/HD/HR/HYG или ссылка вида {"catalog":"HIP","id":70890}. Несколько компонентов выбираются отдельно.'
+		_star_reference.tooltip_text = 'Обозначения HIP, HD, HR, HYG и GJ или ссылка вида {"catalog":"HIP","id":70890}. Компоненты выбираются отдельно.'
 		_refresh_star_comparison(reference)
 		return
 	var xyz: Array = reference.galactic_xyz_ly

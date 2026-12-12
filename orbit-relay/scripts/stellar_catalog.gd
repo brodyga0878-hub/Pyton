@@ -11,6 +11,7 @@ const SOURCE_LICENSE := "CC-BY-SA-4.0"
 const LOCAL_RADIUS := 220.0
 const LOCAL_GRAVITY_PARAMETER := 8000.0
 const SECTOR_SIZE := 8.0
+const NEARBY_CATALOG_PREFIXES := ["gj", "gl", "wo"]
 const SEARCH_ALIASES := {
 	70666: ["Проксима", "Проксима Центавра", "Proxima"],
 	71456: ["Альфа Центавра", "Альфа Центавра A", "Alpha Centauri A", "α Cen A"],
@@ -24,6 +25,8 @@ const SEARCH_ALIASES := {
 }
 static var _search_entries: Array[Dictionary] = []
 static var _reference_keys: Dictionary[String, Array] = {}
+static var _nearby_catalog_pattern := RegEx.create_from_string(
+	"^(gj|gl|wo)\\h*[:-]?\\h*([1-9][0-9]{0,3}(?:\\.[0-9]+)?)\\h*([a-z-]?)$")
 
 
 static func aliases_at(index: int) -> PackedStringArray:
@@ -35,6 +38,9 @@ static func aliases_at(index: int) -> PackedStringArray:
 		var label := str(row[field]).strip_edges()
 		if not label.is_empty() and label not in aliases:
 			aliases.append(label)
+	var nearby_alias := _alternate_nearby_designation(str(row[Data.GLIESE]))
+	if not nearby_alias.is_empty() and nearby_alias not in aliases:
+		aliases.append(nearby_alias)
 	aliases.append("HYG %d" % int(row[Data.HYG_ID]))
 	aliases.append("HYG-4.1:%d" % int(row[Data.HYG_ID]))
 	for pair: Array in [["HIP", Data.HIP], ["HD", Data.HD], ["HR", Data.HR]]:
@@ -53,11 +59,47 @@ static func normalize_search(value: String) -> String:
 	return result
 
 
+static func _nearby_catalog_match(value: String) -> RegExMatch:
+	return _nearby_catalog_pattern.search(value.strip_edges().to_lower())
+
+
+static func _looks_like_nearby_reference(value: String) -> bool:
+	var prefix := value.left(2).to_lower()
+	var next := value.substr(2, 1).to_lower()
+	return prefix in NEARBY_CATALOG_PREFIXES and not (next >= "a" and next <= "z")
+
+
+static func _alternate_nearby_designation(value: String) -> String:
+	var match_record := _nearby_catalog_match(value)
+	if match_record == null:
+		return ""
+	var prefix := match_record.get_string(1)
+	var number := match_record.get_string(2)
+	var suffix := match_record.get_string(3).to_upper()
+	if prefix == "gl":
+		return "GJ %s%s" % [number, suffix]
+	# HYG v4.1 replaced deprecated Woolley designations with GJ in the 9000 series.
+	# Preserve the alias only for existing records of that series; no new records are added.
+	if prefix == "gj" and number.to_int() >= 9001 and number.to_int() <= 9850 and not "." in number:
+		return "Wo %s%s" % [number, suffix]
+	return ""
+
+
+static func _search_key(value: String) -> String:
+	var match_record := _nearby_catalog_match(value)
+	if match_record != null:
+		return match_record.get_string(1) + match_record.get_string(2) + match_record.get_string(3)
+	return normalize_search(value)
+
+
 static func search(query: String, limit := 32) -> Array[int]:
 	var result: Array[int] = []
 	if query.length() > 96 or limit <= 0:
 		return result
-	var key := normalize_search(query)
+	var text := query.strip_edges()
+	if text.length() > 2 and _looks_like_nearby_reference(text) and _nearby_catalog_match(text) == null:
+		return result
+	var key := _search_key(text)
 	if key.is_empty(): return result
 	_ensure_search_entries()
 	var matches: Array[Dictionary] = []
@@ -83,7 +125,7 @@ static func _ensure_search_entries() -> void:
 	for index in range(COUNT):
 		var keys := PackedStringArray()
 		for alias: String in aliases_at(index):
-			var key := normalize_search(alias)
+			var key := _search_key(alias)
 			keys.append(key)
 			if not _reference_keys.has(key):
 				_reference_keys[key] = []
@@ -125,6 +167,12 @@ static func resolve_reference(text: String) -> Dictionary:
 		result.status = "invalid"
 		result.reason = "Название или номер ограничены 96 знаками."
 		return result
+	elif _looks_like_nearby_reference(query):
+		result.is_reference = true
+		if _nearby_catalog_match(query) == null:
+			result.status = "invalid"
+			result.reason = "Введите обозначение Gl, GJ или Wo, каталожный номер и компоненту, если она указана."
+			return result
 	else:
 		var upper := query.to_upper()
 		for prefix: String in ["HYG-4.1:", "HIP", "HD", "HR", "HYG"]:
@@ -144,7 +192,7 @@ static func resolve_reference(text: String) -> Dictionary:
 				return result
 			query = ("HYG-4.1:%d" if prefix.begins_with("HYG") else prefix + " %d") % digits.to_int()
 			break
-	var key := normalize_search(query)
+	var key := _search_key(query)
 	# A generic Alpha Centauri label does not select a component silently.
 	# These are references to the existing A/B records, not a new system.
 	var matches: Array[int] = []
@@ -156,6 +204,13 @@ static func resolve_reference(text: String) -> Dictionary:
 	else:
 		_ensure_search_entries()
 		matches.assign(_reference_keys.get(key, []))
+		var nearby := _nearby_catalog_match(query) if matches.is_empty() and _looks_like_nearby_reference(query) else null
+		if nearby != null and nearby.get_string(3).is_empty():
+			var components: Array[int] = []
+			for suffix: String in ["a", "b", "c", "d"]:
+				components.append_array(_reference_keys.get(key + suffix, []))
+			if components.size() > 1:
+				matches = components
 	result.matches = matches
 	result.status = "resolved" if matches.size() == 1 else "ambiguous" if matches.size() > 1 else "not_found"
 	result.reason = "Каталожная запись определена." if matches.size() == 1 else "Найдено несколько звёздных записей: укажите компоненту или HIP/HYG." if matches.size() > 1 else "Точной записи нет. Уточните название или каталожный номер."

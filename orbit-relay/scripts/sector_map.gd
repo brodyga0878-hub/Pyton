@@ -11,6 +11,7 @@ signal frame_rotation_selected(selection: int)
 signal dismissed()
 
 const Sector := preload("res://scripts/sector_catalog.gd")
+const Solar := preload("res://scripts/solar_system.gd")
 const Ground := preload("res://scripts/ground_port.gd")
 const Atmosphere := preload("res://scripts/atmosphere.gd")
 const Economy := preload("res://scripts/port_economy.gd")
@@ -26,6 +27,7 @@ const INTERCEPT := Color("ffb18e")
 const TRAJECTORY := Color("dec1ff")
 const RENDEZVOUS := Color("9bd9ff")
 const BORDER := Color("365561")
+const SOLAR_SCROLL_THRESHOLD := 8.0
 const ORBIT_METRICS := [
 	["radius", "Текущий радиус"],
 	["relative_speed", "Относительная скорость"],
@@ -93,6 +95,7 @@ var _survey_state: Label
 var _survey_approach: Label
 var _survey_scroll: ScrollContainer
 var _survey_scale: Label
+var _survey_identity: Label
 var _survey_note: Label
 var _survey_values: Dictionary[String, Label] = {}
 var _survey_captions: Dictionary[String, Label] = {}
@@ -124,12 +127,23 @@ var _orbit_button: Button
 var _close_button: Button
 var _select_button: Button
 var _site_list: VBoxContainer
+var _solar_targets: VBoxContainer
+var _solar_search: LineEdit
+var _solar_clear: Button
+var _solar_scroll: ScrollContainer
+var _solar_site_list: VBoxContainer
+var _solar_empty: Label
+var _solar_matches: Array[int] = []
 var _site_buttons: Dictionary[int, Button] = {}
 var _listed_targets: Array = []
 var _compact_home_ports := false
 var _touches: Dictionary[int, Button] = {}
 var _touch_sites: Dictionary[int, int] = {}
 var _scroll_touch := -1
+var _solar_search_touch := -1
+var _solar_scroll_origin := 0.0
+var _solar_scroll_start := 0
+var _solar_scroll_dragged := false
 var _flight: RefCounted
 var _candidate := -1
 var _star_focus := -1
@@ -212,6 +226,7 @@ func build() -> void:
 	_site_list = VBoxContainer.new()
 	_site_list.add_theme_constant_override("separation", 4)
 	list.add_child(_site_list)
+	_build_solar_targets(list)
 	_convoy_order = VBoxContainer.new()
 	_convoy_order.add_theme_constant_override("separation", 3)
 	list.add_child(_convoy_order)
@@ -225,6 +240,7 @@ func build() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.add_child(spacer)
+	_solar_targets.visibility_changed.connect(func() -> void: spacer.visible = not _solar_targets.visible)
 	_detail_title = _label(list, "", 21, TEXT)
 	_detail = _label(list, "", 16, MUTED)
 	_detail.custom_minimum_size.y = 58.0
@@ -239,6 +255,79 @@ func build() -> void:
 	get_viewport().size_changed.connect(_size_changed)
 	_size_changed()
 	hide()
+
+
+func _build_solar_targets(parent: VBoxContainer) -> void:
+	_solar_targets = VBoxContainer.new()
+	_solar_targets.add_theme_constant_override("separation", 6)
+	_solar_targets.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(_solar_targets)
+	var search_row := HBoxContainer.new()
+	search_row.add_theme_constant_override("separation", 5)
+	_solar_targets.add_child(search_row)
+	_solar_search = LineEdit.new()
+	_solar_search.placeholder_text = "Поиск по названию или номеру"
+	_solar_search.max_length = 96
+	_solar_search.custom_minimum_size.y = 44
+	_solar_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_solar_search.text_changed.connect(_filter_solar_sites)
+	_solar_search.text_submitted.connect(_select_solar_match)
+	search_row.add_child(_solar_search)
+	_solar_clear = _button(search_row, "×", 44)
+	_solar_clear.custom_minimum_size.x = 44
+	_solar_clear.tooltip_text = "Очистить поиск"
+	_solar_clear.pressed.connect(func() -> void:
+		_solar_search.text = ""
+		_filter_solar_sites(""))
+	_solar_scroll = ScrollContainer.new()
+	_solar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_solar_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_solar_targets.add_child(_solar_scroll)
+	_solar_site_list = VBoxContainer.new()
+	_solar_site_list.add_theme_constant_override("separation", 4)
+	_solar_site_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_solar_scroll.add_child(_solar_site_list)
+	_solar_empty = _label(_solar_site_list, "Объекты не найдены", 16, MUTED)
+	_solar_empty.hide()
+	_solar_targets.hide()
+
+
+func _filter_solar_sites(query: String) -> void:
+	_touches.clear()
+	_scroll_touch = -1
+	_solar_matches.clear()
+	var matches: Array = range(Solar.SITE_COUNT) if query.strip_edges().is_empty() else Solar.search(query)
+	for index: int in matches:
+		var site := Sector.STREAMED_SITE_LIMIT + index
+		if _site_buttons.has(site):
+			_solar_matches.append(site)
+	for site: int in _site_buttons:
+		_site_buttons[site].visible = site in _solar_matches
+	for rank in range(_solar_matches.size()):
+		_solar_site_list.move_child(_site_buttons[_solar_matches[rank]], rank)
+	_solar_clear.disabled = query.is_empty()
+	_solar_empty.visible = _solar_matches.is_empty()
+	_solar_scroll.scroll_vertical = 0
+
+
+func _select_solar_match(_query: String) -> void:
+	if not _solar_matches.is_empty():
+		_select_site(_solar_matches[0])
+
+
+func _focus_solar_search() -> void:
+	_solar_search.grab_focus()
+	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		DisplayServer.virtual_keyboard_show(_solar_search.text, _solar_search.get_global_rect(),
+			DisplayServer.KEYBOARD_TYPE_DEFAULT, _solar_search.max_length, _solar_search.caret_column)
+
+
+func _release_solar_search() -> void:
+	if not is_instance_valid(_solar_search) or not _solar_search.has_focus():
+		return
+	_solar_search.release_focus()
+	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		DisplayServer.virtual_keyboard_hide()
 
 
 func _build_trajectory_panel(parent: PanelContainer) -> void:
@@ -363,6 +452,9 @@ func _build_survey_panel(parent: PanelContainer) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 7)
 	_survey_scroll.add_child(content)
+	_survey_identity = _label(content, "", 16, TEXT)
+	_survey_identity.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_survey_identity.hide()
 	_survey_scale = _label(content, "Размеры, время и гравитация в масштабе модели.", 15, MUTED)
 	_survey_scale.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for metric: Array in SURVEY_METRICS:
@@ -428,6 +520,7 @@ func open(sim: RefCounted) -> void:
 	_touches.clear()
 	_touch_sites.clear()
 	_scroll_touch = -1
+	_solar_search_touch = -1
 	_trajectory_scroll.scroll_vertical = 0
 	_survey_scroll.scroll_vertical = 0
 	var system_id: int = sim.system_id
@@ -442,6 +535,9 @@ func open(sim: RefCounted) -> void:
 	var stellar_ids := Sector.stars_for(system_id)
 	var multiple_stars := stellar_ids.size() > 1
 	_refresh_target_buttons(system_id, targets, stellar_ids)
+	if system_id == Sector.SOLAR_SYSTEM:
+		_solar_search.text = ""
+		_filter_solar_sites("")
 	_chart.center_of_mass = Sector.system(system_id).get("barycenter", Vector3.INF)
 	_chart.stellar_orbits.clear()
 	if multiple_stars:
@@ -502,6 +598,8 @@ func close() -> void:
 	_touches.clear()
 	_touch_sites.clear()
 	_scroll_touch = -1
+	_solar_search_touch = -1
+	_release_solar_search()
 	_survey_status.clear()
 	_flight = null
 	hide()
@@ -521,11 +619,39 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 	_focus_buttons.clear()
 	var gas_moon := int(Sector.system(system_id).get("gas_moon", -1))
 	_gas_moon = gas_moon if targets.has(gas_moon) and targets.has(Orbit.orbit_parent(gas_moon)) else -1
-	for container: Container in [_site_list, _focus_choices, _companion_focus_choices]:
+	for container: Container in [_site_list, _solar_site_list, _focus_choices, _companion_focus_choices]:
 		for child in container.get_children():
-			container.remove_child(child)
-			child.queue_free()
+			if child != _solar_empty:
+				container.remove_child(child)
+				child.queue_free()
+	var solar := system_id == Sector.SOLAR_SYSTEM
+	_site_list.visible = not solar
+	_solar_targets.visible = solar
+	if solar:
+		for id: int in targets:
+			var identity := Solar.identity_at(id - Sector.STREAMED_SITE_LIMIT)
+			if not identity.is_empty():
+				_add_site(_solar_site_list, id, "%s · %s" % [identity.name, identity.official_name])
+	else:
+		_add_sector_sites(system_id, targets, stellar_ids, compact_ports)
 
+	var multiple_stars := stellar_ids.size() > 1
+	_companion_focus_choices.visible = multiple_stars
+	_add_focus_button(_focus_choices, -1, str(Sector.site(_star_focus).name) if multiple_stars else "Звезда")
+	for id: int in stellar_ids.slice(1):
+		_add_focus_button(_focus_choices, id, str(Sector.site(id).name))
+	var body_focuses := _companion_focus_choices if multiple_stars else _focus_choices
+	for id: int in targets:
+		var body := Sector.site(id)
+		if Sector.is_streamed_gas_giant(id) or id == _gas_moon:
+			_companion_focus_choices.show()
+			_add_focus_button(_companion_focus_choices, id, _site_buttons[id].text)
+			_focus_buttons[id].tooltip_text = str(body.name)
+		elif body.kind in ["planet", "moon", "gas"]:
+			_add_focus_button(body_focuses, id, str(body.name))
+
+
+func _add_sector_sites(system_id: int, targets: Array, stellar_ids: Array, compact_ports: bool) -> void:
 	var ports: Container = _site_list
 	if compact_ports:
 		ports = HBoxContainer.new()
@@ -562,21 +688,6 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 				else:
 					_add_site(_site_list, id)
 
-	var multiple_stars := stellar_ids.size() > 1
-	_companion_focus_choices.visible = multiple_stars
-	_add_focus_button(_focus_choices, -1, str(Sector.site(_star_focus).name) if multiple_stars else "Звезда")
-	for id: int in stellar_ids.slice(1):
-		_add_focus_button(_focus_choices, id, str(Sector.site(id).name))
-	var body_focuses := _companion_focus_choices if multiple_stars else _focus_choices
-	for id: int in targets:
-		var body := Sector.site(id)
-		if Sector.is_streamed_gas_giant(id) or id == _gas_moon:
-			_companion_focus_choices.show()
-			_add_focus_button(_companion_focus_choices, id, _site_buttons[id].text)
-			_focus_buttons[id].tooltip_text = str(body.name)
-		elif body.kind in ["planet", "moon", "gas"]:
-			_add_focus_button(body_focuses, id, str(body.name))
-
 
 func _add_site(parent: Container, id: int, short_name := "") -> void:
 	var name := str(Sector.site(id).name)
@@ -600,9 +711,11 @@ func _select_site(id: int) -> void:
 	var flyby: Dictionary = _flight.flyby_status(id) if is_flyby else {}
 	if is_flyby and flyby.is_empty():
 		return
+	_release_solar_search()
 	if _candidate != id:
 		_survey_scroll.scroll_vertical = 0
 	_candidate = id
+	_update_solar_focus_choices()
 	_chart.selected_site = id
 	_chart.freight_contact = ""
 	_chart.freight_peer = -1
@@ -745,6 +858,9 @@ func _toggle_survey() -> void:
 func _set_panel(panel: String) -> void:
 	_touch_sites.clear()
 	_scroll_touch = -1
+	_solar_search_touch = -1
+	if panel != "navigation":
+		_release_solar_search()
 	_navigation_panel.visible = panel == "navigation"
 	_trajectory_panel.visible = panel == "trajectory"
 	_rendezvous_panel.visible = panel == "rendezvous"
@@ -774,6 +890,15 @@ func refresh_survey() -> void:
 	var range_to_center := float(_survey_status.get("range", -1.0))
 	var relative_speed := float(_survey_status.get("relative_speed", -1.0))
 	_survey_target.text = str(_survey_status.get("name", "Цель не выбрана"))
+	var identity: Dictionary = Sector.site(_candidate).get("identity", {})
+	_survey_identity.visible = not identity.is_empty()
+	if _survey_identity.visible:
+		var designations := " · ".join(identity.designations)
+		_survey_identity.text = str(identity.official_name)
+		if not designations.is_empty():
+			_survey_identity.text += " · " + designations
+		_survey_identity.text += "\n" + str(identity.source)
+		_survey_identity.tooltip_text = str(identity.source_url)
 	_survey_state.text = "Наблюдение сохранено" if known else "Данных наблюдения пока нет"
 	if catalog_known and not known:
 		_survey_state.text = "Каталожные данные · личное наблюдение не записано"
@@ -992,9 +1117,18 @@ func refresh_gravity_model() -> void:
 	_refresh_trajectory()
 
 
+func _update_solar_focus_choices() -> void:
+	if not _solar_targets.visible:
+		return
+	# Choose a body on the chart or in the searchable list before using it as a reference.
+	for id: int in _focus_buttons:
+		_focus_buttons[id].visible = id in [-1, _candidate, _orbit_focus]
+
+
 func _refresh_trajectory() -> void:
 	if _flight == null:
 		return
+	_update_solar_focus_choices()
 	if not _forecast_cache.has(_orbit_focus):
 		_forecast_cache[_orbit_focus] = {
 			"status": _flight.orbit_status(_orbit_focus),
@@ -1126,10 +1260,20 @@ func _input(event: InputEvent) -> void:
 	if not is_open():
 		return
 	var scroll := _survey_scroll if _survey_panel.visible else _trajectory_scroll
+	if _solar_targets.is_visible_in_tree():
+		scroll = _solar_scroll
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
-		if touch.pressed:
+		if _solar_search_input(touch):
+			get_viewport().set_input_as_handled()
+			return
+		if touch.pressed and not touch.canceled:
 			var button := _button_at(touch.position)
+			if scroll == _solar_scroll and _scroll_touch < 0 and scroll.get_global_rect().has_point(touch.position):
+				_scroll_touch = touch.index
+				_solar_scroll_origin = touch.position.y
+				_solar_scroll_start = scroll.scroll_vertical
+				_solar_scroll_dragged = false
 			if button != null:
 				_touches[touch.index] = button
 			elif _scroll_touch < 0 and scroll.is_visible_in_tree() and scroll.get_global_rect().has_point(touch.position):
@@ -1146,15 +1290,39 @@ func _input(event: InputEvent) -> void:
 			if touch.index == _scroll_touch:
 				_scroll_touch = -1
 			if not touch.canceled:
-				if button != null and button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(touch.position):
+				if button != null and button == _button_at(touch.position):
 					button.pressed.emit()
 				elif id != -1 and id == _chart_site_at(touch.position):
 					_select_site(id)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
+		if event.index == _solar_search_touch and not _solar_search.get_global_rect().has_point(event.position):
+			_solar_search_touch = -1
 		if event.index == _scroll_touch and scroll.is_visible_in_tree():
-			scroll.scroll_vertical = maxi(0, scroll.scroll_vertical - roundi(event.relative.y))
+			if scroll == _solar_scroll:
+				var offset: float = _solar_scroll_origin - event.position.y
+				_solar_scroll_dragged = _solar_scroll_dragged or absf(offset) > SOLAR_SCROLL_THRESHOLD
+				if _solar_scroll_dragged:
+					_touches.erase(event.index)
+					scroll.scroll_vertical = maxi(0, _solar_scroll_start + roundi(offset))
+			else:
+				scroll.scroll_vertical = maxi(0, scroll.scroll_vertical - roundi(event.relative.y))
 		get_viewport().set_input_as_handled()
+
+
+func _solar_search_input(touch: InputEventScreenTouch) -> bool:
+	var over_search := _solar_search.is_visible_in_tree() and _solar_search.get_global_rect().has_point(touch.position)
+	if touch.pressed and not touch.canceled and over_search and _solar_search_touch < 0:
+		_solar_search_touch = touch.index
+		return true
+	if touch.index == _solar_search_touch and not touch.pressed:
+		_solar_search_touch = -1
+		if over_search and not touch.canceled:
+			_focus_solar_search()
+		return true
+	if touch.pressed and not over_search:
+		_release_solar_search()
+	return false
 
 
 func _notification(what: int) -> void:
@@ -1162,13 +1330,14 @@ func _notification(what: int) -> void:
 		_touches.clear()
 		_touch_sites.clear()
 		_scroll_touch = -1
+		_solar_search_touch = -1
 
 
 func _button_at(point: Vector2) -> Button:
 	for button: Button in [
 		_select_button, _frame_button, _frame_rotation_button, _orbit_button, _rendezvous_action, _rendezvous_finish,
 		_scan_button, _view_button, _trajectory_button, _rendezvous_button, _survey_button, _close_button,
-		_forecast_horizon_button, _gravity_model_button,
+		_forecast_horizon_button, _gravity_model_button, _solar_clear,
 	]:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
 			return button
@@ -1178,6 +1347,8 @@ func _button_at(point: Vector2) -> Button:
 	for button: Button in _rendezvous_gap_buttons.values():
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
 			return button
+	if _solar_targets.is_visible_in_tree() and not _solar_scroll.get_global_rect().has_point(point):
+		return null
 	for button: Button in _site_buttons.values():
 		if button.is_visible_in_tree() and button.get_global_rect().has_point(point):
 			return button
