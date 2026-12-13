@@ -1,0 +1,262 @@
+{
+  "name": "Elite",
+  "version": "0.148.0",
+  "status": "release_candidate",
+  "source_commit": "7df9609258dee73263e5e6721b09904c5c05a488",
+  "runtime_export_commit": "7df9609258dee73263e5e6721b09904c5c05a488",
+  "source_archive_files": 372,
+  "source_archive_regular_files": 361,
+  "source_only_changes_after_export": [],
+  "content": {
+    "save_schema": 88,
+    "previous_save_schema": 87,
+    "solar_bodies": 40,
+    "hyg_stellar_entries": 4380,
+    "factory_circuit_export": {
+      "origin": "Створ",
+      "destination": "Перевал",
+      "units_per_lot": 6
+    },
+    "factory_power_supply": {
+      "origin": "Маяк-7",
+      "destination": "Створ",
+      "units_per_lot": 4
+    },
+    "trade_customs_percent": 5,
+    "player_power_tender": {
+      "origin": "Маяк-7",
+      "destination": "Створ",
+      "units": 4,
+      "gross": 340,
+      "duty": 17
+    },
+    "industrial_trade_ledger": true,
+    "requires_internet": false,
+    "passenger_advances_percent": [
+      0,
+      25,
+      50,
+      100
+    ],
+    "bank_deposit": {
+      "amounts": [
+        100,
+        500
+      ],
+      "rate_percent": 4,
+      "duration_seconds": 1200
+    },
+    "concurrent_drilling": true,
+    "max_drills": 3,
+    "dos_commander_date": true,
+    "economic_shift_seconds": 3600,
+    "mined_units_per_shift": 8,
+    "automated_colony_upgrades": 3,
+    "colony_investment_credits": 500,
+    "hull_clearance_models": 45,
+    "gravity_hill_regions": true,
+    "scoop_speed_relative_mps": {
+      "star": [
+        6,
+        38
+      ],
+      "gas_giant": [
+        6,
+        36
+      ],
+      "assisted": 8
+    },
+    "report_session_performance": {
+      "thermal_min_api": 29,
+      "thermal_interval_seconds": 15,
+      "long_frame_threshold_ms": 50,
+      "sample_interval_clock": "active gameplay"
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 173,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.147.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 122
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 185,
+      "failures": 0,
+      "assertions_reported": 90559
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 281,
+      "assertions": 47837,
+      "failures": 0,
+      "suites": {
+        "test_late_campaign_accord": 47,
+        "test_reconnaissance": 126,
+        "test_sector_voyage": 129,
+        "test_voyage_campaign": 157,
+        "test_passenger_fares": 57,
+        "test_passenger_fares_ui": 20,
+        "test_passengers": 50,
+        "test_pilot_power_tender": 29,
+        "test_pilot_trade_ui": 30,
+        "test_pilot_trade_voyage": 33,
+        "test_player_transport": 44,
+        "test_player_transport_ui": 31,
+        "test_player_transport_world": 11,
+        "test_port_bank_ui": 28,
+        "test_power_reinvestment": 1831,
+        "test_presentation": 245,
+        "test_remote_rig": 42,
+        "test_report": 91,
+        "test_save_backup": 46,
+        "test_save_phases": 72,
+        "test_scoop_pass": 48,
+        "test_sector": 405,
+        "test_sector_news": 30,
+        "test_session_performance": 18,
+        "test_shipyard": 152,
+        "test_solar_identity": 105,
+        "test_solar_object_map": 16,
+        "test_solar_voyage": 16,
+        "test_specialist_outfitting": 43,
+        "test_state_finance": 85,
+        "test_stellar_catalog": 39442,
+        "test_stellar_reference_copy": 43,
+        "test_surface_eva_outpost": 15,
+        "test_system_dossier": 277,
+        "test_touch_combat": 114,
+        "test_trade_diagnostics": 28,
+        "test_trade_ledger": 28,
+        "test_voyage_entry": 68,
+        "test_voyage_import": 81,
+        "test_voyage_upgrade": 29,
+        "test_android_report_share": 79,
+        "test_android_selected_document": 23,
+        "test_android_thermal": 24,
+        "test_approach_hud": 34,
+        "test_bank_deposits": 159,
+        "test_binary_orbits": 55,
+        "test_body_orbits": 42,
+        "test_calendar": 71,
+        "test_cockpit_navigation": 26,
+        "test_commander_record": 14,
+        "test_crew": 50,
+        "test_customs": 29,
+        "test_declarative_campaign": 41,
+        "test_dock_access": 41,
+        "test_docking": 196,
+        "test_dual_fuel": 26,
+        "test_economy": 191,
+        "test_extended_session": 27,
+        "test_faction_strategy": 144,
+        "test_faction_strategy_ui": 79,
+        "test_faction_strategy_world": 29,
+        "test_fleet_shipyard": 175,
+        "test_flight_camera": 80,
+        "test_frontier_freight": 33,
+        "test_fuel": 77,
+        "test_fuel_modules": 37,
+        "test_hatch_clearance": 162,
+        "test_hill_gravity": 28,
+        "test_hull_fuel_scoops": 200,
+        "test_industrial_development": 98,
+        "test_industrial_exports": 39,
+        "test_industrial_exports_ui": 24,
+        "test_industrial_exports_world": 29,
+        "test_industrial_power_supply": 21,
+        "test_industrial_trade_ui": 30,
+        "test_industrial_trade_world": 28,
+        "test_industry_development_ui": 38,
+        "test_interstate_industry": 17,
+        "test_interstate_industry_ui": 47,
+        "test_interstate_procurement": 19,
+        "test_interstate_procurement_contact": 27,
+        "test_interstate_procurement_world": 42,
+        "test_interstate_voyage": 19,
+        "test_law_comms": 30,
+        "test_local_gravity": 12,
+        "test_market_industry": 65,
+        "test_military_and_processor": 29,
+        "test_npc_freight": 198,
+        "test_orbit_planning": 59,
+        "test_orbital_mining": 37,
+        "test_orbits": 561,
+        "test_parallel_mining": 34
+      },
+      "startup_passed": true,
+      "suite_count": 92
+    },
+    "runtime_upgrade": {
+      "source_apk_sha256": "230166c2e57635f0b56044784d807f24b80c311c373d7d67040e64445436012d",
+      "old_checks": 37,
+      "new_checks": 57,
+      "verified_old_files": 17,
+      "cases": [
+        "solar_landing_and_observation",
+        "named_voyage",
+        "diagnostics_zip",
+        "hired_named_crew",
+        "market_cargo_and_bank_loan",
+        "active_npc_procurement_and_treasury_settlement",
+        "schema87_booked_circuit_and_power_shipments_settle_once_in_the_register",
+        "paid_treasury_customs_and_original_receipts_survive",
+        "synthetic_commander_import_pilot_balance_hull_and_cargo",
+        "existing_paid_pilot_tender_and_active_cargo_and_reservation_survive_and_settle_once",
+        "active_tender_diagnostics_metadata_and_report_import",
+        "active_passengers_preserve_legacy_25_percent_advance_and_no_open_deposit",
+        "maturing_time_deposit_is_claimed_only_once",
+        "idle_industry_and_two_commissioned_colonies_survive",
+        "day_old_factory_restart_without_player_injection_or_retroactive_earnings",
+        "inbound_docking_queue_retains_permit_and_autopilot_captures",
+        "stationary_stellar_scoop_does_not_restart_or_issue_partial_hydrogen",
+        "orbital_mode_and_giant_trajectory_are_preserved",
+        "ongoing_faction_construction_and_paid_supplies_resume"
+      ],
+      "idle_industry": {
+        "after": 80,
+        "before": 64,
+        "consumed": 24,
+        "elapsed": 7500,
+        "ledger": 23,
+        "local_sales": 4,
+        "mined": 16,
+        "new_ore_lots": 10,
+        "old_ore_lots": 8,
+        "rounds": 2
+      },
+      "from_version": "0.147.0"
+    },
+    "observations": {
+      "path": "validation/elite-0.148.0/observations.json",
+      "economy_days": 30,
+      "restores": 43,
+      "automatic_dockings": 45,
+      "scoop_passes": 2,
+      "gravity_transitions": 2
+    }
+  },
+  "files": {
+    "Elite-0.148.0-arm64.apk": {
+      "bytes": 37562404,
+      "sha256": "d8c22399cfc9d9f56b541a05cbe7f1a6fc2c3e806914f7a0e22aefbaf6e83bb2"
+    },
+    "Elite-0.148.0-source.zip": {
+      "bytes": 15286094,
+      "sha256": "7bc84c34d7189c06f9d2b5e0ee00e7f9da4cd39991b21bfb80002e64d8744642"
+    },
+    "Elite-0.148.0-guide.pdf": {
+      "bytes": 65483,
+      "sha256": "d3e0aaef1fd350ff0cbaf03029e9ecd34d02029bb5dcdb06d1eee4671dfbf655"
+    }
+  }
+}

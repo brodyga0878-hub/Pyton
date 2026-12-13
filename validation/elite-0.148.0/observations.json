@@ -1,0 +1,4203 @@
+{
+  "economy": [
+    {
+      "bytes": 24213,
+      "consumption": 0,
+      "energy": 0,
+      "exports": 0,
+      "factory_action": "planning",
+      "growth": [
+        {
+          "budget": 600,
+          "owner": 0,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "idle"
+        },
+        {
+          "budget": 600,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "idle"
+        }
+      ],
+      "haulage": 0,
+      "mine_action": "planning",
+      "mined": 0,
+      "player": 0,
+      "produced": 0,
+      "receipts": 0,
+      "restored": true,
+      "sales": 0,
+      "seconds": 0,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 4800,
+          "customs_income": 0,
+          "industrial_income": 0,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 4800,
+          "customs_income": 0,
+          "industrial_income": 0,
+          "last_reference": "",
+          "name": "Веларская лига",
+          "payouts": 0,
+          "tariffs": 0
+        }
+      ],
+      "upgrades": [],
+      "works": "inactive"
+    },
+    {
+      "bytes": 24834,
+      "consumption": 0,
+      "energy": 0,
+      "exports": 0,
+      "factory_action": "planning",
+      "growth": [
+        {
+          "budget": 600,
+          "owner": 0,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "idle"
+        },
+        {
+          "budget": 600,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "idle"
+        }
+      ],
+      "haulage": 1,
+      "mine_action": "planning",
+      "mined": 0,
+      "player": 0,
+      "produced": 0,
+      "receipts": 1,
+      "restored": true,
+      "sales": 0,
+      "seconds": 300,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 4800,
+          "customs_income": 0,
+          "industrial_income": 0,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 4344,
+          "customs_income": 0,
+          "industrial_income": 0,
+          "last_reference": "industry-1",
+          "name": "Веларская лига",
+          "payouts": 480,
+          "tariffs": 24
+        }
+      ],
+      "upgrades": [],
+      "works": "producing"
+    },
+    {
+      "bytes": 25843,
+      "consumption": 0,
+      "energy": 0,
+      "exports": 1,
+      "factory_action": "planning",
+      "growth": [
+        {
+          "budget": 570,
+          "owner": 0,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "scouting"
+        },
+        {
+          "budget": 570,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "scouting"
+        }
+      ],
+      "haulage": 2,
+      "mine_action": "planning",
+      "mined": 0,
+      "player": 0,
+      "produced": 12,
+      "receipts": 3,
+      "restored": true,
+      "sales": 0,
+      "seconds": 600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 4815,
+          "customs_income": 15,
+          "industrial_income": 0,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 3888,
+          "customs_income": 0,
+          "industrial_income": 0,
+          "last_reference": "industry-2",
+          "name": "Веларская лига",
+          "payouts": 960,
+          "tariffs": 48
+        }
+      ],
+      "upgrades": [],
+      "works": "producing"
+    },
+    {
+      "bytes": 32093,
+      "consumption": 0,
+      "energy": 0,
+      "exports": 5,
+      "factory_action": "planning",
+      "growth": [
+        {
+          "budget": 34,
+          "owner": 0,
+          "ports": [
+            1764890071
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "scouting"
+        },
+        {
+          "budget": 28,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "transit"
+        }
+      ],
+      "haulage": 5,
+      "mine_action": "planning",
+      "mined": 0,
+      "player": 0,
+      "produced": 34,
+      "receipts": 10,
+      "restored": true,
+      "sales": 0,
+      "seconds": 1200,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 4872,
+          "customs_income": 72,
+          "industrial_income": 0,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 2520,
+          "customs_income": 0,
+          "industrial_income": 0,
+          "last_reference": "industry-5",
+          "name": "Веларская лига",
+          "payouts": 2400,
+          "tariffs": 120
+        }
+      ],
+      "upgrades": [],
+      "works": "producing"
+    },
+    {
+      "bytes": 35091,
+      "consumption": 0,
+      "energy": 0,
+      "exports": 7,
+      "factory_action": "planning",
+      "growth": [
+        {
+          "budget": 114,
+          "owner": 0,
+          "ports": [
+            1764890071
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        },
+        {
+          "budget": 108,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        }
+      ],
+      "haulage": 8,
+      "mine_action": "planning",
+      "mined": 0,
+      "player": 0,
+      "produced": 56,
+      "receipts": 15,
+      "restored": true,
+      "sales": 0,
+      "seconds": 1800,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 4899,
+          "customs_income": 99,
+          "industrial_income": 0,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 1152,
+          "customs_income": 0,
+          "industrial_income": 0,
+          "last_reference": "industry-8",
+          "name": "Веларская лига",
+          "payouts": 3840,
+          "tariffs": 192
+        }
+      ],
+      "upgrades": [],
+      "works": "producing"
+    },
+    {
+      "bytes": 36584,
+      "consumption": 0,
+      "energy": 1,
+      "exports": 7,
+      "factory_action": "planning",
+      "growth": [
+        {
+          "budget": 62,
+          "owner": 0,
+          "ports": [
+            1764890071
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        },
+        {
+          "budget": 26,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        }
+      ],
+      "haulage": 8,
+      "mine_action": "planning",
+      "mined": 0,
+      "player": 0,
+      "produced": 64,
+      "receipts": 16,
+      "restored": true,
+      "sales": 0,
+      "seconds": 3599,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 4899,
+          "customs_income": 99,
+          "industrial_income": 0,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 1165,
+          "customs_income": 13,
+          "industrial_income": 0,
+          "last_reference": "industry-8",
+          "name": "Веларская лига",
+          "payouts": 3840,
+          "tariffs": 192
+        }
+      ],
+      "upgrades": [],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 36739,
+      "consumption": 12,
+      "energy": 1,
+      "exports": 7,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 102,
+          "owner": 0,
+          "ports": [
+            1764890071
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        },
+        {
+          "budget": 66,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        }
+      ],
+      "haulage": 8,
+      "mine_action": "mine",
+      "mined": 8,
+      "player": 0,
+      "produced": 64,
+      "receipts": 16,
+      "restored": true,
+      "sales": 2,
+      "seconds": 3600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 6488,
+          "customs_income": 99,
+          "industrial_income": 1589,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 3212,
+          "customs_income": 13,
+          "industrial_income": 2047,
+          "last_reference": "industry-8",
+          "name": "Веларская лига",
+          "payouts": 3840,
+          "tariffs": 192
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 37709,
+      "consumption": 12,
+      "energy": 1,
+      "exports": 8,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 102,
+          "owner": 0,
+          "ports": [
+            1764890071
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        },
+        {
+          "budget": 66,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        }
+      ],
+      "haulage": 9,
+      "mine_action": "mine",
+      "mined": 8,
+      "player": 0,
+      "produced": 64,
+      "receipts": 18,
+      "restored": true,
+      "sales": 2,
+      "seconds": 3650,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 6724,
+          "customs_income": 113,
+          "industrial_income": 1811,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 3009,
+          "customs_income": 13,
+          "industrial_income": 2300,
+          "last_reference": "industry-9",
+          "name": "Веларская лига",
+          "payouts": 4320,
+          "tariffs": 216
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        }
+      ],
+      "works": "producing"
+    },
+    {
+      "bytes": 38657,
+      "consumption": 12,
+      "energy": 2,
+      "exports": 9,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 102,
+          "owner": 0,
+          "ports": [
+            1764890071
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        },
+        {
+          "budget": 66,
+          "owner": 1,
+          "ports": [],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        }
+      ],
+      "haulage": 9,
+      "mine_action": "mine",
+      "mined": 8,
+      "player": 0,
+      "produced": 72,
+      "receipts": 20,
+      "restored": true,
+      "sales": 2,
+      "seconds": 3830,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 6737,
+          "customs_income": 126,
+          "industrial_income": 1811,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 3277,
+          "customs_income": 26,
+          "industrial_income": 2555,
+          "last_reference": "industry-9",
+          "name": "Веларская лига",
+          "payouts": 4320,
+          "tariffs": 216
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 40024,
+      "consumption": 12,
+      "energy": 2,
+      "exports": 9,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 32,
+          "owner": 0,
+          "ports": [
+            1764890071
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "supply"
+        },
+        {
+          "budget": 138,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 9,
+      "mine_action": "mine",
+      "mined": 8,
+      "player": 0,
+      "produced": 72,
+      "receipts": 20,
+      "restored": true,
+      "sales": 2,
+      "seconds": 4920,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 6737,
+          "customs_income": 126,
+          "industrial_income": 1811,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 3277,
+          "customs_income": 26,
+          "industrial_income": 2555,
+          "last_reference": "industry-9",
+          "name": "Веларская лига",
+          "payouts": 4320,
+          "tariffs": 216
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 40885,
+      "consumption": 12,
+      "energy": 2,
+      "exports": 9,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 9,
+      "mine_action": "mine",
+      "mined": 8,
+      "player": 0,
+      "produced": 72,
+      "receipts": 20,
+      "restored": true,
+      "sales": 2,
+      "seconds": 7050,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 6737,
+          "customs_income": 126,
+          "industrial_income": 1811,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 3277,
+          "customs_income": 26,
+          "industrial_income": 2555,
+          "last_reference": "industry-9",
+          "name": "Веларская лига",
+          "payouts": 4320,
+          "tariffs": 216
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 40921,
+      "consumption": 24,
+      "energy": 2,
+      "exports": 9,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 9,
+      "mine_action": "mine",
+      "mined": 16,
+      "player": 0,
+      "produced": 72,
+      "receipts": 20,
+      "restored": true,
+      "sales": 4,
+      "seconds": 7200,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 6117,
+          "customs_income": 126,
+          "industrial_income": 1191,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 3017,
+          "customs_income": 26,
+          "industrial_income": 2295,
+          "last_reference": "industry-9",
+          "name": "Веларская лига",
+          "payouts": 4320,
+          "tariffs": 216
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 47473,
+      "consumption": 72,
+      "energy": 6,
+      "exports": 15,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 13,
+      "mine_action": "mine",
+      "mined": 48,
+      "player": 0,
+      "produced": 104,
+      "receipts": 34,
+      "restored": true,
+      "sales": 12,
+      "seconds": 21600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 6609,
+          "customs_income": 210,
+          "industrial_income": 1599,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 3761,
+          "customs_income": 78,
+          "industrial_income": 4811,
+          "last_reference": "industry-13",
+          "name": "Веларская лига",
+          "payouts": 6240,
+          "tariffs": 312
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 64741,
+      "consumption": 198,
+      "energy": 24,
+      "exports": 33,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 31,
+      "mine_action": "mine",
+      "mined": 192,
+      "player": 0,
+      "produced": 248,
+      "receipts": 88,
+      "restored": true,
+      "sales": 48,
+      "seconds": 86400,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 8713,
+          "customs_income": 478,
+          "industrial_income": 3435,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 4823,
+          "customs_income": 312,
+          "industrial_income": 13847,
+          "last_reference": "industry-31",
+          "name": "Веларская лига",
+          "payouts": 14880,
+          "tariffs": 744
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65311,
+      "consumption": 342,
+      "energy": 48,
+      "exports": 57,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 55,
+      "mine_action": "mine",
+      "mined": 384,
+      "player": 0,
+      "produced": 440,
+      "receipts": 160,
+      "restored": true,
+      "sales": 96,
+      "seconds": 172800,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 11521,
+          "customs_income": 838,
+          "industrial_income": 5883,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 6239,
+          "customs_income": 624,
+          "industrial_income": 25895,
+          "last_reference": "industry-55",
+          "name": "Веларская лига",
+          "payouts": 26400,
+          "tariffs": 1320
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65392,
+      "consumption": 486,
+      "energy": 72,
+      "exports": 81,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 79,
+      "mine_action": "mine",
+      "mined": 576,
+      "player": 0,
+      "produced": 632,
+      "receipts": 232,
+      "restored": true,
+      "sales": 144,
+      "seconds": 259200,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 14329,
+          "customs_income": 1198,
+          "industrial_income": 8331,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 7655,
+          "customs_income": 936,
+          "industrial_income": 37943,
+          "last_reference": "industry-79",
+          "name": "Веларская лига",
+          "payouts": 37920,
+          "tariffs": 1896
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65425,
+      "consumption": 630,
+      "energy": 96,
+      "exports": 105,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 103,
+      "mine_action": "mine",
+      "mined": 768,
+      "player": 0,
+      "produced": 824,
+      "receipts": 304,
+      "restored": true,
+      "sales": 192,
+      "seconds": 345600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 17137,
+          "customs_income": 1558,
+          "industrial_income": 10779,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 9071,
+          "customs_income": 1248,
+          "industrial_income": 49991,
+          "last_reference": "industry-103",
+          "name": "Веларская лига",
+          "payouts": 49440,
+          "tariffs": 2472
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65538,
+      "consumption": 774,
+      "energy": 120,
+      "exports": 129,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 127,
+      "mine_action": "mine",
+      "mined": 960,
+      "player": 0,
+      "produced": 1016,
+      "receipts": 376,
+      "restored": true,
+      "sales": 240,
+      "seconds": 432000,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 19945,
+          "customs_income": 1918,
+          "industrial_income": 13227,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 10487,
+          "customs_income": 1560,
+          "industrial_income": 62039,
+          "last_reference": "industry-127",
+          "name": "Веларская лига",
+          "payouts": 60960,
+          "tariffs": 3048
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65559,
+      "consumption": 918,
+      "energy": 144,
+      "exports": 153,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 151,
+      "mine_action": "mine",
+      "mined": 1152,
+      "player": 0,
+      "produced": 1208,
+      "receipts": 448,
+      "restored": true,
+      "sales": 288,
+      "seconds": 518400,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 22753,
+          "customs_income": 2278,
+          "industrial_income": 15675,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 11903,
+          "customs_income": 1872,
+          "industrial_income": 74087,
+          "last_reference": "industry-151",
+          "name": "Веларская лига",
+          "payouts": 72480,
+          "tariffs": 3624
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65556,
+      "consumption": 1062,
+      "energy": 168,
+      "exports": 177,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 175,
+      "mine_action": "mine",
+      "mined": 1344,
+      "player": 0,
+      "produced": 1400,
+      "receipts": 520,
+      "restored": true,
+      "sales": 336,
+      "seconds": 604800,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 25561,
+          "customs_income": 2638,
+          "industrial_income": 18123,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 13319,
+          "customs_income": 2184,
+          "industrial_income": 86135,
+          "last_reference": "industry-175",
+          "name": "Веларская лига",
+          "payouts": 84000,
+          "tariffs": 4200
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65563,
+      "consumption": 1206,
+      "energy": 192,
+      "exports": 201,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 199,
+      "mine_action": "mine",
+      "mined": 1536,
+      "player": 0,
+      "produced": 1592,
+      "receipts": 592,
+      "restored": true,
+      "sales": 384,
+      "seconds": 691200,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 28369,
+          "customs_income": 2998,
+          "industrial_income": 20571,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 14735,
+          "customs_income": 2496,
+          "industrial_income": 98183,
+          "last_reference": "industry-199",
+          "name": "Веларская лига",
+          "payouts": 95520,
+          "tariffs": 4776
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65569,
+      "consumption": 1350,
+      "energy": 216,
+      "exports": 225,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 223,
+      "mine_action": "mine",
+      "mined": 1728,
+      "player": 0,
+      "produced": 1784,
+      "receipts": 664,
+      "restored": true,
+      "sales": 432,
+      "seconds": 777600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 31177,
+          "customs_income": 3358,
+          "industrial_income": 23019,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 16151,
+          "customs_income": 2808,
+          "industrial_income": 110231,
+          "last_reference": "industry-223",
+          "name": "Веларская лига",
+          "payouts": 107040,
+          "tariffs": 5352
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65559,
+      "consumption": 1494,
+      "energy": 240,
+      "exports": 249,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 247,
+      "mine_action": "mine",
+      "mined": 1920,
+      "player": 0,
+      "produced": 1976,
+      "receipts": 736,
+      "restored": true,
+      "sales": 480,
+      "seconds": 864000,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 33985,
+          "customs_income": 3718,
+          "industrial_income": 25467,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 17567,
+          "customs_income": 3120,
+          "industrial_income": 122279,
+          "last_reference": "industry-247",
+          "name": "Веларская лига",
+          "payouts": 118560,
+          "tariffs": 5928
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65563,
+      "consumption": 1638,
+      "energy": 264,
+      "exports": 273,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 271,
+      "mine_action": "mine",
+      "mined": 2112,
+      "player": 0,
+      "produced": 2168,
+      "receipts": 808,
+      "restored": true,
+      "sales": 528,
+      "seconds": 950400,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 36793,
+          "customs_income": 4078,
+          "industrial_income": 27915,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 18983,
+          "customs_income": 3432,
+          "industrial_income": 134327,
+          "last_reference": "industry-271",
+          "name": "Веларская лига",
+          "payouts": 130080,
+          "tariffs": 6504
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65678,
+      "consumption": 1782,
+      "energy": 288,
+      "exports": 297,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 295,
+      "mine_action": "mine",
+      "mined": 2304,
+      "player": 0,
+      "produced": 2360,
+      "receipts": 880,
+      "restored": true,
+      "sales": 576,
+      "seconds": 1036800,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 39601,
+          "customs_income": 4438,
+          "industrial_income": 30363,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 20399,
+          "customs_income": 3744,
+          "industrial_income": 146375,
+          "last_reference": "industry-295",
+          "name": "Веларская лига",
+          "payouts": 141600,
+          "tariffs": 7080
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65820,
+      "consumption": 1926,
+      "energy": 312,
+      "exports": 321,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 319,
+      "mine_action": "mine",
+      "mined": 2496,
+      "player": 0,
+      "produced": 2552,
+      "receipts": 952,
+      "restored": true,
+      "sales": 624,
+      "seconds": 1123200,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 42409,
+          "customs_income": 4798,
+          "industrial_income": 32811,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 21815,
+          "customs_income": 4056,
+          "industrial_income": 158423,
+          "last_reference": "industry-319",
+          "name": "Веларская лига",
+          "payouts": 153120,
+          "tariffs": 7656
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65821,
+      "consumption": 2070,
+      "energy": 336,
+      "exports": 345,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 343,
+      "mine_action": "mine",
+      "mined": 2688,
+      "player": 0,
+      "produced": 2744,
+      "receipts": 1024,
+      "restored": true,
+      "sales": 672,
+      "seconds": 1209600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 45217,
+          "customs_income": 5158,
+          "industrial_income": 35259,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 23231,
+          "customs_income": 4368,
+          "industrial_income": 170471,
+          "last_reference": "industry-343",
+          "name": "Веларская лига",
+          "payouts": 164640,
+          "tariffs": 8232
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65815,
+      "consumption": 2214,
+      "energy": 360,
+      "exports": 369,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 367,
+      "mine_action": "mine",
+      "mined": 2880,
+      "player": 0,
+      "produced": 2936,
+      "receipts": 1096,
+      "restored": true,
+      "sales": 720,
+      "seconds": 1296000,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 48025,
+          "customs_income": 5518,
+          "industrial_income": 37707,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 24647,
+          "customs_income": 4680,
+          "industrial_income": 182519,
+          "last_reference": "industry-367",
+          "name": "Веларская лига",
+          "payouts": 176160,
+          "tariffs": 8808
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65822,
+      "consumption": 2358,
+      "energy": 384,
+      "exports": 393,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 391,
+      "mine_action": "mine",
+      "mined": 3072,
+      "player": 0,
+      "produced": 3128,
+      "receipts": 1168,
+      "restored": true,
+      "sales": 768,
+      "seconds": 1382400,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 50833,
+          "customs_income": 5878,
+          "industrial_income": 40155,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 26063,
+          "customs_income": 4992,
+          "industrial_income": 194567,
+          "last_reference": "industry-391",
+          "name": "Веларская лига",
+          "payouts": 187680,
+          "tariffs": 9384
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65825,
+      "consumption": 2502,
+      "energy": 408,
+      "exports": 417,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 415,
+      "mine_action": "mine",
+      "mined": 3264,
+      "player": 0,
+      "produced": 3320,
+      "receipts": 1240,
+      "restored": true,
+      "sales": 816,
+      "seconds": 1468800,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 53641,
+          "customs_income": 6238,
+          "industrial_income": 42603,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 27479,
+          "customs_income": 5304,
+          "industrial_income": 206615,
+          "last_reference": "industry-415",
+          "name": "Веларская лига",
+          "payouts": 199200,
+          "tariffs": 9960
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65830,
+      "consumption": 2646,
+      "energy": 432,
+      "exports": 441,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 439,
+      "mine_action": "mine",
+      "mined": 3456,
+      "player": 0,
+      "produced": 3512,
+      "receipts": 1312,
+      "restored": true,
+      "sales": 864,
+      "seconds": 1555200,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 56449,
+          "customs_income": 6598,
+          "industrial_income": 45051,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 28895,
+          "customs_income": 5616,
+          "industrial_income": 218663,
+          "last_reference": "industry-439",
+          "name": "Веларская лига",
+          "payouts": 210720,
+          "tariffs": 10536
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65824,
+      "consumption": 2790,
+      "energy": 456,
+      "exports": 465,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 463,
+      "mine_action": "mine",
+      "mined": 3648,
+      "player": 0,
+      "produced": 3704,
+      "receipts": 1384,
+      "restored": true,
+      "sales": 912,
+      "seconds": 1641600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 59257,
+          "customs_income": 6958,
+          "industrial_income": 47499,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 30311,
+          "customs_income": 5928,
+          "industrial_income": 230711,
+          "last_reference": "industry-463",
+          "name": "Веларская лига",
+          "payouts": 222240,
+          "tariffs": 11112
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65830,
+      "consumption": 2934,
+      "energy": 480,
+      "exports": 489,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 487,
+      "mine_action": "mine",
+      "mined": 3840,
+      "player": 0,
+      "produced": 3896,
+      "receipts": 1456,
+      "restored": true,
+      "sales": 960,
+      "seconds": 1728000,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 62065,
+          "customs_income": 7318,
+          "industrial_income": 49947,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 31727,
+          "customs_income": 6240,
+          "industrial_income": 242759,
+          "last_reference": "industry-487",
+          "name": "Веларская лига",
+          "payouts": 233760,
+          "tariffs": 11688
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65830,
+      "consumption": 3078,
+      "energy": 504,
+      "exports": 513,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 511,
+      "mine_action": "mine",
+      "mined": 4032,
+      "player": 0,
+      "produced": 4088,
+      "receipts": 1528,
+      "restored": true,
+      "sales": 1008,
+      "seconds": 1814400,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 64873,
+          "customs_income": 7678,
+          "industrial_income": 52395,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 33143,
+          "customs_income": 6552,
+          "industrial_income": 254807,
+          "last_reference": "industry-511",
+          "name": "Веларская лига",
+          "payouts": 245280,
+          "tariffs": 12264
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65816,
+      "consumption": 3222,
+      "energy": 528,
+      "exports": 537,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 535,
+      "mine_action": "mine",
+      "mined": 4224,
+      "player": 0,
+      "produced": 4280,
+      "receipts": 1600,
+      "restored": true,
+      "sales": 1056,
+      "seconds": 1900800,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 67681,
+          "customs_income": 8038,
+          "industrial_income": 54843,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 34559,
+          "customs_income": 6864,
+          "industrial_income": 266855,
+          "last_reference": "industry-535",
+          "name": "Веларская лига",
+          "payouts": 256800,
+          "tariffs": 12840
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65827,
+      "consumption": 3366,
+      "energy": 552,
+      "exports": 561,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 559,
+      "mine_action": "mine",
+      "mined": 4416,
+      "player": 0,
+      "produced": 4472,
+      "receipts": 1672,
+      "restored": true,
+      "sales": 1104,
+      "seconds": 1987200,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 70489,
+          "customs_income": 8398,
+          "industrial_income": 57291,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 35975,
+          "customs_income": 7176,
+          "industrial_income": 278903,
+          "last_reference": "industry-559",
+          "name": "Веларская лига",
+          "payouts": 268320,
+          "tariffs": 13416
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65831,
+      "consumption": 3510,
+      "energy": 576,
+      "exports": 585,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 583,
+      "mine_action": "mine",
+      "mined": 4608,
+      "player": 0,
+      "produced": 4664,
+      "receipts": 1744,
+      "restored": true,
+      "sales": 1152,
+      "seconds": 2073600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 73297,
+          "customs_income": 8758,
+          "industrial_income": 59739,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 37391,
+          "customs_income": 7488,
+          "industrial_income": 290951,
+          "last_reference": "industry-583",
+          "name": "Веларская лига",
+          "payouts": 279840,
+          "tariffs": 13992
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65832,
+      "consumption": 3654,
+      "energy": 600,
+      "exports": 609,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 607,
+      "mine_action": "mine",
+      "mined": 4800,
+      "player": 0,
+      "produced": 4856,
+      "receipts": 1816,
+      "restored": true,
+      "sales": 1200,
+      "seconds": 2160000,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 76105,
+          "customs_income": 9118,
+          "industrial_income": 62187,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 38807,
+          "customs_income": 7800,
+          "industrial_income": 302999,
+          "last_reference": "industry-607",
+          "name": "Веларская лига",
+          "payouts": 291360,
+          "tariffs": 14568
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65826,
+      "consumption": 3798,
+      "energy": 624,
+      "exports": 633,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 631,
+      "mine_action": "mine",
+      "mined": 4992,
+      "player": 0,
+      "produced": 5048,
+      "receipts": 1888,
+      "restored": true,
+      "sales": 1248,
+      "seconds": 2246400,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 78913,
+          "customs_income": 9478,
+          "industrial_income": 64635,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 40223,
+          "customs_income": 8112,
+          "industrial_income": 315047,
+          "last_reference": "industry-631",
+          "name": "Веларская лига",
+          "payouts": 302880,
+          "tariffs": 15144
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65819,
+      "consumption": 3942,
+      "energy": 648,
+      "exports": 657,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 655,
+      "mine_action": "mine",
+      "mined": 5184,
+      "player": 0,
+      "produced": 5240,
+      "receipts": 1960,
+      "restored": true,
+      "sales": 1296,
+      "seconds": 2332800,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 81721,
+          "customs_income": 9838,
+          "industrial_income": 67083,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 41639,
+          "customs_income": 8424,
+          "industrial_income": 327095,
+          "last_reference": "industry-655",
+          "name": "Веларская лига",
+          "payouts": 314400,
+          "tariffs": 15720
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65830,
+      "consumption": 4086,
+      "energy": 672,
+      "exports": 681,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 679,
+      "mine_action": "mine",
+      "mined": 5376,
+      "player": 0,
+      "produced": 5432,
+      "receipts": 2032,
+      "restored": true,
+      "sales": 1344,
+      "seconds": 2419200,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 84529,
+          "customs_income": 10198,
+          "industrial_income": 69531,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 43055,
+          "customs_income": 8736,
+          "industrial_income": 339143,
+          "last_reference": "industry-679",
+          "name": "Веларская лига",
+          "payouts": 325920,
+          "tariffs": 16296
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65830,
+      "consumption": 4230,
+      "energy": 696,
+      "exports": 705,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 703,
+      "mine_action": "mine",
+      "mined": 5568,
+      "player": 0,
+      "produced": 5624,
+      "receipts": 2104,
+      "restored": true,
+      "sales": 1392,
+      "seconds": 2505600,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 87337,
+          "customs_income": 10558,
+          "industrial_income": 71979,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 44471,
+          "customs_income": 9048,
+          "industrial_income": 351191,
+          "last_reference": "industry-703",
+          "name": "Веларская лига",
+          "payouts": 337440,
+          "tariffs": 16872
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    },
+    {
+      "bytes": 65829,
+      "consumption": 4374,
+      "energy": 720,
+      "exports": 729,
+      "factory_action": "market",
+      "growth": [
+        {
+          "budget": 23,
+          "owner": 0,
+          "ports": [
+            1764890071,
+            1764890072
+          ],
+          "reserve_spent": 289,
+          "reserve_trips": 1,
+          "stage": "complete"
+        },
+        {
+          "budget": 418,
+          "owner": 1,
+          "ports": [
+            1764890073
+          ],
+          "reserve_spent": 0,
+          "reserve_trips": 0,
+          "stage": "complete"
+        }
+      ],
+      "haulage": 727,
+      "mine_action": "mine",
+      "mined": 5760,
+      "player": 0,
+      "produced": 5816,
+      "receipts": 2176,
+      "restored": true,
+      "sales": 1440,
+      "seconds": 2592000,
+      "treasuries": [
+        {
+          "authority": 0,
+          "balance": 90145,
+          "customs_income": 10918,
+          "industrial_income": 74427,
+          "last_reference": "",
+          "name": "Содружество Маяков",
+          "payouts": 0,
+          "tariffs": 0
+        },
+        {
+          "authority": 1,
+          "balance": 45887,
+          "customs_income": 9360,
+          "industrial_income": 363239,
+          "last_reference": "industry-727",
+          "name": "Веларская лига",
+          "payouts": 348960,
+          "tariffs": 17448
+        }
+      ],
+      "upgrades": [
+        {
+          "epoch": 3600.0,
+          "owner": 0,
+          "port": 1764890071
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 0,
+          "port": 1764890072
+        },
+        {
+          "epoch": 7200.0,
+          "owner": 1,
+          "port": 1764890073
+        }
+      ],
+      "works": "waiting_ore"
+    }
+  ],
+  "heat": [
+    {
+      "canisters": 1,
+      "collecting": false,
+      "initial_speed": 35.83186340332031,
+      "peak": 76.07847772328127,
+      "samples": [
+        [
+          0.1,
+          7.523453550227225,
+          0
+        ],
+        [
+          0.2,
+          14.42575575572505,
+          0
+        ],
+        [
+          0.3,
+          20.758200987746683,
+          0
+        ],
+        [
+          0.4,
+          26.567644016409886,
+          0
+        ],
+        [
+          0.5,
+          31.89688702442563,
+          0
+        ],
+        [
+          0.6,
+          36.78500816899761,
+          0
+        ],
+        [
+          0.7,
+          41.26770647056276,
+          0
+        ],
+        [
+          0.8,
+          45.377600721516,
+          0
+        ],
+        [
+          0.9,
+          49.144482577941645,
+          0
+        ],
+        [
+          1.0,
+          52.59559210253156,
+          0
+        ],
+        [
+          1.1,
+          55.75589672937013,
+          0
+        ],
+        [
+          1.2,
+          58.64814258918235,
+          1
+        ],
+        [
+          1.3,
+          61.29306173680709,
+          1
+        ],
+        [
+          1.4,
+          63.70962643546894,
+          1
+        ],
+        [
+          1.5,
+          65.9150536839341,
+          1
+        ],
+        [
+          1.6,
+          67.9251567858721,
+          1
+        ],
+        [
+          1.7,
+          69.75443585233928,
+          1
+        ],
+        [
+          1.8,
+          71.41613958957461,
+          1
+        ],
+        [
+          1.9,
+          72.92240312145204,
+          1
+        ],
+        [
+          2.0,
+          74.284313875099,
+          1
+        ],
+        [
+          2.1,
+          75.51201138737282,
+          1
+        ],
+        [
+          2.15,
+          76.07847772328127,
+          1
+        ]
+      ],
+      "shield": false
+    },
+    {
+      "canisters": 4,
+      "collecting": true,
+      "initial_speed": 35.83186340332031,
+      "peak": 42.98018394208789,
+      "samples": [
+        [
+          0.1,
+          3.912195846118157,
+          0
+        ],
+        [
+          0.2,
+          7.501392992977026,
+          0
+        ],
+        [
+          0.3,
+          10.794264513628278,
+          0
+        ],
+        [
+          0.4,
+          13.815174888533145,
+          0
+        ],
+        [
+          0.5,
+          16.586381252701333,
+          0
+        ],
+        [
+          0.6,
+          19.128204247878763,
+          0
+        ],
+        [
+          0.7,
+          21.45920736469264,
+          0
+        ],
+        [
+          0.8,
+          23.59635237518833,
+          0
+        ],
+        [
+          0.9,
+          25.555130940529658,
+          0
+        ],
+        [
+          1.0,
+          27.349707893316413,
+          0
+        ],
+        [
+          1.1,
+          28.993066299272467,
+          0
+        ],
+        [
+          1.2,
+          30.49703414637482,
+          1
+        ],
+        [
+          1.3,
+          31.872392103139678,
+          1
+        ],
+        [
+          1.4,
+          33.12900574644384,
+          1
+        ],
+        [
+          1.5,
+          34.27582791564572,
+          1
+        ],
+        [
+          1.6,
+          35.32108152865348,
+          1
+        ],
+        [
+          1.7,
+          36.27230664321641,
+          1
+        ],
+        [
+          1.8,
+          37.13639258657878,
+          1
+        ],
+        [
+          1.9,
+          37.919649623155046,
+          1
+        ],
+        [
+          2.0,
+          38.62784321505146,
+          1
+        ],
+        [
+          2.1,
+          39.26624592143386,
+          1
+        ],
+        [
+          2.2,
+          39.83970217893259,
+          1
+        ],
+        [
+          2.3,
+          40.35264754323056,
+          1
+        ],
+        [
+          2.4,
+          40.80913394917028,
+          2
+        ],
+        [
+          2.5,
+          41.212834537415965,
+          2
+        ],
+        [
+          2.6,
+          41.56715747190699,
+          2
+        ],
+        [
+          2.7,
+          41.8752474308002,
+          2
+        ],
+        [
+          2.8,
+          42.14000133941341,
+          2
+        ],
+        [
+          2.9,
+          42.364079345248896,
+          2
+        ],
+        [
+          3.0,
+          42.549884454393705,
+          2
+        ],
+        [
+          3.1,
+          42.6996573801104,
+          2
+        ],
+        [
+          3.2,
+          42.81548386529666,
+          2
+        ],
+        [
+          3.3,
+          42.899323600062814,
+          2
+        ],
+        [
+          3.4,
+          42.95292023586301,
+          2
+        ],
+        [
+          3.5,
+          42.9779192344384,
+          2
+        ],
+        [
+          3.6,
+          42.97873133831417,
+          3
+        ],
+        [
+          3.7,
+          42.96919963378494,
+          3
+        ],
+        [
+          3.8,
+          42.950794053208526,
+          3
+        ],
+        [
+          3.9,
+          42.92348353524632,
+          3
+        ],
+        [
+          4.0,
+          42.88725957292629,
+          3
+        ],
+        [
+          4.1,
+          42.84212163610148,
+          3
+        ],
+        [
+          4.2,
+          42.78806955281746,
+          3
+        ],
+        [
+          4.3,
+          42.72513020626148,
+          3
+        ],
+        [
+          4.4,
+          42.65333935129685,
+          3
+        ],
+        [
+          4.5,
+          42.57273007827246,
+          3
+        ],
+        [
+          4.6,
+          42.48335742707036,
+          3
+        ],
+        [
+          4.7,
+          42.38529679599445,
+          3
+        ],
+        [
+          4.8,
+          42.27862001401297,
+          4
+        ],
+        [
+          4.9,
+          42.16341407548268,
+          4
+        ],
+        [
+          5.0,
+          42.03978258136481,
+          4
+        ]
+      ],
+      "shield": true
+    }
+  ],
+  "hulls": [
+    {
+      "autopilot_ok": true,
+      "beam": 3.5799999237060547,
+      "centred": 2.508915652755718,
+      "gear": 1.9991459697082656,
+      "height": 1.2200000286102295,
+      "id": "courier",
+      "length": 3.640000104904175,
+      "minimum_in_motion": 2.4897857113159727,
+      "name": "Курьер «Стриж»",
+      "offset": 0.4624628220148659,
+      "time": 8.199999999999987
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.420000076293945,
+      "centred": 1.4239287053311127,
+      "gear": 1.2529219237377003,
+      "height": 2.4600000381469727,
+      "id": "freighter",
+      "length": 6.800000190734863,
+      "minimum_in_motion": 1.4029529163493861,
+      "name": "Фрахтовик «Кедр»",
+      "offset": -0.564775751280016,
+      "time": 8.866666666666687
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 2.6600000858306885,
+      "centred": 2.79410458036625,
+      "gear": 2.1372582201240373,
+      "height": 1.7999999523162842,
+      "id": "surveyor",
+      "length": 4.079999923706055,
+      "minimum_in_motion": 2.773560296112371,
+      "name": "Разведчик «Отклик»",
+      "offset": 0.8538895006695135,
+      "time": 7.883333333333311
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.760000228881836,
+      "centred": 1.3480334446390962,
+      "gear": 1.105398258549962,
+      "height": 2.0199999809265137,
+      "id": "utility",
+      "length": 4.300000190734863,
+      "minimum_in_motion": 1.3280489957166823,
+      "name": "Буксир «Призма»",
+      "offset": -0.6813875487081296,
+      "time": 8.533333333333337
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.0,
+      "centred": 2.2346131999348287,
+      "gear": 1.838750223110464,
+      "height": 1.659999966621399,
+      "id": "interceptor",
+      "length": 4.199999809265137,
+      "minimum_in_motion": 2.2162340699521965,
+      "name": "Перехватчик «Сокол»",
+      "offset": 0.2168314091063861,
+      "time": 7.683333333333311
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.960000038146973,
+      "centred": 1.7222210176205919,
+      "gear": 1.4486612221976514,
+      "height": 2.0199999809265137,
+      "id": "hauler",
+      "length": 6.800000190734863,
+      "minimum_in_motion": 1.7010550829701745,
+      "name": "Тяжеловоз «Меридиан»",
+      "offset": -0.29004244201586626,
+      "time": 9.166666666666702
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.0199999809265137,
+      "centred": 2.7480315217492333,
+      "gear": 2.1372582201240373,
+      "height": 1.340000033378601,
+      "id": "horizon",
+      "length": 4.300000190734863,
+      "minimum_in_motion": 2.728467716155672,
+      "name": "Дальник «Горизонт»",
+      "offset": 0.7283520058535133,
+      "time": 8.016666666666644
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.21999979019165,
+      "centred": 1.632600549665372,
+      "gear": 1.3386114463525205,
+      "height": 1.840000033378601,
+      "id": "quartz",
+      "length": 3.1600000858306885,
+      "minimum_in_motion": 1.6122390321829814,
+      "name": "Шахтёр «Кварц»",
+      "offset": -0.39901035756199477,
+      "time": 8.750000000000014
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.059999942779541,
+      "centred": 2.2427333187934337,
+      "gear": 1.8152563724701536,
+      "height": 1.4600000381469727,
+      "id": "bastion",
+      "length": 5.680000305175781,
+      "minimum_in_motion": 2.224345974215825,
+      "name": "Эскортник «Бастион»",
+      "offset": 0.20598046249407176,
+      "time": 7.833333333333311
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 2.700000047683716,
+      "centred": 2.9737812034282474,
+      "gear": 2.1372582201240373,
+      "height": 0.9200000166893005,
+      "id": "lumen",
+      "length": 4.699999809265137,
+      "minimum_in_motion": 2.955848293950581,
+      "name": "Разведчик «Луч»",
+      "offset": 0.9194686398641432,
+      "time": 7.749999999999978
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.179999828338623,
+      "centred": 1.6645842870562384,
+      "gear": 1.3556446027358975,
+      "height": 1.7599999904632568,
+      "id": "anchor",
+      "length": 3.700000047683716,
+      "minimum_in_motion": 1.6442984298369994,
+      "name": "Тендер «Опора»",
+      "offset": -0.37184412658336985,
+      "time": 8.733333333333347
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 2.700000047683716,
+      "centred": 2.9144360936730145,
+      "gear": 2.1372582201240373,
+      "height": 1.2400000095367432,
+      "id": "isthmus",
+      "length": 2.5999999046325684,
+      "minimum_in_motion": 2.89415408287669,
+      "name": "Челнок «Перешеек»",
+      "offset": 0.8947327330179129,
+      "time": 8.31666666666666
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 2.9800000190734863,
+      "centred": 2.76629258728663,
+      "gear": 2.1372582201240373,
+      "height": 1.340000033378601,
+      "id": "sandpiper",
+      "length": 3.0999999046325684,
+      "minimum_in_motion": 2.7464649788245605,
+      "name": "Челнок «Кулик»",
+      "offset": 0.7480142534247927,
+      "time": 8.149999999999984
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.679999828338623,
+      "centred": 2.416770400561563,
+      "gear": 1.9616399863905993,
+      "height": 1.4800000190734863,
+      "id": "caisson",
+      "length": 3.1600000858306885,
+      "minimum_in_motion": 2.396322912637278,
+      "name": "Челнок «Кессон»",
+      "offset": 0.391109951979943,
+      "time": 8.633333333333342
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.0999999046325684,
+      "centred": 2.75531160285419,
+      "gear": 2.1372582201240373,
+      "height": 1.100000023841858,
+      "id": "outline",
+      "length": 3.7200000286102295,
+      "minimum_in_motion": 2.736334849055691,
+      "name": "Курьер «Абрис»",
+      "offset": 0.7087943641236025,
+      "time": 8.066666666666647
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.1600000858306885,
+      "centred": 2.7397289360703643,
+      "gear": 2.1372582201240373,
+      "height": 1.0199999809265137,
+      "id": "dash",
+      "length": 4.159999847412109,
+      "minimum_in_motion": 2.721548135719834,
+      "name": "Курьер «Порыв»",
+      "offset": 0.6848285615003116,
+      "time": 7.899999999999977
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.5199999809265137,
+      "centred": 2.474902638507131,
+      "gear": 2.02142891574962,
+      "height": 1.559999942779541,
+      "id": "dispatch",
+      "length": 3.9200000762939453,
+      "minimum_in_motion": 2.4551465434386124,
+      "name": "Курьер «Вестник»",
+      "offset": 0.4619802666611723,
+      "time": 8.099999999999982
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 2.759999990463257,
+      "centred": 2.932212593109557,
+      "gear": 2.1372582201240373,
+      "height": 1.0,
+      "id": "cadence",
+      "length": 4.440000057220459,
+      "minimum_in_motion": 2.913329924970808,
+      "name": "Курьер «Такт»",
+      "offset": 0.8842639177705425,
+      "time": 7.98333333333331
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.5,
+      "centred": 2.602613041045834,
+      "gear": 2.028818771241494,
+      "height": 0.8199999928474426,
+      "id": "glint",
+      "length": 3.359999895095825,
+      "minimum_in_motion": 2.5859376997705485,
+      "name": "Перехватчик «Блик»",
+      "offset": 0.5282304262439403,
+      "time": 7.733333333333311
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.099999904632568,
+      "centred": 2.2524200486310244,
+      "gear": 1.7995193118838326,
+      "height": 1.2799999713897705,
+      "id": "chisel",
+      "length": 3.5199999809265137,
+      "minimum_in_motion": 2.234563763630867,
+      "name": "Перехватчик «Резец»",
+      "offset": 0.2009411367648033,
+      "time": 7.816666666666644
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.940000057220459,
+      "centred": 2.3792575004515792,
+      "gear": 1.8621071090814048,
+      "height": 0.8999999761581421,
+      "id": "tealwing",
+      "length": 3.819999933242798,
+      "minimum_in_motion": 2.362447100430892,
+      "name": "Перехватчик «Чирок»",
+      "offset": 0.30519879275197503,
+      "time": 7.799999999999978
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.8000001907348633,
+      "centred": 2.4044798956774778,
+      "gear": 1.9160514189840598,
+      "height": 1.2200000286102295,
+      "id": "squall",
+      "length": 4.059999942779541,
+      "minimum_in_motion": 2.387210397647732,
+      "name": "Перехватчик «Шквал»",
+      "offset": 0.35375472442931066,
+      "time": 7.6333333333333115
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.559999942779541,
+      "centred": 1.988426508951413,
+      "gear": 1.6146095492051917,
+      "height": 1.5713520050048828,
+      "id": "cordon",
+      "length": 4.019999980926514,
+      "minimum_in_motion": 1.9701309713486768,
+      "name": "Перехватчик «Корд»",
+      "offset": -0.04990867778211605,
+      "time": 7.849999999999977
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.580000162124634,
+      "centred": 2.546759471666907,
+      "gear": 1.9991458704025304,
+      "height": 0.9599999785423279,
+      "id": "spark",
+      "length": 3.2200000286102295,
+      "minimum_in_motion": 2.5299706541925855,
+      "name": "Перехватчик «Искра»",
+      "offset": 0.4804975778728564,
+      "time": 7.649999999999978
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.179999828338623,
+      "centred": 2.195890324733861,
+      "gear": 1.7678716535352645,
+      "height": 1.399999976158142,
+      "id": "cobalt",
+      "length": 4.300000190734863,
+      "minimum_in_motion": 2.177543812723407,
+      "name": "Перехватчик «Кобальт»",
+      "offset": 0.15193022635482034,
+      "time": 7.916666666666644
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.4200000762939453,
+      "centred": 2.591077639152398,
+      "gear": 2.058184392016128,
+      "height": 1.1800000667572021,
+      "id": "fin",
+      "length": 3.619999885559082,
+      "minimum_in_motion": 2.5717201363712485,
+      "name": "Посадочный корабль «Плавник»",
+      "offset": 0.5445882660386716,
+      "time": 8.266666666666657
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.440000057220459,
+      "centred": 2.1265664851167876,
+      "gear": 1.663505808650501,
+      "height": 0.9800000190734863,
+      "id": "bank",
+      "length": 3.4800000190734863,
+      "minimum_in_motion": 2.109216767867402,
+      "name": "Посадочный корабль «Вираж»",
+      "offset": 0.05229966013764287,
+      "time": 7.966666666666644
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.799999713897705,
+      "centred": 1.8914348460175683,
+      "gear": 1.5155590325291426,
+      "height": 1.4600000381469727,
+      "id": "stingray",
+      "length": 3.5399999618530273,
+      "minimum_in_motion": 1.8714666745837665,
+      "name": "Посадочный транспорт «Скат»",
+      "offset": -0.15882658768321445,
+      "time": 8.683333333333344
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 2.640000104904175,
+      "centred": 2.998821842834076,
+      "gear": 2.1372582201240373,
+      "height": 0.9399999976158142,
+      "id": "azimuth",
+      "length": 5.013800144195557,
+      "minimum_in_motion": 2.980303897468085,
+      "name": "Разведчик «Азимут»",
+      "offset": 0.947855706332049,
+      "time": 7.899999999999977
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 2.4600000381469727,
+      "centred": 3.02257486411816,
+      "gear": 2.1372582201240373,
+      "height": 1.2400000095367432,
+      "id": "perigee",
+      "length": 5.262400150299072,
+      "minimum_in_motion": 3.0025961321761847,
+      "name": "Разведчик «Перигей»",
+      "offset": 1.0127739992490064,
+      "time": 8.066666666666647
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 3.700000047683716,
+      "centred": 2.4520266304857268,
+      "gear": 1.9540850226768014,
+      "height": 1.2200000286102295,
+      "id": "albedo",
+      "length": 5.3302001953125,
+      "minimum_in_motion": 2.432989422646722,
+      "name": "Разведчик «Альбедо»",
+      "offset": 0.4031765199213262,
+      "time": 8.18333333333332
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.019999980926514,
+      "centred": 2.251116545751011,
+      "gear": 1.8309339211937448,
+      "height": 1.5199999809265137,
+      "id": "moonpath",
+      "length": 4.579999923706055,
+      "minimum_in_motion": 2.2313368800962623,
+      "name": "Экспедиционный корабль «Селена»",
+      "offset": 0.22032322394775328,
+      "time": 8.31666666666666
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.559999942779541,
+      "centred": 1.9596516940652586,
+      "gear": 1.6146095492051917,
+      "height": 1.7400000095367432,
+      "id": "reverse",
+      "length": 2.9600000381469727,
+      "minimum_in_motion": 1.9389759866087197,
+      "name": "Буксир «Реверс»",
+      "offset": -0.06556842359684278,
+      "time": 8.800000000000017
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.059999942779541,
+      "centred": 2.274488331182686,
+      "gear": 1.8152563724701536,
+      "height": 1.2599999904632568,
+      "id": "winch",
+      "length": 2.940000057220459,
+      "minimum_in_motion": 2.2547943564158284,
+      "name": "Буксир «Таль»",
+      "offset": 0.22222544870884509,
+      "time": 8.51666666666667
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.0,
+      "centred": 1.7594508435910328,
+      "gear": 1.4318355133826062,
+      "height": 1.7000000476837158,
+      "id": "granule",
+      "length": 3.240000009536743,
+      "minimum_in_motion": 1.7389559755350947,
+      "name": "Добывающий корабль «Гранула»",
+      "offset": -0.277873415861551,
+      "time": 8.866666666666687
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.300000190734863,
+      "centred": 1.5848622293798802,
+      "gear": 1.304438587628462,
+      "height": 1.899999976158142,
+      "id": "titanite",
+      "length": 3.5199999809265137,
+      "minimum_in_motion": 1.563908150829965,
+      "name": "Добывающий корабль «Титанит»",
+      "offset": -0.4440685536631177,
+      "time": 9.100000000000032
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.159999847412109,
+      "centred": 2.164200411290672,
+      "gear": 1.7758048428559436,
+      "height": 1.6399999856948853,
+      "id": "pressure_ridge",
+      "length": 3.700000047683716,
+      "minimum_in_motion": 2.1439611729249832,
+      "name": "Фрахтовик «Торос»",
+      "offset": 0.14032885320843214,
+      "time": 8.51666666666667
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.420000076293945,
+      "centred": 2.046237106966313,
+      "gear": 1.6716121280243446,
+      "height": 1.6200000047683716,
+      "id": "caravan",
+      "length": 6.0,
+      "minimum_in_motion": 2.0257983093774183,
+      "name": "Фрахтовик «Караван»",
+      "offset": 0.014546920190576351,
+      "time": 8.71666666666668
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.659999847412109,
+      "centred": 1.9022210450493846,
+      "gear": 1.5735357450285443,
+      "height": 1.8000000715255737,
+      "id": "elm",
+      "length": 3.759999990463257,
+      "minimum_in_motion": 1.881913189603587,
+      "name": "Фрахтовик «Карагач»",
+      "offset": -0.12049758062813698,
+      "time": 8.616666666666674
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 4.819999694824219,
+      "centred": 1.813168148484495,
+      "gear": 1.5072332944659221,
+      "height": 1.8799999952316284,
+      "id": "junction",
+      "length": 4.340000152587891,
+      "minimum_in_motion": 1.7922707270971565,
+      "name": "Фрахтовик «Узел»",
+      "offset": -0.20691845623009808,
+      "time": 8.933333333333357
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.12000036239624,
+      "centred": 1.6516185148134088,
+      "gear": 1.3811259166874823,
+      "height": 2.0,
+      "id": "ark",
+      "length": 6.019999980926514,
+      "minimum_in_motion": 1.6304961255650405,
+      "name": "Тяжеловоз «Ковчег»",
+      "offset": -0.36608844442259514,
+      "time": 9.166666666666702
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.039999961853027,
+      "centred": 1.7274544112950938,
+      "gear": 1.4149706214804185,
+      "height": 1.7799999713897705,
+      "id": "trunkline",
+      "length": 4.639999866485596,
+      "minimum_in_motion": 1.7062966547711373,
+      "name": "Тяжеловоз «Магистраль»",
+      "offset": -0.30494394202083885,
+      "time": 9.333333333333377
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.260000228881836,
+      "centred": 1.6002677807109231,
+      "gear": 1.3215424228386188,
+      "height": 1.9200000762939453,
+      "id": "echelon",
+      "length": 6.200000286102295,
+      "minimum_in_motion": 1.5796506424456518,
+      "name": "Тяжеловоз «Эшелон»",
+      "offset": -0.4264376460234258,
+      "time": 8.883333333333354
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.439999580383301,
+      "centred": 1.4915125773824616,
+      "gear": 1.244306919396355,
+      "height": 2.059999942779541,
+      "id": "whale",
+      "length": 6.300000190734863,
+      "minimum_in_motion": 1.4702942708900464,
+      "name": "Тяжеловоз «Кит»",
+      "offset": -0.5288230658002773,
+      "time": 9.466666666666717
+    },
+    {
+      "autopilot_ok": true,
+      "beam": 5.539999961853027,
+      "centred": 1.4716217117995654,
+      "gear": 1.2011096195973647,
+      "height": 1.899999976158142,
+      "id": "breakwater",
+      "length": 6.480000019073486,
+      "minimum_in_motion": 1.4513179231569557,
+      "name": "Носитель «Волнорез»",
+      "offset": -0.5617938406452785,
+      "time": 8.733333333333347
+    }
+  ],
+  "moon": {
+    "error": 0.015944084152579308,
+    "observed": [
+      {
+        "body": 1541800557,
+        "second": 8.399999999999997
+      },
+      {
+        "body": 1541800556,
+        "second": 21.800000000000043
+      }
+    ],
+    "predicted": 8.3837890625
+  },
+  "version": "0.148.0"
+}
