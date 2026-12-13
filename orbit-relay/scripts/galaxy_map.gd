@@ -70,6 +70,7 @@ var _atlas_button: Button
 var _astronomy_button: Button
 var _star_search: LineEdit
 var _campaign_search: LineEdit
+var _search_touch := -1
 var _campaign_names := PackedStringArray()
 var _dos_names := PackedStringArray()
 var _star_reference: Label
@@ -1504,6 +1505,7 @@ static func _shipment_list(shipments: Array[Dictionary], endpoint: String) -> St
 
 
 func close() -> void:
+	_release_search()
 	_clear_touches()
 	_flight = null
 	hide()
@@ -1593,11 +1595,47 @@ func _cancel_route() -> void:
 		route_cancel_requested.emit()
 
 
+func _release_search() -> void:
+	for field: LineEdit in [_campaign_search, _star_search]:
+		if is_instance_valid(field) and field.has_focus():
+			field.release_focus()
+			if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+				DisplayServer.virtual_keyboard_hide()
+
+
+func _search_input(touch: InputEventScreenTouch) -> bool:
+	# Mouse emulation is disabled on the phone. Keep a single text-field
+	# touch separate from chart gestures and show the keyboard on release.
+	var field := _star_search if _astronomy else _campaign_search
+	var over := field.is_visible_in_tree() and field.get_global_rect().has_point(touch.position)
+	if touch.pressed and not touch.canceled:
+		if not over:
+			_release_search()
+		elif _search_touch < 0:
+			_search_touch = touch.index
+			return true
+	if not touch.pressed and _search_touch == touch.index:
+		_search_touch = -1
+		if over and not touch.canceled:
+			if field.clear_button_enabled and touch.position.x > field.get_global_rect().end.x - 40:
+				field.clear()
+			field.grab_focus()
+			field.caret_column = field.text.length()
+			if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+				DisplayServer.virtual_keyboard_show(field.text, field.get_global_rect(),
+					DisplayServer.KEYBOARD_TYPE_DEFAULT, field.max_length, field.caret_column)
+		return true
+	return false
+
+
 func _input(event: InputEvent) -> void:
 	if not is_open():
 		return
 	var scroll := _dossier_scroll if _dossier_scroll.visible else _route_scroll
 	if event is InputEventScreenTouch:
+		if _search_input(event):
+			get_viewport().set_input_as_handled()
+			return
 		var button: Button = _touches.get(event.index)
 		_touches.erase(event.index)
 		if event.index == _scroll_touch:
@@ -1619,6 +1657,10 @@ func _input(event: InputEvent) -> void:
 			_end_chart_gesture(event.position, event.canceled, event.index)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
+		if event.index == _search_touch:
+			var field := _star_search if _astronomy else _campaign_search
+			if not field.get_global_rect().has_point(event.position):
+				_search_touch = -1
 		if _pinch_pointer >= 0 and event.index in [_chart_pointer, _pinch_pointer]:
 			_move_pinch(event.index, event.position)
 		elif event.index == _chart_pointer:
@@ -1719,11 +1761,13 @@ func _end_chart_gesture(point: Vector2, canceled: bool, pointer := CHART_MOUSE) 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_release_search()
 		_clear_touches()
 
 
 func _clear_touches() -> void:
 	_touches.clear()
+	_search_touch = -1
 	_scroll_touch = -1
 	_mouse_catalog_button = null
 	_chart_pointer = -1

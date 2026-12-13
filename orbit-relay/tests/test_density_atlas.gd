@@ -178,6 +178,10 @@ func _test_directory(map: GalaxyMap) -> void:
 	await process_frame
 	_expect(map._campaign_search.is_visible_in_tree() and map._listed_systems() == pilot.known_systems(),
 		"Empty directory still lists the original named systems")
+	var field := map._campaign_search.get_global_rect().get_center()
+	_touch(8, field, true)
+	_touch(8, field, false)
+	_expect(map._campaign_search.has_focus(), "Touch focuses the campaign search without mouse emulation")
 	_search(map, "Lave")
 	_expect(map._listed_systems().is_empty() and map._system_buttons.is_empty() and map._plan_button.disabled,
 		"An undiscovered historical name cannot be picked in the campaign")
