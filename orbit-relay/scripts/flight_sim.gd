@@ -44,6 +44,8 @@ const PlayerTransport := preload("res://scripts/player_transport.gd")
 const InterstateIndustry := preload("res://scripts/interstate_industry.gd")
 const IndustrialExports := preload("res://scripts/industrial_exports.gd")
 const IndustrialPowerSupply := preload("res://scripts/industrial_power_supply.gd")
+const PilotPowerTender := preload("res://scripts/pilot_power_tender.gd")
+const TradeLedger := preload("res://scripts/trade_ledger.gd")
 const StateFinance := preload("res://scripts/state_finance.gd")
 const InterstateProcurement := preload("res://scripts/interstate_procurement.gd")
 const EscapePod := preload("res://scripts/escape_pod.gd")
@@ -65,18 +67,19 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 85
+const SAVE_SCHEMA := 86
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
 const INDUSTRY_AUTHORITY := 1
 const INDUSTRY_LOT := InterstateProcurement.LOT
-const INDUSTRY_GROSS := 480
-const INDUSTRY_DUTY := 24
+const INDUSTRY_GROSS := TradeLedger.ORE_GROSS
+const INDUSTRY_DUTY := TradeLedger.ORE_DUTY
 const INDUSTRY_CARRIER_NAME := InterstateProcurement.NAME
 const INDUSTRY_CARRIER_ID := "freighter-velar-ore"
 const INDUSTRY_EXPORT_ID := "freighter-velar-circuits"
 const INDUSTRY_POWER_ID := "freighter-velar-power"
+const POWER_TENDER_STOCK_LIMIT := 8
 const BANK_LOAN := 300
 const BANK_PAYMENT := 100
 const CONTRACT_EXPIRED := 3
@@ -247,6 +250,8 @@ var _state_finance := StateFinance.new()
 var _interstate_procurement := InterstateProcurement.new()
 var _industrial_exports := IndustrialExports.new()
 var _industrial_power := IndustrialPowerSupply.new()
+var _pilot_power_tender := PilotPowerTender.new()
+var _trade_ledger := TradeLedger.new()
 var _industry_order_id := 0
 var _industry_order_settled := false
 var _industry_order_source := -1
@@ -2440,6 +2445,7 @@ func interstate_industry_action(action: String) -> bool:
 				return false
 			credits += net
 			_industry_order_settled = true
+			_trade_ledger.record("ore_player", _industry_order_id, _industry_order_source, INDUSTRY_GROSS, INDUSTRY_DUTY, orbit_time)
 			if _interstate_procurement.phase() == "waiting_budget":
 				_interstate_procurement.wake(orbit_time)
 			var report := "Завод Велара принял %d ед. руды. Выплачено %d кр., пошлина %d кр." % [INDUSTRY_LOT, net, INDUSTRY_DUTY]
@@ -2448,6 +2454,104 @@ func interstate_industry_action(action: String) -> bool:
 		_:
 			return false
 	return true
+
+
+func pilot_power_tender_status() -> Dictionary:
+	var status := _pilot_power_tender.status(orbit_time)
+	var source := PilotPowerTender.SOURCE
+	var destination := PilotPowerTender.DESTINATION
+	var good := PilotPowerTender.GOOD
+	var lot := PilotPowerTender.LOT
+	var stocked := market.stock(destination, good)
+	var owned := mining.cargo_amount(good)
+	var active := _pilot_power_tender.pending() and orbit_time < float(status.deadline)
+	var services := station_services_available()
+	var terminal := docked in [source, destination]
+	var needed := _interstate_industry.has_feedstock() and stocked <= POWER_TENDER_STOCK_LIMIT
+	var room := stocked <= Economy.MAX_STOCK - lot
+	var payout_fits := credits <= StateFinance.MAX_CREDITS - PilotPowerTender.NET
+	var pickup_cost := market.trade_value(source, good, "buy", lot, market_profile(source))
+	var target_port := destination if owned >= lot else source
+	var reason := ""
+	if active:
+		if owned < lot:
+			reason = "Соберите %d ед. энергоячеек для поставки." % lot
+		elif not room:
+			reason = "Рынок Створа заполнен. Дождитесь освобождения места."
+		elif not payout_fits:
+			reason = "На счёте пилота нет места для выплаты."
+		elif docked != destination:
+			reason = "Сдайте партию на Створе до истечения срока."
+	elif int(status.buyer_balance) < PilotPowerTender.GROSS:
+		reason = "Резерв покупателя исчерпан."
+	elif not needed:
+		reason = "Заказ появляется при наличии руды и запасе не больше %d энергоячеек." % POWER_TENDER_STOCK_LIMIT
+	elif not terminal:
+		reason = "Заказ доступен на Маяке-7 и на Створе."
+	status.merge({"visible": services and (terminal or active), "reason": reason,
+		"source_name": _industry_port_name(source), "destination_name": _industry_port_name(destination),
+		"target": target_port, "target_name": _industry_port_name(target_port), "owned_power": owned,
+		"source_stock": market.stock(source, good), "source_cost": pickup_cost, "estimated_margin": PilotPowerTender.NET - pickup_cost,
+		"factory_power": stocked, "can_accept": services and terminal and needed and bool(status.can_accept),
+		"can_route": services and active and docked != target_port, "can_cancel": services and active,
+		"can_deliver": services and active and docked == destination and owned >= lot and room and payout_fits
+			and mining.phase == MiningRig.STOWED}, true)
+	return status
+
+
+func pilot_power_tender_action(action: String) -> bool:
+	var offer := pilot_power_tender_status()
+	match action:
+		"accept":
+			if not offer.can_accept or not _pilot_power_tender.accept(orbit_time):
+				return false
+			_announce("power_tender_accepted", "Заказ принят. Доставьте 4 энергоячейки на Створ за 12 игровых минут.")
+		"route":
+			return offer.can_route and _route_to_expedition_sponsor(int(offer.target))
+		"deliver":
+			return offer.can_deliver and _deliver_pilot_power()
+		"cancel":
+			if not offer.can_cancel or not _pilot_power_tender.cancel(orbit_time):
+				return false
+			_announce("power_tender_cancelled", "Заказ отменён. Резерв покупателя освобождён.")
+		_:
+			return false
+	return true
+
+
+func _deliver_pilot_power() -> bool:
+	var good := PilotPowerTender.GOOD
+	var lot := PilotPowerTender.LOT
+	var port := PilotPowerTender.DESTINATION
+	if not mining.remove_cargo(good, lot):
+		return false
+	if not market.change_stock(port, good, lot):
+		mining.insert_cargo(good, lot)
+		return false
+	var receipt := _pilot_power_tender.settle(orbit_time)
+	if not receipt.ok:
+		market.change_stock(port, good, -lot)
+		mining.insert_cargo(good, lot)
+		return false
+	credits += int(receipt.net)
+	_update_trade_income()
+	_trade_ledger.record("power_player", int(receipt.id), PilotPowerTender.SOURCE, int(receipt.gross), int(receipt.duty), orbit_time)
+	var report := "Створ принял %d энергоячейки. Пилоту перечислено %d кр., пошлина %d кр." % [lot, int(receipt.net), int(receipt.duty)]
+	news.record("pilot-power-%d" % int(receipt.id), "industry_power_delivered", Catalog.VELAR_SYSTEM, orbit_time, report)
+	_announce("power_tender_delivered", report)
+	return true
+
+
+func industrial_ledger_status(kind := "") -> Dictionary:
+	return _trade_ledger.status(kind, watch_calendar)
+
+
+func industrial_ledger_csv(kind := "") -> String:
+	return _trade_ledger.csv(kind)
+
+
+static func _trade_history_limit(sequence: int, completed: int, gross: int, duties: int) -> Dictionary:
+	return {"sequence": sequence, "completed": completed, "gross": gross, "duties": duties}
 
 
 func _industry_order_pending() -> bool:
@@ -2526,20 +2630,25 @@ func _advance_industrial_exports(epoch: float) -> void:
 	var event := _industrial_exports.advance(market, epoch, _interstate_industry.produced_units(),
 		market_profile(IndustrialExports.SOURCE), market_profile(IndustrialExports.DESTINATION),
 		station_operational(IndustrialExports.SOURCE) and station_operational(IndustrialExports.DESTINATION), true)
-	_record_industrial_trade(event, "industry-export", "industry_export_delivered")
+	_record_industrial_trade(event, "circuits_npc", "industry-export", "industry_export_delivered")
 
 
 func _advance_industrial_power(epoch: float) -> void:
 	var event := _industrial_power.advance(market, epoch, _industrial_power_requested(),
 		market_profile(IndustrialPowerSupply.SOURCE), market_profile(IndustrialPowerSupply.DESTINATION),
 		station_operational(IndustrialPowerSupply.SOURCE) and station_operational(IndustrialPowerSupply.DESTINATION))
-	_record_industrial_trade(event, "industry-power", "industry_power_delivered")
+	_record_industrial_trade(event, "power_npc", "industry-power", "industry_power_delivered")
 
 
-func _record_industrial_trade(event: Dictionary, prefix: String, kind: String) -> void:
+func _update_trade_income() -> void:
+	_state_finance.set_trade_income(_industrial_exports.duties_paid(), _industrial_power.duties_paid() + _pilot_power_tender.duties_paid())
+
+
+func _record_industrial_trade(event: Dictionary, lane: String, prefix: String, kind: String) -> void:
 	if event.get("kind", "") != "delivered":
 		return
-	_state_finance.set_trade_income(_industrial_exports.duties_paid(), _industrial_power.duties_paid())
+	_update_trade_income()
+	_trade_ledger.record(lane, int(event.completed), int(event.source), int(event.payment), int(event.duty), float(event.at))
 	var report := "Из порта «%s» в порт «%s» доставлено %d ед. товара «%s». По накладной уплачено %d кр." % [
 		target_name(int(event.source)), target_name(int(event.destination)), int(event.amount),
 		Economy.good_name(str(event.good)), int(event.payment)]
@@ -2593,6 +2702,7 @@ func _advance_industry_carrier(epoch: float) -> void:
 		"departed":
 			_interstate_industry.activate(epoch)
 		"delivered":
+			_trade_ledger.record("ore_npc", int(event.completed), int(event.source), INDUSTRY_GROSS, INDUSTRY_DUTY, epoch)
 			var report := "%s доставил на Велар %d ед. руды из порта «%s». Выплачено %d кр., пошлина %d кр." % [
 				INDUSTRY_CARRIER_NAME, int(event.amount), target_name(int(event.source)), int(event.net), INDUSTRY_DUTY]
 			news.record("npc-industry-%d" % int(event.completed), "industry_supply_received", Catalog.VELAR_SYSTEM, epoch, report)
@@ -6198,6 +6308,7 @@ func _fast_wait_stop_epoch() -> float:
 	var deadline := minf(career.next_event_time(), _missing_person.next_deadline())
 	deadline = minf(deadline, _reconnaissance.deadline())
 	deadline = minf(deadline, _operations.deadline())
+	deadline = minf(deadline, _pilot_power_tender.next_event_time())
 	if contract_stage == 1:
 		deadline = minf(deadline, _contract_due_at)
 	var booking := passengers.status(orbit_time)
@@ -6296,6 +6407,7 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		var transport_due := _player_transport.next_event_time()
 		var industry_due := _interstate_industry.next_event_time()
 		var carrier_due := _interstate_procurement.next_event_time()
+		var tender_due := _pilot_power_tender.next_event_time()
 		var export_due := _industrial_exports.next_event_time()
 		var power_due := _industrial_power.next_event_time()
 		var trade_due := minf(export_due, power_due)
@@ -6303,7 +6415,7 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		var power_stock_due := _next_power_stock_event()
 		var market_due := minf(stock_due, power_stock_due)
 		var regular_due := minf(minf(front_due, strategy_due), minf(transport_due, industry_due))
-		var due := minf(regular_due, minf(minf(carrier_due, trade_due), market_due))
+		var due := minf(tender_due, minf(regular_due, minf(minf(carrier_due, trade_due), market_due)))
 		if due > arrival_epoch:
 			break
 		var advance := maxf(0.0, due - orbit_time)
@@ -6312,6 +6424,14 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		# Older saves can retain an overdue frontier deadline. Reschedule that
 		# round at the saved clock instead of replaying elapsed campaigns.
 		var event_time := maxf(due, orbit_time)
+		if tender_due == due:
+			if not _pilot_power_tender.expire(event_time):
+				break
+			_announce("power_tender_expired", "Срок поставки энергоячеек истёк. Резерв покупателя освобождён.")
+			if in_hyperspace:
+				_advance_mission_deadlines()
+				_apply_convoy_result(convoy_order.step(self, advance))
+			continue
 		if market_due == due:
 			if stock_due == due:
 				_wake_industry_carrier_for_stock()
@@ -7281,6 +7401,7 @@ func snapshot() -> Dictionary:
 		"interstate_procurement": _interstate_procurement.snapshot(),
 		"industrial_exports": _industrial_exports.snapshot(),
 		"industrial_power_supply": _industrial_power.snapshot(),
+		"pilot_power_tender": _pilot_power_tender.snapshot(), "trade_ledger": _trade_ledger.snapshot(),
 		"state_finance": _state_finance.snapshot(),
 		"convoy_order": convoy_order.snapshot(),
 		"passengers": passengers.snapshot(),
@@ -7423,6 +7544,8 @@ func restore(state: Dictionary) -> bool:
 	var restored_procurement := InterstateProcurement.new()
 	var restored_exports := IndustrialExports.new()
 	var restored_power := IndustrialPowerSupply.new()
+	var restored_tender := PilotPowerTender.new()
+	var restored_ledger := TradeLedger.new()
 	var restored_order_id := 0
 	var restored_order_settled := false
 	var restored_order_source := -1
@@ -7436,12 +7559,16 @@ func restore(state: Dictionary) -> bool:
 		return false
 	if schema >= 85 and not restored_power.restore(state.get("industrial_power_supply"), restored_epoch):
 		return false
+	if schema >= 86 and (not restored_tender.restore(state.get("pilot_power_tender"), restored_epoch) \
+			or not restored_ledger.restore(state.get("trade_ledger"), restored_epoch)):
+		return false
 	if schema >= 82:
 		var order: Variant = state.get("industry_order")
 		if not order is Dictionary or order.size() != (3 if schema >= 83 else 2) or not _integer(order.get("id"), 0, 10000000) \
 				or not order.get("settled") is bool or (int(order.id) == 0 and order.settled):
 			return false
-		if not restored_finance.restore(state.get("state_finance"), restored_epoch, restored_exports.duties_paid(), restored_power.duties_paid()) \
+		if not restored_finance.restore(state.get("state_finance"), restored_epoch, restored_exports.duties_paid(),
+				restored_power.duties_paid() + restored_tender.duties_paid()) \
 				or not restored_industry.restore(state.get("interstate_industry"), restored_epoch):
 			return false
 		restored_order_id = int(order.id)
@@ -7472,8 +7599,29 @@ func restore(state: Dictionary) -> bool:
 					or int(authority.balance) < INDUSTRY_GROSS * pending_lots - INDUSTRY_DUTY * (pending_lots - 1):
 				return false
 	if restored_exports.dispatched() > restored_industry.produced_units() \
-			or (not restored_industry.active() and (restored_power.loaded() > 0 or restored_power.completed() > 0)):
+			or (not restored_industry.active() and (restored_power.loaded() > 0 or restored_power.completed() > 0
+				or restored_tender.pending() or restored_tender.completed() > 0)):
 		return false
+	if schema >= 86:
+		var ore_player := restored_order_id if restored_order_settled else maxi(0, restored_order_id - 1)
+		var ore_npc := restored_procurement.completed()
+		var circuits := restored_exports.status(null, restored_epoch, restored_industry.produced_units())
+		var power := restored_power.status(null, restored_epoch, false)
+		var tender := restored_tender.status(restored_epoch)
+		if not restored_ledger.fits_history({
+			"ore_player": _trade_history_limit(ore_player, ore_player, ore_player * INDUSTRY_GROSS, ore_player * INDUSTRY_DUTY),
+			"ore_npc": _trade_history_limit(ore_npc, ore_npc, ore_npc * INDUSTRY_GROSS, ore_npc * INDUSTRY_DUTY),
+			"circuits_npc": _trade_history_limit(circuits.completed, circuits.completed, circuits.paid, circuits.duties_paid),
+			"power_npc": _trade_history_limit(power.completed, power.completed, power.paid, power.duties_paid),
+			"power_player": _trade_history_limit(tender.id, tender.completed, int(tender.completed) * PilotPowerTender.GROSS, tender.duties_paid),
+		}):
+			return false
+		var paid_tenders := {}
+		for receipt: Dictionary in restored_tender.snapshot().receipts:
+			paid_tenders[int(receipt.id)] = float(receipt.at)
+		for row: Dictionary in restored_ledger.status("power_player").rows:
+			if absf(float(paid_tenders.get(int(row.sequence), -1.0)) - float(row.epoch)) > InterstateIndustry.CLOCK_TOLERANCE:
+				return false
 	if schema < 84 and restored_industry.produced_units() >= IndustrialExports.LOT:
 		restored_exports.wake(restored_epoch)
 	var restored_system := Catalog.HOME_SYSTEM
@@ -8391,6 +8539,8 @@ func restore(state: Dictionary) -> bool:
 	_interstate_procurement = restored_procurement
 	_industrial_exports = restored_exports
 	_industrial_power = restored_power
+	_pilot_power_tender = restored_tender
+	_trade_ledger = restored_ledger
 	if schema < 85 and restored_industry.has_feedstock() \
 			and restored_market.stock(IndustrialPowerSupply.DESTINATION, IndustrialPowerSupply.GOOD) <= IndustrialPowerSupply.DEMAND_STOCK_LIMIT:
 		_industrial_power.wake(restored_epoch)

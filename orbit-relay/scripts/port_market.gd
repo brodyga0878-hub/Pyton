@@ -5,6 +5,7 @@ signal courier_requested(route_id: String)
 signal courier_delivery_requested()
 signal passenger_requested(action: String, destination: int)
 signal interstate_industry_requested(action: String)
+signal pilot_power_tender_requested(action: String)
 signal dismissed()
 
 const Economy := preload("res://scripts/port_economy.gd")
@@ -35,6 +36,11 @@ const EXPORT_PHASES := {
 const INDUSTRY_ORDER_PHASES := {
 	"open": "Заказ открыт", "in_transit": "Заказ принят", "settled": "Партия доставлена",
 }
+const POWER_TENDER_PHASES := {
+	"open": "Заказ открыт", "in_transit": "Заказ принят", "settled": "Партия доставлена",
+	"cancelled": "Заказ отменён", "expired": "Срок истёк", "closed": "Закупки завершены",
+}
+const LEDGER_FILTERS := {"": "Все", "pilot": "Пилот", "npc": "Другие перевозчики"}
 const INDUSTRY_FACTORY_PHASES := {
 	"inactive": "Ожидает первый заказ", "waiting_ore": "Не хватает руды", "producing": "Выпускает микросхемы",
 	"waiting_power": "Не хватает энергоячеек", "output_full": "Склад продукции заполнен",
@@ -63,6 +69,19 @@ var _courier_page: HBoxContainer
 var _passenger_page: HBoxContainer
 var _freight_page: VBoxContainer
 var _industry_page: HBoxContainer
+var _power_page: HBoxContainer
+var _power_tab: Button
+var _ore_tab: Button
+var _power_mode := false
+var _power_route: Label
+var _power_manifest: Label
+var _power_payment: Label
+var _power_notice: Label
+var _power_market: Label
+var _power_budget: Label
+var _power_target: Label
+var _power_buttons: Dictionary[String, Button] = {}
+var _power_quotes: Dictionary[String, Array] = {}
 var _industry_route: Label
 var _industry_manifest: Label
 var _industry_payment: Label
@@ -76,11 +95,23 @@ var _industry_quotes: Dictionary[String, Array] = {}
 var _freight_scroll: ScrollContainer
 var _freight_list: VBoxContainer
 var _freight_count: Label
+var _freight_title: Label
+var _freight_note: Label
 var _freight_empty: PanelContainer
 var _freight_empty_label: Label
 var _freight_rows: Array[Dictionary] = []
 var _freight_drag := -1
 var _freight_drag_position := Vector2.ZERO
+var _ledger_tab: Button
+var _ledger_list: VBoxContainer
+var _ledger_filters: HBoxContainer
+var _ledger_buttons: Dictionary[String, Button] = {}
+var _ledger_copy: Button
+var _ledger_message: Label
+var _ledger_empty: Label
+var _ledger_rows: Array[Dictionary] = []
+var _ledger_mode := false
+var _ledger_filter := ""
 var _goods_buttons: Dictionary[String, Button] = {}
 var _goods_labels: Dictionary[String, Array] = {}
 var _medical_name: Label
@@ -177,13 +208,15 @@ func build() -> void:
 	_passenger_page = _row(page, 16)
 	_freight_page = _column(page, 10)
 	_industry_page = _row(page, 12)
-	for body in [_market_page, _courier_page, _passenger_page, _freight_page, _industry_page]:
+	_power_page = _row(page, 12)
+	for body in [_market_page, _courier_page, _passenger_page, _freight_page, _industry_page, _power_page]:
 		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_build_market()
 	_build_courier()
 	_build_passengers()
 	_build_freight()
 	_build_industry()
+	_build_power_tender()
 	get_viewport().size_changed.connect(_update_insets)
 	_update_insets()
 	hide()
@@ -195,6 +228,10 @@ func open(sim: RefCounted) -> void:
 	build()
 	_sim = sim
 	_freight_scroll.scroll_vertical = 0
+	_power_mode = false
+	_ledger_mode = false
+	_ledger_filter = ""
+	_ledger_message.hide()
 	_selected_good = "ore"
 	_quantity = 1
 	_group = 0
@@ -207,6 +244,7 @@ func open(sim: RefCounted) -> void:
 func close() -> void:
 	_touches.clear()
 	_industry_quotes.clear()
+	_power_quotes.clear()
 	_freight_drag = -1
 	_sim = null
 	hide()
@@ -232,14 +270,24 @@ func refresh() -> void:
 	_hold.text = "Трюм %d / %d ед." % [int(_sim.mining.ore_hold), int(_sim.mining.cargo_capacity)]
 	_contact_tab.visible = not _sim.market_contact().is_empty()
 	var industry := _industry_status()
-	_industry_tab.visible = bool(industry.get("visible", not industry.is_empty()))
-	if _industry_page.visible:
-		if _industry_tab.visible:
-			_refresh_industry(industry)
-		else:
+	var ore_visible := bool(industry.get("visible", not industry.is_empty()))
+	var power := _power_status()
+	_power_tab.visible = bool(power.get("visible", not power.is_empty()))
+	_ore_tab.visible = ore_visible
+	_industry_tab.visible = ore_visible or _power_tab.visible
+	if _industry_page.visible or _power_page.visible:
+		if not _industry_tab.visible:
 			_show_page("market")
+			return
+		_power_mode = _power_tab.visible and (_power_mode or not ore_visible)
+		_industry_page.visible = not _power_mode
+		_power_page.visible = _power_mode
+		if _power_mode:
+			_refresh_power_tender(power)
+		else:
+			_refresh_industry(industry)
 	elif _freight_page.visible:
-		_refresh_freight()
+		_refresh_freight_page()
 	elif _passenger_page.visible:
 		_refresh_passengers()
 	elif _courier_page.visible:
@@ -382,7 +430,8 @@ func _show_page(page: String) -> void:
 	_courier_page.visible = page == "courier"
 	_passenger_page.visible = page == "passenger"
 	_freight_page.visible = page == "freight"
-	_industry_page.visible = page == "industry"
+	_industry_page.visible = page == "industry" and not _power_mode
+	_power_page.visible = page == "industry" and _power_mode
 	_market_tab.set_pressed_no_signal(page == "market")
 	_contact_tab.set_pressed_no_signal(_hidden_market)
 	_courier_tab.set_pressed_no_signal(page == "courier")
@@ -546,15 +595,33 @@ static func _passenger_count(seats: int) -> String:
 
 func _build_freight() -> void:
 	var header := _row(_freight_page, 12)
-	_label(header, "Грузовые корабли порта", 26, TEXT).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_freight_title = _label(header, "Грузовые корабли порта", 26, TEXT)
+	_freight_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_freight_count = _label(header, "", 18, MINT)
-	var note := _label(_freight_page, "Груз списывается при отправлении и поступает на склад по прибытии. Пока биржа открыта, время приостановлено.", 16, MUTED)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ledger_tab = _button(header, "Реестр", 44.0)
+	_ledger_tab.pressed.connect(_switch_ledger)
+	_freight_note = _label(_freight_page, "Груз списывается при отправлении и поступает на склад по прибытии. Пока биржа открыта, время приостановлено.", 16, MUTED)
+	_freight_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ledger_filters = _row(_freight_page, 8)
+	for kind: String in LEDGER_FILTERS:
+		var button := _button(_ledger_filters, str(LEDGER_FILTERS[kind]), 44.0)
+		button.toggle_mode = true
+		button.pressed.connect(_select_ledger_filter.bind(kind))
+		_ledger_buttons[kind] = button
+	var filter_space := Control.new()
+	filter_space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ledger_filters.add_child(filter_space)
+	_ledger_copy = _button(_ledger_filters, "Копировать CSV", 44.0)
+	_ledger_copy.pressed.connect(_copy_ledger)
+	_ledger_message = _label(_freight_page, "", 15, AMBER)
+	_ledger_message.hide()
 	_freight_scroll = ScrollContainer.new()
 	_freight_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_freight_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_freight_page.add_child(_freight_scroll)
-	_freight_list = _column(_freight_scroll, 10)
+	var lists := _column(_freight_scroll, 0)
+	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_freight_list = _column(lists, 10)
 	_freight_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_freight_empty = PanelContainer.new()
 	_freight_empty.add_theme_stylebox_override("panel", _style(PANEL, BORDER, 12, 20))
@@ -564,6 +631,9 @@ func _build_freight() -> void:
 	_label(empty_content, "У этого порта пока нет регулярных грузовых рейсов", 24, TEXT)
 	_freight_empty_label = _label(empty_content, "Доступные товары и цены — на вкладке «Рынок».", 19, MUTED)
 	_freight_empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ledger_list = _column(lists, 8)
+	_ledger_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ledger_empty = _label(_ledger_list, "В реестре ещё нет накладных.", 20, MUTED)
 
 
 func _add_freight_row() -> void:
@@ -599,6 +669,93 @@ func _add_freight_row() -> void:
 	accounts.hide()
 	_freight_rows.append({"panel": panel, "name": name, "state": state, "route": route, "icon": icon, "cargo": cargo,
 		"eta": eta, "progress": progress, "delivered": delivered, "accounts": accounts})
+
+
+func _refresh_freight_page() -> void:
+	_ledger_tab.visible = _sim.has_method("industrial_ledger_status")
+	_ledger_mode = _ledger_mode and _ledger_tab.visible
+	_ledger_tab.text = "К рейсам" if _ledger_mode else "Реестр"
+	_freight_title.text = "Торговый реестр" if _ledger_mode else "Грузовые корабли порта"
+	_freight_list.visible = not _ledger_mode
+	_freight_note.visible = not _ledger_mode
+	_ledger_filters.visible = _ledger_mode
+	_ledger_list.visible = _ledger_mode
+	if _ledger_mode:
+		_refresh_ledger()
+	else:
+		_ledger_message.hide()
+		_refresh_freight()
+
+
+func _switch_ledger() -> void:
+	if not is_open() or not _freight_page.visible or not _ledger_tab.visible:
+		return
+	_ledger_mode = not _ledger_mode
+	_reset_ledger_view()
+
+
+func _select_ledger_filter(kind: String) -> void:
+	if not is_open() or not _freight_page.visible or not _ledger_mode or not _ledger_buttons.has(kind):
+		return
+	_ledger_filter = kind
+	_reset_ledger_view()
+
+
+func _reset_ledger_view() -> void:
+	_touches.clear()
+	_freight_drag = -1
+	_freight_scroll.scroll_vertical = 0
+	_ledger_message.hide()
+	_refresh_freight_page()
+
+
+func _add_ledger_row() -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(PANEL, BORDER, 9, 12))
+	_ledger_list.add_child(panel)
+	var content := _column(panel, 5)
+	var heading := _row(content, 10)
+	var title := _label(heading, "", 19, TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var date := _label(heading, "", 15, MUTED)
+	var route := _industry_line(content, 16, MUTED)
+	var payment := _industry_line(content, 16, MINT)
+	_ledger_rows.append({"panel": panel, "title": title, "date": date, "route": route, "payment": payment})
+
+
+func _refresh_ledger() -> void:
+	var status: Dictionary = _sim.industrial_ledger_status(_ledger_filter)
+	var rows: Array = status.get("rows", [])
+	_freight_count.text = "%d · Оборот %d кр. · Пошлины %d кр." % [rows.size(), int(status.get("gross", 0)), int(status.get("duty", 0))]
+	_ledger_empty.visible = rows.is_empty()
+	_ledger_copy.disabled = rows.is_empty() or not _sim.has_method("industrial_ledger_csv")
+	for kind: String in _ledger_buttons:
+		_ledger_buttons[kind].set_pressed_no_signal(kind == _ledger_filter)
+	while _ledger_rows.size() < rows.size():
+		_add_ledger_row()
+	for index in range(_ledger_rows.size()):
+		var widgets := _ledger_rows[index]
+		widgets.panel.visible = index < rows.size()
+		if index >= rows.size():
+			continue
+		var receipt: Dictionary = rows[index]
+		widgets.title.text = "%s · %d ед. · %s" % [
+			Economy.good_name(str(receipt.get("good", ""))), int(receipt.get("lot", 0)), str(receipt.get("actor_name", ""))]
+		widgets.date.text = str(receipt.get("stamp", ""))
+		widgets.route.text = "%s → %s" % [str(receipt.get("source_name", "")), str(receipt.get("destination_name", ""))]
+		widgets.payment.text = "Оплата %d кр. · пошлина %d кр. · перевозчику %d кр." % [
+			int(receipt.get("gross", 0)), int(receipt.get("duty", 0)), int(receipt.get("net", 0))]
+
+
+func _copy_ledger() -> void:
+	if not is_open() or not _freight_page.visible or not _ledger_mode or _ledger_copy.disabled:
+		return
+	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		DisplayServer.clipboard_set(_sim.industrial_ledger_csv(_ledger_filter))
+		_ledger_message.text = "CSV скопирован."
+	else:
+		_ledger_message.text = "Буфер обмена недоступен."
+	_ledger_message.show()
 
 
 func _refresh_freight() -> void:
@@ -689,6 +846,7 @@ func _refresh_export_freight(widgets: Dictionary, service: Dictionary, export: D
 		var duty_estimate := int(export.get("quote_duty", 0))
 		if duty_estimate > 0:
 			price += " · в т. ч. пошлина %d кр." % duty_estimate
+		price += " · маржа %d кр." % (int(export.quote_sale) - duty_estimate - int(export.quote_cost))
 		details.append(price)
 	var reason := str(export.get("reason", ""))
 	if not reason.is_empty():
@@ -714,7 +872,10 @@ static func _eta(seconds: float) -> String:
 
 func _build_industry() -> void:
 	var order := _card(_industry_page, 290.0, true)
-	_label(order, "Заказ пилота", 23, TEXT)
+	var heading := _row(order, 10)
+	_label(heading, "Заказ пилота", 23, TEXT).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_power_tab = _button(heading, "Энергоячейки", 44.0)
+	_power_tab.pressed.connect(_switch_industry_mode.bind(true))
 	_industry_route = _industry_line(order, 16, MUTED)
 	var shipment := _row(order, 8)
 	_commodity_icon(shipment, 30.0).select("ore", _good_accent("ore"))
@@ -738,6 +899,42 @@ func _build_industry() -> void:
 	_industry_carrier = _industry_line(factory, 16, TEXT)
 
 
+func _build_power_tender() -> void:
+	var order := _card(_power_page, 350.0, true)
+	order.add_theme_constant_override("separation", 6)
+	var heading := _row(order, 10)
+	_label(heading, "Заказ на энергоячейки", 22, TEXT).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ore_tab = _button(heading, "Руда", 44.0)
+	_ore_tab.pressed.connect(_switch_industry_mode.bind(false))
+	_power_route = _industry_line(order, 16, MUTED)
+	var shipment := _row(order, 8)
+	_commodity_icon(shipment, 30.0).select("power_cells", _good_accent("power_cells"))
+	_power_manifest = _industry_line(shipment, 17, TEXT)
+	_power_manifest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_power_payment = _industry_line(order, 16, MINT)
+	_power_notice = _industry_line(order, 16, MUTED)
+	_spacer(order)
+	var actions := _row(order, 8)
+	var captions := {"accept": "Принять заказ", "route": "К порту", "deliver": "Сдать груз", "cancel": "Отказаться"}
+	for action: String in captions:
+		var button := _button(actions, str(captions[action]), 48.0, action != "cancel")
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_request_power_tender_action.bind(action))
+		_power_buttons[action] = button
+	var market := _card(_power_page, 270.0, true)
+	market.add_theme_constant_override("separation", 6)
+	_label(market, "Снабжение завода", 23, TEXT)
+	_power_market = _industry_line(market, 17, TEXT)
+	_power_budget = _industry_line(market, 16, MINT)
+	_power_target = _industry_line(market, 16, MUTED)
+
+
+func _switch_industry_mode(power: bool) -> void:
+	if is_open() and (_industry_page.visible or _power_page.visible):
+		_power_mode = power
+		_show_page("industry")
+
+
 static func _industry_line(parent: Container, font: int, tint: Color) -> Label:
 	var label := _label(parent, "", font, tint)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -746,6 +943,70 @@ static func _industry_line(parent: Container, font: int, tint: Color) -> Label:
 
 func _industry_status() -> Dictionary:
 	return _sim.interstate_industry_status() if _sim != null and _sim.has_method("interstate_industry_status") else {}
+
+
+func _power_status() -> Dictionary:
+	return _sim.pilot_power_tender_status() if _sim != null and _sim.has_method("pilot_power_tender_status") else {}
+
+
+func _refresh_power_tender(status: Dictionary) -> void:
+	var phase := str(status.get("phase", "open"))
+	var active := phase == "in_transit"
+	var target := str(status.get("target_name", ""))
+	var net := int(status.get("net", 0))
+	var source_cost := int(status.get("source_cost", 0))
+	_power_route.text = "%s → %s" % [str(status.get("source_name", "")), str(status.get("destination_name", ""))]
+	_power_manifest.text = "Партия %d ед. · в трюме %d" % [int(status.get("lot", 0)), int(status.get("owned_power", 0))]
+	_power_payment.text = "К получению %d кр.\nСумма %d кр. · пошлина %d кр." % [net, int(status.get("gross", 0)), int(status.get("duty", 0))]
+	_power_notice.text = str(POWER_TENDER_PHASES.get(phase, "Заказ"))
+	if active:
+		_power_notice.text += " · осталось %s" % _eta(float(status.get("eta", 0.0)))
+	var reason := str(status.get("reason", ""))
+	if not reason.is_empty():
+		_power_notice.text += "\n" + reason
+	_power_market.text = "У поставщика %d ед.\nНа заводе %d ед." % [int(status.get("source_stock", 0)), int(status.get("factory_power", 0))]
+	if source_cost > 0:
+		_power_market.text += "\nЗакупка партии %d кр. · после закупки %d кр." % [source_cost, net - source_cost]
+	_power_budget.text = "Бюджет покупателя %d кр.\nЗарезервировано %d кр." % [int(status.get("buyer_balance", 0)), int(status.get("reserved", 0))]
+	_power_target.visible = active and not target.is_empty()
+	_power_target.text = "Курс · %s" % target
+	for action: String in _power_buttons:
+		var button := _power_buttons[action]
+		var quote := _power_quote(status, action)
+		_update_order_quote(_power_quotes, action, quote, button)
+		button.disabled = not bool(quote[0])
+		match action:
+			"accept": button.visible = not active
+			"route": button.visible = active and bool(quote[0])
+			"deliver": button.visible = active and int(_sim.docked) == int(status.get("destination", -1))
+			"cancel": button.visible = active
+
+
+func _power_quote(status: Dictionary, action: String) -> Array:
+	return [bool(status.get("can_" + action, false)), int(_sim.docked), status.get("phase", ""),
+		status.get("id", 0), status.get("target", -1), status.get("deadline", -1.0), status.get("buyer_available", 0),
+		status.get("reserved", 0), status.get("lot", 0), status.get("gross", 0), status.get("duty", 0), status.get("owned_power", 0)]
+
+
+func _request_power_tender_action(action: String) -> void:
+	if not is_open() or not _power_page.visible or not _power_buttons.has(action):
+		return
+	var status := _power_status()
+	var quote := _power_quote(status, action)
+	if not bool(status.get("visible", not status.is_empty())) or not bool(quote[0]) or _power_quotes.get(action, []) != quote:
+		refresh()
+		return
+	pilot_power_tender_requested.emit(action)
+	refresh()
+
+
+func _update_order_quote(quotes: Dictionary[String, Array], action: String, quote: Array, button: Button) -> void:
+	if quotes.get(action, []) == quote:
+		return
+	for finger: int in _touches.keys():
+		if _touches[finger] == button:
+			_touches.erase(finger)
+	quotes[action] = quote
 
 
 func _refresh_industry(status: Dictionary) -> void:
@@ -773,11 +1034,7 @@ func _refresh_industry(status: Dictionary) -> void:
 	for action: String in _industry_buttons:
 		var button := _industry_buttons[action]
 		var quote := _industry_quote(status, action)
-		if _industry_quotes.get(action, []) != quote:
-			for finger: int in _touches.keys():
-				if _touches[finger] == button:
-					_touches.erase(finger)
-			_industry_quotes[action] = quote
+		_update_order_quote(_industry_quotes, action, quote, button)
 		var available := bool(quote[0])
 		button.disabled = not available
 		match action:

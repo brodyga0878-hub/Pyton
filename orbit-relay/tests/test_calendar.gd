@@ -108,6 +108,7 @@ func _test_midnight_and_freight() -> void:
 			and accelerated_state.interstate_industry == normal_state.interstate_industry
 			and accelerated_state.industrial_exports == normal_state.industrial_exports
 			and accelerated_state.industrial_power_supply == normal_state.industrial_power_supply
+			and accelerated_state.trade_ledger == normal_state.trade_ledger
 			and _supplies(resumed) == supplies,
 			"Normal and accelerated clocks agree across freight, construction and manufacturing at t=%.2f" % through)
 	_expect(resumed.clock_status().stamp == "03.01.2478 · 00:00:00",

@@ -121,7 +121,7 @@ func export_report(state: Dictionary, path: String = "") -> Dictionary:
 		path = _desktop_download_path(fallback_path)
 
 	var destination := ProjectSettings.globalize_path(path)
-	var capture := _report_flight(state)
+	var capture := _report_flight(state, true)
 	var result := _write_report_archive(destination, capture)
 	if result != OK and not fallback_path.is_empty() and fallback_path != path:
 		destination = ProjectSettings.globalize_path(fallback_path)
@@ -157,7 +157,7 @@ func share_report(state: Dictionary) -> Dictionary:
 			"reason": "Системное меню «Поделиться» доступно на Android.",
 		}
 	var destination := ProjectSettings.globalize_path(_next_report_path())
-	var capture := _report_flight(state)
+	var capture := _report_flight(state, true)
 	var result := _write_report_archive(destination, capture)
 	if result != OK:
 		return _report_error(result)
@@ -193,6 +193,8 @@ func _write_report_archive(destination: String, capture: Dictionary) -> Error:
 		return result
 	var state_bytes: PackedByteArray = capture.bytes
 	var summary := _report_summary(capture.source)
+	if capture.has("industrial_trade"):
+		summary["industrial_trade"] = capture.industrial_trade
 	result = _pack(zip, "report.json", JSON.stringify(summary, "\t", true, true).to_utf8_buffer())
 	if result == OK:
 		var log := "\n".join(_events)
@@ -243,17 +245,52 @@ func _report_summary(flight_state_source: String) -> Dictionary:
 	}
 
 
-static func _report_flight(state: Dictionary) -> Dictionary:
+static func _report_flight(state: Dictionary, include_trade := false) -> Dictionary:
 	var candidate := Flight.new()
 	var current := _state_bytes(state)
 	if _restorable_flight(current, candidate):
-		return {"bytes": current, "source": "live"}
+		return _report_capture(current, "live", candidate, include_trade)
 	for source: String in ["autosave", "backup"]:
 		var path := SAVE_PATH if source == "autosave" else BACKUP_PATH
 		var saved := _read_bounded(ProjectSettings.globalize_path(path))
 		if _restorable_flight(saved, candidate):
-			return {"bytes": saved, "source": source}
+			return _report_capture(saved, source, candidate, include_trade)
 	return {"bytes": PackedByteArray(), "source": "none"}
+
+
+static func _report_capture(bytes: PackedByteArray, source: String, flight: Flight, include_trade: bool) -> Dictionary:
+	var capture := {"bytes": bytes, "source": source}
+	if include_trade:
+		var trade := _trade_summary(flight)
+		if not trade.is_empty():
+			capture["industrial_trade"] = trade
+	return capture
+
+
+static func _trade_summary(flight: Flight) -> Dictionary:
+	var result := {}
+	var ledger := flight.industrial_ledger_status()
+	if not ledger.rows.is_empty():
+		var latest: Dictionary = ledger.rows[0]
+		result["receipts"] = {"retained_count": int(ledger.count), "recorded_count": int(ledger.recorded_count),
+			"gross": int(ledger.gross), "duty": int(ledger.duty), "net": int(ledger.net),
+			"latest": {"kind": str(latest.kind), "sequence": int(latest.sequence), "epoch": float(latest.epoch),
+				"source": int(latest.source), "destination": int(latest.destination), "good": str(latest.good),
+				"lot": int(latest.lot), "gross": int(latest.gross), "duty": int(latest.duty), "net": int(latest.net)}}
+	var tender := flight.pilot_power_tender_status()
+	if tender.phase == "in_transit":
+		result["player_power_tender"] = {"id": int(tender.id), "deadline": float(tender.deadline),
+			"source": int(tender.source), "destination": int(tender.destination), "lot": int(tender.lot),
+			"reserved": int(tender.reserved), "duty": int(tender.duty), "net": int(tender.net)}
+	var cargo: Array[Dictionary] = []
+	for shipment: Dictionary in [flight.industrial_power_status(), flight.industrial_export_status()]:
+		if int(shipment.loaded) > 0:
+			cargo.append({"good": str(shipment.good), "source": int(shipment.source), "destination": int(shipment.destination),
+				"loaded": int(shipment.loaded), "phase": str(shipment.phase), "reserved": int(shipment.reserved),
+				"reserved_duty": int(shipment.reserved_duty)})
+	if not cargo.is_empty():
+		result["npc_cargo"] = cargo
+	return result
 
 
 static func _restorable_flight(bytes: PackedByteArray, candidate: Flight) -> bool:

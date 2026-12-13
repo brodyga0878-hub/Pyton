@@ -144,6 +144,7 @@ func _ready() -> void:
 	_market.courier_delivery_requested.connect(_deliver_courier)
 	_market.passenger_requested.connect(_passenger_action)
 	_market.interstate_industry_requested.connect(_interstate_industry_action)
+	_market.pilot_power_tender_requested.connect(_pilot_power_tender_action)
 	_market.dismissed.connect(_close_market)
 	add_child(_settings)
 	_settings.build()
@@ -1743,9 +1744,17 @@ func _market_trade(good: String, side: String, quantity: int, hidden: bool) -> v
 
 
 func _interstate_industry_action(action: String) -> void:
+	_apply_exchange_contract_action(action, flight.interstate_industry_action)
+
+
+func _pilot_power_tender_action(action: String) -> void:
+	_apply_exchange_contract_action(action, flight.pilot_power_tender_action)
+
+
+func _apply_exchange_contract_action(action: String, execute: Callable) -> void:
 	if not _market.is_open():
 		return
-	if flight.interstate_industry_action(action):
+	if execute.call(action):
 		_deliver_notice()
 		_save()
 		if action == "route":
