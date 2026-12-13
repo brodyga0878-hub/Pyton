@@ -1,9 +1,14 @@
 extends RefCounted
-## Public supply payments and one commercial loan in common credits.
+## Public supply payments, loans and fixed-term deposits in common credits.
 ## The flight simulation applies each successful wallet change to the pilot once.
 
 const Factions := preload("res://scripts/faction_fronts.gd")
-const VERSION := 1
+const VERSION := 2
+const DEPOSIT_TERM := 1200.0
+const DEPOSIT_PERCENT := 4
+const DEPOSIT_AMOUNTS := {"bank_deposit_small": 100, "bank_deposit_large": 500}
+const DEPOSIT_FIELDS := ["principal", "opened_at", "closed_at", "paid"]
+const EMPTY_DEPOSIT := {"principal": 0, "opened_at": -1.0, "closed_at": -1.0, "paid": 0}
 const MAX_CREDITS := 1000000000
 const MAX_EPOCH := 3155760000.0
 const INITIAL_TREASURY := 4800
@@ -27,6 +32,10 @@ var _archived: Array[Dictionary] = [_empty_archive(), _empty_archive()]
 var _receipts: Array[Dictionary] = []
 var _earned_interest := 0
 var _loan := {}
+var _deposit_principal := 0
+var _deposit_opened := -1.0
+var _deposit_closed := -1.0
+var _deposit_paid := 0
 var _trade_income: Array[int] = [0, 0]
 
 
@@ -78,6 +87,99 @@ func settle_supply(authority: int, gross: int, duty: int, wallet: int, epoch: fl
 		"event": "state_supply_paid", "message": "Выплачено %d кр. Пошлина %d кр. зачислена в казну заказчика." % [net, duty]}
 
 
+func deposit_quote(action: String, epoch: float, wallet: int) -> Dictionary:
+	var closing := action == "bank_withdraw"
+	var principal := _deposit_principal if closing else int(DEPOSIT_AMOUNTS.get(action, 0))
+	var mature := closing and principal > 0 and epoch >= _deposit_opened + DEPOSIT_TERM
+	var interest := _deposit_interest(principal) if mature or not closing else 0
+	var quote := {"allowed": false, "installed": false, "reason": "", "principal": principal,
+		"interest": interest, "total": principal + interest, "cost": principal + interest if closing else principal,
+		"opened_at": _deposit_opened, "mature": mature}
+	if principal <= 0 or not _epoch(epoch) or wallet < 0 or wallet > MAX_CREDITS:
+		quote.reason = "Операция недоступна."
+	elif closing:
+		if epoch < _deposit_opened or wallet > MAX_CREDITS - principal - interest:
+			quote.reason = "Освободите место на счёте для выплаты."
+	elif _deposit_principal > 0:
+		quote.reason = "Сначала закройте действующий вклад."
+	elif _remaining() > 0:
+		quote.reason = "Сначала погасите кредит."
+	elif epoch < maxf(_deposit_closed, float(_loan.get("paid_at", -1.0))) or epoch + DEPOSIT_TERM > MAX_EPOCH:
+		quote.reason = "Срок вклада выходит за пределы календаря."
+	elif wallet < principal:
+		quote.reason = "Недостаточно средств."
+	elif _bank_reserve() < MAXIMUM_PRINCIPAL + interest or _bank_reserve() > MAX_CREDITS - principal:
+		quote.reason = "Банк не может зарезервировать выплату."
+	quote.allowed = quote.reason.is_empty()
+	return quote
+
+
+func deposit_action(action: String, epoch: float, wallet: int) -> Dictionary:
+	var quote := deposit_quote(action, epoch, wallet)
+	if not quote.allowed:
+		return _failure(quote.reason)
+	if action == "bank_withdraw":
+		_deposit_paid += int(quote.interest)
+		_deposit_closed = epoch
+		_deposit_opened = -1.0
+		_deposit_principal = 0
+		var text := "Вклад закрыт досрочно. Возвращено %d кр." % quote.total
+		if quote.mature:
+			text = "По вкладу получено %d кр., из них проценты %d кр." % [quote.total, quote.interest]
+		return {"ok": true, "credit_delta": quote.total, "message": text}
+	_deposit_principal = int(quote.principal)
+	_deposit_opened = epoch
+	return {"ok": true, "credit_delta": -_deposit_principal, "message": "На вклад внесено %d кр." % _deposit_principal}
+
+
+func deposit_matured(previous: float, epoch: float) -> bool:
+	var due := _deposit_opened + DEPOSIT_TERM
+	return _deposit_principal > 0 and previous < due and epoch >= due
+
+
+func _deposit_status(epoch: float) -> Dictionary:
+	var active := _deposit_principal > 0
+	var due := _deposit_opened + DEPOSIT_TERM if active else -1.0
+	var interest := _deposit_interest(_deposit_principal)
+	return {"active": active, "principal": _deposit_principal, "opened_at": _deposit_opened, "due": due,
+		"mature": active and epoch >= due, "interest": interest, "interest_paid": _deposit_paid,
+		"reserved": _deposit_principal + interest, "duration": DEPOSIT_TERM, "percent": DEPOSIT_PERCENT}
+
+
+static func _deposit_interest(principal: int) -> int:
+	return floori(float(principal * DEPOSIT_PERCENT) / 100.0)
+
+
+static func _read_deposit(raw: Variant, epoch: float, earned: int, loan: Dictionary) -> Dictionary:
+	if not _has_fields(raw, DEPOSIT_FIELDS) or not _integer(raw.principal, 0, MAX_CREDITS) \
+			or not _integer(raw.paid, 0, MAX_CREDITS) or not _number(raw.closed_at, -1.0, epoch):
+		return {}
+	var principal := int(raw.principal)
+	var paid := int(raw.paid)
+	var closed := float(raw.closed_at)
+	# At most one term can earn interest at a time. Completed terms must fit the calendar.
+	var small := _deposit_interest(DEPOSIT_AMOUNTS.bank_deposit_small)
+	var large := _deposit_interest(DEPOSIT_AMOUNTS.bank_deposit_large)
+	var minimum_terms := floori(float(paid) / large) + floori(float(paid % large) / small)
+	if (closed < 0.0 and closed != -1.0) or paid % small != 0 or minimum_terms * DEPOSIT_TERM > maxf(0.0, closed):
+		return {}
+	var outstanding := int(loan.get("principal", 0))
+	var repaid := int(loan.get("paid", 0))
+	var has_debt := repaid < outstanding + _loan_interest(outstanding)
+	var balance := BANK_OPENING_RESERVE + earned + repaid - outstanding - paid
+	if balance + outstanding - mini(outstanding, repaid) < MAXIMUM_PRINCIPAL or balance > MAX_CREDITS - principal:
+		return {}
+	if has_debt and closed > float(loan.opened_at):
+		return {}
+	if principal == 0:
+		if not _number(raw.opened_at, -1.0, -1.0):
+			return {}
+	elif principal not in DEPOSIT_AMOUNTS.values() or has_debt or balance < MAXIMUM_PRINCIPAL + _deposit_interest(principal) \
+			or not _number(raw.opened_at, maxf(0.0, maxf(closed, float(loan.get("paid_at", -1.0)))), minf(epoch, MAX_EPOCH - DEPOSIT_TERM)):
+		return {}
+	return {"principal": principal, "paid": paid, "opened_at": float(raw.opened_at), "closed_at": closed}
+
+
 func loan_quote(principal: int, epoch: float, wallet: int) -> Dictionary:
 	var reserve := _bank_reserve()
 	var quote := {"ok": false, "allowed": false, "reason": "", "principal": principal,
@@ -87,13 +189,15 @@ func loan_quote(principal: int, epoch: float, wallet: int) -> Dictionary:
 		return quote
 	quote.interest = _loan_interest(principal)
 	quote.total = principal + int(quote.interest)
-	if not _epoch(epoch) or epoch + LOAN_TERM > MAX_EPOCH or epoch < float(_loan.get("paid_at", -1.0)):
+	if not _epoch(epoch) or epoch + LOAN_TERM > MAX_EPOCH or epoch < maxf(_deposit_closed, float(_loan.get("paid_at", -1.0))):
 		quote.reason = "Недостаточно времени игрового календаря до погашения."
+	elif _deposit_principal > 0:
+		quote.reason = "Сначала закройте вклад."
 	elif _remaining() > 0:
 		quote.reason = "Погасите действующий кредит прежде, чем брать новый."
 	elif wallet < 0 or wallet > MAX_CREDITS - principal:
 		quote.reason = "На счету пилота нет места для выдачи кредита."
-	elif reserve < principal or reserve > MAX_CREDITS - int(quote.interest):
+	elif reserve < principal or reserve + _deposit_paid > MAX_CREDITS - int(quote.interest):
 		quote.reason = "Банк не может выдать кредит из доступного резерва."
 	else:
 		quote.ok = true
@@ -144,7 +248,7 @@ func status(epoch: float) -> Dictionary:
 	var receipts: Array[Dictionary] = []
 	for receipt in _receipts:
 		receipts.append(_public_receipt(receipt))
-	return {"bank_name": BANK_NAME, "bank_reserve": _bank_reserve(), "loan_active": remaining > 0,
+	return {"deposit": _deposit_status(epoch), "bank_name": BANK_NAME, "bank_reserve": _bank_reserve(), "loan_active": remaining > 0,
 		"principal": principal, "interest": interest, "total": principal + interest, "paid": int(_loan.get("paid", 0)),
 		"remaining": remaining, "opened_at": float(_loan.get("opened_at", -1.0)), "due": due,
 		"overdue": remaining > 0 and _epoch(epoch) and epoch >= due, "minimum_principal": MINIMUM_PRINCIPAL,
@@ -154,12 +258,16 @@ func status(epoch: float) -> Dictionary:
 
 func snapshot() -> Dictionary:
 	return {"version": VERSION, "archived": _archived.duplicate(true), "receipts": _receipts.duplicate(true),
-		"earned_interest": _earned_interest, "loan": _loan.duplicate()}
+		"earned_interest": _earned_interest, "loan": _loan.duplicate(),
+		"deposit": {"principal": _deposit_principal, "opened_at": _deposit_opened,
+			"closed_at": _deposit_closed, "paid": _deposit_paid}}
 
 
-func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_income := 0) -> bool:
+func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_income := 0, require_deposit := false) -> bool:
 	if not _valid_trade_income(helion_trade_income, velar_trade_income) or not _epoch(epoch) \
-			or not _has_fields(raw, SAVE_FIELDS) or not _integer(raw.version, VERSION, VERSION):
+			or not raw is Dictionary or not _integer(raw.get("version"), VERSION if require_deposit else 1, VERSION):
+		return false
+	if not _has_fields(raw, SAVE_FIELDS + ["deposit"] if raw.version == VERSION else SAVE_FIELDS):
 		return false
 	if not raw.archived is Array or raw.archived.size() != 2 or not raw.receipts is Array \
 			or raw.receipts.size() > RECEIPT_LIMIT or not _integer(raw.earned_interest, 0, MAX_CREDITS - BANK_OPENING_RESERVE):
@@ -202,6 +310,13 @@ func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_i
 	var bank := _read_bank(raw.loan, int(raw.earned_interest), epoch)
 	if not bank.ok:
 		return false
+	var deposit := _read_deposit(raw.get("deposit", EMPTY_DEPOSIT), epoch, int(raw.earned_interest), bank.loan)
+	if deposit.is_empty():
+		return false
+	_deposit_principal = deposit.principal
+	_deposit_opened = deposit.opened_at
+	_deposit_closed = deposit.closed_at
+	_deposit_paid = deposit.paid
 	_archived = archived
 	_receipts = receipts
 	_earned_interest = int(raw.earned_interest)
@@ -227,7 +342,7 @@ func _treasury(authority: int) -> Dictionary:
 
 
 func _bank_reserve() -> int:
-	return BANK_OPENING_RESERVE + _earned_interest + int(_loan.get("paid", 0)) - int(_loan.get("principal", 0))
+	return BANK_OPENING_RESERVE + _earned_interest - _deposit_paid + _deposit_principal + int(_loan.get("paid", 0)) - int(_loan.get("principal", 0))
 
 
 func _remaining() -> int:

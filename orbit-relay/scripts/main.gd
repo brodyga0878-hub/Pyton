@@ -143,6 +143,7 @@ func _ready() -> void:
 	_market.courier_requested.connect(_accept_courier)
 	_market.courier_delivery_requested.connect(_deliver_courier)
 	_market.passenger_requested.connect(_passenger_action)
+	_market.passenger_booking_requested.connect(_passenger_booking)
 	_market.interstate_industry_requested.connect(_interstate_industry_action)
 	_market.pilot_power_tender_requested.connect(_pilot_power_tender_action)
 	_market.dismissed.connect(_close_market)
@@ -819,10 +820,19 @@ func _deliver_notice() -> void:
 			"wait_seconds": departure.wait, "reason": flight.status_message,
 			"system_id": flight.system_id, "orbit_time": flight.orbit_time,
 		}
+	elif event.begins_with("bank_"):
+		var account := flight.state_finance_status()
+		trace_fields = {
+			"port": flight.docked, "credits": flight.credits, "bank_reserve": account.bank_reserve,
+			"loan_due": account.due, "loan_balance": account.remaining,
+			"deposit": account.deposit.principal, "deposit_due": account.deposit.due,
+			"interest_paid": account.deposit.interest_paid, "orbit_time": flight.orbit_time,
+		}
 	elif event.begins_with("passenger_"):
 		var passengers := flight.passenger_status()
 		trace_fields = {
 			"port": flight.docked, "origin": passengers.origin, "destination": passengers.destination,
+			"advance_percent": passengers.advance_percent, "advance": passengers.advance,
 			"seats": passengers.seats, "overdue": passengers.overdue, "debt": passengers.debt,
 			"credits": flight.credits, "remaining_seconds": passengers.remaining, "reason": flight.status_message,
 			"system_id": flight.system_id, "orbit_time": flight.orbit_time,
@@ -1592,7 +1602,7 @@ func _service_purchase(action: String) -> void:
 		return
 	var changed := flight.service_action(action)
 	_deliver_notice()
-	if changed and action in ["bank_borrow", "bank_repay"]:
+	if changed and action.begins_with("bank_"):
 		_save()
 	_services.refresh()
 	_update_display(0.0)
@@ -1779,15 +1789,20 @@ func _deliver_courier() -> void:
 	_market.refresh()
 
 
-func _passenger_action(action: String, destination: int) -> void:
+func _passenger_booking(destination: int, premium: bool, advance_percent: int) -> void:
+	if _market.is_open():
+		_passenger_result(flight.passenger_accept(destination, premium, advance_percent))
+
+
+func _passenger_action(action: String, _destination: int) -> void:
 	if not _market.is_open():
 		return
-	var changed := false
 	match action:
-		"accept": changed = flight.passenger_accept(destination)
-		"accept_premium": changed = flight.passenger_accept(destination, true)
-		"discharge": changed = flight.passenger_discharge()
-		"repay": changed = flight.passenger_repay()
+		"discharge": _passenger_result(flight.passenger_discharge())
+		"repay": _passenger_result(flight.passenger_repay())
+
+
+func _passenger_result(changed: bool) -> void:
 	if changed:
 		_deliver_notice()
 		_update_display(0.0)

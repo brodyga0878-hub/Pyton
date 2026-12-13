@@ -1233,7 +1233,7 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	_notice_panel.offset_bottom = (-169.0 if show_progress else -153.0) - lift
 	_lift_blocked = landed and mining.phase != MiningRig.STOWED
 	_mining_blocked = landed and mining.phase != MiningRig.READY and not mining.available_to_deploy()
-	_actions["mine"].visible = landed and not _rig_status.active
+	_actions["mine"].visible = _rig_status.local_drill
 	match mining.phase:
 		MiningRig.READY:
 			_actions["mine"].text = "Забрать модуль"
@@ -1770,6 +1770,9 @@ func _sync_surface(sim: RefCounted, mining: RefCounted) -> void:
 			_guidance.text = "Взлетите и выберите «К буру» для посадки рядом с установкой."
 		else:
 			_guidance.text = "Бур оставлен на другом теле. Можно взлететь."
+		return
+	if not _rig_status.local_drill:
+		_guidance.text = "Здесь уже работает бур. Выберите его в журнале."
 		return
 	match mining.phase:
 		MiningRig.DEPLOYING:

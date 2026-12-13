@@ -67,7 +67,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 86
+const SAVE_SCHEMA := 87
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -2119,6 +2119,10 @@ func remote_rig_transform() -> Transform3D:
 	return surface * Terrain.deposit(site, remote_rig.direction)
 
 
+func _local_drill_available() -> bool:
+	return landed and not remote_rig.active() and not _rig_fleet.active_at(landed_site)
+
+
 func remote_rig_status() -> Dictionary:
 	var active := remote_rig.active()
 	var site: int = remote_rig.site_id
@@ -2133,6 +2137,7 @@ func remote_rig_status() -> Dictionary:
 		distance = ground.distance_to(installation)
 		near = distance <= REMOTE_RIG_ACCESS_DISTANCE
 	var good := str(Catalog.site(site).get("resource", ""))
+	var local_drill := _local_drill_available()
 	return {
 		"active": active, "site": site, "system": region, "same_system": same_system,
 		"stored": remote_rig.stored, "capacity": UnattendedMining.CAPACITY,
@@ -2140,7 +2145,8 @@ func remote_rig_status() -> Dictionary:
 		"remaining": maxf(0.0, remote_rig.next_epoch - orbit_time), "reserve": mining.reserve_at(site),
 		"point": point, "direction": remote_rig.direction, "name": target_name(site),
 		"resource": Catalog.resource_name(good), "distance": distance, "near": near,
-		"can_deploy": not active and landed and not Catalog.is_flyby(landed_site) and not _rig_fleet.active_at(landed_site)
+		"local_drill": local_drill, "local_busy": mining.phase != MiningRig.STOWED,
+		"can_deploy": local_drill and not Catalog.is_flyby(landed_site)
 			and mining.phase == MiningRig.STOWED and mining.reserve_at(landed_site) > 0,
 		"can_unload": near and remote_rig.stored > 0 and mining.free_capacity() > 0,
 		"can_retrieve": near and remote_rig.stored == 0,
@@ -2154,12 +2160,15 @@ func rig_fleet_status() -> Array[Dictionary]:
 	for index in range(_rig_fleet.units.size()):
 		var unit := _rig_fleet.units[index]
 		var badge := "на борту" if not unit.active() else target_name(unit.site_id)
+		if index == _rig_fleet.selected and mining.phase != MiningRig.STOWED:
+			badge = "на грунте"
 		rows.append({"slot": index, "name": "Бур %d · %s" % [index + 1, badge], "selected": index == _rig_fleet.selected})
 	return rows
 
 
 func select_rig_slot(slot: int) -> bool:
-	if slot < 0 or slot >= _rig_fleet.units.size() or slot == _rig_fleet.selected or jump_seconds_left > 0.0:
+	if slot < 0 or slot >= _rig_fleet.units.size() or slot == _rig_fleet.selected or jump_seconds_left > 0.0 \
+			or mining.phase != MiningRig.STOWED:
 		return false
 	if _rig_approach:
 		set_autopilot(false)
@@ -2269,7 +2278,7 @@ func processor_action(action: String) -> bool:
 				return false
 			if docked < 0 and ship.autopilot_fitted:
 				set_autopilot(true)
-			_processor_approach = docked < 0
+			_processor_approach = autopilot
 			_announce(action, "Курс к медлаборатории на «%s»." % status.name)
 		_:
 			return false
@@ -2277,7 +2286,7 @@ func processor_action(action: String) -> bool:
 
 
 func mine_action() -> bool:
-	if not landed or _rig_fleet.active_at(-1):
+	if not _local_drill_available():
 		return false
 	var event := mining.action()
 	match event:
@@ -2840,24 +2849,36 @@ static func _industrial_freight_service(id: String, status: Dictionary, transit:
 		"export": status}
 
 
-func passenger_board(premium := false) -> Array[Dictionary]:
+func passenger_board(premium := false, advance_percent := 25) -> Array[Dictionary]:
 	var offers: Array[Dictionary] = []
-	if not station_services_available() or (premium and not ship.premium_cabin):
+	if not station_services_available() or (premium and not ship.premium_cabin) or not Passengers.ADVANCE_REQUIREMENTS.has(advance_percent):
 		return offers
 	var current := passengers.status(orbit_time)
 	if not premium:
 		for port: int in local_ports():
 			if port != docked:
-				offers.append(Passengers.offer(docked, port))
+				offers.append(Passengers.offer(docked, port, false, advance_percent))
 	var interstellar := _nearest_interstellar_port()
 	if interstellar >= 0:
-		offers.append(Passengers.offer(docked, interstellar, premium))
+		offers.append(Passengers.offer(docked, interstellar, premium, advance_percent))
 	var seats_available := int(current.capacity) + ship.extra_passenger_seats() - _missing_person.occupied_seats()
+	offers = offers.filter(func(offer: Dictionary) -> bool: return not offer.is_empty())
 	for offer in offers:
-		offer.available = not current.active and current.debt == 0 and offer.seats <= seats_available
-		if premium:
-			offer.available = (offer.available and orbit_time + float(offer.duration) <= SAVE_CLOCK_LIMIT
-				and credits <= 1000000000 - int(offer.advance))
+		var reason := ""
+		if current.active:
+			reason = "Сначала завершите рейс."
+		elif current.debt > 0:
+			reason = "Верните долг по авансу."
+		elif offer.seats > seats_available:
+			reason = "Не хватает мест в каюте."
+		elif current.reputation < offer.required_reputation:
+			reason = "Нужна репутация от %d." % int(offer.required_reputation)
+		elif orbit_time + float(offer.duration) > SAVE_CLOCK_LIMIT:
+			reason = "Срок за пределами календаря."
+		elif credits > StateFinance.MAX_CREDITS - int(offer.advance):
+			reason = "Аванс превысит лимит счёта."
+		offer.reason = reason
+		offer.available = reason.is_empty()
 	return offers
 
 
@@ -2872,7 +2893,7 @@ func passenger_status() -> Dictionary:
 	var at_destination: bool = status.active and docked == status.destination and not status.overdue
 	status.canceling = at_berth and at_origin
 	status.can_discharge = at_berth and status.active and (status.overdue or at_origin or at_destination)
-	var payout_blocked: bool = status.premium and at_destination and credits > 1000000000 - (int(status.fare) - int(status.advance))
+	var payout_blocked: bool = at_destination and credits > StateFinance.MAX_CREDITS - (int(status.fare) - int(status.advance))
 	if payout_blocked:
 		status.can_discharge = false
 	status.can_repay = at_berth and status.debt > 0 and credits > 0
@@ -2890,7 +2911,7 @@ func passenger_status() -> Dictionary:
 	elif payout_blocked:
 		status.reason = "Освободите место на счёте для выплаты."
 	elif at_destination:
-		status.reason = "Можно высадить пассажиров и получить остаток оплаты."
+		status.reason = "Рейс оплачен. Высадите пассажиров." if status.fare == status.advance else "Можно высадить пассажиров и получить остаток оплаты."
 	elif status.active:
 		status.reason = "Доставьте пассажиров в порт «%s» к сроку." % target_name(status.destination)
 	elif status.debt > 0:
@@ -2927,10 +2948,10 @@ func _nearest_interstellar_port() -> int:
 	return selected
 
 
-func passenger_accept(destination: int, premium := false) -> bool:
-	for offer in passenger_board(premium):
+func passenger_accept(destination: int, premium := false, advance_percent := 25) -> bool:
+	for offer in passenger_board(premium, advance_percent):
 		if int(offer.destination) == destination and offer.available:
-			return _apply_service_result(passengers.begin(docked, destination, orbit_time, premium))
+			return _apply_service_result(passengers.begin(docked, destination, orbit_time, premium, advance_percent))
 	return false
 
 
@@ -4884,15 +4905,21 @@ func maintenance_status() -> Dictionary:
 
 
 func service_offer(action: String) -> Dictionary:
+	if action == "bank_withdraw" or StateFinance.DEPOSIT_AMOUNTS.has(action):
+		var quote := _state_finance.deposit_quote(action, orbit_time, credits)
+		quote.allowed = quote.allowed and _bank_available()
+		return quote
 	if action == "bank_borrow":
 		var quote := _state_finance.loan_quote(BANK_LOAN, orbit_time, credits)
 		quote["cost"] = BANK_LOAN
 		quote["installed"] = false
 		quote["allowed"] = quote.ok and _bank_available()
 		return quote
-	if action == "bank_repay":
+	if action in ["bank_repay", "bank_payoff"]:
 		var balance := int(_state_finance.status(orbit_time).remaining)
-		var payment := mini(BANK_PAYMENT, mini(balance, credits))
+		var payment := balance if action == "bank_payoff" and credits >= balance else 0
+		if action == "bank_repay":
+			payment = mini(BANK_PAYMENT, mini(balance, credits))
 		return {"allowed": _bank_available() and payment > 0, "installed": false, "cost": payment,
 			"reason": "Нет долга" if balance == 0 else ("Недостаточно средств" if payment == 0 else "")}
 	if action.begins_with(TurretBatteries.ACTION_PREFIX):
@@ -4940,18 +4967,19 @@ func service_offer(action: String) -> Dictionary:
 
 
 func service_action(action: String) -> bool:
-	if action in ["bank_borrow", "bank_repay"]:
+	if action in ["bank_borrow", "bank_repay", "bank_payoff", "bank_withdraw"] or StateFinance.DEPOSIT_AMOUNTS.has(action):
 		var quote := service_offer(action)
 		if not quote.allowed:
 			return false
-		var receipt := _state_finance.issue_loan(BANK_LOAN, orbit_time, credits) if action == "bank_borrow" \
-			else _state_finance.repay_loan(int(quote.cost), orbit_time, credits)
+		var receipt: Dictionary
+		match action:
+			"bank_borrow": receipt = _state_finance.issue_loan(BANK_LOAN, orbit_time, credits)
+			"bank_repay", "bank_payoff": receipt = _state_finance.repay_loan(int(quote.cost), orbit_time, credits)
+			_: receipt = _state_finance.deposit_action(action, orbit_time, credits)
 		if not receipt.ok:
 			return false
 		credits += int(receipt.credit_delta)
-		var message := "Банк выдал %d кр." % int(receipt.credit_delta) if action == "bank_borrow" \
-			else "В погашение кредита внесено %d кр." % -int(receipt.credit_delta)
-		_announce(action, message)
+		_announce(action, str(receipt.message))
 		return true
 	if action == "player_transport_cancel":
 		var order := _player_transport.status(orbit_time)
@@ -6350,6 +6378,8 @@ func _advance_fast_wait(real_delta: float) -> void:
 func _advance_background_clock(delta: float) -> void:
 	var previous := orbit_time
 	orbit_time += delta
+	if _state_finance.deposit_matured(previous, orbit_time):
+		_announce("bank_matured", "Срок вклада истёк. Заберите сумму с процентами в банке.")
 	if _processor.advance(orbit_time):
 		_announce("processor_ready", "Медлаборатория завершила переработку. Партия готова к выгрузке.")
 	_hyperspace.advance(orbit_time)
@@ -7568,7 +7598,7 @@ func restore(state: Dictionary) -> bool:
 				or not order.get("settled") is bool or (int(order.id) == 0 and order.settled):
 			return false
 		if not restored_finance.restore(state.get("state_finance"), restored_epoch, restored_exports.duties_paid(),
-				restored_power.duties_paid() + restored_tender.duties_paid()) \
+				restored_power.duties_paid() + restored_tender.duties_paid(), schema >= 87) \
 				or not restored_industry.restore(state.get("interstate_industry"), restored_epoch):
 			return false
 		restored_order_id = int(order.id)
@@ -7800,8 +7830,22 @@ func restore(state: Dictionary) -> bool:
 		return false
 	var available_port := func(id: int) -> bool:
 		return id < site_limit and Catalog.is_port(id) and _site_available(id, restored_expedition, restored_cartography)
+	var customs_notice: Dictionary = restored_customs.status(-1).notice
+	if not customs_notice.is_empty():
+		var issuing_port := int(customs_notice.port)
+		if not available_port.call(issuing_port):
+			return false
+		var issued_at := float(customs_notice.epoch) + Customs.CLOCK_PRECISION
+		if Catalog.is_strategy_port(issuing_port):
+			var colony_system := Catalog.system_of_site(issuing_port)
+			if int(customs_notice.authority) != restored_strategy.owner(colony_system) \
+					or issued_at < restored_strategy.commissioned_at(colony_system):
+				return false
+		# A frontier can change hands after an inspection. The original authority keeps its claim.
+		elif issuing_port == Catalog.LUNAR_OUTPOST_PORT and issued_at < restored_expedition.lunar.commissioned_at():
+			return false
 	if not pre_passengers:
-		if not restored_passengers.restore(state.get("passengers"), restored_epoch, site_limit, schema >= 74):
+		if not restored_passengers.restore(state.get("passengers"), restored_epoch, site_limit, schema >= 74, schema >= 87):
 			return false
 		var manifest := restored_passengers.status(restored_epoch)
 		if manifest.active and (not available_port.call(manifest.origin) or not available_port.call(manifest.destination)):
@@ -8125,13 +8169,17 @@ func restore(state: Dictionary) -> bool:
 	if not restored_rig_fleet.restore(rig_fleet_data, restored_remote_rig, restored_epoch, restored_mining,
 		func(site: int) -> bool: return site < site_limit and not Catalog.is_flyby(site) and _site_available(site, restored_expedition, restored_cartography)):
 		return false
+	# A local batch occupies the selected drill. Earlier saves never ran it alongside a remote unit.
+	if restored_mining.phase != MiningRig.STOWED and (restored_rig_fleet.current().active()
+			or (schema < 87 and restored_rig_fleet.active_at(-1))):
+		return false
 	var restored_orbital_mining := OrbitalMining.new()
 	if not pre_orbital_mining:
 		if not restored_orbital_mining.restore(state.get("orbital_mining"), restored_epoch, restored_mining,
 				RigFleet.stored_by_site(restored_rig_fleet.units)):
 			return false
 		for site: int in restored_orbital_mining.fragment_sites():
-			if site >= site_limit or not restored_ship.mining_laser or not _site_available(site, restored_expedition, restored_cartography):
+			if site >= site_limit or not restored_ship.owns_fitting("mining_laser") or not _site_available(site, restored_expedition, restored_cartography):
 				return false
 			if Catalog.is_flyby(site) and site != restored_flyby:
 				return false

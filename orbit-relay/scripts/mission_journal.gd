@@ -522,14 +522,19 @@ func _refresh_rig() -> void:
 		button.visible = fleet.size() > 1 and index < fleet.size()
 		if button.visible:
 			button.text = fleet[index].name
-			button.disabled = fleet[index].selected
+			button.disabled = fleet[index].selected or status.local_busy
 	if not status.active:
-		_rig_title.text = "Выбранный бур на борту"
+		_rig_title.text = "Бортовая добыча" if status.local_busy else "Выбранный бур на борту"
 		_rig_location.text = ""
 		_rig_stock.text = ""
 		_rig_reserve.text = ""
 		_rig_work.text = ""
-		_rig_hint.text = "После посадки на месторождение оставьте выбранный бур на поверхности."
+		if status.local_busy:
+			_rig_hint.text = "Верните модуль на борт перед сменой бура."
+		elif _sim.landed and not status.local_drill:
+			_rig_hint.text = "Здесь уже установлен бур. Выберите его в списке."
+		else:
+			_rig_hint.text = "После посадки на месторождение оставьте выбранный бур на поверхности."
 		_follow("rig", "")
 		if not _rig_tab.visible and _rig_page.visible:
 			_show_page(Page.WORK)
@@ -556,6 +561,8 @@ func _refresh_rig() -> void:
 		_rig_hint.text = "Автопилот ведёт к установке."
 	elif status.same_system and _sim.docked >= 0:
 		_rig_hint.text = "Выберите установку целью после выхода из дока."
+	elif status.same_system and not _sim.ship.autopilot_fitted:
+		_rig_hint.text = "Выберите цель и выполните заход вручную."
 	else:
 		_rig_hint.text = "Автопилот зайдёт на точку установки." if status.same_system else "Маршрут вернёт к системе, где работает бур."
 	_follow("rig", "К буру" if status.can_route and not status.navigating else "")

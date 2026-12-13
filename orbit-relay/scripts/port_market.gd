@@ -4,6 +4,7 @@ signal trade_requested(good: String, side: String, quantity: int, hidden: bool)
 signal courier_requested(route_id: String)
 signal courier_delivery_requested()
 signal passenger_requested(action: String, destination: int)
+signal passenger_booking_requested(destination: int, premium: bool, advance_percent: int)
 signal interstate_industry_requested(action: String)
 signal pilot_power_tender_requested(action: String)
 signal dismissed()
@@ -51,6 +52,7 @@ const INDUSTRY_CARRIER_PHASES := {
 	"waiting_budget": "Ждёт финансирования", "holding": "Ждёт разгрузки", "closed": "Поставки приостановлены",
 }
 const PASSENGER_OFFER_COUNT := 3
+const PASSENGER_ADVANCE_OPTIONS := [25, 50, 100, 0]
 
 var _sim: RefCounted
 var _insets: MarginContainer
@@ -100,8 +102,11 @@ var _freight_note: Label
 var _freight_empty: PanelContainer
 var _freight_empty_label: Label
 var _freight_rows: Array[Dictionary] = []
-var _freight_drag := -1
-var _freight_drag_position := Vector2.ZERO
+var _scroll_drag := -1
+var _drag_scroll: ScrollContainer
+var _scroll_drag_origin := Vector2.ZERO
+var _scroll_drag_at := 0
+var _scroll_swiped := false
 var _ledger_tab: Button
 var _ledger_list: VBoxContainer
 var _ledger_filters: HBoxContainer
@@ -145,8 +150,13 @@ var _courier_hint: Label
 var _courier_button: Button
 var _passenger_offer_rows: Array[Dictionary] = []
 var _passenger_offer_panel: Control
+var _passenger_scroll: ScrollContainer
 var _passenger_manifest_panel: Control
 var _passenger_class: Button
+var _passenger_advance_panel: VBoxContainer
+var _passenger_advance_buttons: Dictionary[int, Button] = {}
+var _passenger_advance_hint: Label
+var _passenger_advance := 25
 var _premium_offers := false
 var _compact_passengers := false
 var _passenger_empty: Label
@@ -228,6 +238,7 @@ func open(sim: RefCounted) -> void:
 	build()
 	_sim = sim
 	_freight_scroll.scroll_vertical = 0
+	_passenger_scroll.scroll_vertical = 0
 	_power_mode = false
 	_ledger_mode = false
 	_ledger_filter = ""
@@ -236,6 +247,7 @@ func open(sim: RefCounted) -> void:
 	_quantity = 1
 	_group = 0
 	_premium_offers = false
+	_passenger_advance = 25
 	show_trade_receipt("")
 	show()
 	_show_courier(false)
@@ -245,7 +257,7 @@ func close() -> void:
 	_touches.clear()
 	_industry_quotes.clear()
 	_power_quotes.clear()
-	_freight_drag = -1
+	_reset_scroll_drag()
 	_sim = null
 	hide()
 
@@ -423,7 +435,7 @@ func _show_courier(show_courier: bool) -> void:
 
 func _show_page(page: String) -> void:
 	_touches.clear()
-	_freight_drag = -1
+	_reset_scroll_drag()
 	show_trade_receipt("")
 	_hidden_market = page == "contact"
 	_market_page.visible = page == "market" or _hidden_market
@@ -450,13 +462,19 @@ func _build_passengers() -> void:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_passenger_class = _button(heading, "Премиум", 42.0)
 	_passenger_class.pressed.connect(_switch_passenger_class)
-	_passenger_empty = _label(offers, "Из этого порта пока нет пассажирских рейсов.", 18, MUTED)
+	_passenger_scroll = ScrollContainer.new()
+	_passenger_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_passenger_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	offers.add_child(_passenger_scroll)
+	var offer_list := _column(_passenger_scroll, 5)
+	offer_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_passenger_empty = _label(offer_list, "Из этого порта пока нет пассажирских рейсов.", 18, MUTED)
 	_passenger_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for index in range(PASSENGER_OFFER_COUNT):
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", _style(Color("112631"), BORDER, 9, 12))
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		offers.add_child(card)
+		offer_list.add_child(card)
 		var row := _row(card, 16)
 		var detail := _column(row, 2)
 		detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -466,18 +484,29 @@ func _build_passengers() -> void:
 		var terms := _label(detail, "", 16, MUTED)
 		var payment := _label(detail, "", 16, MINT)
 		payment.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var reason := _industry_line(detail, 15, AMBER)
 		var accept := _button(row, "Принять", 48.0, true)
 		accept.custom_minimum_size.x = 126.0
 		accept.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		accept.pressed.connect(_accept_passenger.bind(index))
 		_passenger_offer_rows.append({
-			"card": card, "route": route, "terms": terms, "payment": payment, "accept": accept, "destination": -1,
+			"card": card, "route": route, "terms": terms, "payment": payment, "reason": reason,
+			"accept": accept, "destination": -1, "quote": [],
 		})
-	_spacer(offers)
 
 	var manifest := _card(_passenger_page, 414.0, false)
 	_passenger_manifest_panel = manifest.get_parent() as Control
 	_passenger_manifest = _label(manifest, "", 28, TEXT)
+	_passenger_advance_panel = _column(manifest, 5)
+	_label(_passenger_advance_panel, "Доля аванса", 17, MUTED)
+	var percentages := _row(_passenger_advance_panel, 5)
+	for percentage: int in PASSENGER_ADVANCE_OPTIONS:
+		var choice := _button(percentages, "%d%%" % percentage, 44.0)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice.toggle_mode = true
+		choice.pressed.connect(_select_passenger_advance.bind(percentage))
+		_passenger_advance_buttons[percentage] = choice
+	_passenger_advance_hint = _industry_line(_passenger_advance_panel, 16, MUTED)
 	_passenger_route = _label(manifest, "", 20, TEXT)
 	_passenger_time = _label(manifest, "", 21, MINT)
 	_passenger_payment = _label(manifest, "", 17, MUTED)
@@ -500,17 +529,27 @@ func _refresh_passengers() -> void:
 	_passenger_class.visible = status.premium_cabin and not compact_manifest
 	_premium_offers = _premium_offers and bool(status.premium_cabin)
 	_passenger_class.text = "Обычные" if _premium_offers else "Премиум"
-	var offers: Array[Dictionary] = _sim.passenger_board(_premium_offers)
+	var offers: Array[Dictionary] = _sim.passenger_board(_premium_offers, _passenger_advance)
 	if compact_manifest:
 		offers.clear()
 	_hold.text = "Места %d / %d" % [int(status.capacity) - int(status.free_seats), int(status.capacity)]
 	_passenger_empty.visible = offers.is_empty()
 	_passenger_empty.text = "Сначала завершите текущий рейс." if compact_manifest else "Из этого порта пока нет пассажирских рейсов."
+	_passenger_advance_panel.visible = not status.active and not offers.is_empty()
+	var threshold := int(offers[0].get("required_reputation", -20)) if not offers.is_empty() else -20
+	_passenger_advance_hint.visible = threshold > -20
+	_passenger_advance_hint.text = "Требуется репутация %d" % threshold
+	for percentage: int in _passenger_advance_buttons:
+		_passenger_advance_buttons[percentage].set_pressed_no_signal(percentage == _passenger_advance)
 	for index in range(_passenger_offer_rows.size()):
 		var widgets := _passenger_offer_rows[index]
 		widgets.card.visible = index < offers.size()
 		widgets.destination = -1
-		if not widgets.card.visible:
+		var quote := _passenger_quote(offers[index]) if index < offers.size() else []
+		if widgets.quote != quote:
+			_clear_button_touches(widgets.accept)
+			widgets.quote = quote
+		if index >= offers.size():
 			continue
 		var offer := offers[index]
 		widgets.destination = int(offer.destination)
@@ -520,6 +559,8 @@ func _refresh_passengers() -> void:
 		widgets.terms.text = "%s%s · %s" % [kind, _passenger_count(int(offer.seats)), _eta(float(offer.duration))]
 		widgets.payment.text = "Аванс %d кр. · При высадке %d кр." % [int(offer.advance), int(offer.fare) - int(offer.advance)]
 		widgets.accept.disabled = not bool(offer.available)
+		widgets.reason.text = str(offer.get("reason", ""))
+		widgets.reason.visible = widgets.accept.disabled and not widgets.reason.text.is_empty()
 	_passenger_manifest.text = "На борту · %s" % _passenger_count(int(status.seats)) if status.active else "Свободных мест · %d" % int(status.free_seats)
 	if status.premium:
 		_passenger_manifest.text = "Премиум · " + _passenger_manifest.text
@@ -537,15 +578,15 @@ func _refresh_passengers() -> void:
 		_passenger_route.text = "%s\n→ %s" % [_freight_port_name(origin, interstellar), _freight_port_name(destination, interstellar)]
 		_passenger_time.text = "Срок истёк" if status.overdue else "До срока %s" % _eta(float(status.remaining))
 		_passenger_time.add_theme_color_override("font_color", AMBER if status.overdue else MINT)
-		_passenger_payment.text = ("К возврату %d кр. аванса" % int(status.advance)) if status.overdue \
-			else "Аванс %d кр. · При высадке %d кр." % [int(status.advance), int(status.fare) - int(status.advance)]
+		var advance := int(status.advance)
+		var remainder := int(status.fare) - advance
+		_passenger_payment.text = "К возврату %d кр. аванса" % advance if status.overdue \
+			else "Аванс %d%% · %d кр.\nПри высадке %d кр." % [int(status.advance_percent), advance, remainder]
 		if compact_manifest:
 			_passenger_route.tooltip_text = _passenger_route.text
 			_passenger_route.text = "%s → %s" % [_sim.target_name(origin), _sim.target_name(destination)]
-			if not status.overdue:
-				_passenger_payment.text = "Аванс %d · Остаток %d кр." % [int(status.advance), int(status.fare) - int(status.advance)]
 	_passenger_reason.text = str(status.reason)
-	if status.canceling:
+	if status.canceling and int(status.advance) > 0:
 		_passenger_reason.text += "\nПри отмене потребуется вернуть аванс."
 	_passenger_ledger.text = "Репутация %d · Выполнено %d · Просрочено %d" % [int(status.reputation), int(status.completed), int(status.late)]
 	var debt := int(status.debt)
@@ -567,17 +608,38 @@ func _refresh_passengers() -> void:
 func _switch_passenger_class() -> void:
 	if is_open() and _passenger_page.visible and _passenger_class.visible:
 		_touches.clear()
+		_reset_scroll_drag()
+		_passenger_scroll.scroll_vertical = 0
 		_premium_offers = not _premium_offers
 		_refresh_passengers()
+
+
+func _select_passenger_advance(percentage: int) -> void:
+	if not is_open() or not _passenger_page.visible or not _passenger_advance_panel.visible or percentage not in PASSENGER_ADVANCE_OPTIONS:
+		return
+	_touches.clear()
+	_reset_scroll_drag()
+	_passenger_scroll.scroll_vertical = 0
+	_passenger_advance = percentage
+	_refresh_passengers()
+
+
+static func _passenger_quote(offer: Dictionary) -> Array:
+	return [offer.destination, offer.premium, offer.get("advance_percent", 25), offer.available, offer.advance,
+		offer.fare, offer.seats, offer.duration]
 
 
 func _accept_passenger(index: int) -> void:
 	if not is_open() or not _passenger_page.visible:
 		return
-	var offer := _passenger_offer_rows[index]
-	if offer.card.visible and not offer.accept.disabled:
-		_touches.clear()
-		passenger_requested.emit("accept_premium" if _premium_offers else "accept", offer.destination)
+	var row := _passenger_offer_rows[index]
+	var offers: Array[Dictionary] = _sim.passenger_board(_premium_offers, _passenger_advance)
+	if not row.card.visible or row.accept.disabled or index >= offers.size() or row.quote != _passenger_quote(offers[index]):
+		_refresh_passengers()
+		return
+	var offer := offers[index]
+	_touches.clear()
+	passenger_booking_requested.emit(int(offer.destination), bool(offer.premium), int(offer.get("advance_percent", 25)))
 
 
 func _settle_passengers(action: String) -> void:
@@ -703,7 +765,7 @@ func _select_ledger_filter(kind: String) -> void:
 
 func _reset_ledger_view() -> void:
 	_touches.clear()
-	_freight_drag = -1
+	_reset_scroll_drag()
 	_freight_scroll.scroll_vertical = 0
 	_ledger_message.hide()
 	_refresh_freight_page()
@@ -1003,10 +1065,14 @@ func _request_power_tender_action(action: String) -> void:
 func _update_order_quote(quotes: Dictionary[String, Array], action: String, quote: Array, button: Button) -> void:
 	if quotes.get(action, []) == quote:
 		return
+	_clear_button_touches(button)
+	quotes[action] = quote
+
+
+func _clear_button_touches(button: Button) -> void:
 	for finger: int in _touches.keys():
 		if _touches[finger] == button:
 			_touches.erase(finger)
-	quotes[action] = quote
 
 
 func _refresh_industry(status: Dictionary) -> void:
@@ -1313,16 +1379,17 @@ func _input(event: InputEvent) -> void:
 	if not is_open():
 		return
 	if event is InputEventScreenTouch:
-		if event.index == _freight_drag:
-			if not event.pressed or event.canceled:
-				_freight_drag = -1
-			get_viewport().set_input_as_handled()
-			return
-		if event.pressed and not event.canceled and _freight_page.visible and _freight_drag < 0 and _freight_scroll.get_global_rect().has_point(event.position):
-			_freight_drag = event.index
-			_freight_drag_position = event.position
-			get_viewport().set_input_as_handled()
-			return
+		if event.index == _scroll_drag and (not event.pressed or event.canceled):
+			if _scroll_swiped:
+				_touches.erase(event.index)
+			_reset_scroll_drag()
+		elif event.pressed and not event.canceled and _scroll_drag < 0:
+			var scroll := _shown_scroll()
+			if scroll != null and scroll.get_global_rect().has_point(event.position):
+				_scroll_drag = event.index
+				_drag_scroll = scroll
+				_scroll_drag_origin = event.position
+				_scroll_drag_at = scroll.scroll_vertical
 		var button: Button = _touches.get(event.index)
 		_touches.erase(event.index)
 		if not event.canceled:
@@ -1335,9 +1402,12 @@ func _input(event: InputEvent) -> void:
 				button.pressed.emit()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		if event.index == _freight_drag:
-			_freight_scroll.scroll_vertical -= roundi(event.position.y - _freight_drag_position.y)
-			_freight_drag_position = event.position
+		if event.index == _scroll_drag and _drag_scroll != null:
+			var distance: float = event.position.y - _scroll_drag_origin.y
+			if _scroll_swiped or absf(distance) >= 8.0:
+				_scroll_swiped = true
+				_drag_scroll.scroll_vertical = _scroll_drag_at - roundi(distance)
+				_touches.erase(event.index)
 			get_viewport().set_input_as_handled()
 			return
 		var button: Button = _touches.get(event.index)
@@ -1346,10 +1416,22 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _shown_scroll() -> ScrollContainer:
+	if _freight_page.visible:
+		return _freight_scroll
+	return _passenger_scroll if _passenger_page.visible else null
+
+
+func _reset_scroll_drag() -> void:
+	_scroll_drag = -1
+	_drag_scroll = null
+	_scroll_swiped = false
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_touches.clear()
-		_freight_drag = -1
+		_reset_scroll_drag()
 
 
 func _update_insets() -> void:
@@ -1383,7 +1465,7 @@ func _update_insets() -> void:
 		row.accept.custom_minimum_size.x = 98.0 if compact else 126.0
 		row.terms.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
 		row.route.add_theme_font_size_override("font_size", 17 if _compact_passengers else 22)
-		for label: Label in [row.terms, row.payment]:
+		for label: Label in [row.terms, row.payment, row.reason]:
 			label.add_theme_font_size_override("font_size", 14 if _compact_passengers else 16)
 		row.card.add_theme_stylebox_override("panel", _style(Color("112631"), BORDER, 9, 8 if _compact_passengers else 12))
 	if is_open() and _passenger_page.visible:
@@ -1407,8 +1489,11 @@ func _button(parent: Container, caption: String, height: float, accent := false)
 	return button
 
 
-static func _hit(button: Button, screen_position: Vector2) -> bool:
-	return button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(screen_position)
+func _hit(button: Button, screen_position: Vector2) -> bool:
+	if not button.is_visible_in_tree() or button.disabled or not button.get_global_rect().has_point(screen_position):
+		return false
+	var scroll := _shown_scroll()
+	return scroll == null or not scroll.is_ancestor_of(button) or scroll.get_global_rect().has_point(screen_position)
 
 
 static func _label(parent: Container, caption: String, font_size: int, tint: Color) -> Label:

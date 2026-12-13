@@ -18,6 +18,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_pursuit_and_arrest()
+	_test_distant_pursuit_save()
 	_test_radio_negotiation()
 	_test_contact_and_distress()
 	print("Law and flight communications: %d checks, %d failures" % [_checks, _failures.size()])
@@ -72,6 +73,35 @@ func _test_pursuit_and_arrest() -> void:
 	var stored := separate.snapshot()
 	stored.law.records[VELAR_AUTHORITY].wanted = Law.MAX_WANTED + 1
 	_expect(not Flight.new().restore(_json(stored)), "Impossible criminal scores are rejected during save restore")
+
+
+func _test_distant_pursuit_save() -> void:
+	var pilot := Flight.new()
+	if not _expect(Fixture.depart(pilot) and pilot._law.record(pilot.factions.owner(pilot.system_id), "traffic", pilot.orbit_time),
+		"Start a local traffic warrant for a distant patrol encounter"):
+		return
+	pilot.position = Vector3(17500.0, 17500.0, 17500.0)
+	pilot.velocity = Vector3.ZERO
+	pilot.roll = PI / 2.0
+	for tick in range(2):
+		pilot.update(1.0 / 60.0, Vector2.ZERO, 0.0, false, false)
+	var patrol := _patrol_contact(pilot)
+	if not _expect(not patrol.is_empty() and absf(patrol.velocity.length() - Law.PATROL_SPEED) < 0.001,
+		"The pursuit uses the intended speed at 60 Hz even when the world coordinates lose precision"):
+		return
+	var current := _json(pilot.snapshot())
+	var resumed := Flight.new()
+	_expect(resumed.restore(current) and resumed.law_status().phase == "challenge",
+		"A live distant pursuit survives a complete JSON save and reload")
+	# Value produced at this position by 0.146.0, which subtracted the two rounded positions.
+	current.law.patrol.velocity = [0.0, -185.039047241211, 0.0]
+	_expect(resumed.restore(current) and _patrol_contact(resumed).velocity.length() <= Law.PATROL_SPEED + 0.001,
+		"Legacy float32 drift is removed without discarding the warrant or save")
+	var retained := resumed.snapshot()
+	for invalid: Array in [[0.0, -186.0, 0.0], [180.0, 180.0, 0.0]]:
+		current.law.patrol.velocity = invalid
+		_expect(not resumed.restore(current) and resumed.snapshot() == retained,
+			"Velocity outside local rounding error is rejected atomically, including excessive diagonal speed")
 
 
 func _test_radio_negotiation() -> void:

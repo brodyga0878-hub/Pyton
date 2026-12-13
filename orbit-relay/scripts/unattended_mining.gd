@@ -34,7 +34,7 @@ func deploy(rig: RefCounted, site: int, local_direction: Vector3, epoch: float) 
 
 
 func advance(rig: RefCounted, epoch: float) -> int:
-	if not active() or next_epoch < 0.0 or rig.phase != MiningRig.STOWED or not _valid_epoch(epoch) or epoch < next_epoch:
+	if not active() or next_epoch < 0.0 or not _valid_epoch(epoch) or epoch < next_epoch:
 		return 0
 	var clock := floori(epoch * TICKS_PER_SECOND)
 	var deadline := _ticks(next_epoch)
@@ -82,11 +82,13 @@ func restore(raw: Variant, epoch: float, rig: RefCounted) -> bool:
 	if raw.is_empty():
 		_clear()
 		return true
-	if raw.size() != SAVE_FIELDS.size() or not raw.has_all(SAVE_FIELDS) or rig.phase != MiningRig.STOWED:
+	if raw.size() != SAVE_FIELDS.size() or not raw.has_all(SAVE_FIELDS):
 		return false
 	if not _integer(raw.site_id, 0, Catalog.SITE_ID_LIMIT - 1):
 		return false
 	var restored_site := int(raw.site_id)
+	if rig.phase != MiningRig.STOWED and rig.site_id == restored_site:
+		return false
 	var encoded: Variant = raw.direction
 	if not encoded is Array or encoded.size() != 3:
 		return false

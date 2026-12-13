@@ -110,7 +110,7 @@ static func _restore_notice(raw: Dictionary, epoch: float, pre_assortment: bool,
 		return {}
 	if not _valid_integer(raw.authority, 0, Factions.FACTIONS.size() - 1):
 		return {}
-	if not _valid_integer(raw.port, 0, Catalog.DESTINATION_COUNT - 1) or not raw.good is String:
+	if not _valid_integer(raw.port, 0, Catalog.SITE_ID_LIMIT - 1) or not raw.good is String:
 		return {}
 	if pre_assortment and raw.good != "medical":
 		return {}
@@ -137,7 +137,7 @@ static func _valid_violation(authority: int, port: int, good: String, quantity: 
 	var system := Catalog.system_of_site(port)
 	if system < Factions.CORE_OWNERS.size():
 		return Factions.CORE_OWNERS[system] == authority
-	return system in Factions.FRONTIER_SYSTEMS
+	return system in Factions.FRONTIER_SYSTEMS or Catalog.is_strategy_port(port)
 
 
 static func _fine(quantity: int) -> int:

@@ -142,6 +142,14 @@ func _test_change_of_authority() -> void:
 		and imposed.debt == 100 + 45 * 3 and imposed.notice.get("port") == COLONY
 		and int(flight.port_account_status().receipt.paid) == berth_fee and flight.credits == balance - berth_fee,
 		"A new inspection records its live-authority debt independently of the disclosed docking fee")
+	for _step in range(360):
+		if flight.factions.owner(HEATHER) != LEAGUE:
+			break
+		flight.update(30.0, Vector2.ZERO, 0.0, false, false)
+	var cold := Flight.new()
+	_expect(flight.factions.owner(HEATHER) == 0 and cold.restore(flight.snapshot()) and cold.customs_status().debt == 0
+		and cold.customs_status().total_debt == imposed.debt and cold.customs_status().notice.authority == LEAGUE,
+		"A second takeover preserves the original authority's claim without giving the new owner a collectible debt")
 
 
 func _test_previous_schema() -> void:

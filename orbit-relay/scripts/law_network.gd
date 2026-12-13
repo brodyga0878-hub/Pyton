@@ -78,6 +78,8 @@ func case_owner(fallback: int) -> int:
 
 
 func approach(sim: RefCounted, delta: float) -> Dictionary:
+	if delta <= 0.0 or not is_finite(delta):
+		return {}
 	var owner: int = sim.factions.owner(sim.system_id)
 	if not _authority(owner) or int(_records[owner].wanted) < (ALERT if _patrol.is_empty() else 1) or sim.docked >= 0 \
 			or sim.landed or sim.jump_seconds_left > 0.0 or sim.ship.hull <= 1.0:
@@ -90,9 +92,11 @@ func approach(sim: RefCounted, delta: float) -> Dictionary:
 			"position": sim.position + offset, "velocity": Vector3.ZERO, "answered": false}
 		return _result("law_challenge", "Дозор требует ответить. Откройте связь в течение 30 секунд.")
 	var position: Vector3 = _patrol.position
-	var next := position.move_toward(sim.position + sim.attitude().x * 35.0, PATROL_SPEED * delta)
+	var goal: Vector3 = sim.position + sim.attitude().x * 35.0
+	var next := position.move_toward(goal, PATROL_SPEED * delta)
 	_patrol.position = next
-	_patrol.velocity = (next - position) / delta
+	# Subtracting two rounded world positions can exceed the speed cap far from the origin.
+	_patrol.velocity = ((goal - position) / delta).limit_length(PATROL_SPEED)
 	if _patrol.phase == "challenge" and epoch >= float(_patrol.deadline):
 		record(owner, "evasion", epoch)
 		_patrol.phase = "pursuit"
@@ -253,9 +257,15 @@ func restore(raw: Variant, epoch: float, system: int, docked: int, landed: bool)
 				or not pursuit.answered is bool or not _number(pursuit.deadline, 0.0, epoch + RESPONSE_GRACE + 0.001):
 			return false
 		pursuit.position = _vector(pursuit.position, 11000000.0)
-		pursuit.velocity = _vector(pursuit.velocity, PATROL_SPEED + 0.01)
-		if not pursuit.position.is_finite() or not pursuit.velocity.is_finite():
+		if not pursuit.position.is_finite():
 			return false
+		# Older saves recorded the difference of adjacent float32 positions at 60 Hz.
+		# Allow only the corresponding rounding error, then normalise the displayed speed.
+		var tolerance := 0.01 + float(pursuit.position.length()) * 60.0 / 16777216.0
+		var motion := _vector(pursuit.velocity, PATROL_SPEED + tolerance)
+		if not motion.is_finite() or motion.length() > PATROL_SPEED + tolerance:
+			return false
+		pursuit.velocity = motion.limit_length(PATROL_SPEED)
 	var custody: Dictionary = raw.custody.duplicate()
 	if not custody.is_empty() and (not _exact(custody, CUSTODY_FIELDS) or not Catalog.is_port(docked) \
 			or not _integer(custody.port, docked, docked) or not _integer(custody.owner, 0, records.size() - 1) \

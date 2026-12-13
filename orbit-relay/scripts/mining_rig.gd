@@ -59,7 +59,8 @@ func reserve_at(id: int) -> int:
 
 
 func extract_remote(site: int, amount: int) -> int:
-	if phase != STOWED or amount <= 0 or not Catalog.is_mine_site(site):
+	# The local batch reserves only its own deposit until the drill returns.
+	if (phase != STOWED and site == _site_id) or amount <= 0 or not Catalog.is_mine_site(site):
 		return 0
 	var remaining := reserve_at(site)
 	var extracted := mini(amount, remaining)

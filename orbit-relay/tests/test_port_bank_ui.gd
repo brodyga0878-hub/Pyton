@@ -99,6 +99,42 @@ func _visit_bank(size: Vector2i) -> void:
 	var settled := pilot.state_finance_status()
 	_expect(not settled.loan_active and int(settled.bank_reserve) == int(starting.bank_reserve) + int(borrowed.interest),
 		"Closing the loan through Main returns the principal and fixed interest to the bank once")
+	pilot.credits = 700
+	panel.refresh()
+	_tap(view, panel._deposit_toggle)
+	await process_frame
+	var open: Button = panel._deposit_buttons.bank_deposit_large
+	var collect: Button = panel._deposit_buttons.bank_withdraw
+	_expect(_usable(view, open) and _usable(view, panel._deposit_buttons.bank_deposit_small)
+		and "520" in open.text and "4%" in panel._bank_terms.text and "20" in panel._bank_terms.text,
+		"Both savings products and the rates fit the panel at %s" % size)
+	_tap(view, open)
+	await process_frame
+	_expect(_usable(view, collect) and pilot.credits == 200 and "досрочно" in collect.text
+		and "500" in collect.text and "520" in panel._bank_terms.text, "Show early return and maturity amount")
+	held = collect.get_global_rect().get_center()
+	_touch(view, held, true)
+	pilot.orbit_time = pilot.state_finance_status().deposit.due
+	panel.refresh()
+	await process_frame
+	_touch(view, held, false)
+	await process_frame
+	_expect(pilot.credits == 200 and "520" in collect.text and _usable(view, collect),
+		"A held early-withdrawal touch cannot accept a changed maturity quote")
+	_tap(view, collect)
+	await process_frame
+	_expect(pilot.credits == 720 and _usable(view, open) and "20 кр." in panel._bank_terms.text,
+		"Collect the exact interest once and reopen the savings form")
+	_tap(view, panel._deposit_toggle)
+	await process_frame
+	_tap(view, panel._bank_borrow)
+	await process_frame
+	_expect(_usable(view, panel._bank_payoff) and "330" in panel._bank_payoff.text and _usable(view, panel._bank_repay),
+		"Both the small payment and the full remaining loan are visible")
+	_tap(view, panel._bank_payoff)
+	await process_frame
+	_expect(pilot.credits == 690 and not pilot.state_finance_status().loan_active and _usable(view, panel._bank_borrow),
+		"One payoff tap debits only the shown balance")
 	_tap(view, panel._bank_toggle)
 	await process_frame
 	_expect(panel._station_page == Services.StationPage.SERVICES and panel._services.visible,

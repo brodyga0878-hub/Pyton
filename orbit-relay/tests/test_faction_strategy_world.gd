@@ -77,12 +77,28 @@ func _test_growth_and_docking() -> void:
 		and _jump(flight, destination_system) and flight.target == destination,
 		"The faction route jumps normally and targets the active orbital station on arrival"):
 		return
-	if not _expect(_dock(flight, destination) and destination in flight.local_ports()
+	if not _expect(flight.mining.insert_cargo("biosamples", 1) and _dock(flight, destination) and destination in flight.local_ports()
 		and flight.station_services_available(), "A pilot can dock and open the commissioned port's services"):
 		return
-	_expect(cold.restore(flight.snapshot()) and cold.docked == destination and cold.station_services_available()
-		and cold.factions.owner(destination_system) == 0,
-		"Cold loading at a new faction berth keeps its market, access and owner")
+	var fined := flight.snapshot()
+	if not _expect(flight.mining.cargo_amount("biosamples") == 0 and flight.customs_status().debt == 145
+		and flight.customs_status().notice.port == destination and cold.restore(fined) and cold.docked == destination
+		and cold.station_services_available() and cold.factions.owner(destination_system) == 0
+		and cold.customs_status().debt == 145 and cold.customs_status().violations == 1,
+		"Customs at a commissioned station removes the excess once and the original fine survives cold loading"):
+		return
+	var early := fined.duplicate(true)
+	early.customs.notice.epoch = 0.0
+	_expect(not Flight.new().restore(early), "A colony cannot issue a notice before commissioning")
+	var foreign := fined.duplicate(true)
+	foreign.customs.notice.authority = 1
+	foreign.customs.debts = [0, 145]
+	_expect(not Flight.new().restore(foreign), "A fixed-owner colony cannot issue fines for the opposing faction")
+	var unfinished := checkpoint.duplicate(true)
+	unfinished.customs = early.customs
+	unfinished.customs.notice.port = in_transit.goal_port
+	unfinished.customs.notice.authority = in_transit.id
+	_expect(not Flight.new().restore(unfinished), "A surveyed station under construction cannot yet issue a notice")
 
 
 func _test_legacy() -> void:

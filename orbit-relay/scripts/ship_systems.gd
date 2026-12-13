@@ -248,6 +248,10 @@ func gun_mounts() -> int:
 	return gun_mounts_for(_hull_id)
 
 
+func owns_fitting(module: String) -> bool:
+	return module in FIT_MODULES and (bool(get(module)) or module in _fittings_reserve)
+
+
 func fittings_to_store(id: String) -> Array[String]:
 	var modules: Array[String] = []
 	for module: String in FIT_MODULES:

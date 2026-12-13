@@ -13,7 +13,7 @@ const CONTEXT_FIELDS := {"system_code": 0xffffffff, "phase": 255, "day": 0xfffff
 const SUPPLY_FIELDS := {"hydrogen_tonnes": 65535, "jet_raw": 0xffffffff, "jet_nominal": 0xffffffff}
 const ShipSystems := preload("res://scripts/ship_systems.gd")
 const Calendar := preload("res://scripts/mission_calendar.gd")
-const DOS_START_DAY := 0x121cf7
+const DOS_TICKS_PER_DISPLAY_SECOND := 49710
 const SAFE_EMPTY_TANK_PERCENT := 10.0
 
 
@@ -100,10 +100,7 @@ static func describe(record: Dictionary, show_context := false) -> String:
 		if record.has("contracts"):
 			context.append("активные контракты DOS %d" % record.contracts)
 		if record.has("day"):
-			var epoch := (int(record.day) - DOS_START_DAY) * Calendar.SECONDS_PER_DAY + floorf(float(record.tick) / 49710.0) - 43200.0
-			var date := Calendar.stamp(epoch, true)
-			if not date.is_empty():
-				context.append(date)
+			context.append(_dos_stamp(int(record.day), int(record.tick)))
 		if not context.is_empty():
 			lines.append(" · ".join(context))
 		var supplies := PackedStringArray()
@@ -114,6 +111,25 @@ static func describe(record: Dictionary, show_context := false) -> String:
 		if not supplies.is_empty():
 			lines.append(" · ".join(supplies))
 	return "\n".join(lines)
+
+
+@warning_ignore("integer_division")
+static func _dos_stamp(day: int, tick: int) -> String:
+	# Commander stores an absolute day, including dates outside the voyage clock.
+	# Each four-year block starts with a leap year, including year zero.
+	var year := day * 4 / Calendar.DAYS_PER_CYCLE
+	var day_of_year := day - (year * 365 + (year + 3) / 4)
+	var month := 1
+	for days: int in Calendar.MONTH_DAYS:
+		var length := days + int(month == 2 and year % 4 == 0)
+		if day_of_year < length:
+			break
+		day_of_year -= length
+		month += 1
+	# F1363 displays the final 23,296 ticks as 24:00:00 on the same day.
+	var seconds := tick / DOS_TICKS_PER_DISPLAY_SECOND
+	return "%02d.%02d.%04d · %02d:%02d:%02d" % [day_of_year + 1, month, year,
+		seconds / 3600, seconds / 60 % 60, seconds % 60]
 
 
 static func _integer(value: Variant, low: int, high: int) -> bool:

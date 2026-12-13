@@ -77,6 +77,10 @@ var _bank_treasury_row: HBoxContainer
 var _bank_treasuries: Array[Label] = []
 var _bank_borrow: Button
 var _bank_repay: Button
+var _bank_payoff: Button
+var _deposit_toggle: Button
+var _deposit_view := false
+var _deposit_buttons: Dictionary[String, Button] = {}
 var _bank_quotes: Dictionary[String, Dictionary] = {}
 var _gauges: HBoxContainer
 var _fuel: Label
@@ -406,6 +410,7 @@ func open(sim: RefCounted, fuel_only := false) -> void:
 	_transport_signature.clear()
 	_transport_cancel_order_id = -1
 	_bank_quotes.clear()
+	_deposit_view = false
 	_yard_catalog_models = _sim.shipyard_catalog_entries()
 	_yard_catalog_filter_index = 0
 	_yard_catalog_page = 0
@@ -1929,7 +1934,13 @@ func _build_bank(parent: VBoxContainer) -> void:
 	_bank = VBoxContainer.new()
 	_bank.add_theme_constant_override("separation", 8)
 	parent.add_child(_bank)
-	_bank_lender = _label(_bank, "", 20, MINT)
+	var heading := HBoxContainer.new()
+	_bank.add_child(heading)
+	_bank_lender = _label(heading, "", 19, MINT)
+	_bank_lender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_deposit_toggle = _button(heading)
+	_deposit_toggle.custom_minimum_size = Vector2(180, 44)
+	_deposit_toggle.pressed.connect(_switch_bank_product)
 	_bank_terms = _label(_bank, "", 18, TEXT)
 	_bank_terms.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bank_due = _label(_bank, "", 17, MUTED)
@@ -1938,7 +1949,13 @@ func _build_bank(parent: VBoxContainer) -> void:
 	_bank.add_child(actions)
 	_bank_borrow = _button(actions)
 	_bank_repay = _button(actions)
-	for button: Button in [_bank_borrow, _bank_repay]:
+	_bank_payoff = _button(actions)
+	_bank_payoff.pressed.connect(_request_bank.bind("bank_payoff"))
+	for action: String in ["bank_deposit_small", "bank_deposit_large", "bank_withdraw"]:
+		var button := _button(actions)
+		_deposit_buttons[action] = button
+		button.pressed.connect(_request_bank.bind(action))
+	for button: Button in actions.get_children():
 		button.custom_minimum_size.y = 48.0
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bank_borrow.pressed.connect(_request_bank.bind("bank_borrow"))
@@ -1962,10 +1979,60 @@ func _bank_available() -> bool:
 	return bool(_bank_status().get("available", false))
 
 
+func _switch_bank_product() -> void:
+	if not is_open() or _station_page != StationPage.BANK or _fuel_only:
+		return
+	_touches.clear()
+	_bank_quotes.clear()
+	_deposit_view = not _deposit_view
+	_refresh_bank()
+
+
+func _refresh_deposit(status: Dictionary) -> void:
+	var account: Dictionary = status.deposit
+	var active := bool(account.active)
+	var reason := ""
+	var any_allowed := false
+	for action: String in _deposit_buttons:
+		var button := _deposit_buttons[action]
+		button.visible = (action == "bank_withdraw") == active
+		if not button.visible:
+			continue
+		var quote := _bank_quote(action, status)
+		if active:
+			var verb := "Получить" if account.mature else "Снять досрочно"
+			button.text = "%s %d кр." % [verb, int(quote.amount)]
+		else:
+			button.text = "Внести %d → %d кр." % [int(quote.amount), int(quote.total)]
+		any_allowed = any_allowed or bool(quote.allowed)
+		if not quote.allowed and reason.is_empty():
+			reason = str(quote.reason)
+		_set_bank_quote(action, button, quote)
+	if active:
+		_bank_terms.text = "Вклад %d кр. · Зарезервировано %d кр. · %s" % [int(account.principal),
+			int(account.reserved), _sim.calendar_stamp(float(account.due))]
+		_bank_due.text = "Срок прошёл. Проценты начислены один раз." if account.mature else "Досрочно возвращается только сумма вклада."
+	else:
+		_bank_terms.text = "Вклад на %d игровых мин. · Доход %d%% · Получено процентов %d кр." % [
+			ceili(float(account.duration) / 60.0), int(account.percent), int(account.interest_paid)]
+		_bank_due.text = "При досрочном снятии проценты сгорают."
+	if any_allowed:
+		reason = ""
+	if not reason.is_empty():
+		_bank_due.text = reason
+	_bank_due.add_theme_color_override("font_color", MUTED if reason.is_empty() else AMBER)
+
+
 func _refresh_bank() -> void:
 	var status := _bank_status()
 	var borrow := _bank_quote("bank_borrow", status)
 	var repay := _bank_quote("bank_repay", status)
+	var payoff := _bank_quote("bank_payoff", status)
+	var deposit: Dictionary = status.get("deposit", {})
+	_deposit_toggle.visible = not deposit.is_empty()
+	_deposit_toggle.text = "Кредит" if _deposit_view else ("Вклад готов" if deposit.get("mature", false) else "Вклад")
+	if not _deposit_view and deposit.get("active", false) and not deposit.mature:
+		_deposit_toggle.text = "Мой вклад"
 	_bank_lender.text = str(status.get("bank_name", "Расчётный банк"))
 	_bank_lender.text += " · Резерв %d кр." % int(status.get("bank_reserve", 0))
 	if bool(status.get("loan_active", false)):
@@ -1983,12 +2050,20 @@ func _refresh_bank() -> void:
 		if not borrow.allowed and not str(borrow.reason).is_empty():
 			_bank_due.text += " · " + str(borrow.reason)
 	_bank_due.add_theme_color_override("font_color", AMBER if bool(status.get("overdue", false)) else MUTED)
-	_bank_borrow.visible = not bool(status.get("loan_active", false))
-	_bank_repay.visible = not _bank_borrow.visible
+	_bank_borrow.visible = not _deposit_view and not bool(status.get("loan_active", false))
+	_bank_repay.visible = not _deposit_view and bool(status.get("loan_active", false))
+	_bank_payoff.visible = _bank_repay.visible and int(status.remaining) > int(repay.amount) and payoff.allowed
+	_bank_payoff.text = "Погасить всё · %d кр." % int(payoff.amount)
+	_set_bank_quote("bank_payoff", _bank_payoff, payoff)
 	_bank_borrow.text = "Получить %d кр." % int(borrow.principal)
 	_bank_repay.text = "Внести %d кр." % int(repay.amount) if int(repay.amount) > 0 else "Нет средств для оплаты"
 	_set_bank_quote("bank_borrow", _bank_borrow, borrow)
 	_set_bank_quote("bank_repay", _bank_repay, repay)
+	if _deposit_view:
+		_refresh_deposit(status)
+	else:
+		for button: Button in _deposit_buttons.values():
+			button.hide()
 	var treasuries: Array = status.get("treasuries", [])
 	_bank_treasury_row.visible = treasuries.size() == _bank_treasuries.size()
 	if _bank_treasury_row.visible:
@@ -2007,7 +2082,8 @@ func _bank_quote(action: String, status: Dictionary) -> Dictionary:
 	return {"port": int(_sim.docked), "allowed": available and bool(offer.get("allowed", false)),
 		"amount": amount, "principal": principal, "interest": interest, "total": int(offer.get("total", principal + interest)),
 		"reason": str(offer.get("reason", "")),
-		"opened_at": float(status.get("opened_at", -1.0)), "remaining": int(status.get("remaining", 0))}
+		"opened_at": float(status.get("opened_at", -1.0)), "remaining": int(status.get("remaining", 0)),
+		"deposit_opened": float(offer.get("opened_at", -1.0)) if _deposit_buttons.has(action) else -1.0}
 
 
 func _set_bank_quote(action: String, button: Button, quote: Dictionary) -> void:
@@ -2020,6 +2096,8 @@ func _set_bank_quote(action: String, button: Button, quote: Dictionary) -> void:
 
 func _request_bank(action: String) -> void:
 	if not is_open() or _fuel_only or _station_page != StationPage.BANK:
+		return
+	if _deposit_view != _deposit_buttons.has(action):
 		return
 	var quote := _bank_quote(action, _bank_status())
 	if not quote.allowed or quote != _bank_quotes.get(action, {}):
@@ -2629,7 +2707,8 @@ func _button_at(point: Vector2) -> Button:
 	elif _station_page == StationPage.BERTH:
 		buttons = [_berth_pay, _berth_defer, _civic_donate]
 	elif _station_page == StationPage.BANK:
-		buttons = [_bank_borrow, _bank_repay]
+		buttons = [_bank_borrow, _bank_repay, _bank_payoff, _deposit_toggle]
+		buttons.append_array(_deposit_buttons.values())
 	elif _station_page == StationPage.MINING:
 		buttons += _equipment_tabs.values()
 		match _equipment_page:

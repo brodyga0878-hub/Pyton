@@ -331,6 +331,7 @@ func _test_lunar_commission(flight: Flight) -> void:
 		and is_equal_approx(float(service.departure_eta), LUNAR_FIRST_DEPARTURE)
 		and _lunar_freight(cold, LUNAR_ISSUER) == service,
 		"Commissioning starts the new shuttle immediately at both markets without opening either legacy frontier route")
+	_test_lunar_customs(cold, commissioned_at)
 	if not _check(cold.lunar_action("dock") and _advance_until(cold, func() -> bool: return cold.docked == port, 170.0)
 		and cold.station_services_available() and cold.ship.hull == 100.0,
 		"The commission's berth action uses the normal approach, clearance and docking at the completed outpost"):
@@ -345,6 +346,22 @@ func _test_lunar_commission(flight: Flight) -> void:
 	_test_lunar_calendar(cold, port)
 	_test_instruments_courier(cold, port)
 	_test_meridian(cold)
+
+
+func _test_lunar_customs(flight: Flight, commissioned_at: float) -> void:
+	var pilot := _lunar_checkpoint(flight)
+	if not _check(pilot != null and pilot.mining.insert_cargo("biosamples", 1)
+		and pilot.lunar_action("dock") and _advance_until(pilot, func() -> bool: return pilot.docked == Catalog.LUNAR_OUTPOST_PORT, 170.0)
+		and pilot.mining.cargo_amount("biosamples") == 0 and pilot.customs_status().debt == 145,
+		"Iney inspects the inbound hold after the construction supplies are delivered"):
+		return
+	var restored := _lunar_checkpoint(pilot)
+	_check(restored != null and restored.customs_status().notice.port == Catalog.LUNAR_OUTPOST_PORT
+		and restored.customs_status().debt == 145 and restored.customs_pay() and not restored.customs_pay(),
+		"The outpost's large address survives disk loading and the single fine can be settled once")
+	var early := pilot.snapshot()
+	early.customs.notice.epoch = commissioned_at - 1.0
+	_check(not Flight.new().restore(early), "Iney cannot issue a fine before its final construction delivery")
 
 
 func _test_lunar_civilian_freight(flight: Flight, commissioned_at: float) -> void:

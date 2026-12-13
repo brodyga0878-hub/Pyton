@@ -66,6 +66,10 @@ func owner(system: int) -> int:
 	var index := _candidate_index(system)
 	return int(_projects[index].faction) if index >= 0 and _projects[index].stage == "complete" else -1
 
+func commissioned_at(system: int) -> float:
+	var index := _candidate_index(system)
+	return float(_projects[index].completed_at) if index >= 0 and _projects[index].stage == "complete" else -1.0
+
 func is_public(system: int) -> bool:
 	var index := _candidate_index(system)
 	return index >= 0 and int(_projects[index].scout_progress) == SCOUT_TOTAL
