@@ -1,6 +1,7 @@
 extends RefCounted
 
 const AndroidReportShare = preload("res://scripts/android_report_share.gd")
+const SessionPerformance := preload("res://scripts/session_performance.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
 const SAVE_PATH = "user://flight.json"
 const BACKUP_PATH = SAVE_PATH + ".previous"
@@ -18,6 +19,7 @@ const MAX_SAFE_INTEGER = 9007199254740991
 
 enum LoadResult { NO_SAVE, PRIMARY, BACKUP, INVALID }
 
+var performance := SessionPerformance.new()
 var _started_msec := Time.get_ticks_msec()
 var _events: Array[String] = []
 var _persist_events: bool
@@ -232,7 +234,7 @@ func _copy_report_to_clipboard(capture: Dictionary) -> bool:
 
 
 func _report_summary(flight_state_source: String) -> Dictionary:
-	return {
+	var result := {
 		"game": AndroidReportShare.REPORT_GAME_ID,
 		"title": str(ProjectSettings.get_setting("application/config/name", "")),
 		"version": str(ProjectSettings.get_setting("application/config/version", "")),
@@ -243,6 +245,10 @@ func _report_summary(flight_state_source: String) -> Dictionary:
 		"includes_flight_state": flight_state_source != "none",
 		"flight_state_source": flight_state_source,
 	}
+	var stats := performance.summary()
+	if not stats.is_empty():
+		result["session_performance"] = stats
+	return result
 
 
 static func _report_flight(state: Dictionary, include_trade := false) -> Dictionary:

@@ -59,6 +59,7 @@ var _voyages := VoyageMenu.new()
 var _voyage_picker: FileDialog
 var _flight_active := false
 var _application_paused := false
+var _application_focused := true
 var _foreground_process_mode := Node.PROCESS_MODE_INHERIT
 var _io := SessionIO.new(true)
 var _save_elapsed := 0.0
@@ -214,6 +215,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _application_paused:
 		return
+	if _application_focused and _flight_active and not flight.time_paused and not _overlay_open():
+		_io.performance.frame(Time.get_ticks_usec())
+	else:
+		_io.performance.interrupt()
 	_audio.advance_music(flight if _flight_active else null, delta)
 	_update_display(delta)
 
@@ -1264,13 +1269,18 @@ func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_application_focused = false
+		_io.performance.interrupt()
 		_clear_interrupted_input()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and not _application_paused:
-		_report_sharing = false
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_application_focused = true
+		if not _application_paused:
+			_report_sharing = false
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
 		if _application_paused:
 			return
 		_application_paused = true
+		_io.performance.interrupt()
 		_foreground_process_mode = process_mode
 		process_mode = Node.PROCESS_MODE_DISABLED
 		_clear_interrupted_input()
@@ -1461,8 +1471,11 @@ func _open_report() -> void:
 	_hud.set_input_enabled(false)
 	_report_touches.clear()
 	_report_text.text = _report_scope(SessionIO.report_flight_source(_report_snapshot()))
+	var stats := _io.performance.caption()
+	if not stats.is_empty():
+		_report_text.text += "\n" + stats
 	if OS.has_feature("android"):
-		_report_text.text += "\nСохраните ZIP, чтобы прикрепить его к сообщению, или откройте системное меню «Поделиться ZIP»."
+		_report_text.text += "\nСохраните ZIP или выберите «Поделиться ZIP»."
 	_report.show()
 
 
