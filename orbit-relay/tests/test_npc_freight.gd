@@ -215,6 +215,8 @@ func _test_interval_and_migration() -> void:
 	_tick(warp, 37.5)
 	_expect(bulk.market.snapshot() == fragmented.market.snapshot() and bulk.freight.snapshot() == fragmented.freight.snapshot()
 		and bulk.market.snapshot() == warp.market.snapshot() and bulk.freight.snapshot() == warp.freight.snapshot()
+		and bulk.industrial_export_status() == fragmented.industrial_export_status()
+		and bulk.industrial_export_status() == warp.industrial_export_status()
 		and bulk.orbit_time == warp.orbit_time and _supplies(bulk) == initial,
 		"One 600-second interval, sixty intervals and 16× time produce the same cargo and inventories")
 	var historical := Flight.new()
@@ -813,7 +815,7 @@ func _supplies(flight: Flight) -> Dictionary:
 	var carrier: Dictionary = industry.get("npc", {})
 	var batches := floori(float(industry.produced) / Industry.OUTPUT_PER_BATCH)
 	totals.ore += int(carrier.get("loaded", 0)) + int(industry.ore) + batches * Industry.ORE_PER_BATCH
-	totals.circuits -= int(industry.produced)
+	totals.circuits += int(flight.industrial_export_status().loaded) - int(industry.produced)
 	return totals
 
 

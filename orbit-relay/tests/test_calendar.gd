@@ -106,6 +106,7 @@ func _test_midnight_and_freight() -> void:
 			and accelerated_state.faction_strategy == normal_state.faction_strategy
 			and accelerated_state.interstate_procurement == normal_state.interstate_procurement
 			and accelerated_state.interstate_industry == normal_state.interstate_industry
+			and accelerated_state.industrial_exports == normal_state.industrial_exports
 			and _supplies(resumed) == supplies,
 			"Normal and accelerated clocks agree across freight, construction and manufacturing at t=%.2f" % through)
 	_expect(resumed.clock_status().stamp == "03.01.2478 · 00:00:00",
@@ -428,7 +429,7 @@ func _supplies(flight: Flight) -> Dictionary:
 	var industry := flight.interstate_industry_status()
 	var batches := int(industry.produced) / Industry.OUTPUT_PER_BATCH
 	totals.ore += int(industry.npc.loaded) + int(industry.ore) + batches * Industry.ORE_PER_BATCH
-	totals.circuits -= int(industry.produced)
+	totals.circuits += int(flight.industrial_export_status().loaded) - int(industry.produced)
 	return totals
 
 

@@ -26,6 +26,11 @@ const INTERSTELLAR_PHASES := {
 	"waiting": "Стоянка", "departure": "Отход от порта",
 	"hyperspace": "Гиперпереход", "arrival": "Заход в порт",
 }
+const EXPORT_PHASES := {
+	"waiting_output": "Ждёт выпуска", "waiting_stock": "Ждёт товар", "waiting_market": "Ждёт выгодную цену",
+	"waiting_capacity": "Ждёт места на складе", "waiting_funds": "Ждёт средств",
+	"scheduled": "Готовится к вылету", "holding": "Ждёт разгрузки", "closed": "Рейсы приостановлены",
+}
 const INDUSTRY_ORDER_PHASES := {
 	"open": "Заказ открыт", "in_transit": "Заказ принят", "settled": "Партия доставлена",
 }
@@ -188,6 +193,7 @@ func open(sim: RefCounted) -> void:
 		return
 	build()
 	_sim = sim
+	_freight_scroll.scroll_vertical = 0
 	_selected_good = "ore"
 	_quantity = 1
 	_group = 0
@@ -587,14 +593,18 @@ func _add_freight_row() -> void:
 	content.add_child(progress)
 	var delivered := _label(content, "", 15, MUTED)
 	delivered.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_freight_rows.append({"panel": panel, "name": name, "state": state, "route": route, "icon": icon, "cargo": cargo, "eta": eta, "progress": progress, "delivered": delivered})
+	var accounts := _label(content, "", 15, MUTED)
+	accounts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	accounts.hide()
+	_freight_rows.append({"panel": panel, "name": name, "state": state, "route": route, "icon": icon, "cargo": cargo,
+		"eta": eta, "progress": progress, "delivered": delivered, "accounts": accounts})
 
 
 func _refresh_freight() -> void:
 	var port := int(_sim.docked)
 	var statuses: Array[Dictionary] = _sim.freight_status(port)
 	for index in range(1, statuses.size()):
-		if statuses[index].id == Freight.LUNAR_ROUTE_ID:
+		if statuses[index].id == Freight.LUNAR_ROUTE_ID or statuses[index].has("export"):
 			statuses.push_front(statuses.pop_at(index))
 			break
 	_freight_count.text = "%d корабля" % statuses.size() if statuses.size() in [2, 3, 4] else "%d корабль" % statuses.size() if statuses.size() == 1 else "%d кораблей" % statuses.size()
@@ -625,8 +635,14 @@ func _refresh_freight() -> void:
 		widgets.icon.select(good, ACCENTS.get(good, MUTED))
 		widgets.cargo.text = "%s · %d ед. на борту" % [Economy.good_name(good), amount] if amount > 0 else "На борту нет груза"
 		widgets.eta.text = "Прибытие через %s" % _eta(float(status.arrival_eta)) if travelling else "Вылет %s · прибытие %s" % [_eta(float(status.departure_eta)), _eta(float(status.arrival_eta))]
+		widgets.eta.show()
 		widgets.progress.value = clampf(float(status.progress), 0.0, 1.0)
 		widgets.progress.visible = travelling
+		var export: Dictionary = status.get("export", {})
+		widgets.accounts.visible = not export.is_empty()
+		if not export.is_empty():
+			_refresh_export_freight(widgets, status, export)
+			continue
 		var last_port := int(status.last_port)
 		var last_good := str(status.last_good)
 		var last_delivered := int(status.last_delivered)
@@ -639,6 +655,32 @@ func _refresh_freight() -> void:
 			widgets.delivered.text = "Последняя разгрузка (%s): +%d ед. · %s" % [where, last_delivered, Economy.good_name(last_good)]
 		else:
 			widgets.delivered.text = "Последняя разгрузка (%s): склад заполнен, груз остался на борту." % where
+
+
+func _refresh_export_freight(widgets: Dictionary, service: Dictionary, export: Dictionary) -> void:
+	var phase := str(export.phase)
+	widgets.state.text = str(EXPORT_PHASES.get(phase, widgets.state.text))
+	widgets.eta.visible = phase in ["in_transit", "scheduled"]
+	widgets.progress.visible = phase == "in_transit"
+	if phase == "scheduled":
+		widgets.eta.text = "Вылет через %s" % _eta(float(service.departure_eta))
+	widgets.icon.show()
+	if int(service.amount) <= 0:
+		widgets.cargo.text = "%s · партия %d ед." % [Economy.good_name(str(service.good)), int(export.lot)]
+	var receipt := ""
+	if int(service.amount) > 0:
+		receipt = "Закупка %d кр. · Зарезервировано %d кр." % [int(export.loaded_cost), int(export.reserved)]
+	elif int(service.last_delivered) > 0:
+		receipt = "Разгружено %d ед. · Оплачено %d кр." % [int(service.last_delivered), int(export.last_payment)]
+	elif phase == "scheduled" and int(export.quote_sale) > 0:
+		receipt = "Цена партии · закупка %d кр. · продажа %d кр." % [int(export.quote_cost), int(export.quote_sale)]
+	var reason := str(export.get("reason", ""))
+	if not reason.is_empty():
+		receipt += "\n" + reason if not receipt.is_empty() else reason
+	widgets.delivered.text = receipt
+	widgets.accounts.text = "%s %d ед. · %s %d ед. · Доступно покупателю %d кр." % [
+		_sim.target_name(int(service.origin)), int(export.source_stock), _sim.target_name(int(service.destination)),
+		int(export.destination_stock), int(export.buyer_available)]
 
 
 func _freight_port_name(port: int, interstellar: bool) -> String:

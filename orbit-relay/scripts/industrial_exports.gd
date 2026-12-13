@@ -1,0 +1,279 @@
+extends RefCounted
+## A commercial freighter carries part of the Velar factory's output to Helion.
+
+const Industry := preload("res://scripts/interstate_industry.gd")
+const Economy := preload("res://scripts/port_economy.gd")
+const NAME := "Перевозчик микросхем"
+const SOURCE := Industry.MARKET_PORT
+const DESTINATION := 3
+const GOOD := Industry.OUTPUT
+const LOT := 6
+const STOCK_FLOOR := 6
+const OPENING_CARRIER_BALANCE := 600
+const OPENING_BUYER_BALANCE := 2400
+const MIN_MARGIN := 6
+const TRANSIT_SECONDS := 50.0
+const COOLDOWN_SECONDS := 120.0
+const MAX_EPOCH := Industry.MAX_EPOCH
+const CLOCK_TOLERANCE := Industry.CLOCK_TOLERANCE
+const MIN_COST := LOT * (Economy.BUY_PRICES[SOURCE][GOOD] - Economy.MAX_STOCK_PRICE_CHANGE)
+const MAX_COST := LOT * (Economy.BUY_PRICES[SOURCE][GOOD] + Economy.MAX_STOCK_PRICE_CHANGE)
+const MIN_PAYMENT := LOT * (Economy.SUPPLY_SELL_PRICES[DESTINATION][GOOD] - Economy.MAX_STOCK_PRICE_CHANGE)
+const MAX_PAYMENT := LOT * (Economy.SUPPLY_SELL_PRICES[DESTINATION][GOOD] + Economy.MAX_STOCK_PRICE_CHANGE)
+@warning_ignore("integer_division")
+const MAX_TRIPS := OPENING_BUYER_BALANCE / MIN_PAYMENT
+const VERSION := 1
+const PHASE_REASONS := {
+	"waiting_output": "Ожидает партию с завода.",
+	"waiting_stock": "Мало микросхем для вывоза с учётом местного резерва.",
+	"waiting_market": "Торговля по текущим ценам не окупается или порт недоступен.",
+	"waiting_capacity": "На рынке «Перевала» нет места для партии.",
+	"waiting_funds": "Текущая цена выше доступного остатка средств.",
+	"in_transit": "Партия в пути. Цена продажи закреплена до разгрузки.",
+	"holding": "Партия на борту. Грузовик ожидает возможности разгрузки.",
+	"scheduled": "Следующий рейс запланирован.",
+	"closed": "Закупки маршрута завершены.",
+}
+const WAITING := ["waiting_output", "waiting_stock", "waiting_market", "waiting_capacity", "waiting_funds"]
+const FIELDS := ["version", "clock", "phase", "next_at", "departed_at", "loaded_cost", "reserved", "completed",
+	"spent", "paid", "last_cost", "last_payment", "last_delivery"]
+
+var _state := {"version": VERSION, "clock": 0.0, "phase": "waiting_output", "next_at": -1.0,
+	"departed_at": -1.0, "loaded_cost": 0, "reserved": 0, "completed": 0, "spent": 0, "paid": 0,
+	"last_cost": 0, "last_payment": 0, "last_delivery": -1.0}
+
+
+func phase() -> String:
+	return str(_state.phase)
+
+
+func loaded() -> int:
+	return LOT if float(_state.departed_at) >= 0.0 else 0
+
+
+func completed() -> int:
+	return int(_state.completed)
+
+
+func dispatched() -> int:
+	return completed() * LOT + loaded()
+
+
+func next_event_time() -> float:
+	return float(_state.next_at) if float(_state.next_at) >= 0.0 else INF
+
+
+func flight() -> Dictionary:
+	if loaded() == 0:
+		return {}
+	var departed := float(_state.departed_at)
+	return {"loaded": LOT, "departed_at": departed, "arrival_at": departed + TRANSIT_SECONDS}
+
+
+func wake(epoch: float) -> bool:
+	if not _number(epoch, float(_state.clock) - CLOCK_TOLERANCE, MAX_EPOCH) or epoch < 0.0 \
+			or is_finite(next_event_time()) or (phase() not in WAITING and phase() != "holding"):
+		return false
+	_state.clock = maxf(epoch, float(_state.clock))
+	_state.next_at = float(_state.clock)
+	return true
+
+
+func advance(market: RefCounted, epoch: float, produced: int, source_profile := {}, destination_profile := {},
+		operational := true) -> Dictionary:
+	if not _number(epoch, 0.0, MAX_EPOCH) or epoch < next_event_time() or epoch < float(_state.clock) - CLOCK_TOLERANCE:
+		return {}
+	_state.clock = epoch
+	_state.next_at = -1.0
+	if loaded() > 0:
+		return _arrive(market, epoch, operational)
+
+	var quote := _quote(market, source_profile, destination_profile)
+	var blocked := _departure_block(epoch, produced, quote, operational)
+	if not blocked.is_empty():
+		_state.phase = blocked
+		return {}
+	if not market.change_stock(SOURCE, GOOD, -LOT):
+		_state.phase = "waiting_stock"
+		return {}
+	_state.phase = "in_transit"
+	_state.departed_at = epoch
+	_state.loaded_cost = int(quote.cost)
+	_state.reserved = int(quote.sale)
+	_state.spent += int(quote.cost)
+	_state.next_at = epoch + TRANSIT_SECONDS
+	return _event("departed", epoch, int(_state.loaded_cost), int(_state.reserved))
+
+
+func status(market: RefCounted, epoch: float, produced: int, source_profile := {}, destination_profile := {},
+		operational := true) -> Dictionary:
+	var quote := _quote(market, source_profile, destination_profile)
+	var due := float(_state.next_at)
+	var reserved := int(_state.reserved)
+	return {"phase": phase(), "reason": str(PHASE_REASONS[phase()]), "source": SOURCE, "destination": DESTINATION,
+		"name": NAME, "good": GOOD, "lot": LOT, "loaded": loaded(), "next_at": due,
+		"eta": maxf(0.0, due - epoch) if due >= 0.0 else 0.0, "departed_at": float(_state.departed_at),
+		"dispatched": dispatched(), "delivered": completed() * LOT, "completed": completed(),
+		"produced": produced, "eligible_output": maxi(0, produced - dispatched()),
+		"source_stock": int(quote.source_stock), "destination_stock": int(quote.destination_stock),
+		"quote_cost": int(quote.cost), "quote_sale": int(quote.sale), "operational": operational,
+		"loaded_cost": int(_state.loaded_cost), "reserved": reserved, "reserved_payment": reserved,
+		"carrier_balance": _carrier_balance(), "buyer_balance": _buyer_balance(), "buyer_available": _buyer_balance() - reserved,
+		"seller_received": int(_state.spent), "spent": int(_state.spent), "paid": int(_state.paid),
+		"last_cost": int(_state.last_cost), "last_payment": int(_state.last_payment), "last_delivery": float(_state.last_delivery)}
+
+
+func snapshot() -> Dictionary:
+	return _state.duplicate()
+
+
+func restore(raw: Variant, epoch: float) -> bool:
+	if not raw is Dictionary or raw.size() != FIELDS.size() or not raw.has_all(FIELDS) \
+			or not _integer(raw.version, VERSION, VERSION) or not _number(epoch, 0.0, MAX_EPOCH) \
+			or not _number(raw.clock, 0.0, minf(MAX_EPOCH, epoch + CLOCK_TOLERANCE)) \
+			or not _integer(raw.completed, 0, MAX_TRIPS) or not _valid_account(raw) or not _valid_timing(raw):
+		return false
+	_state = raw.duplicate()
+	for key: String in ["version", "loaded_cost", "reserved", "completed", "spent", "paid", "last_cost", "last_payment"]:
+		_state[key] = int(_state[key])
+	return true
+
+
+func _departure_block(epoch: float, produced: int, quote: Dictionary, operational: bool) -> String:
+	if epoch + TRANSIT_SECONDS > MAX_EPOCH or _buyer_balance() < MIN_PAYMENT:
+		return "closed"
+	if produced - dispatched() < LOT:
+		return "waiting_output"
+	if not operational or int(quote.cost) <= 0 or int(quote.sale) <= 0:
+		return "waiting_market"
+	if int(quote.source_stock) < STOCK_FLOOR + LOT:
+		return "waiting_stock"
+	if int(quote.destination_stock) > Economy.MAX_STOCK - LOT:
+		return "waiting_capacity"
+	if int(quote.cost) > _carrier_balance() or int(quote.sale) > _buyer_balance():
+		return "waiting_funds"
+	return "waiting_market" if int(quote.sale) - int(quote.cost) < MIN_MARGIN else ""
+
+
+func _arrive(market: RefCounted, epoch: float, operational: bool) -> Dictionary:
+	if not operational or market == null or market.stock(DESTINATION, GOOD) > Economy.MAX_STOCK - LOT \
+			or not market.change_stock(DESTINATION, GOOD, LOT):
+		_state.phase = "holding"
+		return {}
+	_state.completed += 1
+	_state.last_cost = int(_state.loaded_cost)
+	_state.last_payment = int(_state.reserved)
+	_state.last_delivery = epoch
+	_state.paid += int(_state.last_payment)
+	_state.loaded_cost = 0
+	_state.reserved = 0
+	_state.departed_at = -1.0
+	if epoch + COOLDOWN_SECONDS + TRANSIT_SECONDS > MAX_EPOCH or _buyer_balance() < MIN_PAYMENT:
+		_state.phase = "closed"
+	else:
+		_state.phase = "scheduled"
+		_state.next_at = epoch + COOLDOWN_SECONDS
+	return _event("delivered", epoch, int(_state.last_cost), int(_state.last_payment))
+
+
+func _event(kind: String, epoch: float, cost: int, payment: int) -> Dictionary:
+	return {"kind": kind, "source": SOURCE, "destination": DESTINATION, "good": GOOD, "amount": LOT,
+		"at": epoch, "cost": cost, "payment": payment, "completed": completed()}
+
+
+func _carrier_balance() -> int:
+	return OPENING_CARRIER_BALANCE + int(_state.paid) - int(_state.spent)
+
+
+func _buyer_balance() -> int:
+	return OPENING_BUYER_BALANCE - int(_state.paid)
+
+
+static func _quote(market: RefCounted, source_profile: Dictionary, destination_profile: Dictionary) -> Dictionary:
+	if market == null:
+		return {"source_stock": 0, "destination_stock": 0, "cost": 0, "sale": 0}
+	return {"source_stock": market.stock(SOURCE, GOOD), "destination_stock": market.stock(DESTINATION, GOOD),
+		"cost": market.trade_value(SOURCE, GOOD, "buy", LOT, source_profile),
+		"sale": market.trade_value(DESTINATION, GOOD, "sell", LOT, destination_profile)}
+
+
+static func _valid_account(raw: Dictionary) -> bool:
+	if not _integer(raw.loaded_cost, 0, MAX_COST) or not _integer(raw.reserved, 0, MAX_PAYMENT) \
+			or not _integer(raw.spent, 0, OPENING_CARRIER_BALANCE + OPENING_BUYER_BALANCE) \
+			or not _integer(raw.paid, 0, OPENING_BUYER_BALANCE) or not _integer(raw.last_cost, 0, MAX_COST) \
+			or not _integer(raw.last_payment, 0, MAX_PAYMENT):
+		return false
+	var count := int(raw.completed)
+	var cost := int(raw.loaded_cost)
+	var reserved := int(raw.reserved)
+	var settled_cost := int(raw.spent) - cost
+	var paid := int(raw.paid)
+	var last_cost := int(raw.last_cost)
+	var last_payment := int(raw.last_payment)
+	if cost > 0:
+		if cost < MIN_COST or reserved < maxi(MIN_PAYMENT, cost + MIN_MARGIN) or paid + reserved > OPENING_BUYER_BALANCE \
+				or int(raw.spent) > OPENING_CARRIER_BALANCE + paid:
+			return false
+	elif reserved != 0:
+		return false
+	if count == 0:
+		return settled_cost == 0 and paid == 0 and last_cost == 0 and last_payment == 0
+	var earlier := count - 1
+	return last_cost >= MIN_COST and last_payment >= maxi(MIN_PAYMENT, last_cost + MIN_MARGIN) \
+		and _integer(settled_cost - last_cost, earlier * MIN_COST, earlier * MAX_COST) \
+		and _integer(paid - last_payment, earlier * MIN_PAYMENT, earlier * MAX_PAYMENT) \
+		and paid - last_payment - (settled_cost - last_cost) >= earlier * MIN_MARGIN
+
+
+static func _valid_timing(raw: Dictionary) -> bool:
+	var clock := float(raw.clock)
+	var completed := int(raw.completed)
+	var ready := 0.0
+	if completed == 0:
+		if raw.last_delivery != -1.0:
+			return false
+	else:
+		var first_possible := TRANSIT_SECONDS + (completed - 1) * (COOLDOWN_SECONDS + TRANSIT_SECONDS)
+		if not _number(raw.last_delivery, first_possible - CLOCK_TOLERANCE, clock):
+			return false
+		ready = float(raw.last_delivery) + COOLDOWN_SECONDS
+	var carrying := int(raw.loaded_cost) > 0
+	var arrival := -1.0
+	if carrying:
+		if not _number(raw.departed_at, maxf(0.0, ready - CLOCK_TOLERANCE), minf(clock, MAX_EPOCH - TRANSIT_SECONDS)):
+			return false
+		arrival = float(raw.departed_at) + TRANSIT_SECONDS
+	elif raw.departed_at != -1.0:
+		return false
+	match raw.phase:
+		"in_transit":
+			return carrying and absf(clock - float(raw.departed_at)) <= CLOCK_TOLERANCE and _same_time(raw.next_at, arrival)
+		"holding":
+			return carrying and clock >= arrival - CLOCK_TOLERANCE and _sleeping_schedule(raw.next_at, clock)
+		"scheduled":
+			return not carrying and completed > 0 and absf(clock - float(raw.last_delivery)) <= CLOCK_TOLERANCE \
+				and ready + TRANSIT_SECONDS <= MAX_EPOCH + CLOCK_TOLERANCE \
+				and int(raw.paid) + MIN_PAYMENT <= OPENING_BUYER_BALANCE and _same_time(raw.next_at, ready)
+		"closed":
+			var earliest := maxf(clock, ready)
+			return not carrying and raw.next_at == -1.0 and (int(raw.paid) + MIN_PAYMENT > OPENING_BUYER_BALANCE \
+				or earliest + TRANSIT_SECONDS > MAX_EPOCH - CLOCK_TOLERANCE)
+		_:
+			return raw.phase in WAITING and not carrying and clock >= ready - CLOCK_TOLERANCE \
+				and _sleeping_schedule(raw.next_at, clock)
+
+
+static func _sleeping_schedule(value: Variant, clock: float) -> bool:
+	return value == -1.0 or _same_time(value, clock)
+
+
+static func _same_time(value: Variant, expected: float) -> bool:
+	return _number(value, maxf(0.0, expected - CLOCK_TOLERANCE), minf(MAX_EPOCH, expected + CLOCK_TOLERANCE))
+
+
+static func _integer(value: Variant, low: int, high: int) -> bool:
+	return _number(value, low, high) and float(value) == floorf(float(value))
+
+
+static func _number(value: Variant, low: float, high: float) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) >= low and float(value) <= high

@@ -37,6 +37,10 @@ func active() -> bool:
 	return _activated_at >= 0.0
 
 
+func produced_units() -> int:
+	return _batches * OUTPUT_PER_BATCH
+
+
 func activate(epoch: float) -> bool:
 	if not _epoch(epoch) or epoch < _clock:
 		return false
@@ -91,7 +95,7 @@ func status(market: RefCounted, epoch: float) -> Dictionary:
 		"ore": _ore(), "ore_capacity": ORE_CAPACITY, "ore_received": _ore_received,
 		"power": int(market.stock(MARKET_PORT, POWER)) if market != null else 0,
 		"circuits": int(market.stock(MARKET_PORT, OUTPUT)) if market != null else 0,
-		"produced": _batches * OUTPUT_PER_BATCH, "batches": _batches,
+		"produced": produced_units(), "batches": _batches,
 		"ore_per_batch": ORE_PER_BATCH, "power_per_batch": POWER_PER_BATCH, "output_per_batch": OUTPUT_PER_BATCH,
 		"next_at": _next_at, "eta": maxf(0.0, _next_at - epoch) if _next_at >= 0.0 else 0.0}
 

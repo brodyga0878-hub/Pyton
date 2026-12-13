@@ -11,6 +11,7 @@ const CONVOY_NAMES := ["Конвой Маяков", "Конвой Лиги"]
 const TRADE_PERIOD := 106.0
 const PATROL_PERIOD := 54.0
 const PROCUREMENT_LANE := 5
+const EXPORT_LANE := 6
 
 
 static func contacts(sim: RefCounted) -> Array[Dictionary]:
@@ -32,7 +33,11 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 			has_local_service = true
 			result.append(_planetary_contact(sim, service) if service.get("planetary", false) else _freighter_contact(sim, service))
 	if sim.has_method("interstate_procurement_flight"):
-		var carrier := _procurement_contact(sim, sim.interstate_procurement_flight())
+		var carrier := _industrial_freight_contact(sim, sim.interstate_procurement_flight(), PROCUREMENT_LANE, "ore")
+		if not carrier.is_empty():
+			result.append(carrier)
+	if sim.has_method("industrial_export_flight"):
+		var carrier := _industrial_freight_contact(sim, sim.industrial_export_flight(), EXPORT_LANE, "circuits")
 		if not carrier.is_empty():
 			result.append(carrier)
 	if not has_local_service and ports.size() == 1:
@@ -134,7 +139,7 @@ static func _freighter_contact(sim: RefCounted, service: Dictionary) -> Dictiona
 	}
 
 
-static func _procurement_contact(sim: RefCounted, voyage: Dictionary) -> Dictionary:
+static func _industrial_freight_contact(sim: RefCounted, voyage: Dictionary, lane: int, good: String) -> Dictionary:
 	if voyage.is_empty() or int(voyage.loaded) <= 0:
 		return {}
 	var now := float(sim.orbit_time)
@@ -152,13 +157,13 @@ static func _procurement_contact(sim: RefCounted, voyage: Dictionary) -> Diction
 	var progress := smoothstep(0.0, 1.0, fraction)
 	var speed := 6.0 * fraction * (1.0 - fraction) / local_seconds
 	return _interstellar_contact(sim, {
-		"id": voyage.id, "name": voyage.name, "slot": PROCUREMENT_LANE,
+		"id": voyage.id, "name": voyage.name, "slot": lane,
 		"origin": voyage.source, "destination": voyage.destination,
 		"local_port": voyage.destination if inbound else voyage.source,
 		"interstellar": true, "visual_phase": "arrival" if inbound else "departure",
 		"local_progress": 1.0 - progress if inbound else progress,
 		"local_speed_fraction": -speed if inbound else speed,
-		"in_transit": not holding, "holding": holding, "good": "ore", "amount": voyage.loaded,
+		"in_transit": not holding, "holding": holding, "good": good, "amount": voyage.loaded,
 		"arrival_eta": maxf(0.0, arrival - now),
 	})
 
