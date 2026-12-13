@@ -73,6 +73,8 @@ var _bank: VBoxContainer
 var _bank_lender: Label
 var _bank_terms: Label
 var _bank_due: Label
+var _bank_treasury_row: HBoxContainer
+var _bank_treasuries: Array[Label] = []
 var _bank_borrow: Button
 var _bank_repay: Button
 var _bank_quotes: Dictionary[String, Dictionary] = {}
@@ -1941,6 +1943,14 @@ func _build_bank(parent: VBoxContainer) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bank_borrow.pressed.connect(_request_bank.bind("bank_borrow"))
 	_bank_repay.pressed.connect(_request_bank.bind("bank_repay"))
+	_bank_treasury_row = HBoxContainer.new()
+	_bank_treasury_row.add_theme_constant_override("separation", 16)
+	_bank.add_child(_bank_treasury_row)
+	for authority in range(2):
+		var readout := _label(_bank_treasury_row, "", 16, MUTED)
+		readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_bank_treasuries.append(readout)
 	_bank.hide()
 
 
@@ -1979,6 +1989,13 @@ func _refresh_bank() -> void:
 	_bank_repay.text = "Внести %d кр." % int(repay.amount) if int(repay.amount) > 0 else "Нет средств для оплаты"
 	_set_bank_quote("bank_borrow", _bank_borrow, borrow)
 	_set_bank_quote("bank_repay", _bank_repay, repay)
+	var treasuries: Array = status.get("treasuries", [])
+	_bank_treasury_row.visible = treasuries.size() == _bank_treasuries.size()
+	if _bank_treasury_row.visible:
+		for authority in range(treasuries.size()):
+			var treasury: Dictionary = treasuries[authority]
+			_bank_treasuries[authority].text = "%s · казна %d кр.\nВвозные пошлины %d кр." % [
+				str(treasury.name), int(treasury.balance), int(treasury.get("customs_income", 0))]
 
 
 func _bank_quote(action: String, status: Dictionary) -> Dictionary:

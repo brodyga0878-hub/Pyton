@@ -9,6 +9,7 @@ var _failures: Array[String] = []
 func _initialize() -> void:
 	_test_public_payment()
 	_test_rollover_and_restore()
+	_test_trade_income()
 	_test_loan()
 	for message in _failures:
 		printerr(message)
@@ -83,6 +84,48 @@ func _test_rollover_and_restore() -> void:
 			"archive_value": bad.archived[0].tariffs = bad.archived[0].payouts
 			"wrong_type": bad.receipts[0].authority = "0"
 		_expect(not cold.restore(bad, 30.0) and cold.snapshot() == before, "Rejected finance ledger preserves previous state: %s" % change)
+
+
+func _test_trade_income() -> void:
+	var finance := Finance.new()
+	var baseline := finance.snapshot()
+	_expect(finance.set_trade_income(31, 44) and finance.snapshot() == baseline,
+		"Customs totals come from carrier ledgers and leave the finance save layout intact")
+	var funded := finance.status(0.0)
+	_expect(funded.treasuries[0].customs_income == 31 and funded.treasuries[1].customs_income == 44
+		and funded.treasuries[0].balance == Finance.INITIAL_TREASURY + 31
+		and funded.treasuries[1].balance == Finance.INITIAL_TREASURY + 44
+		and funded.treasuries[1].tariffs == 0 and funded.bank_reserve == Finance.BANK_OPENING_RESERVE,
+		"Each authority receives its own customs income separately from public supply duty and bank cash")
+	_expect(finance.set_trade_income(31, 44) and not finance.set_trade_income(30, 45)
+		and not finance.set_trade_income(32, -1) and not finance.set_trade_income(32, Finance.MAX_TRADE_INCOME + 1)
+		and finance.status(0.0) == funded,
+		"Reapplying cumulative fees is idempotent and invalid pairs change neither treasury")
+	var gross := Finance.INITIAL_TREASURY + 40
+	var first := finance.settle_supply(1, gross, 24, 0, 1.0, "industry-1")
+	_expect(first.ok and first.receipt.net == gross - 24 and finance.status(1.0).treasuries[1].balance == 28,
+		"Collected fees can fund an actual public order above the opening balance")
+	var json: Variant = JSON.parse_string(JSON.stringify(finance.snapshot()))
+	var cold := Finance.new()
+	_expect(not cold.restore(json, 1.0) and not cold.restore(json, 1.0, 44, 31)
+		and cold.snapshot() == baseline,
+		"The funded order cannot be restored without income or against the other treasury's income")
+	_expect(cold.restore(json, 1.0, 31, 44) and cold.status(1.0) == finance.status(1.0),
+		"A linked reload reconstructs the exact public balance, original duty and separate customs totals")
+	for sequence in range(2, Finance.RECEIPT_LIMIT + 2):
+		if not _expect(finance.settle_supply(1, 1, 0, 0, float(sequence), "industry-%d" % sequence).ok,
+			"Remaining public funds can be spent after order %d" % sequence):
+			return
+	var settled := finance.snapshot()
+	var epoch := float(Finance.RECEIPT_LIMIT + 1)
+	_expect(int(settled.archived[1].payouts) == gross and not cold.restore(settled, epoch),
+		"A compacted receipt still requires its linked customs income")
+	_expect(cold.restore(settled, epoch, 31, 44) and cold.status(epoch) == finance.status(epoch)
+		and cold.status(epoch).treasuries[1].balance == 28 - Finance.RECEIPT_LIMIT,
+		"Income-funded orders remain valid after they leave the recent journal")
+	var before := cold.status(epoch)
+	_expect(not cold.restore(settled, epoch, 32, -1) and cold.status(epoch) == before
+		and cold.snapshot() == settled, "Failed restore preserves both paired balances and the receipt history")
 
 
 func _test_loan() -> void:

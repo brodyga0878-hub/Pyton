@@ -41,6 +41,10 @@ func produced_units() -> int:
 	return _batches * OUTPUT_PER_BATCH
 
 
+func has_feedstock() -> bool:
+	return _ore() >= ORE_PER_BATCH
+
+
 func activate(epoch: float) -> bool:
 	if not _epoch(epoch) or epoch < _clock:
 		return false

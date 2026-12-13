@@ -8,6 +8,7 @@ const MAX_CREDITS := 1000000000
 const MAX_EPOCH := 3155760000.0
 const INITIAL_TREASURY := 4800
 const MAX_PUBLIC_TOTAL := INITIAL_TREASURY * INITIAL_TREASURY
+const MAX_TRADE_INCOME := 10000
 const RECEIPT_LIMIT := 16
 const BANK_NAME := "Расчётный банк"
 const BANK_OPENING_RESERVE := 2400
@@ -26,6 +27,15 @@ var _archived: Array[Dictionary] = [_empty_archive(), _empty_archive()]
 var _receipts: Array[Dictionary] = []
 var _earned_interest := 0
 var _loan := {}
+var _trade_income: Array[int] = [0, 0]
+
+
+func set_trade_income(helion: int, velar: int) -> bool:
+	if not _valid_trade_income(helion, velar) or helion < _trade_income[0] or velar < _trade_income[1]:
+		return false
+	# Settled trade receipts own these totals. Reapplying them cannot collect fees twice.
+	_trade_income = [helion, velar]
+	return true
 
 
 func supply_quote(authority: int, gross: int, duty: int, wallet: int, reference: String) -> Dictionary:
@@ -147,18 +157,21 @@ func snapshot() -> Dictionary:
 		"earned_interest": _earned_interest, "loan": _loan.duplicate()}
 
 
-func restore(raw: Variant, epoch: float) -> bool:
-	if not _epoch(epoch) or not _has_fields(raw, SAVE_FIELDS) or not _integer(raw.version, VERSION, VERSION):
+func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_income := 0) -> bool:
+	if not _valid_trade_income(helion_trade_income, velar_trade_income) or not _epoch(epoch) \
+			or not _has_fields(raw, SAVE_FIELDS) or not _integer(raw.version, VERSION, VERSION):
 		return false
 	if not raw.archived is Array or raw.archived.size() != 2 or not raw.receipts is Array \
 			or raw.receipts.size() > RECEIPT_LIMIT or not _integer(raw.earned_interest, 0, MAX_CREDITS - BANK_OPENING_RESERVE):
 		return false
 	var archived: Array[Dictionary] = []
 	var totals: Array[Dictionary] = []
+	var restored_income: Array[int] = [helion_trade_income, velar_trade_income]
 	var last_epoch := 0.0
 	var last_sequence := 0
-	for value: Variant in raw.archived:
-		var entry := _read_archive(value, epoch)
+	for authority in range(restored_income.size()):
+		var funding := INITIAL_TREASURY + restored_income[authority]
+		var entry := _read_archive(raw.archived[authority], epoch, funding)
 		if entry.is_empty() or (int(entry.sequence) > 0 and raw.receipts.size() != RECEIPT_LIMIT):
 			return false
 		archived.append(entry)
@@ -170,12 +183,15 @@ func restore(raw: Variant, epoch: float) -> bool:
 	var receipts: Array[Dictionary] = []
 	for value: Variant in raw.receipts:
 		if not _has_fields(value, RECEIPT_FIELDS) or not _integer(value.authority, 0, 1) \
-				or not value.reference is String or not _integer(value.gross, 1, INITIAL_TREASURY) \
-				or not _integer(value.duty, 0, int(value.gross) - 1) or not _number(value.epoch, last_epoch, epoch):
+				or not value.reference is String or not _number(value.epoch, last_epoch, epoch):
 			return false
-		var tally := totals[int(value.authority)]
+		var authority := int(value.authority)
+		var tally := totals[authority]
+		var balance := INITIAL_TREASURY + restored_income[authority] - int(tally.payouts) + int(tally.tariffs)
+		if not _integer(value.gross, 1, balance) or not _integer(value.duty, 0, int(value.gross) - 1):
+			return false
 		var sequence := _sequence(value.reference)
-		if sequence <= last_sequence or int(value.gross) > INITIAL_TREASURY - int(tally.payouts) + int(tally.tariffs):
+		if sequence <= last_sequence:
 			return false
 		tally.payouts += int(value.gross)
 		tally.tariffs += int(value.duty)
@@ -190,6 +206,7 @@ func restore(raw: Variant, epoch: float) -> bool:
 	_receipts = receipts
 	_earned_interest = int(raw.earned_interest)
 	_loan = bank.loan
+	_trade_income = restored_income
 	return true
 
 
@@ -203,7 +220,8 @@ func _treasury(authority: int) -> Dictionary:
 		result.payouts += int(row.gross)
 		result.tariffs += int(row.duty)
 		result.sequence = _sequence(row.reference)
-	result.balance = INITIAL_TREASURY - int(result.payouts) + int(result.tariffs)
+	result.customs_income = _trade_income[authority]
+	result.balance = INITIAL_TREASURY + _trade_income[authority] - int(result.payouts) + int(result.tariffs)
 	result.erase("epoch")
 	return result
 
@@ -231,7 +249,7 @@ static func _public_receipt(receipt: Dictionary) -> Dictionary:
 	return row
 
 
-static func _read_archive(raw: Variant, epoch: float) -> Dictionary:
+static func _read_archive(raw: Variant, epoch: float, funding: int) -> Dictionary:
 	if not _has_fields(raw, ARCHIVE_FIELDS) or not _integer(raw.payouts, 0, MAX_PUBLIC_TOTAL) \
 			or not _integer(raw.tariffs, 0, int(raw.payouts)) or not _integer(raw.sequence, 0, MAX_CREDITS) \
 			or not _number(raw.epoch, 0.0, epoch):
@@ -239,9 +257,13 @@ static func _read_archive(raw: Variant, epoch: float) -> Dictionary:
 	if int(raw.sequence) == 0:
 		return _empty_archive() if raw.payouts == 0 and raw.tariffs == 0 and raw.epoch == 0.0 else {}
 	var net := int(raw.payouts) - int(raw.tariffs)
-	if net <= 0 or net > INITIAL_TREASURY:
+	if net <= 0 or net > funding:
 		return {}
 	return {"payouts": int(raw.payouts), "tariffs": int(raw.tariffs), "sequence": int(raw.sequence), "epoch": float(raw.epoch)}
+
+
+static func _valid_trade_income(helion: int, velar: int) -> bool:
+	return helion >= 0 and helion <= MAX_TRADE_INCOME and velar >= 0 and velar <= MAX_TRADE_INCOME
 
 
 static func _read_bank(raw: Variant, earned: int, epoch: float) -> Dictionary:

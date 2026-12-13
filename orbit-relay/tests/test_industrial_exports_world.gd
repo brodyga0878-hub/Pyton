@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_waiting_for_warehouse()
 	_test_calendar_determinism()
 	_test_previous_save()
+	_test_grandfathered_booking()
 	for explanation: String in _failures:
 		printerr(explanation)
 	print("Industrial exports world: %d checks, %d failures" % [_checks, _failures.size()])
@@ -43,6 +44,7 @@ func _test_manufacture_and_trade() -> void:
 	var buyer_before := _stock(pilot, Exports.DESTINATION)
 	var bid := pilot.market.trade_value(Exports.DESTINATION, Exports.GOOD, "sell", Exports.LOT,
 		pilot.market_profile(Exports.DESTINATION))
+	var duty := Exports.calculate_duty(bid)
 	var pricing := _reload(pilot.snapshot())
 	if pricing == null:
 		return
@@ -53,6 +55,7 @@ func _test_manufacture_and_trade() -> void:
 	var loaded := pilot.industrial_export_status()
 	if not _expect(loaded.phase == "in_transit" and loaded.loaded == Exports.LOT and loaded.dispatched == Exports.LOT
 		and loaded.completed == 0 and loaded.delivered == 0 and loaded.spent == ask and loaded.reserved == bid
+		and duty > 0 and loaded.reserved_duty == duty and loaded.duties_paid == 0
 		and loaded.buyer_balance == opening.buyer_balance and loaded.paid == 0 and loaded.seller_received == ask
 		and loaded.carrier_balance == opening.carrier_balance - ask and bid > ask
 		and _stock(pilot, Exports.SOURCE) == supplier_before + Industry.OUTPUT_PER_BATCH - Exports.LOT
@@ -91,20 +94,24 @@ func _test_manufacture_and_trade() -> void:
 	var settled := resumed.industrial_export_status()
 	var price_after := resumed.market.trade_value(Exports.DESTINATION, Exports.GOOD, "buy", 1,
 		resumed.market_profile(Exports.DESTINATION))
+	var expected_treasury := treasury.duplicate(true)
+	expected_treasury[0].customs_income += duty
+	expected_treasury[0].balance += duty
 	if not _expect(settled.completed == 1 and settled.delivered == Exports.LOT and settled.loaded == 0 and settled.reserved == 0
 		and settled.paid == bid and settled.last_payment == bid and settled.last_cost == ask
-		and settled.buyer_balance == opening.buyer_balance - bid and settled.carrier_balance == opening.carrier_balance + bid - ask
+		and settled.duties_paid == duty and settled.last_duty == duty and settled.reserved_duty == 0
+		and settled.buyer_balance == opening.buyer_balance - bid and settled.carrier_balance == opening.carrier_balance + bid - ask - duty
 		and settled.seller_received == ask and _stock(resumed, Exports.DESTINATION) == buyer_before + Exports.LOT
-		and price_after < price_before and resumed.credits == opening_cash and _finance(resumed) == treasury,
-		"Arrival realizes the frozen private payment once and actual supply lowers the ordinary receiving market price"):
+		and price_after < price_before and resumed.credits == opening_cash and _finance(resumed) == expected_treasury,
+		"Arrival settles the locked gross bid, carrier net and Helion duty once, while actual supply lowers the market price"):
 		return
 	var post_delivery := _reload(resumed.snapshot())
 	if post_delivery == null:
 		return
 	_advance_to(post_delivery, arrival + 1.0)
 	_expect(post_delivery.industrial_export_status().paid == bid and post_delivery.industrial_export_status().completed == 1
-		and _stock(post_delivery, Exports.DESTINATION) == buyer_before + Exports.LOT,
-		"Reopening a paid trip does not replay the unload or the invoice")
+		and _stock(post_delivery, Exports.DESTINATION) == buyer_before + Exports.LOT and _finance(post_delivery) == expected_treasury,
+		"Reopening a paid trip does not replay the unload, invoice or customs income")
 	var reports: Array = post_delivery.news.snapshot().reports.filter(func(report: Dictionary) -> bool:
 		return report.kind == "industry_export_delivered")
 	_expect(reports.size() == 1 and reports.front().system == Catalog.HOME_SYSTEM and float(reports.front().at) == arrival,
@@ -121,10 +128,12 @@ func _test_waiting_for_warehouse() -> void:
 		"An otherwise regular transaction fills the buyer market after the chips have loaded"):
 		return
 	var booked := pilot.industrial_export_status()
+	var initial_duty: int = _finance(pilot)[0].customs_income
 	_advance_to(pilot, float(voyage.arrival_at) + EPSILON)
 	var waiting := pilot.industrial_export_status()
 	if not _expect(waiting.phase == "holding" and waiting.loaded == Exports.LOT and waiting.paid == 0
-		and waiting.reserved == booked.reserved and waiting.carrier_balance == booked.carrier_balance
+		and waiting.reserved == booked.reserved and waiting.reserved_duty == booked.reserved_duty
+		and _finance(pilot)[0].customs_income == initial_duty and waiting.carrier_balance == booked.carrier_balance
 		and waiting.buyer_balance == booked.buyer_balance and _stock(pilot, Exports.DESTINATION) == Economy.MAX_STOCK,
 		"A full destination leaves the lot, the buyer's money and the frozen bid intact"):
 		return
@@ -140,6 +149,7 @@ func _test_waiting_for_warehouse() -> void:
 	_advance_to(resumed, resumed.orbit_time + EPSILON)
 	var delivered := resumed.industrial_export_status()
 	_expect(delivered.completed == 1 and delivered.loaded == 0 and delivered.paid == booked.reserved
+		and _finance(resumed)[0].customs_income == initial_duty + int(booked.reserved_duty)
 		and delivered.buyer_balance == booked.buyer_balance - booked.reserved
 		and _stock(resumed, Exports.DESTINATION) == Economy.MAX_STOCK
 		and resumed.mining.cargo_amount(Exports.GOOD) == Exports.LOT and resumed.credits == money_before - int(quote.cost),
@@ -183,6 +193,38 @@ func _test_previous_save() -> void:
 	_advance_to(migrated, migrated.orbit_time + Industry.CYCLE_SECONDS + Procurement.TRANSIT_SECONDS + 1.0)
 	_expect(migrated.industrial_export_status().completed == 1 and _stock(migrated, Exports.DESTINATION) == open_stock + Exports.LOT,
 		"After clock resumes the exporter can use actual production left in the legacy market")
+
+
+func _test_grandfathered_booking() -> void:
+	var pilot := Flight.new()
+	_advance_to(pilot, DEPARTURE + EPSILON)
+	var old := _json(pilot.snapshot())
+	old.schema = 84
+	old.industrial_exports.version = 1
+	for key: String in Exports.DUTY_FIELDS:
+		old.industrial_exports.erase(key)
+	var resumed := _reload(old)
+	if resumed == null:
+		return
+	var history := resumed.industrial_export_status()
+	var initial_duty: int = _finance(resumed)[0].customs_income
+	_expect(history.phase == "in_transit" and history.reserved_duty == 0
+		and history.reserved == int(old.industrial_exports.reserved), "Schema 84 keeps the pre-update gross bid and no duty on its loaded booking")
+	_advance_to(resumed, DEPARTURE + Exports.TRANSIT_SECONDS + EPSILON)
+	var settled := resumed.industrial_export_status()
+	_expect(settled.completed == 1 and settled.duties_paid == 0 and settled.last_duty == 0
+		and settled.paid == history.reserved and _finance(resumed)[0].customs_income == initial_duty,
+		"A restored shipment unloads without assessing an import duty retrospectively")
+	var next_booking := DEPARTURE + Exports.TRANSIT_SECONDS + Exports.COOLDOWN_SECONDS
+	_advance_to(resumed, next_booking + EPSILON)
+	resumed = _reload(resumed.snapshot())
+	if resumed == null:
+		return
+	_advance_to(resumed, next_booking + Exports.TRANSIT_SECONDS + EPSILON)
+	var next_invoice := resumed.industrial_export_status()
+	_expect(next_invoice.completed == 2 and next_invoice.last_duty > 0
+		and _finance(resumed)[0].customs_income == initial_duty + int(next_invoice.last_duty),
+		"The next new booking uses the current tax and only its completed unloading funds Helion")
 
 
 static func _finance(pilot: Flight) -> Array:

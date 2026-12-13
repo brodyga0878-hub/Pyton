@@ -99,8 +99,9 @@ func _exercise_port(viewport: SubViewport, game: PortGame, port: int, layout: in
 		and _on_screen(viewport, row.accounts), "The invoice distinguishes a reserved payment from an actual payment")
 	if port == BUYER_PORT:
 		await _exercise_unloading(viewport, game, row, departing)
-	elif panel._freight_rows.size() > 1:
-		_expect(not panel._freight_rows[1].accounts.is_visible_in_tree() and panel._freight_rows[1].eta.is_visible_in_tree(),
+	else:
+		_expect(panel._freight_rows.any(func(candidate: Dictionary) -> bool:
+			return not candidate.accounts.is_visible_in_tree() and candidate.eta.is_visible_in_tree()),
 			"Regular freighters keep their ordinary progress information without the export ledger")
 	_tap(viewport, panel._market_tab)
 	await process_frame

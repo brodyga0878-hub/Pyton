@@ -14,6 +14,8 @@ var _failures: Array[String] = []
 func _initialize() -> void:
 	_test_purchase_and_settlement()
 	_test_hold_and_reload()
+	_test_duty_booking_and_settlement()
+	_test_legacy_duty_migration()
 	_test_dispatch_constraints()
 	_test_terminal_states()
 	for message: String in _failures:
@@ -105,6 +107,89 @@ func _test_hold_and_reload() -> void:
 		"One freed unit allows the held cargo to fill the port and pay the original bid once")
 
 
+func _test_duty_booking_and_settlement() -> void:
+	var cargo := Exports.new()
+	var market := Economy.new()
+	var source_stock := market.stock(SOURCE, GOOD)
+	cargo.wake(40.0)
+	var priced := cargo.status(market, 40.0, LOT, {}, {}, true, true)
+	var duty := Exports.calculate_duty(int(priced.quote_sale))
+	var booked := cargo.advance(market, 40.0, LOT, {}, {}, true, true)
+	_expect(booked.get("kind") == "departed" and booked.payment == priced.quote_sale and booked.duty == duty
+		and duty > 0 and priced.quote_net == booked.payment - duty and booked.net == priced.quote_net
+		and cargo.status(market, 40.0, LOT).reserved_duty == duty and cargo.duties_paid() == 0
+		and market.stock(SOURCE, GOOD) == source_stock - LOT, "The actual booking freezes a rounded duty and gross buyer commitment")
+	var snapshot := cargo.snapshot()
+	var invalid := snapshot.duplicate()
+	invalid.reserved_duty += 1
+	_expect(not cargo.restore(invalid, 40.0, false) and cargo.snapshot() == snapshot,
+		"A malformed duty cannot silently change the live booking")
+	invalid = snapshot.duplicate()
+	invalid.erase("last_duty")
+	_expect(not cargo.restore(invalid, 40.0, false) and cargo.snapshot() == snapshot,
+		"Current snapshots require all three customs fields")
+	var ready := cargo.next_event_time()
+	_set_stock(market, DESTINATION, Economy.MAX_STOCK)
+	_expect(cargo.advance(market, ready, LOT, {}, {}, true, true).is_empty() and cargo.phase() == "holding"
+		and cargo.duties_paid() == 0 and cargo.status(market, ready, LOT).reserved_duty == duty,
+		"A full destination keeps the duty in the booking without collecting it")
+	_set_stock(market, DESTINATION, Economy.MAX_STOCK - LOT)
+	var restored := Exports.new()
+	var saved := cargo.snapshot()
+	if not _expect(restored.restore(_json(saved), ready + 1.0, false) and restored.snapshot() == saved
+		and restored.wake(ready + 1.0), "The exact taxed booking survives a cold reload while held"):
+		return
+	var arrival := restored.advance(market, ready + 1.0, LOT)
+	var settled := restored.status(market, ready + 1.0, LOT)
+	_expect(arrival.get("kind") == "delivered" and arrival.payment == booked.payment and arrival.duty == duty
+		and arrival.net == booked.payment - duty and settled.last_duty == duty and restored.duties_paid() == duty
+		and settled.carrier_balance == Exports.OPENING_CARRIER_BALANCE + int(arrival.net) - int(booked.cost)
+		and settled.reserved_duty == 0 and _closed_ledger(settled),
+		"The original gross debit splits into carrier income and government duty only on unloading")
+	var finished := _json(restored.snapshot())
+	_expect(restored.restore(finished, ready + 1.0, false) and restored.advance(market, ready + 1.0, LOT).is_empty()
+		and restored.duties_paid() == duty, "Reloading a collected duty cannot assess it again")
+
+
+func _test_legacy_duty_migration() -> void:
+	var old_carrier := Exports.new()
+	var market := Economy.new()
+	old_carrier.wake(30.0)
+	var booked := old_carrier.advance(market, 30.0, 3 * LOT)
+	var snapshot := _legacy(old_carrier.snapshot())
+	var migrated := Exports.new()
+	if not _expect(booked.get("kind") == "departed" and not migrated.restore(snapshot, 70.0, false)
+		and migrated.restore(snapshot, 70.0), "Only a compatible restore may accept the v1 booking fields"):
+		return
+	var migrated_status := migrated.status(market, 70.0, LOT, {}, {}, true, true)
+	_expect(migrated.snapshot().version == Exports.VERSION and migrated_status.reserved == booked.payment
+		and migrated_status.reserved_duty == 0 and migrated_status.quote_duty > 0,
+		"An earlier locked bid stays exempt even though the next fresh quote includes duty")
+	var first_arrival := migrated.advance(market, migrated.next_event_time(), 3 * LOT, {}, {}, true, true)
+	_expect(first_arrival.duty == 0 and first_arrival.payment == booked.payment and first_arrival.net == booked.payment
+		and migrated.duties_paid() == 0, "An untaxed old booking honors the exact pre-update terms on arrival")
+	var earlier_paid_history := _legacy(migrated.snapshot())
+	var cold := Exports.new()
+	_expect(cold.restore(earlier_paid_history, float(first_arrival.at)) and cold.duties_paid() == 0
+		and cold.status(market, float(first_arrival.at), 3 * LOT).paid == first_arrival.payment,
+		"Historical paid totals convert with zero retrospective customs income")
+	var second_booking := cold.advance(market, cold.next_event_time(), 3 * LOT, {}, {}, true, true)
+	if not _expect(second_booking.get("kind") == "departed" and second_booking.duty == Exports.calculate_duty(int(second_booking.payment))
+		and second_booking.duty > 0, "A new booking after migration accrues the current duty"):
+		return
+	var moving := _json(cold.snapshot())
+	if not _expect(cold.restore(moving, float(second_booking.at) + 1.0, false)
+		and cold.status(market, float(second_booking.at), 3 * LOT).reserved_duty == second_booking.duty,
+		"The active taxed booking restores with the settled legacy receipt still duty-free"):
+		return
+	var second_arrival := cold.advance(market, cold.next_event_time(), 3 * LOT, {}, {}, true, true)
+	var combined := cold.status(market, float(second_arrival.at), 3 * LOT)
+	_expect(cold.completed() == 2 and cold.duties_paid() == second_booking.duty and combined.last_duty == second_booking.duty
+		and combined.paid == int(first_arrival.payment) + int(second_arrival.payment) and _closed_ledger(combined)
+		and cold.restore(_json(cold.snapshot()), float(second_arrival.at), false),
+		"Legacy and taxed payouts coexist under one conserved ledger through another cold reload")
+
+
 func _test_dispatch_constraints() -> void:
 	var cargo := Exports.new()
 	var market := Economy.new()
@@ -135,6 +220,16 @@ func _test_dispatch_constraints() -> void:
 	cargo.wake(15.0)
 	_expect(cargo.advance(market, 15.0, LOT).get("kind") == "departed"
 		and market.stock(SOURCE, GOOD) == Exports.STOCK_FLOOR, "A profitable ready order preserves exactly the local stock floor")
+	var taxing := Exports.new()
+	_set_stock(market, SOURCE, Exports.STOCK_FLOOR + LOT)
+	_set_stock(market, DESTINATION, 43)
+	var prices := taxing.status(market, 20.0, LOT, {}, {}, true, true)
+	taxing.wake(20.0)
+	_expect(int(prices.quote_sale) - int(prices.quote_cost) >= Exports.MIN_MARGIN
+		and int(prices.quote_net) - int(prices.quote_cost) < Exports.MIN_MARGIN
+		and taxing.advance(market, 20.0, LOT, {}, {}, true, true).is_empty() and taxing.phase() == "waiting_market"
+		and market.stock(SOURCE, GOOD) == Exports.STOCK_FLOOR + LOT,
+		"Bookings must cover the minimum freight margin after duty, without taking any stock if they cannot")
 
 
 func _test_terminal_states() -> void:
@@ -169,8 +264,16 @@ func _test_terminal_states() -> void:
 
 
 static func _closed_ledger(status: Dictionary) -> bool:
-	return int(status.carrier_balance) + int(status.buyer_balance) + int(status.seller_received) \
+	return int(status.carrier_balance) + int(status.buyer_balance) + int(status.seller_received) + int(status.duties_paid) \
 		== Exports.OPENING_CARRIER_BALANCE + Exports.OPENING_BUYER_BALANCE
+
+
+static func _legacy(snapshot: Dictionary) -> Dictionary:
+	var old := _json(snapshot)
+	old.version = 1
+	for key: String in Exports.DUTY_FIELDS:
+		old.erase(key)
+	return old
 
 
 static func _set_stock(market: RefCounted, port: int, amount: int) -> void:
@@ -181,7 +284,8 @@ static func _json(snapshot: Dictionary) -> Dictionary:
 	return JSON.parse_string(JSON.stringify(snapshot, "", true, true))
 
 
-func _expect(condition: bool, message: String) -> void:
+func _expect(condition: bool, message: String) -> bool:
 	_checks += 1
 	if not condition:
 		_failures.append(message)
+	return condition

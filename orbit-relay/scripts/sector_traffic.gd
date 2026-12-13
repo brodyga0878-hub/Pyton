@@ -12,6 +12,8 @@ const TRADE_PERIOD := 106.0
 const PATROL_PERIOD := 54.0
 const PROCUREMENT_LANE := 5
 const EXPORT_LANE := 6
+const POWER_SUPPLY_LANE := 7
+const POWER_LANE_OFFSET := Vector3(0.0, 105.0, -72.0)
 
 
 static func contacts(sim: RefCounted) -> Array[Dictionary]:
@@ -38,6 +40,10 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 			result.append(carrier)
 	if sim.has_method("industrial_export_flight"):
 		var carrier := _industrial_freight_contact(sim, sim.industrial_export_flight(), EXPORT_LANE, "circuits")
+		if not carrier.is_empty():
+			result.append(carrier)
+	if sim.has_method("industrial_power_flight"):
+		var carrier := _industrial_freight_contact(sim, sim.industrial_power_flight(), POWER_SUPPLY_LANE, "power_cells")
 		if not carrier.is_empty():
 			result.append(carrier)
 	if not has_local_service and ports.size() == 1:
@@ -185,7 +191,8 @@ static func _interstellar_contact(sim: RefCounted, service: Dictionary) -> Dicti
 	var bow := Vector3(side * 32.0, 42.0, 0.0)
 	var bend := 16.0 * progress * progress * (1.0 - progress) * (1.0 - progress)
 	var bend_slope := 32.0 * progress * (1.0 - progress) * (1.0 - 2.0 * progress)
-	var at: Vector3 = sim.target_gate(port) + berth.lerp(jump, progress) + bow * bend
+	var lane_offset := POWER_LANE_OFFSET if int(service.slot) == POWER_SUPPLY_LANE else Vector3.ZERO
+	var at: Vector3 = sim.target_gate(port) + berth.lerp(jump, progress) + bow * bend + lane_offset
 	var drift: Vector3 = sim.target_velocity(port)
 	var course := lane + bow * bend_slope
 	var sample := clear_hulls(sim, at, drift + course * advance)

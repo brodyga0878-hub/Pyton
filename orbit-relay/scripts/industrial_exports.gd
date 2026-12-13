@@ -12,6 +12,7 @@ const STOCK_FLOOR := 6
 const OPENING_CARRIER_BALANCE := 600
 const OPENING_BUYER_BALANCE := 2400
 const MIN_MARGIN := 6
+const DUTY_PERCENT := 5
 const TRANSIT_SECONDS := 50.0
 const COOLDOWN_SECONDS := 120.0
 const MAX_EPOCH := Industry.MAX_EPOCH
@@ -22,7 +23,7 @@ const MIN_PAYMENT := LOT * (Economy.SUPPLY_SELL_PRICES[DESTINATION][GOOD] - Econ
 const MAX_PAYMENT := LOT * (Economy.SUPPLY_SELL_PRICES[DESTINATION][GOOD] + Economy.MAX_STOCK_PRICE_CHANGE)
 @warning_ignore("integer_division")
 const MAX_TRIPS := OPENING_BUYER_BALANCE / MIN_PAYMENT
-const VERSION := 1
+const VERSION := 2
 const PHASE_REASONS := {
 	"waiting_output": "Ожидает партию с завода.",
 	"waiting_stock": "Мало микросхем для вывоза с учётом местного резерва.",
@@ -35,12 +36,13 @@ const PHASE_REASONS := {
 	"closed": "Закупки маршрута завершены.",
 }
 const WAITING := ["waiting_output", "waiting_stock", "waiting_market", "waiting_capacity", "waiting_funds"]
-const FIELDS := ["version", "clock", "phase", "next_at", "departed_at", "loaded_cost", "reserved", "completed",
+const LEGACY_FIELDS := ["version", "clock", "phase", "next_at", "departed_at", "loaded_cost", "reserved", "completed",
 	"spent", "paid", "last_cost", "last_payment", "last_delivery"]
+const DUTY_FIELDS := ["reserved_duty", "duties_paid", "last_duty"]
 
 var _state := {"version": VERSION, "clock": 0.0, "phase": "waiting_output", "next_at": -1.0,
 	"departed_at": -1.0, "loaded_cost": 0, "reserved": 0, "completed": 0, "spent": 0, "paid": 0,
-	"last_cost": 0, "last_payment": 0, "last_delivery": -1.0}
+	"last_cost": 0, "last_payment": 0, "last_delivery": -1.0, "reserved_duty": 0, "duties_paid": 0, "last_duty": 0}
 
 
 func phase() -> String:
@@ -57,6 +59,10 @@ func completed() -> int:
 
 func dispatched() -> int:
 	return completed() * LOT + loaded()
+
+
+func duties_paid() -> int:
+	return int(_state.duties_paid)
 
 
 func next_event_time() -> float:
@@ -80,7 +86,7 @@ func wake(epoch: float) -> bool:
 
 
 func advance(market: RefCounted, epoch: float, produced: int, source_profile := {}, destination_profile := {},
-		operational := true) -> Dictionary:
+		operational := true, apply_duty := false) -> Dictionary:
 	if not _number(epoch, 0.0, MAX_EPOCH) or epoch < next_event_time() or epoch < float(_state.clock) - CLOCK_TOLERANCE:
 		return {}
 	_state.clock = epoch
@@ -88,7 +94,7 @@ func advance(market: RefCounted, epoch: float, produced: int, source_profile := 
 	if loaded() > 0:
 		return _arrive(market, epoch, operational)
 
-	var quote := _quote(market, source_profile, destination_profile)
+	var quote := _quote(market, source_profile, destination_profile, apply_duty)
 	var blocked := _departure_block(epoch, produced, quote, operational)
 	if not blocked.is_empty():
 		_state.phase = blocked
@@ -100,14 +106,15 @@ func advance(market: RefCounted, epoch: float, produced: int, source_profile := 
 	_state.departed_at = epoch
 	_state.loaded_cost = int(quote.cost)
 	_state.reserved = int(quote.sale)
+	_state.reserved_duty = int(quote.duty)
 	_state.spent += int(quote.cost)
 	_state.next_at = epoch + TRANSIT_SECONDS
-	return _event("departed", epoch, int(_state.loaded_cost), int(_state.reserved))
+	return _event("departed", epoch, int(_state.loaded_cost), int(_state.reserved), int(_state.reserved_duty))
 
 
 func status(market: RefCounted, epoch: float, produced: int, source_profile := {}, destination_profile := {},
-		operational := true) -> Dictionary:
-	var quote := _quote(market, source_profile, destination_profile)
+		operational := true, apply_duty := false) -> Dictionary:
+	var quote := _quote(market, source_profile, destination_profile, apply_duty)
 	var due := float(_state.next_at)
 	var reserved := int(_state.reserved)
 	return {"phase": phase(), "reason": str(PHASE_REASONS[phase()]), "source": SOURCE, "destination": DESTINATION,
@@ -116,25 +123,37 @@ func status(market: RefCounted, epoch: float, produced: int, source_profile := {
 		"dispatched": dispatched(), "delivered": completed() * LOT, "completed": completed(),
 		"produced": produced, "eligible_output": maxi(0, produced - dispatched()),
 		"source_stock": int(quote.source_stock), "destination_stock": int(quote.destination_stock),
-		"quote_cost": int(quote.cost), "quote_sale": int(quote.sale), "operational": operational,
+		"quote_cost": int(quote.cost), "quote_sale": int(quote.sale), "quote_duty": int(quote.duty),
+		"quote_net": int(quote.sale) - int(quote.duty), "operational": operational,
 		"loaded_cost": int(_state.loaded_cost), "reserved": reserved, "reserved_payment": reserved,
+		"reserved_duty": int(_state.reserved_duty), "duties_paid": duties_paid(),
 		"carrier_balance": _carrier_balance(), "buyer_balance": _buyer_balance(), "buyer_available": _buyer_balance() - reserved,
 		"seller_received": int(_state.spent), "spent": int(_state.spent), "paid": int(_state.paid),
-		"last_cost": int(_state.last_cost), "last_payment": int(_state.last_payment), "last_delivery": float(_state.last_delivery)}
+		"last_cost": int(_state.last_cost), "last_payment": int(_state.last_payment), "last_duty": int(_state.last_duty),
+		"last_delivery": float(_state.last_delivery)}
 
 
 func snapshot() -> Dictionary:
 	return _state.duplicate()
 
 
-func restore(raw: Variant, epoch: float) -> bool:
-	if not raw is Dictionary or raw.size() != FIELDS.size() or not raw.has_all(FIELDS) \
-			or not _integer(raw.version, VERSION, VERSION) or not _number(epoch, 0.0, MAX_EPOCH) \
-			or not _number(raw.clock, 0.0, minf(MAX_EPOCH, epoch + CLOCK_TOLERANCE)) \
-			or not _integer(raw.completed, 0, MAX_TRIPS) or not _valid_account(raw) or not _valid_timing(raw):
+func restore(raw: Variant, epoch: float, allow_legacy := true) -> bool:
+	if not raw is Dictionary or not raw.has_all(LEGACY_FIELDS) or not _number(epoch, 0.0, MAX_EPOCH):
 		return false
-	_state = raw.duplicate()
-	for key: String in ["version", "loaded_cost", "reserved", "completed", "spent", "paid", "last_cost", "last_payment"]:
+	var state: Dictionary = raw.duplicate()
+	if allow_legacy and _integer(raw.version, 1, 1) and raw.size() == LEGACY_FIELDS.size():
+		# Preserve the gross quote on every booking from before market duties.
+		state.version = VERSION
+		for key: String in DUTY_FIELDS:
+			state[key] = 0
+	elif not _integer(raw.version, VERSION, VERSION) or not raw.has_all(DUTY_FIELDS) \
+			or raw.size() != LEGACY_FIELDS.size() + DUTY_FIELDS.size():
+		return false
+	if not _number(state.clock, 0.0, minf(MAX_EPOCH, epoch + CLOCK_TOLERANCE)) \
+			or not _integer(state.completed, 0, MAX_TRIPS) or not _valid_account(state) or not _valid_timing(state):
+		return false
+	_state = state
+	for key: String in ["version", "loaded_cost", "reserved", "completed", "spent", "paid", "last_cost", "last_payment"] + DUTY_FIELDS:
 		_state[key] = int(_state[key])
 	return true
 
@@ -152,7 +171,7 @@ func _departure_block(epoch: float, produced: int, quote: Dictionary, operationa
 		return "waiting_capacity"
 	if int(quote.cost) > _carrier_balance() or int(quote.sale) > _buyer_balance():
 		return "waiting_funds"
-	return "waiting_market" if int(quote.sale) - int(quote.cost) < MIN_MARGIN else ""
+	return "waiting_market" if int(quote.sale) - int(quote.duty) - int(quote.cost) < MIN_MARGIN else ""
 
 
 func _arrive(market: RefCounted, epoch: float, operational: bool) -> Dictionary:
@@ -163,66 +182,92 @@ func _arrive(market: RefCounted, epoch: float, operational: bool) -> Dictionary:
 	_state.completed += 1
 	_state.last_cost = int(_state.loaded_cost)
 	_state.last_payment = int(_state.reserved)
+	_state.last_duty = int(_state.reserved_duty)
 	_state.last_delivery = epoch
 	_state.paid += int(_state.last_payment)
+	_state.duties_paid += int(_state.last_duty)
 	_state.loaded_cost = 0
 	_state.reserved = 0
+	_state.reserved_duty = 0
 	_state.departed_at = -1.0
 	if epoch + COOLDOWN_SECONDS + TRANSIT_SECONDS > MAX_EPOCH or _buyer_balance() < MIN_PAYMENT:
 		_state.phase = "closed"
 	else:
 		_state.phase = "scheduled"
 		_state.next_at = epoch + COOLDOWN_SECONDS
-	return _event("delivered", epoch, int(_state.last_cost), int(_state.last_payment))
+	return _event("delivered", epoch, int(_state.last_cost), int(_state.last_payment), int(_state.last_duty))
 
 
-func _event(kind: String, epoch: float, cost: int, payment: int) -> Dictionary:
+func _event(kind: String, epoch: float, cost: int, payment: int, duty: int) -> Dictionary:
 	return {"kind": kind, "source": SOURCE, "destination": DESTINATION, "good": GOOD, "amount": LOT,
-		"at": epoch, "cost": cost, "payment": payment, "completed": completed()}
+		"at": epoch, "cost": cost, "payment": payment, "duty": duty, "net": payment - duty, "completed": completed()}
 
 
 func _carrier_balance() -> int:
-	return OPENING_CARRIER_BALANCE + int(_state.paid) - int(_state.spent)
+	return OPENING_CARRIER_BALANCE + int(_state.paid) - duties_paid() - int(_state.spent)
 
 
 func _buyer_balance() -> int:
 	return OPENING_BUYER_BALANCE - int(_state.paid)
 
 
-static func _quote(market: RefCounted, source_profile: Dictionary, destination_profile: Dictionary) -> Dictionary:
+@warning_ignore("integer_division")
+static func calculate_duty(gross: int) -> int:
+	return maxi(0, gross) * DUTY_PERCENT / 100
+
+
+static func _quote(market: RefCounted, source_profile: Dictionary, destination_profile: Dictionary, apply_duty: bool) -> Dictionary:
 	if market == null:
-		return {"source_stock": 0, "destination_stock": 0, "cost": 0, "sale": 0}
+		return {"source_stock": 0, "destination_stock": 0, "cost": 0, "sale": 0, "duty": 0}
+	var sale: int = market.trade_value(DESTINATION, GOOD, "sell", LOT, destination_profile)
 	return {"source_stock": market.stock(SOURCE, GOOD), "destination_stock": market.stock(DESTINATION, GOOD),
 		"cost": market.trade_value(SOURCE, GOOD, "buy", LOT, source_profile),
-		"sale": market.trade_value(DESTINATION, GOOD, "sell", LOT, destination_profile)}
+		"sale": sale, "duty": calculate_duty(sale) if apply_duty else 0}
 
 
 static func _valid_account(raw: Dictionary) -> bool:
 	if not _integer(raw.loaded_cost, 0, MAX_COST) or not _integer(raw.reserved, 0, MAX_PAYMENT) \
 			or not _integer(raw.spent, 0, OPENING_CARRIER_BALANCE + OPENING_BUYER_BALANCE) \
 			or not _integer(raw.paid, 0, OPENING_BUYER_BALANCE) or not _integer(raw.last_cost, 0, MAX_COST) \
-			or not _integer(raw.last_payment, 0, MAX_PAYMENT):
+			or not _integer(raw.last_payment, 0, MAX_PAYMENT) \
+			or not _valid_locked_duty(raw.reserved_duty, int(raw.reserved)) \
+			or not _valid_locked_duty(raw.last_duty, int(raw.last_payment)) \
+			or not _integer(raw.duties_paid, int(raw.last_duty), calculate_duty(int(raw.paid))):
 		return false
 	var count := int(raw.completed)
 	var cost := int(raw.loaded_cost)
 	var reserved := int(raw.reserved)
+	var reserved_duty := int(raw.reserved_duty)
 	var settled_cost := int(raw.spent) - cost
 	var paid := int(raw.paid)
+	var duties := int(raw.duties_paid)
 	var last_cost := int(raw.last_cost)
 	var last_payment := int(raw.last_payment)
+	var last_duty := int(raw.last_duty)
 	if cost > 0:
-		if cost < MIN_COST or reserved < maxi(MIN_PAYMENT, cost + MIN_MARGIN) or paid + reserved > OPENING_BUYER_BALANCE \
-				or int(raw.spent) > OPENING_CARRIER_BALANCE + paid:
+		if cost < MIN_COST or reserved < maxi(MIN_PAYMENT, cost + reserved_duty + MIN_MARGIN) \
+				or paid + reserved > OPENING_BUYER_BALANCE or int(raw.spent) > OPENING_CARRIER_BALANCE + paid - duties:
 			return false
 	elif reserved != 0:
 		return false
 	if count == 0:
 		return settled_cost == 0 and paid == 0 and last_cost == 0 and last_payment == 0
 	var earlier := count - 1
-	return last_cost >= MIN_COST and last_payment >= maxi(MIN_PAYMENT, last_cost + MIN_MARGIN) \
-		and _integer(settled_cost - last_cost, earlier * MIN_COST, earlier * MAX_COST) \
-		and _integer(paid - last_payment, earlier * MIN_PAYMENT, earlier * MAX_PAYMENT) \
-		and paid - last_payment - (settled_cost - last_cost) >= earlier * MIN_MARGIN
+	var earlier_paid := paid - last_payment
+	var earlier_cost := settled_cost - last_cost
+	var earlier_duty := duties - last_duty
+	return last_cost >= MIN_COST and last_payment >= maxi(MIN_PAYMENT, last_cost + last_duty + MIN_MARGIN) \
+		and _integer(earlier_cost, earlier * MIN_COST, earlier * MAX_COST) \
+		and _integer(earlier_paid, earlier * MIN_PAYMENT, earlier * MAX_PAYMENT) \
+		and _integer(earlier_duty, 0, calculate_duty(earlier_paid)) \
+		and (earlier_duty == 0 or earlier_duty >= calculate_duty(MIN_PAYMENT)) \
+		and (earlier != 1 or _valid_locked_duty(earlier_duty, earlier_paid)) \
+		and earlier_paid - earlier_duty - earlier_cost >= earlier * MIN_MARGIN
+
+
+static func _valid_locked_duty(value: Variant, gross: int) -> bool:
+	var due := calculate_duty(gross)
+	return _integer(value, 0, due) and (int(value) == 0 or int(value) == due)
 
 
 static func _valid_timing(raw: Dictionary) -> bool:

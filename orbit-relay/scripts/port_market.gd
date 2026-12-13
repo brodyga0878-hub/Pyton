@@ -28,6 +28,7 @@ const INTERSTELLAR_PHASES := {
 }
 const EXPORT_PHASES := {
 	"waiting_output": "Ждёт выпуска", "waiting_stock": "Ждёт товар", "waiting_market": "Ждёт выгодную цену",
+	"waiting_demand": "Ждёт спроса",
 	"waiting_capacity": "Ждёт места на складе", "waiting_funds": "Ждёт средств",
 	"scheduled": "Готовится к вылету", "holding": "Ждёт разгрузки", "closed": "Рейсы приостановлены",
 }
@@ -602,11 +603,14 @@ func _add_freight_row() -> void:
 
 func _refresh_freight() -> void:
 	var port := int(_sim.docked)
-	var statuses: Array[Dictionary] = _sim.freight_status(port)
-	for index in range(1, statuses.size()):
-		if statuses[index].id == Freight.LUNAR_ROUTE_ID or statuses[index].has("export"):
-			statuses.push_front(statuses.pop_at(index))
-			break
+	var statuses: Array[Dictionary] = []
+	var local: Array[Dictionary] = []
+	for service: Dictionary in _sim.freight_status(port):
+		if service.has("export") or service.id == Freight.LUNAR_ROUTE_ID:
+			statuses.append(service)
+		else:
+			local.append(service)
+	statuses.append_array(local)
 	_freight_count.text = "%d корабля" % statuses.size() if statuses.size() in [2, 3, 4] else "%d корабль" % statuses.size() if statuses.size() == 1 else "%d кораблей" % statuses.size()
 	_freight_empty.visible = statuses.is_empty()
 	while _freight_rows.size() < statuses.size():
@@ -671,10 +675,21 @@ func _refresh_export_freight(widgets: Dictionary, service: Dictionary, export: D
 	var details := PackedStringArray()
 	if carrying:
 		details.append("Закупка %d кр. · Зарезервировано %d кр." % [int(export.loaded_cost), int(export.reserved)])
+		var duty := int(export.get("reserved_duty", 0))
+		if duty > 0:
+			details.append("В резерве учтена пошлина %d кр." % duty)
 	elif int(service.last_delivered) > 0:
 		details.append("Разгружено %d ед. · Оплачено %d кр." % [int(service.last_delivered), int(export.last_payment)])
+		var duty := int(export.get("last_duty", 0))
+		if duty > 0:
+			var net := int(export.get("last_net", int(export.last_payment) - duty))
+			details.append("Из оплаты · перевозчику %d кр. · пошлина %d кр." % [net, duty])
 	if not carrying and int(export.quote_cost) > 0 and int(export.quote_sale) > 0:
-		details.append("Цена партии · закупка %d кр. · продажа %d кр." % [int(export.quote_cost), int(export.quote_sale)])
+		var price := "Цена партии · закупка %d кр. · продажа %d кр." % [int(export.quote_cost), int(export.quote_sale)]
+		var duty_estimate := int(export.get("quote_duty", 0))
+		if duty_estimate > 0:
+			price += " · в т. ч. пошлина %d кр." % duty_estimate
+		details.append(price)
 	var reason := str(export.get("reason", ""))
 	if not reason.is_empty():
 		details.append(reason)

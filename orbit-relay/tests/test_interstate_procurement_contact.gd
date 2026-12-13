@@ -5,18 +5,23 @@ const Flight := preload("res://scripts/flight_sim.gd")
 const Traffic := preload("res://scripts/sector_traffic.gd")
 const CARRIER := "industrial-freighter-test"
 const EXPORTER := "freighter-velar-circuits"
+const SUPPLIER := "freighter-velar-power"
 const DESTINATION := 10
 const EXPORT_PORT := 3
 
 class TrackingFlight extends Flight:
 	var procurement := {}
 	var export_manifest := {}
+	var power_manifest := {}
 
 	func interstate_procurement_flight() -> Dictionary:
 		return procurement
 
 	func industrial_export_flight() -> Dictionary:
 		return export_manifest
+
+	func industrial_power_flight() -> Dictionary:
+		return power_manifest
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -26,6 +31,7 @@ func _initialize() -> void:
 	_test_local_legs(1)
 	_test_local_legs(Catalog.FRINGE_SECOND_PORT)
 	_test_export_contact()
+	_test_power_contact()
 	for message: String in _failures:
 		printerr(message)
 	print("Interstate carrier contact: %d checks, %d failures" % [_checks, _failures.size()])
@@ -69,7 +75,7 @@ func _test_export_contact() -> void:
 	var pilot := TrackingFlight.new()
 	pilot.procurement = {"id": CARRIER, "name": "Рудовоз", "source": 1, "destination": DESTINATION,
 		"loaded": 8, "departed_at": 100.0, "arrival_at": 150.0, "holding": false}
-	pilot.export_manifest = {"id": EXPORTER, "name": "Грузовик «Контур»", "source": DESTINATION,
+	pilot.export_manifest = {"id": EXPORTER, "name": "Перевозчик микросхем", "source": DESTINATION,
 		"destination": EXPORT_PORT, "loaded": 6, "departed_at": 140.0, "arrival_at": 190.0, "holding": false}
 	_expect(_contact_at(pilot, Catalog.VELAR_SYSTEM, 139.999, EXPORTER).is_empty(),
 		"No export contact appears before departure")
@@ -101,6 +107,29 @@ func _test_export_contact() -> void:
 	var before := pilot.snapshot()
 	_expect(_contact_at(pilot, Catalog.HOME_SYSTEM, 190.0, EXPORTER) == holding and pilot.snapshot() == before,
 		"Reading the new tracking contact leaves the market and save state unchanged")
+
+
+func _test_power_contact() -> void:
+	var pilot := TrackingFlight.new()
+	pilot.procurement = {"id": CARRIER, "name": "Рудовоз", "source": 1, "destination": DESTINATION,
+		"loaded": 8, "departed_at": 100.0, "arrival_at": 150.0, "holding": false}
+	pilot.power_manifest = {"id": SUPPLIER, "name": "Перевозчик энергоячеек", "source": 0, "destination": DESTINATION,
+		"loaded": 4, "departed_at": 100.0, "arrival_at": 150.0, "holding": false}
+	var departing := _contact_at(pilot, Catalog.HOME_SYSTEM, 104.0, SUPPLIER)
+	_expect(not departing.is_empty() and departing.freight.local_port == 0 and departing.freight.amount == 4
+		and departing.freight.good == "power_cells", "Power freight shows its actual manifest near the seller")
+	_expect(_contact_at(pilot, Catalog.HOME_SYSTEM, 125.0, SUPPLIER).is_empty()
+		and _contact_at(pilot, Catalog.VELAR_SYSTEM, 125.0, SUPPLIER).is_empty(),
+		"The power freight disappears from both local contact lists during the jump")
+	var arriving := _contact_at(pilot, Catalog.VELAR_SYSTEM, 144.0, SUPPLIER)
+	var ore := _contact_at(pilot, Catalog.VELAR_SYSTEM, 144.0)
+	_expect(not arriving.is_empty() and not ore.is_empty() and arriving.freight.local_port == DESTINATION
+		and arriving.position.distance_to(ore.position) > 90.0,
+		"Simultaneous ore and power arrivals have separate trajectories at the factory entrance")
+	pilot.power_manifest.holding = true
+	var waiting := _contact_at(pilot, Catalog.VELAR_SYSTEM, 150.0, SUPPLIER)
+	_expect(not waiting.is_empty() and waiting.freight.holding and waiting.freight.amount == 4,
+		"A power shipment with a full buyer warehouse stays as a local contact")
 
 
 func _contact_at(pilot: TrackingFlight, system: int, epoch: float, id := CARRIER) -> Dictionary:
