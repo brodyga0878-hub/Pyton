@@ -81,8 +81,9 @@ func _exercise_port(viewport: SubViewport, game: PortGame, port: int, layout: in
 		and "партия %d ед." % Export.LOT in row.cargo.text and "Ждёт выпуска" == row.state.text
 		and not row.eta.is_visible_in_tree(), "A waiting export is first, names both ports and never displays a fictitious ETA")
 	_expect(_on_screen(viewport, row.accounts) and _on_screen(viewport, row.delivered)
-		and panel._freight_scroll.get_global_rect().encloses(row.accounts.get_global_rect()),
-		"The stock and accounting line fits on the compact screen before the voyage")
+		and panel._freight_scroll.get_global_rect().encloses(row.accounts.get_global_rect())
+		and "закупка %d кр. · продажа %d кр." % [int(offered.export.quote_cost), int(offered.export.quote_sale)] in row.delivered.text,
+		"The market quotes and stock fit on the compact screen before the voyage")
 	var departing := _first_departure(pilot, port)
 	if not _expect(not departing.is_empty(), "The new cargo follows actual ore deliveries and production on the calendar"):
 		return
@@ -132,6 +133,7 @@ func _exercise_unloading(viewport: SubViewport, game: PortGame, row: Dictionary,
 	var delivered := _export_service(pilot, BUYER_PORT)
 	_expect(not delivered.is_empty() and int(delivered.amount) == 0 and int(delivered.export.paid) == reserved and int(delivered.last_delivered) == Export.LOT
 		and "Разгружено %d ед." % Export.LOT in row.delivered.text and "Оплачено %d кр." % reserved in row.delivered.text
+		and "Цена партии" in row.delivered.text
 		and "Зарезервировано" not in row.delivered.text and _on_screen(viewport, row.delivered),
 		"The mirror-layout market shows the original payment only after an actual unloading")
 

@@ -665,19 +665,20 @@ func _refresh_export_freight(widgets: Dictionary, service: Dictionary, export: D
 	if phase == "scheduled":
 		widgets.eta.text = "Вылет через %s" % _eta(float(service.departure_eta))
 	widgets.icon.show()
-	if int(service.amount) <= 0:
+	var carrying := int(service.amount) > 0
+	if not carrying:
 		widgets.cargo.text = "%s · партия %d ед." % [Economy.good_name(str(service.good)), int(export.lot)]
-	var receipt := ""
-	if int(service.amount) > 0:
-		receipt = "Закупка %d кр. · Зарезервировано %d кр." % [int(export.loaded_cost), int(export.reserved)]
+	var details := PackedStringArray()
+	if carrying:
+		details.append("Закупка %d кр. · Зарезервировано %d кр." % [int(export.loaded_cost), int(export.reserved)])
 	elif int(service.last_delivered) > 0:
-		receipt = "Разгружено %d ед. · Оплачено %d кр." % [int(service.last_delivered), int(export.last_payment)]
-	elif phase == "scheduled" and int(export.quote_sale) > 0:
-		receipt = "Цена партии · закупка %d кр. · продажа %d кр." % [int(export.quote_cost), int(export.quote_sale)]
+		details.append("Разгружено %d ед. · Оплачено %d кр." % [int(service.last_delivered), int(export.last_payment)])
+	if not carrying and int(export.quote_cost) > 0 and int(export.quote_sale) > 0:
+		details.append("Цена партии · закупка %d кр. · продажа %d кр." % [int(export.quote_cost), int(export.quote_sale)])
 	var reason := str(export.get("reason", ""))
 	if not reason.is_empty():
-		receipt += "\n" + reason if not receipt.is_empty() else reason
-	widgets.delivered.text = receipt
+		details.append(reason)
+	widgets.delivered.text = "\n".join(details)
 	widgets.accounts.text = "%s %d ед. · %s %d ед. · Доступно покупателю %d кр." % [
 		_sim.target_name(int(service.origin)), int(export.source_stock), _sim.target_name(int(service.destination)),
 		int(export.destination_stock), int(export.buyer_available)]
