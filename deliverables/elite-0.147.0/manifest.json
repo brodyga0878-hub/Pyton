@@ -1,0 +1,194 @@
+{
+  "name": "Elite",
+  "version": "0.147.0",
+  "status": "release_candidate",
+  "source_commit": "b9fb357eb7e0961d9c27ddd1cbe94b4c802e6812",
+  "runtime_export_commit": "b9fb357eb7e0961d9c27ddd1cbe94b4c802e6812",
+  "source_archive_files": 361,
+  "source_archive_regular_files": 350,
+  "source_only_changes_after_export": [],
+  "content": {
+    "save_schema": 87,
+    "previous_save_schema": 86,
+    "solar_bodies": 40,
+    "hyg_stellar_entries": 4380,
+    "factory_circuit_export": {
+      "origin": "Створ",
+      "destination": "Перевал",
+      "units_per_lot": 6
+    },
+    "factory_power_supply": {
+      "origin": "Маяк-7",
+      "destination": "Створ",
+      "units_per_lot": 4
+    },
+    "trade_customs_percent": 5,
+    "player_power_tender": {
+      "origin": "Маяк-7",
+      "destination": "Створ",
+      "units": 4,
+      "gross": 340,
+      "duty": 17
+    },
+    "industrial_trade_ledger": true,
+    "requires_internet": false,
+    "passenger_advances_percent": [
+      0,
+      25,
+      50,
+      100
+    ],
+    "bank_deposit": {
+      "amounts": [
+        100,
+        500
+      ],
+      "rate_percent": 4,
+      "duration_seconds": 1200
+    },
+    "concurrent_drilling": true,
+    "max_drills": 3,
+    "dos_commander_date": true
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 172,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.146.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 119
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 177,
+      "failures": 0,
+      "assertions_reported": 88249
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 275,
+      "assertions": 43338,
+      "failures": 0,
+      "suites": {
+        "test_android_report_share": 79,
+        "test_bank_deposits": 159,
+        "test_calendar": 71,
+        "test_cockpit_navigation": 26,
+        "test_commander_record": 14,
+        "test_crew": 50,
+        "test_customs": 29,
+        "test_dock_access": 41,
+        "test_economy": 191,
+        "test_faction_strategy_ui": 47,
+        "test_faction_strategy_world": 20,
+        "test_fleet_shipyard": 175,
+        "test_frontier_freight": 33,
+        "test_industrial_exports": 39,
+        "test_industrial_exports_ui": 24,
+        "test_industrial_exports_world": 29,
+        "test_industrial_power_supply": 21,
+        "test_industrial_trade_ui": 30,
+        "test_industrial_trade_world": 28,
+        "test_interstate_industry": 17,
+        "test_interstate_industry_ui": 47,
+        "test_interstate_procurement": 19,
+        "test_interstate_procurement_contact": 27,
+        "test_interstate_procurement_world": 41,
+        "test_interstate_voyage": 19,
+        "test_law_comms": 30,
+        "test_local_gravity": 11,
+        "test_market_industry": 65,
+        "test_military_and_processor": 29,
+        "test_npc_freight": 198,
+        "test_orbital_mining": 37,
+        "test_parallel_mining": 34,
+        "test_passenger_fares": 57,
+        "test_passenger_fares_ui": 20,
+        "test_passengers": 50,
+        "test_pilot_power_tender": 29,
+        "test_pilot_trade_ui": 30,
+        "test_pilot_trade_voyage": 33,
+        "test_player_transport": 44,
+        "test_player_transport_ui": 31,
+        "test_player_transport_world": 11,
+        "test_port_bank_ui": 28,
+        "test_reconnaissance": 126,
+        "test_remote_rig": 42,
+        "test_report": 91,
+        "test_save_backup": 46,
+        "test_sector": 405,
+        "test_sector_news": 30,
+        "test_shipyard": 152,
+        "test_solar_identity": 105,
+        "test_solar_object_map": 16,
+        "test_solar_voyage": 16,
+        "test_specialist_outfitting": 43,
+        "test_state_finance": 85,
+        "test_stellar_catalog": 39442,
+        "test_stellar_reference_copy": 43,
+        "test_surface_eva_outpost": 15,
+        "test_system_dossier": 277,
+        "test_trade_diagnostics": 28,
+        "test_trade_ledger": 28,
+        "test_voyage_campaign": 157,
+        "test_voyage_entry": 68,
+        "test_voyage_import": 81,
+        "test_voyage_upgrade": 29
+      },
+      "startup_passed": true
+    },
+    "runtime_upgrade": {
+      "source_apk_sha256": "1b2912bacb54d039137ace5042ba4db2744ef295ee26de0a144b016de20db2dc",
+      "old_checks": 29,
+      "new_checks": 39,
+      "verified_old_files": 11,
+      "cases": [
+        "solar_landing_and_observation",
+        "named_voyage",
+        "diagnostics_zip",
+        "hired_named_crew",
+        "market_cargo_and_bank_loan",
+        "active_npc_procurement_and_treasury_settlement",
+        "schema86_booked_circuit_and_power_shipments_settle_once_in_the_register",
+        "paid_treasury_customs_and_original_receipts_survive",
+        "synthetic_commander_import_pilot_balance_hull_and_cargo",
+        "existing_paid_pilot_tender_and_active_cargo_and_reservation_survive_and_settle_once",
+        "active_tender_diagnostics_metadata_and_report_import",
+        "active_passengers_preserve_legacy_25_percent_advance_and_no_open_deposit"
+      ],
+      "from_version": "0.146.0"
+    }
+  },
+  "files": {
+    "Elite-0.147.0-arm64.apk": {
+      "bytes": 37525023,
+      "sha256": "230166c2e57635f0b56044784d807f24b80c311c373d7d67040e64445436012d"
+    },
+    "Elite-0.147.0-source.zip": {
+      "bytes": 15243138,
+      "sha256": "8d0b31ca981da33ee306bd941fb186d8af1e043db46f152acbff436b1cf091ba"
+    },
+    "Elite-0.147.0-audit.xlsx": {
+      "bytes": 209568,
+      "sha256": "d1cb1c4e24743387b4d72f08ce957d5ba82857ff1a0f2205e9cdc2cddd983b5d"
+    }
+  },
+  "audit": {
+    "report": "docs/ELITE_AUDIT_0_147_RU.md",
+    "validation": "validation/elite-0.147.0",
+    "compared_mechanics": 102,
+    "comparable_cycles": 78,
+    "partial_matches": 24,
+    "android_additions_and_variants": 37,
+    "enhancements": 5,
+    "fixes": 7,
+    "inventory_files_verified": 68
+  }
+}
