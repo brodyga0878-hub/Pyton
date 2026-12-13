@@ -552,7 +552,11 @@ func _test_instruments_courier(flight: Flight, outpost: int) -> void:
 		"Save the final timely second at the real delivery berth"):
 		_advance_lunar_to(late, deadline)
 		var expired := _lunar_checkpoint(late)
-		if _check(expired != null and expired.orbit_time == deadline and expired.contract_stage == Flight.CONTRACT_EXPIRED
+		# JSON can shift a fractional game clock by one double-precision step.
+		# Require exact expiration in memory and allow only the clock to round on disk.
+		if _check(late.orbit_time == deadline and late.contract_stage == Flight.CONTRACT_EXPIRED
+			and expired != null and absf(expired.orbit_time - deadline) < 0.000000001
+			and expired.contract_stage == Flight.CONTRACT_EXPIRED
 			and expired.contract_itinerary().expired and expired.contract_itinerary().remaining == 0.0,
 			"Exactly at the deadline, the unclaimed calibration shipment expires and stays expired after reload"):
 			var expired_balance := expired.credits
