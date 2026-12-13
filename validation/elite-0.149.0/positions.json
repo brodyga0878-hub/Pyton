@@ -1,0 +1,33 @@
+{
+  "scope": "Original sector API. Counts, F856 coordinates from F841/F861 slots in reverse order, F830 names.",
+  "engine": "Godot Engine v4.6.3.stable.official.7d41c59c4 - https://godotengine.org",
+  "source_sha256": "d919566140abfc298bc9929bc9141d92526586821f017be1336253a04bca1e72",
+  "sector_index_sha256": "76c46a20cfddd76b56f1d4e96708a4f7b7aa1c6bcb7d404d2235427091233e24",
+  "fixture_sha256": {
+    "source_galaxy_native.json": "d1506cc5106f291380fd4054fa451cdf2eb405a24102e5ee69bcb69112e4709a",
+    "source_system_definition_native.json": "a2644ab94e0f8aa0137ec49d0d02bac12f82e02669ab333cd01730b92ee6a79a"
+  },
+  "sector_offset": [
+    5912,
+    5413
+  ],
+  "coordinate_tolerance_ly": 0,
+  "sectors": 504,
+  "distinct_sectors": 502,
+  "sector_groups": {
+    "all_handcrafted_sectors": 49,
+    "known_or_boundaries": 7,
+    "whole_galaxy": 256,
+    "inhabited_neighbourhood": 192
+  },
+  "positions": 4243,
+  "distinct_positions_by_id": 4230,
+  "valid_names": 4231,
+  "invalid_ids": 3,
+  "mismatches": {
+    "counts": 0,
+    "positions": 0,
+    "names": 0
+  },
+  "examples": []
+}

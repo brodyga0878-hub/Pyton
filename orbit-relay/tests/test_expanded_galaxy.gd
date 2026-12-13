@@ -176,15 +176,33 @@ func _test_round_trip() -> void:
 func _test_coordinate_catalog() -> void:
 	var center := Catalog.GALAXY_CENTER_SECTOR
 	var center_id := Catalog.GALAXY_CENTER_SYSTEM
-	var last := Catalog.GALAXY_BOUNDS.end - Vector2i.ONE
+	var bounds := Catalog.GALAXY_BOUNDS
+	var first := bounds.position
+	var last := bounds.end - Vector2i.ONE
+	_expect(bounds == Rect2i(-5912, -5413, 8192, 8192) and center == Vector2i(-1816, -1317),
+		"The campaign origin maps to cell (5912, 5413) and the core to (4096, 4096)")
 	_expect(Catalog.STREAMED_SYSTEM_LIMIT == 513933476 and Catalog.sector_coordinates(center_id) == center
 		and Catalog.is_extended_system(center_id) and Catalog.system(center_id).name == "Сердцевина",
 		"The same-scale extension has a stable address for its own central system")
-	var core_count := Catalog.galaxy_sector_count(center)
-	var rim_count := Catalog.galaxy_sector_count(last)
-	_expect(core_count > rim_count and rim_count > 0 and Catalog.galaxy_sector_count(last + Vector2i.ONE) == 0,
-		"The density decreases towards the outskirts and ends at the address boundary")
-	var sectors := [center, Vector2i.ZERO, last, Catalog.GALAXY_BOUNDS.position]
+	for corner: Vector2i in [first, Vector2i(last.x, first.y), Vector2i(first.x, last.y), last,
+			first - Vector2i.ONE, bounds.end]:
+		_expect(Catalog.galaxy_sector_count(corner) == 0 and Catalog.sector_system_ids(corner).is_empty(),
+			"Empty corners and out-of-bounds sectors contain no synthetic stars at %s" % corner)
+	# Explicit samples of the density grid, independent of the runtime index.
+	var peak := Vector2i(-597, -3058)
+	_expect(Catalog.galaxy_sector_count(center) == 22 and Catalog.galaxy_sector_count(peak) == 62,
+		"The central address and a dense region retain their distinct populations")
+	var edges := {
+		Vector2i(-5886, -807): Vector2i.LEFT, Vector2i(2182, -1447): Vector2i.RIGHT,
+		Vector2i(-3025, -5270): Vector2i.UP, Vector2i(-796, 2697): Vector2i.DOWN,
+	}
+	var sectors := [center, Vector2i.ZERO, peak]
+	for edge: Vector2i in edges:
+		var outside: Vector2i = edge + edges[edge]
+		_expect(Catalog.galaxy_sector_count(edge) == 1 and Catalog.galaxy_sector_count(outside) == 0
+			and Catalog.sector_system_ids(outside).is_empty(),
+			"A final occupied sector borders the empty rim at %s" % edge)
+		sectors.append(edge)
 	for sector: Vector2i in sectors:
 		var systems := Catalog.sector_system_ids(sector)
 		var streamed := systems.filter(func(id: int) -> bool: return Catalog.is_extended_system(id))
@@ -984,29 +1002,78 @@ func _test_schema_59_cruise() -> void:
 		"A new save inside an existing station is rejected without replacing the active voyage")
 
 
+func _core_path(center: Vector2i) -> Array[Vector2i]:
+	# Empty sectors rule out a single straight corridor. Search only cardinal
+	# steps that approach the core, backtracking at holes in the star field.
+	var path: Array[Vector2i] = [Vector2i.ZERO]
+	var visited := {Vector2i.ZERO: true}
+	while not path.is_empty():
+		var current: Vector2i = path.back()
+		if current == center:
+			break
+		var delta := center - current
+		var steps := [Vector2i(signi(delta.x), 0), Vector2i(0, signi(delta.y))]
+		if absi(delta.y) > absi(delta.x):
+			steps.reverse()
+		for step: Vector2i in steps:
+			var candidate := current + step
+			if visited.has(candidate):
+				continue
+			visited[candidate] = true
+			if Streamed.sector_count(candidate) > 0:
+				path.append(candidate)
+				break
+		if path.back() == current:
+			path.pop_back()
+	return path
+
+
 func _test_center_corridor() -> void:
 	var pilot := Flight.new()
-	var center := Catalog.GALAXY_CENTER_SECTOR
+	var path := _core_path(Catalog.GALAXY_CENTER_SECTOR)
+	if _expect(path.size() == 3134, "A monotone route reaches the core in 3,133 adjacent-sector jumps"):
+		_check_corridor(pilot, path)
+	# A flight that had already charted the core before the new density
+	# index must retain its old east-then-north route after loading.
+	var old := pilot.snapshot()
+	old.erase("galaxy_layout")
+	old.cartography["sector_systems"] = [[0.0, [Catalog.GALAXY_CENTER_SYSTEM]]]
+	var restored := Flight.new()
+	if not _expect(restored.restore(old) and restored.legacy_galaxy() and not pilot.legacy_galaxy(),
+			"Loading a distant discovery chooses legacy geometry for the restored flight alone"):
+		return
+	var old_path: Array[Vector2i] = []
+	for x in range(129):
+		old_path.append(Vector2i(x, 0))
+	for y in range(-1, -49, -1):
+		old_path.append(Vector2i(128, y))
+	_check_corridor(restored, old_path)
+
+
+func _check_corridor(pilot: Flight, path: Array[Vector2i]) -> void:
+	var legacy := pilot.legacy_galaxy()
 	var previous := HOME
-	var coordinates := Vector2i.ZERO
-	while true:
-		var systems := Catalog.sector_system_ids(coordinates)
+	for index in range(path.size()):
+		var coordinates := path[index]
+		var systems := Catalog.sector_system_ids(coordinates, legacy)
 		var streamed := systems.filter(func(id: int) -> bool: return Catalog.is_extended_system(id))
-		if streamed.is_empty():
-			_expect(false, "Every step towards the core has a generated sector anchor")
+		if not _expect(not streamed.is_empty(), "A streamed navigation anchor is present at %s" % coordinates):
 			return
 		var anchor := int(streamed.front())
-		var neighbors := Catalog.generated_systems_near(previous, Catalog.GENERATED_SCAN_RANGE, true)
-		if anchor not in neighbors or pilot.jump_tariff(previous, anchor) > pilot.ship.active_jump_capacity():
-			_expect(false, "Core path crosses the ordinary radio or fuel limits at %s" % coordinates)
+		var distance := Catalog.jump_distance(previous, anchor, legacy)
+		var tariff := pilot.jump_tariff(previous, anchor)
+		if not _expect(Catalog.sector_coordinates(anchor, legacy) == coordinates
+				and (index == 0 or is_equal_approx(distance, Catalog.SECTOR_SIZE))
+				and distance > 0.0 and distance <= Catalog.GENERATED_SCAN_RANGE
+				and tariff > 0 and tariff <= pilot.ship.active_jump_capacity(),
+				"Ordinary radio and jump reserves cover the leg to %s" % coordinates):
 			return
+		# Check the spatial index at both ends and periodically along the route.
+		if legacy or index % 64 == 0 or index == 1 or index == path.size() - 1:
+			var neighbors := Catalog.generated_systems_near(previous, Catalog.GENERATED_SCAN_RANGE, true, legacy)
+			if not _expect(anchor in neighbors, "Scanner finds the next anchor at %s" % coordinates):
+				return
 		previous = anchor
-		if coordinates == center:
-			break
-		if coordinates.x != center.x:
-			coordinates.x += signi(center.x - coordinates.x)
-		else:
-			coordinates.y += signi(center.y - coordinates.y)
 	_expect(previous == Catalog.GALAXY_CENTER_SYSTEM,
 		"The core is reachable from the starter route by ordinary scans and attainable jump legs")
 

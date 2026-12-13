@@ -40,6 +40,7 @@ var _current: Label
 var _destination: Label
 var _affiliation: Label
 var _coordinates: Label
+var _source_star: Label
 var _description: Label
 var _distance: Label
 var _cost: Label
@@ -68,6 +69,9 @@ var _scope_button: Button
 var _atlas_button: Button
 var _astronomy_button: Button
 var _star_search: LineEdit
+var _campaign_search: LineEdit
+var _campaign_names := PackedStringArray()
+var _dos_names := PackedStringArray()
 var _star_reference: Label
 var _star_search_row: HBoxContainer
 var _star_copy_button: Button
@@ -135,6 +139,8 @@ var _system_buttons: Dictionary[int, Button] = {}
 var _touches: Dictionary[int, Button] = {}
 var _mouse_catalog_button: Button
 var _chart_pointer := -1
+var _pinch_pointer := -1
+var _pinch_last_point := Vector2.ZERO
 var _chart_press_point := Vector2.ZERO
 var _chart_last_point := Vector2.ZERO
 var _chart_pressed_system := -1
@@ -144,6 +150,7 @@ var _flight: RefCounted
 var _candidate := -1
 var _sector_focus := -1
 var _atlas := false
+var _legacy := false
 var _astronomy := false
 var _campaign_candidate := -1
 var _campaign_atlas := false
@@ -226,6 +233,9 @@ func build() -> void:
 	_affiliation = _label(details, "", 16, MINT)
 	_affiliation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_coordinates = _label(details, "", 14, MUTED)
+	_source_star = _label(details, "", 14, AMBER)
+	_source_star.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_source_star.hide()
 	var pages := Control.new()
 	pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -314,6 +324,19 @@ func _build_chart(parent: HBoxContainer) -> void:
 	_mode_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mode_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_mode_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_campaign_search = LineEdit.new()
+	_campaign_search.placeholder_text = "Открытые системы · название в игре или в DOS"
+	_campaign_search.max_length = 80
+	_campaign_search.custom_minimum_size.y = 42
+	_campaign_search.clear_button_enabled = true
+	_campaign_search.hide()
+	column.add_child(_campaign_search)
+	_campaign_search.text_changed.connect(func(_text: String) -> void:
+		if not is_open() or not _directory or _astronomy:
+			return
+		_clear_touches()
+		_system_page = 0
+		refresh())
 	_star_search_row = HBoxContainer.new()
 	_star_search_row.add_theme_constant_override("separation", 7)
 	column.add_child(_star_search_row)
@@ -433,6 +456,8 @@ func _build_pager(parent: VBoxContainer) -> void:
 func open(sim: RefCounted) -> void:
 	build()
 	_flight = sim
+	_legacy = sim.legacy_galaxy()
+	_chart.set_legacy_galaxy(_legacy)
 	_emergency_armed = false
 	var route: Dictionary = sim.planned_route()
 	_candidate = int(route.goal) if route.get("available", false) else int(sim.system_id)
@@ -440,6 +465,9 @@ func open(sim: RefCounted) -> void:
 	_atlas = false
 	_astronomy = false
 	_star_search.text = ""
+	_campaign_search.text = ""
+	_campaign_names.clear()
+	_dos_names.clear()
 	_star_compare_origin = -1
 	_star_compare_candidate = -1
 	_reference_explicit_system = -1
@@ -509,13 +537,17 @@ func refresh() -> void:
 	_chart.queue_redraw()
 
 	_destination.text = str(selected.name)
-	var position := Sector.system_position3(_candidate)
+	var position := Sector.system_position3(_candidate, _legacy)
 	if _astronomy:
 		position -= Sector.system_position3(Sector.SOLAR_SYSTEM)
 		_affiliation.text = "Расстояние от Солнца · %s св. л." % _decimal(position.length())
 	else:
 		_affiliation.text = _flight.system_faction_name(_candidate)
 	_coordinates.text = "X %s   Y %s   Z %s св. л." % [_decimal(position.x), _decimal(position.y), _decimal(position.z)]
+	var source := Sector.sector_reference(_candidate, _legacy) if known and not _astronomy else {}
+	_source_star.visible = not source.is_empty()
+	_source_star.text = "" if source.is_empty() else "DOS · %s · %d / %d · №%d" % [source.name, source.x, source.y, source.slot + 1]
+	_source_star.tooltip_text = "" if source.is_empty() else "Запись в секторе DOS · %s · ID %d" % [source.name, source.id]
 	if contested.has(_candidate):
 		_affiliation.text += " · Оспаривается"
 	var frontier: Dictionary = _flight.frontier_status()
@@ -634,6 +666,8 @@ func _collect_known_systems() -> void:
 	if discovered == _known:
 		return
 	_known = discovered
+	_campaign_names.clear()
+	_dos_names.clear()
 	_known_lookup.clear()
 	for id in _known:
 		_known_lookup[id] = true
@@ -641,12 +675,12 @@ func _collect_known_systems() -> void:
 
 func _scope_systems() -> Array[int]:
 	if _astronomy:
-		return Sector.astronomical_system_ids() if _sector_focus < 0 else Sector.astronomical_sector_system_ids(Sector.sector_coordinates(_sector_focus))
+		return Sector.astronomical_system_ids() if _sector_focus < 0 else Sector.astronomical_sector_system_ids(Sector.sector_coordinates(_sector_focus, _legacy))
 	if _sector_focus < 0:
 		return _known
-	var coordinates := Sector.sector_coordinates(_sector_focus)
+	var coordinates := Sector.sector_coordinates(_sector_focus, _legacy)
 	var systems: Array[int] = []
-	for id: int in Sector.sector_system_ids(coordinates):
+	for id: int in Sector.sector_system_ids(coordinates, _legacy):
 		if _known_lookup.has(id):
 			systems.append(id)
 	systems.sort()
@@ -656,6 +690,36 @@ func _scope_systems() -> Array[int]:
 func _page_for_candidate() -> void:
 	var index := _listed_systems().find(_candidate)
 	_system_page = maxi(0, floori(float(index) / SYSTEMS_PER_PAGE))
+
+
+static func _name_key(value: String) -> String:
+	return value.strip_edges().to_lower().replace("ё", "е")
+
+
+func _campaign_matches(query: String) -> Array[int]:
+	# Index only discovered IDs and only on first search. Constructing whole
+	# procedural systems here would generate thousands of unnecessary planets.
+	if _campaign_names.is_empty():
+		for id in _known:
+			var label: String
+			if Sector.is_extended_system(id):
+				var ordinal := id - Sector.SYSTEM_COUNT
+				label = Sector.StreamedGalaxy._name(ordinal, Sector.StreamedGalaxy._seed(ordinal))
+			elif id >= Sector.FIRST_ASTRONOMICAL_STAR:
+				label = Sector.StellarCatalog.name_at(id - Sector.FIRST_ASTRONOMICAL_STAR)
+			else:
+				label = str(Sector.system(id).name)
+			_campaign_names.append(_name_key(label))
+			_dos_names.append(_name_key(Sector.sector_reference(id, _legacy).get("name", "")))
+	var exact: Array[int] = []
+	var partial: Array[int] = []
+	for i in range(_known.size()):
+		if query == _campaign_names[i] or query == _dos_names[i]:
+			exact.append(_known[i])
+		elif _campaign_names[i].contains(query) or _dos_names[i].contains(query):
+			partial.append(_known[i])
+	exact.append_array(partial)
+	return exact
 
 
 func _listed_systems() -> Array[int]:
@@ -680,6 +744,9 @@ func _listed_systems() -> Array[int]:
 		return _astronomy_by_distance
 	if _astronomy or not _directory:
 		return _scope_systems()
+	var query := _name_key(_campaign_search.text)
+	if not query.is_empty():
+		return _campaign_matches(query)
 	var systems: Array[int] = []
 	for id: int in NamedSystems.IDS:
 		if _known_lookup.has(id):
@@ -696,6 +763,7 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 	var first := _system_page * SYSTEMS_PER_PAGE
 	var last := mini(first + SYSTEMS_PER_PAGE, systems.size())
 	var listed := systems.slice(first, last)
+	var query := _name_key(_campaign_search.text) if _directory and not _astronomy else ""
 	if _system_buttons.keys() != listed:
 		_clear_touches()
 	_system_buttons.clear()
@@ -716,25 +784,38 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 			suffix = " · Далее"
 		elif _astronomy and not _known_lookup.has(id):
 			suffix = " · каталог"
-		button.text = str(Sector.system(id).name) + suffix
+		var title := str(Sector.system(id).name)
+		if not query.is_empty():
+			var alias := str(Sector.sector_reference(id, _legacy).get("name", ""))
+			if _name_key(alias).contains(query):
+				title = alias + " · " + title
+		button.text = title + suffix
 		button.set_pressed_no_signal(id == _candidate)
 	_previous_page_button.disabled = _system_page == 0
 	_next_page_button.disabled = _system_page + 1 >= pages
-	_page_label.text = "%d–%d из %d" % [first + 1, last, systems.size()]
+	_page_label.text = "Нет совпадений" if systems.is_empty() else "%d–%d из %d" % [first + 1, last, systems.size()]
 	if not _astronomy:
 		_directory_button.set_pressed_no_signal(_directory)
 		_directory_button.visible = true
 		_directory_button.disabled = false
 		_directory_button.text = "Все" if _directory else "Именные"
-		_directory_button.tooltip_text = "Показать все открытые системы" if _directory else "Открыть справочник известных именных систем"
+		_directory_button.tooltip_text = "Показать все открытые системы" if _directory else "Справочник и поиск открытых систем по названиям в игре и DOS"
 	_scope_button.text = "Обзор" if _sector_focus >= 0 else "Сектор"
 	_atlas_button.set_pressed_no_signal(_atlas)
 	_astronomy_button.set_pressed_no_signal(_astronomy)
 	_star_search.visible = _astronomy
+	_campaign_search.visible = _directory and not _astronomy
 	_star_search_row.visible = _astronomy
 	_refresh_star_reference()
-	_mode_label.text = "Окрестности Солнца · звёздный каталог HYG" if _astronomy else "Мир кампании"
-	_mode_label.tooltip_text = "Положения и имена звёзд из HYG. Планетные орбиты и полёт моделируются игрой." if _astronomy else "Карта маршрутов и систем кампании. Откройте «Млечный Путь» для звёздного каталога."
+	if _astronomy:
+		_mode_label.text = "Каталог HYG · окрестности Солнца"
+		_mode_label.tooltip_text = "Положения и имена звёзд из HYG. Планетные орбиты и полёт моделируются игрой."
+	elif _legacy:
+		_mode_label.text = "Прежняя сетка · кампания"
+		_mode_label.tooltip_text = "Рейс продолжается с прежними координатами и маршрутами. Обновлённая карта доступна в новом рейсе."
+	else:
+		_mode_label.text = "Кампания · %s систем" % _count_text(Sector.STREAMED_SYSTEM_LIMIT)
+		_mode_label.tooltip_text = "Распределение систем кампании. Откройте «Млечный Путь» для звёздного каталога HYG."
 	_core_button.text = "К центру" if _astronomy else "К ядру"
 	_core_button.tooltip_text = "Показать положение центра Млечного Пути относительно Солнца" if _astronomy else "Показать ядро мира кампании на атласе"
 	_projection_button.text = "Вид X/Z" if _elevation else "Вид X/Y"
@@ -745,9 +826,9 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 	if _astronomy:
 		_refresh_astronomy_caption()
 	elif _sector_focus >= 0:
-		var sector := Sector.sector_coordinates(_sector_focus)
-		_scope_label.text = "Сектор %d / %d · %d × %d св. л. в X/Y · Известно систем: %d" % [
-			sector.x, sector.y, int(Sector.SECTOR_SIZE), int(Sector.SECTOR_SIZE), scoped.size()
+		var sector := Sector.sector_coordinates(_sector_focus, _legacy)
+		_scope_label.text = "Сектор %d / %d · Открыто %d из %d" % [
+			sector.x, sector.y, scoped.size(), Sector.galaxy_sector_count(sector, _legacy)
 		]
 	elif _atlas:
 		_refresh_atlas_caption()
@@ -766,19 +847,29 @@ func _refresh_astronomy_caption() -> void:
 		_scope_label.tooltip_text = "Вы можете посмотреть координаты всех звёзд. Маршрут строится по открытым системам."
 
 
+static func _count_text(total: int) -> String:
+	var count := str(total)
+	for index in range(count.length() - 3, 0, -3):
+		count = count.insert(index, " ")
+	return count
+
+
 func _refresh_atlas_caption() -> void:
 	if not _atlas:
 		return
-	if _chart.atlas_is_local():
+	if _chart.atlas_shows_cells():
 		var sector := _chart.atlas_center_sector()
-		_scope_label.text = "Локальный атлас · Сектор %d / %d" % [sector.x, sector.y]
-		_scope_label.tooltip_text = "Серые точки показывают звёздные сигналы. Открытые системы отмечены цветом."
+		var count := Sector.campaign_sector_count(sector, _legacy)
+		var measured := Sector.astronomical_sector_system_ids(sector).size()
+		var status := "Пусто" if count + measured == 0 else "Систем %d" % count
+		if measured > 0:
+			status += " · Каталог +%d" % measured
+		_scope_label.text = "Сектор %d / %d · %s" % [sector.x, sector.y, status]
+		_scope_label.tooltip_text = "Сектор в центре экрана. Серые сигналы относятся к кампании, золотистые — к Солнцу и каталогу HYG."
 	else:
-		var count := str(Sector.GALAXY_SYSTEM_COUNT)
-		for index in range(count.length() - 3, 0, -3):
-			count = count.insert(index, " ")
-		_scope_label.text = "Атлас плотности · Систем: %s · Открыто: %d" % [count, _known.size()]
-		_scope_label.tooltip_text = "Приблизьте атлас, чтобы увидеть звёздные сигналы в отдельных секторах."
+		var mode := "Профиль X/Z" if _elevation else "Атлас"
+		_scope_label.text = "%s · Всего %s · Открыто %d" % [mode, _count_text(Sector.GALAXY_SYSTEM_COUNT), _known.size()]
+		_scope_label.tooltip_text = "Всего с Солнцем и звёздами HYG. Фон показывает плотность систем кампании. Разведите пальцы, чтобы рассмотреть сектор."
 
 
 func _refresh_star_reference() -> void:
@@ -993,6 +1084,7 @@ func _focus_astronomy(id: int) -> void:
 	if not _astronomy:
 		_campaign_candidate = _candidate
 		_campaign_atlas = _atlas
+		_campaign_search.text = ""
 	_astronomy = true
 	_atlas = false
 	_directory = false
@@ -1008,6 +1100,7 @@ func _leave_astronomy() -> void:
 	if not _astronomy:
 		return
 	_astronomy = false
+	_star_search.text = ""
 	_atlas = _campaign_atlas
 	_sector_focus = -1
 	var route: Dictionary = _flight.planned_route()
@@ -1114,6 +1207,7 @@ func _toggle_directory() -> void:
 		return
 	_clear_touches()
 	_directory = not _directory
+	_campaign_search.text = ""
 	_page_for_candidate()
 	refresh()
 
@@ -1422,6 +1516,10 @@ func is_open() -> bool:
 func _select_listed_system(button: Button) -> void:
 	var id: Variant = _system_buttons.find_key(button)
 	if id is int:
+		if _directory and not _astronomy and not _campaign_search.text.strip_edges().is_empty():
+			_campaign_search.release_focus()
+			if _sector_focus >= 0:
+				_sector_focus = id
 		_select_system(id)
 
 
@@ -1517,11 +1615,13 @@ func _input(event: InputEvent) -> void:
 					_begin_chart_gesture(event.index, event.position)
 			elif button != null and button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(event.position):
 				button.pressed.emit()
-		if not event.pressed and event.index == _chart_pointer:
-			_end_chart_gesture(event.position, event.canceled)
+		if not event.pressed and event.index in [_chart_pointer, _pinch_pointer]:
+			_end_chart_gesture(event.position, event.canceled, event.index)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		if event.index == _chart_pointer:
+		if _pinch_pointer >= 0 and event.index in [_chart_pointer, _pinch_pointer]:
+			_move_pinch(event.index, event.position)
+		elif event.index == _chart_pointer:
 			_move_chart_gesture(event.position)
 		elif event.index == _scroll_touch:
 			scroll.scroll_vertical = maxi(0, scroll.scroll_vertical - roundi(event.relative.y))
@@ -1565,6 +1665,27 @@ func _begin_chart_gesture(pointer: int, point: Vector2) -> void:
 		_chart_last_point = _chart_press_point
 		_chart_pressed_system = _chart.system_at(_chart_press_point)
 		_chart_dragged = false
+	elif pointer >= 0 and _chart_pointer >= 0 and pointer != _chart_pointer and _pinch_pointer < 0:
+		_pinch_pointer = pointer
+		_pinch_last_point = _chart_local(point)
+		_chart_dragged = true
+		_chart_pressed_system = -1
+
+
+func _move_pinch(pointer: int, point: Vector2) -> void:
+	var previous := _chart_last_point.distance_to(_pinch_last_point)
+	var anchor := (_chart_last_point + _pinch_last_point) * 0.5
+	if pointer == _pinch_pointer:
+		_pinch_last_point = _chart_local(point)
+	else:
+		_chart_last_point = _chart_local(point)
+	var current := _chart_last_point.distance_to(_pinch_last_point)
+	if minf(previous, current) < DRAG_THRESHOLD:
+		return
+	_chart.zoom_by(current / previous, anchor, true)
+	_chart.pan_by((_chart_last_point + _pinch_last_point) * 0.5 - anchor)
+	_refresh_atlas_caption()
+	_update_zoom_buttons()
 
 
 func _move_chart_gesture(point: Vector2) -> void:
@@ -1581,7 +1702,14 @@ func _move_chart_gesture(point: Vector2) -> void:
 	_chart_last_point = local
 
 
-func _end_chart_gesture(point: Vector2, canceled: bool) -> void:
+func _end_chart_gesture(point: Vector2, canceled: bool, pointer := CHART_MOUSE) -> void:
+	if _pinch_pointer >= 0:
+		# The remaining finger can pan but lifting it must never pick a star.
+		if pointer == _chart_pointer:
+			_chart_pointer = _pinch_pointer
+			_chart_last_point = _pinch_last_point
+		_pinch_pointer = -1
+		return
 	var keep := not canceled and not _chart_dragged and _chart_pressed_system >= 0
 	var id := _chart_pressed_system
 	_chart_pointer = -1
@@ -1599,6 +1727,7 @@ func _clear_touches() -> void:
 	_scroll_touch = -1
 	_mouse_catalog_button = null
 	_chart_pointer = -1
+	_pinch_pointer = -1
 
 
 func _button_at(point: Vector2) -> Button:

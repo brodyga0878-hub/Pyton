@@ -4,7 +4,8 @@ extends RefCounted
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Fronts := preload("res://scripts/faction_fronts.gd")
-const VERSION := 2
+const VERSION := 3
+const FIRST_WAVE_SIZE := 3
 const MAX_CANDIDATES := 8
 const MAX_PROJECT_UNITS := 32
 const SHIPMENT_CAPACITY := 8
@@ -136,6 +137,8 @@ func advance(market: RefCounted, now: float, commission: Callable) -> Array[Dict
 					project.completed_at = at
 					faction.goal = -1
 					faction.next_at = at + DECISION_SECONDS if _choose(slot, market) >= 0 else -1.0
+					if index < FIRST_WAVE_SIZE and _second_wave_ready():
+						_wake_sponsors(at)
 					events.append(_event("commissioned", index, slot, at, {"owner": slot}))
 				else:
 					faction.next_at = maxf(at, now) + RETRY_SECONDS
@@ -153,6 +156,7 @@ func advance(market: RefCounted, now: float, commission: Callable) -> Array[Dict
 
 func status(now: float) -> Dictionary:
 	var rows: Array[Dictionary] = []
+	var second_wave := _second_wave_ready()
 	for faction: Dictionary in _factions:
 		var id := int(faction.id)
 		var index := int(faction.goal)
@@ -171,6 +175,12 @@ func status(now: float) -> Dictionary:
 				completed_systems.append(int(_candidates[n].system))
 				completed_ports.append(int(_candidates[n].port))
 		var stage: String = _projects[index].stage if index >= 0 else "idle" if faction.next_at >= 0.0 else "complete"
+		var stage_label := str({"idle": "Подготовка разведки", "scouting": "Разведка системы", "supply": "Снабжение стройки", "transit": "Груз в пути", "complete": "План освоения завершён"}.get(stage, stage))
+		if _projects.size() > FIRST_WAVE_SIZE:
+			if stage == "complete" and not second_wave:
+				stage_label = "Ожидание второй очереди"
+			elif second_wave and stage != "complete":
+				stage_label = "Вторая очередь · " + stage_label
 		var next := float(faction.next_at)
 		var home := int(_candidates[index].source_ports[id]) if index >= 0 else -1
 		var shipment := {}
@@ -180,7 +190,7 @@ func status(now: float) -> Dictionary:
 			shipment["reserve"] = int(shipment.source_port) != home
 		rows.append({"id": id, "name": Fronts.faction_name(id), "accent": Color("#9debd7") if id == 0 else Color("#a8c9ff"),
 			"credits": int(faction.credits), "budget": int(faction.credits), "stage": stage,
-			"stage_label": str({"idle": "Подготовка разведки", "scouting": "Разведка системы", "supply": "Снабжение стройки", "transit": "Груз в пути", "complete": "План освоения завершён"}.get(stage, stage)),
+			"stage_label": stage_label,
 			"goal_system": int(_candidates[index].system) if index >= 0 else -1,
 			"goal_port": int(_candidates[index].port) if index >= 0 else -1,
 			"home_port": home, "source_port": int(shipment.get("source_port", home)),
@@ -203,14 +213,25 @@ func restore(raw: Variant, candidates: Array, now: float) -> bool:
 		return false
 	if not _integer(raw.version, 1, VERSION) or not _integer(raw.seed, 0, 2147483647) or not _epoch(raw.created_at) \
 			or not _epoch(raw.clock) or raw.created_at > raw.clock or raw.clock > now \
-			or raw.configuration != JSON.stringify(normalized) or not raw.factions is Array or raw.factions.size() != 2 \
-			or not raw.projects is Array or raw.projects.size() != normalized.size():
+			or not raw.factions is Array or raw.factions.size() != 2 or not raw.projects is Array:
+		return false
+	# Versions 1 and 2 stored exactly the original campaign's first three sites.
+	# Validate their whole signature, budgets and shipment history before appending
+	# any new project. A truncated current ledger must never take this path.
+	var legacy_wave: bool = raw.version < VERSION and normalized.size() > FIRST_WAVE_SIZE
+	var saved_count := FIRST_WAVE_SIZE if legacy_wave else normalized.size()
+	if raw.projects.size() != saved_count or raw.configuration != JSON.stringify(normalized.slice(0, saved_count)):
 		return false
 	var spent := [0, 0]
 	var claimed: Array[int] = []
-	for index in range(normalized.size()):
+	var opening := 0.0
+	for index in range(saved_count):
 		var project: Variant = raw.projects[index]
 		if not _valid_project(project, normalized[index], float(raw.created_at), float(raw.clock), raw.version >= 2):
+			return false
+		if index < FIRST_WAVE_SIZE:
+			opening = maxf(opening, float(project.completed_at)) if project.stage == "complete" else INF
+		elif project.faction >= 0 and float(project.claimed_at) < opening + DECISION_SECONDS - TIME_TOLERANCE:
 			return false
 		if project.faction >= 0:
 			spent[int(project.faction)] += SCOUT_COST
@@ -225,7 +246,7 @@ func restore(raw: Variant, candidates: Array, now: float) -> bool:
 				or not _integer(state.income, 0, mini(MAX_SPENT + CREDIT_CAP, int(state.income_ticks) * INCOME_CREDITS)) \
 				or not _integer(state.spent, 0, MAX_SPENT) or int(state.spent) != int(spent[id]) \
 				or int(state.credits) != INITIAL_CREDITS + int(state.income) - int(state.spent) \
-				or not _integer(state.goal, -1, normalized.size() - 1) or not _deadline(state.next_at):
+				or not _integer(state.goal, -1, saved_count - 1) or not _deadline(state.next_at):
 			return false
 		var goal := int(state.goal)
 		if goal >= 0:
@@ -238,7 +259,7 @@ func restore(raw: Variant, candidates: Array, now: float) -> bool:
 		elif raw.projects.any(func(p: Dictionary) -> bool: return p.faction == id and p.stage not in ["neutral", "complete"]):
 			return false
 	_candidates = normalized
-	_signature = str(raw.configuration)
+	_signature = JSON.stringify(normalized)
 	_seed = int(raw.seed)
 	_created_at = float(raw.created_at)
 	_clock = float(raw.clock)
@@ -258,7 +279,27 @@ func restore(raw: Variant, candidates: Array, now: float) -> bool:
 				"departed_at": float(shipment.departed_at), "due_at": float(shipment.due_at), "delivered_at": float(shipment.delivered_at)})
 		_projects.append({"faction": int(project.faction), "stage": str(project.stage), "claimed_at": float(project.claimed_at),
 			"scout_progress": int(project.scout_progress), "scouted_at": float(project.scouted_at), "completed_at": float(project.completed_at), "shipments": shipments})
+	if legacy_wave:
+		for index in range(saved_count, normalized.size()):
+			_projects.append(_new_project())
+		if _second_wave_ready():
+			_wake_sponsors(now)
 	return true
+
+func _second_wave_ready() -> bool:
+	if _projects.size() <= FIRST_WAVE_SIZE:
+		return false
+	for index in range(FIRST_WAVE_SIZE):
+		if _projects[index].stage != "complete":
+			return false
+	return true
+
+func _wake_sponsors(at: float) -> void:
+	# Both governments may already have retired after their last construction.
+	# Start the next decision after the current epoch, never backdate purchases.
+	for faction: Dictionary in _factions:
+		if faction.goal < 0 and faction.next_at < 0.0:
+			faction.next_at = at + DECISION_SECONDS
 
 static func _supply_routes(definition: Dictionary, faction: int) -> Dictionary:
 	var home := int(definition.source_ports[faction])
@@ -347,7 +388,8 @@ func _choose(faction: int, market: RefCounted) -> int:
 	var best := -1
 	var best_score := 9223372036854775807
 	var rank := 9223372036854775807
-	for index in range(_candidates.size()):
+	var eligible := _candidates.size() if _second_wave_ready() else mini(FIRST_WAVE_SIZE, _candidates.size())
+	for index in range(eligible):
 		if _projects[index].stage != "neutral":
 			continue
 		var definition := _candidates[index]

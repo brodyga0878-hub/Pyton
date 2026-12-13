@@ -84,9 +84,15 @@ const STRATEGY_COLONIES := [
 		"source_ports": [0, 10], "materials": {"ore": 14, "circuits": 8}, "orbit_radius": 3500.0},
 	{"system": 10, "port": FIRST_STRATEGY_SITE + 2, "name": "Астрэвская обсерватория", "specialty": "research",
 		"source_ports": [0, 10], "materials": {"ore": 16, "circuits": 10}, "orbit_radius": 3700.0},
+	{"system": 5, "port": FIRST_STRATEGY_SITE + 3, "name": "Тальвена · рудник", "specialty": "mining",
+		"source_ports": [0, 10], "materials": {"machinery": 8, "robotics": 4}, "orbit_radius": 3400.0},
+	{"system": 9, "port": FIRST_STRATEGY_SITE + 4, "name": "Ольвенир · переработка", "specialty": "recycling",
+		"source_ports": [0, 10], "materials": {"machinery": 6, "computers": 4}, "orbit_radius": 3600.0},
 ]
-const STRATEGY_SYSTEM_INDEX := {7: 0, 8: 1, 10: 2}
-const SITE_ID_LIMIT := FIRST_STRATEGY_SITE + 3
+const STRATEGY_SYSTEM_INDEX := {7: 0, 8: 1, 10: 2, 5: 3, 9: 4}
+const SITE_ID_LIMIT := FIRST_STRATEGY_SITE + len(STRATEGY_COLONIES)
+const Density := preload("res://scripts/sector_density.gd")
+const SectorNames := preload("res://scripts/sector_names.gd")
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
 const GALAXY_CENTER_SECTOR := StreamedGalaxy.CORE_SECTOR
 const GALAXY_CENTER_SYSTEM := SYSTEM_COUNT
@@ -408,7 +414,7 @@ static func _strategy_site(id: int) -> Dictionary:
 	var colony: Dictionary = STRATEGY_COLONIES[index]
 	var parent := star_for(int(colony.system))
 	var ray := Vector3.BACK.rotated(Vector3.UP, 0.65 + float(index) * 1.15).rotated(Vector3.RIGHT, 0.12 + float(index) * 0.04)
-	var colors := [Color("#91b7dc"), Color("#83c9cb"), Color("#c1afe4")]
+	var colors := [Color("#91b7dc"), Color("#83c9cb"), Color("#c1afe4"), Color("#e6ae7c"), Color("#9fc7a3")]
 	var port := {"name": str(colony.name), "kind": "port", "center": Vector3(site(parent).center) + ray * float(colony.orbit_radius),
 		"orbit_parent": parent, "orbital_elements": Vector3(0.0, 0.0, 14.0 + float(index) * 4.0),
 		"radius": 32.0, "pad_offset": 8.0, "gate_offset": 70.0,
@@ -599,15 +605,15 @@ static func _append_lunar_outpost(entry: Dictionary) -> void:
 	entry["sites"] = sites
 
 
-static func system_position3(id: int) -> Vector3:
+static func system_position3(id: int, legacy := false) -> Vector3:
 	if id == SOLAR_SYSTEM:
 		return SOLAR_POSITION_LY
 	if is_astronomical_system(id):
 		return SOLAR_POSITION_LY + StellarCatalog.position_at(id - FIRST_ASTRONOMICAL_STAR)
 	if is_extended_system(id):
 		var ordinal := id - SYSTEM_COUNT
-		var address := StreamedGalaxy.address(ordinal)
-		return StreamedGalaxy.position_at(ordinal, Vector2i(address.x, address.y), address.z)
+		var address := StreamedGalaxy.address(ordinal, legacy)
+		return StreamedGalaxy.position_at(ordinal, Vector2i(address.x, address.y), address.z, legacy)
 	var entry := system(id)
 	if is_generated_system(id):
 		return entry.position_3d
@@ -615,34 +621,64 @@ static func system_position3(id: int) -> Vector3:
 	return Vector3(position.x, position.y, 0.0)
 
 
-static func sector_coordinates(id: int) -> Vector2i:
+static func sector_coordinates(id: int, legacy := false) -> Vector2i:
 	if is_extended_system(id):
-		var address := StreamedGalaxy.address(id - SYSTEM_COUNT)
+		var address := StreamedGalaxy.address(id - SYSTEM_COUNT, legacy)
 		return Vector2i(address.x, address.y)
 	var position := system_position3(id)
 	return Vector2i(floori(position.x / SECTOR_SIZE), floori(position.y / SECTOR_SIZE))
 
 
-static func sector_system_ids(coordinates: Vector2i) -> Array[int]:
+static func sector_system_ids(coordinates: Vector2i, legacy := false) -> Array[int]:
 	var result: Array[int] = []
 	result.append_array(_generated_index.authored.get(coordinates, []))
 	result.append_array(_generated_index.sectors.get(coordinates, []))
-	for ordinal: int in StreamedGalaxy.sector_ordinals(coordinates):
+	for ordinal: int in StreamedGalaxy.sector_ordinals(coordinates, legacy):
 		result.append(SYSTEM_COUNT + ordinal)
 	result.append_array(astronomical_sector_system_ids(coordinates))
 	return result
 
 
-static func galaxy_sector_count(coordinates: Vector2i) -> int:
-	return StreamedGalaxy.sector_count(coordinates) + _generated_index.authored.get(coordinates, []).size() \
-		+ _generated_index.sectors.get(coordinates, []).size() + _astronomical_index.sectors.get(coordinates, []).size()
+static func galaxy_sector_count(coordinates: Vector2i, legacy := false) -> int:
+	return campaign_sector_count(coordinates, legacy) + _astronomical_index.sectors.get(coordinates, []).size()
 
 
-static func generated_systems_near(system_id: int, radius: float, include_extension := false) -> Array[int]:
+static func campaign_sector_count(coordinates: Vector2i, legacy := false) -> int:
+	return StreamedGalaxy.sector_count(coordinates, legacy) + _generated_index.authored.get(coordinates, []).size() \
+		+ _generated_index.sectors.get(coordinates, []).size()
+
+
+static func galaxy_bounds(legacy := false) -> Rect2i:
+	return StreamedGalaxy.LEGACY_BOUNDS if legacy else GALAXY_BOUNDS
+
+
+static func galaxy_density_pixels() -> PackedByteArray:
+	return Density.pixels()
+
+
+static func sector_reference(id: int, legacy := false) -> Dictionary:
+	# A historical address is a cross-reference. Never attach a DOS name to
+	# an extra campaign slot or a duplicate of the solar navigation target.
+	var solar := id == SOLAR_SYSTEM
+	if not solar and (legacy or not is_extended_system(id)):
+		return {}
+	var address := Vector3i(0, -1, 0) if solar else StreamedGalaxy.address(id - SYSTEM_COUNT)
+	var coordinates := Vector2i(address.x, address.y)
+	if address.z < 0 or address.z >= Density.original_count(coordinates):
+		return {}
+	var source := coordinates + Density.OFFSET
+	var label := SectorNames.original(source.x, source.y, address.z)
+	if label.is_empty() or (not solar and label == "Sol"):
+		return {}
+	return {"name": label, "id": source.x | (source.y << 13) | (address.z << 26),
+		"x": source.x, "y": source.y, "slot": address.z}
+
+
+static func generated_systems_near(system_id: int, radius: float, include_extension := false, legacy := false) -> Array[int]:
 	var found: Array[int] = []
 	if not is_system_id(system_id) or not is_finite(radius) or radius <= 0.0:
 		return found
-	var position := system_position3(system_id)
+	var position := system_position3(system_id, legacy)
 	var plane := Vector2(position.x, position.y)
 	var extent := Vector2.ONE * radius
 	var bounds: Rect2i = _generated_index.bounds
@@ -657,7 +693,7 @@ static func generated_systems_near(system_id: int, radius: float, include_extens
 	if include_extension or is_extended_system(system_id) or is_astronomical_system(system_id):
 		# The extension only streams local searches. Chart density uses sector counts.
 		var query_radius := minf(radius, MAX_STREAMED_QUERY_LY)
-		_append_streamed_near(found, system_id, position, query_radius)
+		_append_streamed_near(found, system_id, position, query_radius, legacy)
 		_append_astronomical_near(found, system_id, position, query_radius)
 	found.sort()
 	return found
@@ -688,19 +724,19 @@ static func _index_astronomical_systems() -> Dictionary:
 	return {"ids": ids, "sectors": sectors}
 
 
-static func _append_streamed_near(found: Array[int], origin: int, position: Vector3, radius: float) -> void:
+static func _append_streamed_near(found: Array[int], origin: int, position: Vector3, radius: float, legacy := false) -> void:
 	var plane := Vector2(position.x, position.y)
 	var extent := Vector2.ONE * radius
-	var first := Vector2i(((plane - extent) / SECTOR_SIZE).floor().max(Vector2(GALAXY_BOUNDS.position)))
-	var last := Vector2i(((plane + extent) / SECTOR_SIZE).floor().min(Vector2(GALAXY_BOUNDS.end - Vector2i.ONE)))
+	var first := Vector2i(((plane - extent) / SECTOR_SIZE).floor().max(Vector2(galaxy_bounds(legacy).position)))
+	var last := Vector2i(((plane + extent) / SECTOR_SIZE).floor().min(Vector2(galaxy_bounds(legacy).end - Vector2i.ONE)))
 	var radius_squared := radius * radius
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
 			var sector := Vector2i(x, y)
 			var slot := 0
-			for ordinal: int in StreamedGalaxy.sector_ordinals(sector):
+			for ordinal: int in StreamedGalaxy.sector_ordinals(sector, legacy):
 				var id := SYSTEM_COUNT + ordinal
-				if id != origin and position.distance_squared_to(StreamedGalaxy.position_at(ordinal, sector, slot)) <= radius_squared:
+				if id != origin and position.distance_squared_to(StreamedGalaxy.position_at(ordinal, sector, slot, legacy)) <= radius_squared:
 					found.append(id)
 				slot += 1
 
@@ -834,31 +870,31 @@ static func stellar_heat(system_id: int) -> float:
 	return system(system_id).get("stellar_heat", 1.0)
 
 
-static func jump_cost(origin: int, destination: int) -> int:
+static func jump_cost(origin: int, destination: int, legacy := false) -> int:
 	if origin == destination or not is_system_id(origin) or not is_system_id(destination):
 		return 0
 	if origin < AUTHORED_SYSTEM_COUNT and destination < AUTHORED_SYSTEM_COUNT:
 		return JUMP_COSTS[origin][destination]
-	return ceili(jump_distance(origin, destination) * GENERATED_JUMP_PER_LIGHT_YEAR + GENERATED_JUMP_ENTRY)
+	return ceili(jump_distance(origin, destination, legacy) * GENERATED_JUMP_PER_LIGHT_YEAR + GENERATED_JUMP_ENTRY)
 
 
-static func jump_candidates(origin: int, base_budget: int, include_extension := false) -> Array[int]:
+static func jump_candidates(origin: int, base_budget: int, include_extension := false, legacy := false) -> Array[int]:
 	# Keep the authored fare table eligible even when its fares differ from the distance formula.
 	var distance := (base_budget - GENERATED_JUMP_ENTRY) / GENERATED_JUMP_PER_LIGHT_YEAR
 	var candidates: Array[int] = []
 	if distance >= 0.0:
-		candidates = generated_systems_near(origin, distance + 0.00001, include_extension)
+		candidates = generated_systems_near(origin, distance + 0.00001, include_extension, legacy)
 	for id in range(AUTHORED_SYSTEM_COUNT):
 		if id != origin:
 			candidates.append(id)
 	return candidates
 
 
-static func jump_distance(origin: int, destination: int) -> float:
+static func jump_distance(origin: int, destination: int, legacy := false) -> float:
 	if origin == destination or not is_system_id(origin) or not is_system_id(destination):
 		return 0.0
 	if is_generated_system(origin) or is_generated_system(destination):
-		return system_position3(origin).distance_to(system_position3(destination))
+		return system_position3(origin, legacy).distance_to(system_position3(destination, legacy))
 	var departure: Vector2 = system(origin).position
 	return departure.distance_to(system(destination).position)
 

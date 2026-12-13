@@ -29,7 +29,7 @@ class RouteLabel extends RefCounted:
 
 
 static func plan(origin: int, goal: int, known: Array[int], capacity: float, first_budget := INF,
-		tariff: Callable = Callable(), duration: Callable = Callable(), nearby: Callable = Callable()) -> Dictionary:
+		tariff: Callable = Callable(), duration: Callable = Callable(), nearby: Callable = Callable(), legacy := false) -> Dictionary:
 	if not _valid_system(origin) or not _valid_system(goal):
 		return _unavailable("Выберите звёздную систему")
 	if origin == goal:
@@ -57,7 +57,7 @@ static func plan(origin: int, goal: int, known: Array[int], capacity: float, fir
 		if not included.has(current) or label != best[current]:
 			continue
 		if current == goal:
-			return describe(label.path(), tariff, duration)
+			return describe(label.path(), tariff, duration, legacy)
 		included.erase(current)
 		best.erase(current)
 		# Costs are positive: every prefix of an optimal route settles before its endpoint.
@@ -66,7 +66,7 @@ static func plan(origin: int, goal: int, known: Array[int], capacity: float, fir
 		for destination: int in candidates:
 			if not included.has(destination):
 				continue
-			var fuel := _leg_cost(current, destination, tariff)
+			var fuel := _leg_cost(current, destination, tariff, legacy)
 			if fuel <= 0 or fuel > leg_limit:
 				continue
 			var cost := label.fuel + fuel
@@ -80,7 +80,7 @@ static func plan(origin: int, goal: int, known: Array[int], capacity: float, fir
 	return _unavailable(no_route)
 
 
-static func describe(path: Array[int], tariff: Callable = Callable(), duration: Callable = Callable()) -> Dictionary:
+static func describe(path: Array[int], tariff: Callable = Callable(), duration: Callable = Callable(), legacy := false) -> Dictionary:
 	if not _valid_nodes(path):
 		return _unavailable("Укажите маршрут между разными системами без повторов")
 	var legs: Array[Dictionary] = []
@@ -91,10 +91,10 @@ static func describe(path: Array[int], tariff: Callable = Callable(), duration: 
 	for index in range(1, path.size()):
 		var origin := path[index - 1]
 		var destination := path[index]
-		var fuel := _leg_cost(origin, destination, tariff)
+		var fuel := _leg_cost(origin, destination, tariff, legacy)
 		if fuel <= 0:
 			return _unavailable("Один из переходов маршрута недоступен")
-		var distance := Catalog.jump_distance(origin, destination)
+		var distance := Catalog.jump_distance(origin, destination, legacy)
 		var leg := {"origin": origin, "destination": destination, "fuel": fuel, "distance": distance}
 		if include_duration:
 			var seconds := float(duration.call(origin, destination))
@@ -130,8 +130,8 @@ static func valid_path(path: Array[int], known: Array[int], capacity: float, tar
 	return true
 
 
-static func _leg_cost(origin: int, destination: int, tariff: Callable) -> int:
-	return int(tariff.call(origin, destination)) if tariff.is_valid() else Catalog.jump_cost(origin, destination)
+static func _leg_cost(origin: int, destination: int, tariff: Callable, legacy := false) -> int:
+	return int(tariff.call(origin, destination)) if tariff.is_valid() else Catalog.jump_cost(origin, destination, legacy)
 
 
 static func _better(candidate: RouteLabel, incumbent: RouteLabel) -> bool:

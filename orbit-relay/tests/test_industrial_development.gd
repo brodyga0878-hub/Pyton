@@ -108,8 +108,8 @@ func _month() -> void:
 				and old.industrial_ledger_status() == ledger and old.state_finance_status().treasuries == accounts,
 				"A one-day skip, stepwise advances, migration and serial reloads agree")
 	var final := sim.industrial_development_status()
-	_check(last > 5000 and final.upgrades.size() == 3 and final.rounds == 720,
-		"Thirty autonomous days sustain production with all three stations upgraded")
+	_check(last > 5000 and final.upgrades.size() == 5 and final.rounds == 720,
+		"Thirty autonomous days sustain production with all five stations upgraded")
 	var data := sim.snapshot()
 	_check(data.industrial_power_supply.receipts.size() < 12 and data.trade_ledger.receipts.size() == 32,
 		"Long-term accounts retain bounded receipt histories")

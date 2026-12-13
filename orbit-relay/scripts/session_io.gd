@@ -3,6 +3,7 @@ extends RefCounted
 const AndroidReportShare = preload("res://scripts/android_report_share.gd")
 const SessionPerformance := preload("res://scripts/session_performance.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
+const Catalog := preload("res://scripts/sector_catalog.gd")
 const SAVE_PATH = "user://flight.json"
 const BACKUP_PATH = SAVE_PATH + ".previous"
 const REPORT_DIR = "user://reports"
@@ -195,6 +196,8 @@ func _write_report_archive(destination: String, capture: Dictionary) -> Error:
 		return result
 	var state_bytes: PackedByteArray = capture.bytes
 	var summary := _report_summary(capture.source)
+	if capture.has("galaxy"):
+		summary["galaxy"] = capture.galaxy
 	if capture.has("industrial_trade"):
 		summary["industrial_trade"] = capture.industrial_trade
 	result = _pack(zip, "report.json", JSON.stringify(summary, "\t", true, true).to_utf8_buffer())
@@ -267,10 +270,32 @@ static func _report_flight(state: Dictionary, include_trade := false) -> Diction
 static func _report_capture(bytes: PackedByteArray, source: String, flight: Flight, include_trade: bool) -> Dictionary:
 	var capture := {"bytes": bytes, "source": source}
 	if include_trade:
+		capture["galaxy"] = _galaxy_summary(flight)
 		var trade := _trade_summary(flight)
 		if not trade.is_empty():
 			capture["industrial_trade"] = trade
 	return capture
+
+
+static func _galaxy_summary(flight: Flight) -> Dictionary:
+	# Use the validated state that is actually archived, including a fallback
+	# autosave if the live snapshot could not be restored.
+	var legacy := flight.legacy_galaxy()
+	var data := {"layout": 1 if legacy else 2, "known_systems": flight.known_systems().size()}
+	for field: String in ["current", "destination"]:
+		var id := flight.system_id if field == "current" else flight.jump_target
+		if not Catalog.is_system_id(id):
+			continue
+		var cell := Catalog.sector_coordinates(id, legacy)
+		var point := Catalog.system_position3(id, legacy)
+		var record := {"system_id": id, "sector": [cell.x, cell.y], "light_years": [point.x, point.y, point.z],
+			"campaign_systems": Catalog.campaign_sector_count(cell, legacy),
+			"astronomical_systems": Catalog.astronomical_sector_system_ids(cell).size()}
+		var historical := Catalog.sector_reference(id, legacy)
+		if not historical.is_empty():
+			record["dos_reference"] = historical
+		data[field] = record
+	return data
 
 
 static func _trade_summary(flight: Flight) -> Dictionary:

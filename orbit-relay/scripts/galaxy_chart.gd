@@ -1,5 +1,5 @@
 extends Control
-## Projects discoveries and routes over a sampled atlas and nearby sectors.
+## Campaign density, sector detail, measured stars and the selected flight path.
 
 signal rotation_availability_changed(available: bool)
 
@@ -13,14 +13,23 @@ const FIELD := Color("081622")
 const MIN_ZOOM := 1.0
 const MAX_ZOOM := 32.0
 const MAX_ATLAS_ZOOM := 65536.0
-const ATLAS_DENSITY_SIDE := 160
+const ATLAS_DENSITY_SIDE := 512
+const LEGACY_DENSITY_SIDE := 160
+const MAX_DENSITY_CELLS := 2048
+# Each colour stop is the mean number of systems per sector, in quarters.
+const DENSITY_STOPS := [0, 3, 12, 28, 47, 68, 84, 108, 132, 248]
+const DENSITY_COLOURS := [
+	FIELD, Color("172846"), Color("293e6c"), Color("425b9a"), Color("467db3"),
+	Color("5fa8c3"), Color("92d6d3"), Color("faad81"), Color("ffdb9c"), Color("fff3db"),
+]
 const MAX_ATLAS_SECTORS := 48
 const CORE_VIEW_SPAN := 34.0
 const SOLAR_VIEW_SPAN := 28.0
 const MAX_LABELS := 24
 const ROTATION_RADIANS_PER_PIXEL := 0.009
 
-static var _density_by_projection: Dictionary[bool, Dictionary] = {}
+static var _density_by_projection: Dictionary[int, Dictionary] = {}
+static var _palette := PackedColorArray()
 
 var current := -1
 var planned := -1
@@ -45,6 +54,9 @@ var _orbit_angles := Vector2.ZERO
 var _zoom := MIN_ZOOM
 var _focus := -1
 var _atlas := false
+var _legacy := false
+var _density_cells: Dictionary[Vector2i, int] = {}
+var _density_rect := Rect2i()
 var _astronomy := false
 var _galactic_scale := false
 var _pending_astronomy_focus := -1
@@ -56,7 +68,7 @@ var _atlas_signals: Dictionary[int, Vector2] = {}
 
 
 func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	resized.connect(_atlas_view_changed)
 
 
@@ -95,6 +107,19 @@ func set_systems(known: Array[int], systems: Array[int], focus: int, elevation: 
 		_view_offset = _bound_offset(_view_offset + former_center - _center)
 	_update_points()
 	_atlas_view_changed()
+
+
+func set_legacy_galaxy(active: bool) -> void:
+	if active == _legacy:
+		return
+	_legacy = active
+	_density_rect = Rect2i()
+	_density_cells.clear()
+	_atlas_sector_rect = Rect2i()
+	_atlas_signals.clear()
+	_rebuild_positions()
+	_update_frame()
+	reset_view()
 
 
 func set_atlas(active: bool) -> void:
@@ -155,7 +180,7 @@ func _rebuild_positions() -> void:
 	_positions.clear()
 	if not _positions_are_sparse:
 		for id in _systems:
-			_positions[id] = Sector.system_position3(id)
+			_positions[id] = Sector.system_position3(id, _legacy)
 
 
 func reset_view() -> void:
@@ -197,7 +222,7 @@ func _update_points() -> void:
 	if _sparse_atlas():
 		for id: int in [current, candidate, planned]:
 			if _known_systems.has(id):
-				_points[id] = _project(id, _elevation)
+				_points[id] = _project(id, _elevation, _legacy)
 		for id: int in _atlas_signals:
 			if _known_systems.has(id):
 				_points[id] = _atlas_signals[id]
@@ -216,11 +241,15 @@ func _project_orbit(coordinates: Vector3, basis: Basis) -> Vector2:
 	return _center + Vector2(local.x, local.y)
 
 
-func zoom_by(factor: float, anchor: Vector2) -> void:
+func zoom_by(factor: float, anchor: Vector2, pinch := false) -> void:
 	if not is_finite(factor) or factor <= 0.0 or not anchor.is_finite():
 		return
 	var before := _pixels_per_light_year()
-	var step := pow(factor, 3.0) if _atlas and before < 1.0 else factor
+	# Pinches use a 1:1 scale. Buttons traverse the large atlas faster,
+	# with the same smoothly varying sensitivity in either direction.
+	var step := factor
+	if _atlas and not pinch:
+		step = pow(factor, lerpf(3.0, 1.0, smoothstep(-3.0, 1.0, log(before))))
 	_zoom = clampf(_zoom * step, MIN_ZOOM, _zoom_limit())
 	var after := _pixels_per_light_year()
 	_view_offset = _bound_offset(_view_offset + (anchor - size * 0.5) * (1.0 / before - 1.0 / after))
@@ -257,18 +286,35 @@ func atlas_is_local() -> bool:
 	return _atlas_sector_rect.has_area()
 
 
+func atlas_shows_cells() -> bool:
+	return _density_rect.has_area()
+
+
 func _atlas_view_changed() -> void:
 	if _pending_astronomy_focus >= 0 and size.x >= 64.0 and size.y >= 64.0:
 		focus_astronomy(_pending_astronomy_focus)
 		return
-	var visible := _visible_atlas_sectors()
+	var cells := _visible_atlas_sectors()
+	if cells != _density_rect:
+		_density_rect = cells
+		# Only read newly visible sectors while dragging. Never instantiate
+		# systems to paint a density cell. A zero is a genuine empty cell.
+		var counts: Dictionary[Vector2i, int] = {}
+		for y in range(cells.position.y, cells.end.y):
+			for x in range(cells.position.x, cells.end.x):
+				var sector := Vector2i(x, y)
+				counts[sector] = _density_cells[sector] if _density_cells.has(sector) else Sector.campaign_sector_count(sector, _legacy)
+		_density_cells = counts
+	var visible := cells if cells.get_area() <= MAX_ATLAS_SECTORS else Rect2i()
 	if visible != _atlas_sector_rect:
-		_atlas_sector_rect = visible
-		_atlas_signals.clear()
+		var signals: Dictionary[int, Vector2] = {}
 		for y in range(visible.position.y, visible.end.y):
 			for x in range(visible.position.x, visible.end.x):
-				for id in Sector.sector_system_ids(Vector2i(x, y)):
-					_atlas_signals[id] = _project(id, false)
+				var sector := Vector2i(x, y)
+				for id in Sector.sector_system_ids(sector, _legacy):
+					signals[id] = _atlas_signals[id] if _atlas_signals.has(id) else _project(id, false, _legacy)
+		_atlas_sector_rect = visible
+		_atlas_signals = signals
 		if _sparse_atlas():
 			_update_points()
 	queue_redraw()
@@ -281,23 +327,26 @@ func _visible_atlas_sectors() -> Rect2i:
 	var half_span := size * 0.5 / _pixels_per_light_year()
 	var first := Vector2i(((center - half_span) / Sector.SECTOR_SIZE).floor())
 	var last := Vector2i(((center + half_span) / Sector.SECTOR_SIZE).floor())
-	var visible := Rect2i(first, last - first + Vector2i.ONE).intersection(Sector.GALAXY_BOUNDS)
-	return visible if visible.get_area() <= MAX_ATLAS_SECTORS else Rect2i()
+	var visible := Rect2i(first, last - first + Vector2i.ONE).intersection(Sector.galaxy_bounds(_legacy))
+	return visible if visible.get_area() <= MAX_DENSITY_CELLS else Rect2i()
 
 
 func _atlas_core() -> Vector2:
-	return _project(Sector.GALAXY_CENTER_SYSTEM, _elevation)
+	return _project(Sector.GALAXY_CENTER_SYSTEM, _elevation, _legacy)
 
 
 func _bound_offset(offset: Vector2) -> Vector2:
 	var visible_span := size / _pixels_per_light_year()
 	var limit := (_extent * 0.5 - visible_span * 0.18).max(Vector2.ZERO)
+	if _atlas and not _elevation:
+		# Even the last sector on each axis must be inspectable at the reticle.
+		limit = _extent * 0.5 - Vector2.ONE * (Sector.SECTOR_SIZE * 0.5)
 	return offset.clamp(-limit, limit)
 
 
 func _update_frame() -> void:
 	if _atlas:
-		var density: Dictionary = _density_layer(_elevation)
+		var density: Dictionary = _density_layer(_elevation, _legacy)
 		var frame: Rect2 = density.bounds
 		_center = frame.get_center()
 		_extent = frame.size
@@ -317,7 +366,7 @@ func _update_frame() -> void:
 		low = solar.min(Sector.GALACTIC_CENTER_LY)
 		high = solar.max(Sector.GALACTIC_CENTER_LY)
 	elif _detailed:
-		var corner := Vector2(Sector.sector_coordinates(_focus)) * Sector.SECTOR_SIZE
+		var corner := Vector2(Sector.sector_coordinates(_focus, _legacy)) * Sector.SECTOR_SIZE
 		low.x = corner.x
 		high.x = corner.x + Sector.SECTOR_SIZE
 		low.y = corner.y
@@ -333,7 +382,7 @@ func marker_position(id: int) -> Vector2:
 	# Route nodes can be outside the bounded visible-sector cache. Project them
 	# on demand; never replace a known route endpoint with the atlas centre.
 	if (_sparse_atlas() or _astronomy) and _known_systems.has(id) and not _points.has(id):
-		var coordinates := Sector.system_position3(id)
+		var coordinates := Sector.system_position3(id, _legacy)
 		_points[id] = _map_plane(coordinates, _elevation) if _orbit_angles.is_zero_approx() else _project_orbit(coordinates, _view_basis())
 	return _project_to_view(_points.get(id, _center))
 
@@ -342,8 +391,8 @@ func _project_to_view(point: Vector2) -> Vector2:
 	return size * 0.5 + (point - _center - _view_offset) * _pixels_per_light_year()
 
 
-static func _project(id: int, elevation: bool) -> Vector2:
-	return _map_plane(Sector.system_position3(id), elevation)
+static func _project(id: int, elevation: bool, legacy := false) -> Vector2:
+	return _map_plane(Sector.system_position3(id, legacy), elevation)
 
 
 static func _map_plane(coordinates: Vector3, elevation: bool) -> Vector2:
@@ -391,7 +440,10 @@ func _marker_ids() -> Array[int]:
 
 
 func _pixels_per_light_year() -> float:
-	var span := (size - Vector2(126, 126)).max(Vector2.ONE)
+	var margin := 126.0
+	if _atlas:
+		margin = minf(38.0, minf(size.x, size.y) * 0.12)
+	var span := (size - Vector2.ONE * margin).max(Vector2.ONE)
 	return minf(span.x / _extent.x, span.y / _extent.y) * _zoom
 
 
@@ -401,10 +453,10 @@ func _draw() -> void:
 	var bounds := Rect2(Vector2.ZERO, size)
 	draw_rect(bounds, FIELD)
 	if _atlas:
-		if atlas_is_local():
-			_draw_atlas_sectors(bounds)
-		else:
+		if not atlas_is_local():
 			_draw_density(bounds)
+		if atlas_shows_cells():
+			_draw_atlas_sectors(bounds)
 		_draw_atlas_core(bounds)
 	elif showing_milky_way_center():
 		_draw_milky_way_center(bounds)
@@ -441,6 +493,11 @@ func _draw() -> void:
 			break
 	draw_rect(bounds.grow(-0.5), BORDER, false, 1.0)
 	_draw_scale()
+	if _atlas and not _elevation:
+		if atlas_shows_cells():
+			_draw_reticle()
+		elif size.x >= 410.0 and size.y >= 146.0:
+			_draw_density_key()
 	var legend := "X →  Z ↑" if _elevation else "X →  Y ↓"
 	if not _orbit_angles.is_zero_approx():
 		var tilt := _orbit_angles.y + (PI * 0.5 if _elevation else 0.0)
@@ -451,10 +508,13 @@ func _draw() -> void:
 
 
 func _draw_density(bounds: Rect2) -> void:
-	var density := _density_layer(_elevation)
+	var density := _density_layer(_elevation, _legacy)
 	var world: Rect2 = density.bounds
 	var texture: ImageTexture = density.texture
 	var viewport_rect := Rect2(_project_to_view(world.position), world.size * _pixels_per_light_year())
+	if _elevation and viewport_rect.size.y < 3.0:
+		viewport_rect.position.y = viewport_rect.get_center().y - 1.5
+		viewport_rect.size.y = 3.0
 	var clipped := viewport_rect.intersection(bounds)
 	if not clipped.has_area():
 		return
@@ -463,55 +523,119 @@ func _draw_density(bounds: Rect2) -> void:
 	draw_texture_rect_region(texture, clipped, source)
 
 
-static func _density_layer(elevation: bool) -> Dictionary:
-	if _density_by_projection.has(elevation):
-		return _density_by_projection[elevation]
-	var sectors := Sector.GALAXY_BOUNDS
+static func _density_palette() -> PackedColorArray:
+	if _palette.is_empty():
+		for i in range(256):
+			var k := 1
+			while k < DENSITY_STOPS.size() - 1 and i > DENSITY_STOPS[k]:
+				k += 1
+			var weight := clampf(inverse_lerp(DENSITY_STOPS[k - 1], DENSITY_STOPS[k], i), 0.0, 1.0)
+			_palette.append(DENSITY_COLOURS[k - 1].lerp(DENSITY_COLOURS[k], weight))
+	return _palette
+
+
+static func _density_layer(elevation: bool, legacy := false) -> Dictionary:
+	var key := int(elevation) + 2 * int(legacy)
+	if _density_by_projection.has(key):
+		return _density_by_projection[key]
+	var sectors := Sector.galaxy_bounds(legacy)
 	var world := Rect2(Vector2(sectors.position) * Sector.SECTOR_SIZE, Vector2(sectors.size) * Sector.SECTOR_SIZE)
+	var side := LEGACY_DENSITY_SIDE if legacy else ATLAS_DENSITY_SIDE
+	var samples := PackedByteArray()
+	if legacy:
+		samples.resize(side * side)
+		for y in range(side):
+			var sy := sectors.position.y + floori((y + 0.5) * sectors.size.y / side)
+			for x in range(side):
+				var sx := sectors.position.x + floori((x + 0.5) * sectors.size.x / side)
+				samples[y * side + x] = mini(255, Sector.campaign_sector_count(Vector2i(sx, sy), true) * 4)
+	else:
+		samples = Sector.galaxy_density_pixels()
 	if elevation:
-		world.position.y = -Sector.SECTOR_SIZE * 0.5
-		world.size.y = Sector.SECTOR_SIZE
-	var height := 1 if elevation else ATLAS_DENSITY_SIDE
-	var samples := PackedInt32Array()
-	samples.resize(ATLAS_DENSITY_SIDE * height)
-	for y in range(height):
-		var sy := Sector.GALAXY_CENTER_SECTOR.y if elevation else sectors.position.y + floori((y + 0.5) * sectors.size.y / height)
-		for x in range(ATLAS_DENSITY_SIDE):
-			var sx := sectors.position.x + floori((x + 0.5) * sectors.size.x / ATLAS_DENSITY_SIDE)
-			samples[y * ATLAS_DENSITY_SIDE + x] = Sector.galaxy_sector_count(Vector2i(sx, sy))
-	var image := Image.create_empty(ATLAS_DENSITY_SIDE, height, false, Image.FORMAT_RGBA8)
-	for y in range(height):
-		for x in range(ATLAS_DENSITY_SIDE):
-			var row := y * ATLAS_DENSITY_SIDE
-			var count := (samples[row + x] * 4.0 + samples[row + maxi(0, x - 1)]
-				+ samples[row + mini(ATLAS_DENSITY_SIDE - 1, x + 1)]
-				+ samples[maxi(0, y - 1) * ATLAS_DENSITY_SIDE + x]
-				+ samples[mini(height - 1, y + 1) * ATLAS_DENSITY_SIDE + x]) / 8.0
-			var strength := clampf((count - 4.0) / 10.0, 0.0, 1.0)
-			# A stable stipple texture distinguishes a sampled field from selectable stars.
-			var noise := fposmod(sin(x * 127.1 + y * 311.7) * 43758.5453, 1.0)
-			var fleck := pow(noise, 10.0) * lerpf(0.10, 0.68, strength)
-			var tint := Color("152a41").lerp(Color("2b646e"), strength * 0.64)
-			tint = tint.lerp(Color("a4ded1"), fleck)
-			tint.a = lerpf(0.46, 0.84, strength * 0.45 + fleck * 0.55)
-			image.set_pixel(x, y, tint)
-	var density := {"bounds": world, "texture": ImageTexture.create_from_image(image)}
-	_density_by_projection[elevation] = density
-	return density
+		world.position.y = -Sector.SECTOR_SIZE
+		world.size.y = 2.0 * Sector.SECTOR_SIZE
+		# The edge-on overview collapses the entire Y axis, rather than
+		# mistaking one row through the core for the whole galaxy.
+		var profile := PackedByteArray()
+		profile.resize(side)
+		for x in range(side):
+			var total := 0
+			for y in range(side):
+				total += samples[y * side + x]
+			profile[x] = roundi(float(total) / side)
+		samples = profile
+	var image := _density_image(samples, side, elevation)
+	image.generate_mipmaps()
+	var layer := {"bounds": world, "texture": ImageTexture.create_from_image(image)}
+	_density_by_projection[key] = layer
+	return layer
+
+
+static func _density_image(samples: PackedByteArray, side: int, elevation: bool) -> Image:
+	var palette := _density_palette()
+	var colours := PackedInt64Array()
+	for colour in palette:
+		colours.append(colour.to_abgr32())
+	var pixels := PackedByteArray()
+	pixels.resize(samples.size() * 4)
+	for i in range(samples.size()):
+		var intensity := samples[i]
+		# Suppress the repeating 4-pixel pattern of the densest tiles on
+		# the overview only. Never spread a nonzero sample into a void.
+		if intensity > 64 and i > side and i < samples.size() - side - 1 and i % side > 0 and i % side < side - 1:
+			var center := samples[i - 1] + 2 * intensity + samples[i + 1]
+			var above := samples[i - side - 1] + 2 * samples[i - side] + samples[i - side + 1]
+			var below := samples[i + side - 1] + 2 * samples[i + side] + samples[i + side + 1]
+			intensity = (above + 2 * center + below + 8) >> 4
+		pixels.encode_u32(i * 4, colours[intensity])
+	return Image.create_from_data(side, 1 if elevation else side, false, Image.FORMAT_RGBA8, pixels)
 
 
 func _draw_atlas_sectors(bounds: Rect2) -> void:
-	var sector_size := Vector2.ONE * Sector.SECTOR_SIZE * _pixels_per_light_year()
-	for y in range(_atlas_sector_rect.position.y, _atlas_sector_rect.end.y):
-		for x in range(_atlas_sector_rect.position.x, _atlas_sector_rect.end.x):
-			var corner := _project_to_view(Vector2(x, y) * Sector.SECTOR_SIZE)
-			draw_rect(Rect2(corner, sector_size).intersection(bounds), Color(BORDER, 0.55), false, 1.0)
-	for id in _atlas_signals:
+	var pitch := Sector.SECTOR_SIZE * _pixels_per_light_year()
+	var cell_size := Vector2.ONE * pitch
+	var palette := _density_palette()
+	var focus := atlas_center_sector()
+	var opacity := 1.0 - smoothstep(1000.0, float(MAX_DENSITY_CELLS), _density_rect.get_area())
+	# Fade the colour into the background as individual signals take over.
+	var tint := lerpf(0.82, 0.12, smoothstep(10.0, 62.0, pitch))
+	var lines := smoothstep(12.0, 42.0, pitch)
+	for cell: Vector2i in _density_cells:
+		var corner := _project_to_view(Vector2(cell) * Sector.SECTOR_SIZE)
+		var rect := Rect2(corner, cell_size).intersection(bounds)
+		if not rect.has_area():
+			continue
+		var strength := mini(255, _density_cells[cell] * 4)
+		var colour := FIELD.lerp(palette[strength], tint)
+		draw_rect(rect, Color(colour, opacity))
+		if lines > 0.0:
+			draw_rect(rect, Color(BORDER, 0.68 * lines), false, 1.0)
+		if cell == focus and minf(rect.size.x, rect.size.y) > 1.5:
+			draw_rect(rect.grow(-0.75), Color(MINT, 0.7), false, 1.5)
+	var interior := bounds.grow(-3.0)
+	for id: int in _atlas_signals:
 		if _known_systems.has(id):
 			continue
 		var point := _project_to_view(_atlas_signals[id])
-		if bounds.grow(-3.0).has_point(point):
-			draw_circle(point, 2.3, Color(MUTED, 0.48), true, -1.0, true)
+		if interior.has_point(point):
+			var colour := AMBER if Sector.is_astronomical_system(id) else MUTED
+			draw_circle(point, clampf(pitch * 0.025, 1.3, 2.3), Color(colour, 0.65), true, -1.0, true)
+
+
+func _draw_reticle() -> void:
+	var center := size * 0.5
+	for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		draw_line(center + axis * 7.0, center + axis * 12.0, Color(MINT, 0.84), 1.25, true)
+
+
+func _draw_density_key() -> void:
+	var font := ThemeDB.fallback_font
+	var baseline := size.y - 17.0
+	var palette := _density_palette()
+	draw_string(font, Vector2(18, baseline), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, MUTED)
+	for i in range(62):
+		draw_rect(Rect2(32.0 + 1.5 * i, baseline - 8.0, 1.6, 6), palette[i * 4])
+	draw_string(font, Vector2(131, baseline), "62 системы в секторе", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, MUTED)
 
 
 func _draw_atlas_core(bounds: Rect2) -> void:

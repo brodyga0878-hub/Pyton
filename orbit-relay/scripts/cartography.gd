@@ -19,6 +19,7 @@ const TEMPERATURE_REFERENCE := 278.0
 const ORBITAL_REFERENCE := 1000.0
 const STELLAR_RADIUS_REFERENCE := 220.0
 
+var legacy_layout := false
 var _records: Dictionary[int, float] = {}
 var _discovered: Dictionary[int, float] = {}
 
@@ -112,7 +113,7 @@ func neighbors_to_discover(system_id: int) -> Array[int]:
 	if Catalog.system(system_id).is_empty() or (Catalog.is_generated_system(system_id) and not discovered(system_id)):
 		return neighbors
 	var astronomy := Catalog.is_astronomical_system(system_id)
-	for candidate: int in Catalog.generated_systems_near(system_id, Catalog.GENERATED_SCAN_RANGE, true):
+	for candidate: int in Catalog.generated_systems_near(system_id, Catalog.GENERATED_SCAN_RANGE, true, legacy_layout):
 		if not discovered(candidate) and (not astronomy or Catalog.is_astronomical_system(candidate)):
 			neighbors.append(candidate)
 	return neighbors

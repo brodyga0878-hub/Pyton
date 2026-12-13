@@ -82,6 +82,28 @@ func test_board(size:Vector2i)->void:
  board.close();board._request_strategy_route(1)
  expect(requested.size()==count+1 and pilot.snapshot()==before,"Closed overview cannot navigate or mutate the voyage")
  view.queue_free();await settled()
+func test_second_wave()->void:
+ var view:=SubViewport.new();view.size=Vector2i(854,480);root.add_child(view)
+ var pilot:=preload("res://scripts/flight_sim.gd").new()
+ pilot._advance_world_calendar(5000.0)
+ var board:=Board.new();view.add_child(board);board.open(pilot)
+ board.strategy_route_requested.connect(func(id:int)->void:requested.append(id))
+ await settled();tap(view,board._strategy_tab,"Очереди строительства");await settled()
+ expect(board._strategy_rows[1].goal.text.contains("Ожидание второй очереди"),"A sponsor waiting for the third station does not announce a final completion")
+ pilot._advance_world_calendar(4000.0);board.refresh();await settled()
+ for state:Dictionary in pilot.faction_strategy_status():
+  var row:Dictionary=board._strategy_rows[state.id]
+  expect(row.goal.text.contains("Вторая очередь") and row.goal.text.contains(Catalog.system(state.goal_system).name)
+   and row.supplies.text.contains("Станки") and row.schedule.visible,"The active project shows its known system, industrial supplies and next decision")
+ pilot._advance_world_calendar(5400.0);board.refresh();await settled()
+ for state:Dictionary in pilot.faction_strategy_status():
+  var row:Dictionary=board._strategy_rows[state.id]
+  expect(row.station.text.contains(pilot.target_name(state.route_port)) and not row.schedule.visible,
+   "Each sponsor shows its newly commissioned destination")
+  await reveal(board,row.route)
+  var count:=requested.size();tap(view,row.route,"К станции второй очереди");await settled()
+  expect(requested.size()==count+1 and requested.back()==state.id,"The compact view scrolls to each newly commissioned route")
+ view.queue_free();await settled()
 func test_main()->void:
  var view:=SubViewport.new();view.size=Vector2i(1280,720);view.own_world_3d=true;root.add_child(view)
  var game:=BoardGame.new();game.show_voyage_menu_on_launch=true;view.add_child(game);game.set_process(false);game.set_physics_process(false);game._flight_active=true;game._voyages.close();game._hud.set_input_enabled(true);game._update_display(0.0)
@@ -122,6 +144,7 @@ func run()->void:
  await test_board(Vector2i(1280,720))
  await test_board(Vector2i(960,540))
  await test_board(Vector2i(854,480))
+ await test_second_wave()
  await test_main()
  for failure:String in failures:printerr(failure)
  print("Faction strategy interface: %d checks, %d failures"%[checks,failures.size()]);quit(int(not failures.is_empty()))

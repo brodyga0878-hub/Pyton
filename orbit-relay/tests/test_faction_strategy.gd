@@ -7,7 +7,9 @@ var checks := 0
 var failures: Array[String] = []
 
 class Market extends RefCounted:
-	var counts := {0: {"ore": 100, "circuits": 100}, 10: {"ore": 100, "circuits": 100}}
+	var counts := {
+		0: {"ore": 100, "circuits": 100, "machinery": 100, "robotics": 100, "computers": 100},
+		10: {"ore": 100, "circuits": 100, "machinery": 100, "robotics": 100, "computers": 100}}
 	var extra_per_unit := {}
 	var refuse_ore := false
 	func stock(port: int, good: String) -> int:
@@ -43,20 +45,24 @@ func _run() -> void:
 func _actual_market() -> void:
 	var strategy := Strategy.new()
 	var candidates := Catalog.strategy_colonies()
-	expect(strategy.configure(candidates, 0.0, 139), "Configure only the three isolated original settlement candidates")
+	expect(strategy.configure(candidates, 0.0, 139), "Configure both waves of independent settlement projects")
 	expect(strategy.status(0.0).rows.size() == 2 and strategy.next_event_time() >= 480.0
 		and strategy.next_event_time() <= 720.0, "Two named offline factions begin with visible bounded budgets and delayed decisions")
 	for candidate: Dictionary in candidates:
 		expect(strategy.owner(candidate.system) == -1 and not strategy.is_public(candidate.system), "No candidate is owned or public before scouting")
 	var m := Economy.new()
-	var stock := {"ore": m.stock(0, "ore") + m.stock(10, "ore"), "circuits": m.stock(0, "circuits") + m.stock(10, "circuits")}
+	var stock := {}
+	for depot in [0, 1, 3, 10, 11]:
+		stock[depot] = {}
+		for candidate: Dictionary in candidates:
+			for good: String in candidate.materials:
+				stock[depot][good] = m.stock(depot, good)
 	var completed: Array[int] = []
 	var commission := func(system: int, port: int, faction: int, at: float) -> bool:
 		expect(strategy.is_public(system) and strategy.owner(system) == -1 and faction in [0, 1]
 			and Catalog.system_of_site(port) == system and at >= 480.0, "Commission callback receives a paid, scouted candidate before ownership is published")
 		completed.append(system)
 		return true
-	var sent := {"ore": 0, "circuits": 0}
 	var kinds: Array[String] = []
 	for _tick in range(500):
 		var due := strategy.next_event_time()
@@ -66,20 +72,25 @@ func _actual_market() -> void:
 		for event: Dictionary in events:
 			if event.kind not in kinds:
 				kinds.append(event.kind)
+			if event.kind == "scout_started" and event.system in [5, 9]:
+				expect(completed.has(7) and completed.has(8) and completed.has(10),
+					"Both second-wave scouts wait for all original colonies to open")
 			if event.kind == "shipment_departed":
 				var count := 0
 				for good: String in event.goods:
-					sent[good] += int(event.goods[good])
+					stock[event.source_port][good] -= int(event.goods[good])
 					count += int(event.goods[good])
 				expect(count <= Strategy.SHIPMENT_CAPACITY and event.cost > event.freight_fee
 					and event.arrival_at > event.at, "Each actual shipment has finite purchased cargo and a future arrival")
 		var cold := Strategy.new()
 		expect(cold.restore(JSON.parse_string(JSON.stringify(strategy.snapshot())), candidates, due)
 			and cold.snapshot() == strategy.snapshot(), "Every scheduled milestone round-trips through JSON without numeric-type drift")
-		expect(stock.ore - m.stock(0, "ore") - m.stock(10, "ore") == sent.ore
-			and stock.circuits - m.stock(0, "circuits") - m.stock(10, "circuits") == sent.circuits,
-			"All dispatched materials come from actual source-port inventories")
-	expect(completed.size() == 3 and completed[0] == candidates[0].system and not is_finite(strategy.next_event_time()),
+		var balanced := true
+		for depot: int in stock:
+			for good: String in stock[depot]:
+				balanced = balanced and stock[depot][good] == m.stock(depot, good)
+		expect(balanced, "All five suppliers match the dispatched quantities of every construction input at %s" % due)
+	expect(completed.size() == 5 and completed[0] == candidates[0].system and not is_finite(strategy.next_event_time()),
 		"Both factions autonomously finish the finite expansion region, preferring nearby inexpensive first construction")
 	expect(kinds.has("scout_started") and kinds.has("scouted") and kinds.has("shipment_delivered") and kinds.has("commissioned"),
 		"The real model traverses scouting, paid logistics and commissioning without scenario actions")
@@ -202,6 +213,17 @@ func _restart_and_rejection() -> void:
 		expect(events_a == events_b and a.snapshot() == b.snapshot() and m.counts == clone.counts,
 			"Restarted strategy preserves exact choices, dates, paid shipments and market changes")
 	var pristine := b.snapshot()
+	var truncated := pristine.duplicate(true)
+	truncated.projects = truncated.projects.slice(0, 3)
+	var earlier := Strategy.new()
+	earlier.configure(candidates.slice(0, 3), 123.137, 139)
+	truncated.configuration = earlier.snapshot().configuration
+	expect(not b.restore(truncated, candidates, float(pristine.clock)) and b.snapshot() == pristine,
+		"A truncated current ledger must never migrate as the previous three-project version")
+	var premature := pristine.duplicate(true)
+	premature.projects[3].claimed_at = premature.projects[0].completed_at
+	expect(not b.restore(premature, candidates, float(pristine.clock)) and b.snapshot() == pristine,
+		"Reject a second-wave claim before all original ports opened")
 	for key: String in ["seed", "version", "clock", "configuration"]:
 		var bad := pristine.duplicate(true)
 		bad[key] = "bad" if key != "version" else 999

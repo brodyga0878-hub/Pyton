@@ -29,9 +29,10 @@ var _debt := 0
 var _debt_ticket := {}
 var _completed := 0
 var _late := 0
+var legacy_layout := false
 
 
-static func offer(origin: int, destination: int, premium := false, advance_percent := 25) -> Dictionary:
+static func offer(origin: int, destination: int, premium := false, advance_percent := 25, legacy := false) -> Dictionary:
 	if not ADVANCE_REQUIREMENTS.has(advance_percent) or origin == destination or not Catalog.is_port(origin) or not Catalog.is_port(destination):
 		return {}
 	var origin_system := Catalog.system_of_site(origin)
@@ -43,12 +44,12 @@ static func offer(origin: int, destination: int, premium := false, advance_perce
 	var fare := 0
 	var duration := 0.0
 	if interstellar:
-		var jump_cost := Catalog.jump_cost(origin_system, destination_system)
+		var jump_cost := Catalog.jump_cost(origin_system, destination_system, legacy)
 		if jump_cost <= 0:
 			return {}
 		seats = CABIN_CAPACITY
 		fare = 420 + jump_cost * 4
-		duration = 350.0 + ceilf(Catalog.jump_distance(origin_system, destination_system) * 12.0)
+		duration = 350.0 + ceilf(Catalog.jump_distance(origin_system, destination_system, legacy) * 12.0)
 	else:
 		var distance: float = Catalog.site(origin).center.distance_to(Catalog.site(destination).center)
 		fare = 240 + ceili(distance / 18.0)
@@ -75,7 +76,7 @@ func begin(origin: int, destination: int, epoch: float, premium := false, advanc
 		return _rejected("На борту уже есть пассажиры.")
 	if _debt > 0:
 		return _rejected("Погасите долг за предыдущий рейс.")
-	var quote := offer(origin, destination, premium, advance_percent)
+	var quote := offer(origin, destination, premium, advance_percent, legacy_layout)
 	if quote.is_empty() or not _valid_epoch(epoch) or epoch + float(quote.duration) > MAX_EPOCH:
 		return _rejected("Этот рейс недоступен.")
 	if _reputation < int(quote.required_reputation):
@@ -102,7 +103,7 @@ func advance(epoch: float) -> Dictionary:
 func discharge(port: int, epoch: float, credits: int) -> Dictionary:
 	if _origin < 0 or not Catalog.is_port(port) or not _valid_epoch(epoch) or epoch < _accepted_at or credits < 0:
 		return _rejected("Высадка доступна в действующем порту во время рейса.")
-	var quote := offer(_origin, _destination, _premium, _advance_percent)
+	var quote := offer(_origin, _destination, _premium, _advance_percent, legacy_layout)
 	if _overdue or epoch >= _deadline:
 		_late = mini(MAX_RIDES, _late + 1)
 		return _refund_advance(quote.advance, credits, -2, "passenger_late", "Пассажиры высажены с опозданием.")
@@ -136,7 +137,7 @@ func repay(credits: int) -> Dictionary:
 
 func status(epoch: float) -> Dictionary:
 	var active := _origin >= 0
-	var quote := offer(_origin, _destination, _premium, _advance_percent) if active else {}
+	var quote := offer(_origin, _destination, _premium, _advance_percent, legacy_layout) if active else {}
 	var overdue := active and (_overdue or (_valid_epoch(epoch) and epoch >= _deadline))
 	var remaining := maxf(0.0, _deadline - epoch) if active and not overdue and _valid_epoch(epoch) else 0.0
 	return {
@@ -158,7 +159,7 @@ func snapshot() -> Dictionary:
 		state["premium"] = true
 	if _advance_percent != 25:
 		state["advance_percent"] = _advance_percent
-		state["advance_amount"] = offer(_origin, _destination, _premium, _advance_percent).advance
+		state["advance_amount"] = offer(_origin, _destination, _premium, _advance_percent, legacy_layout).advance
 	if not _debt_ticket.is_empty():
 		state["debt_ticket"] = _debt_ticket.duplicate()
 	return state
@@ -202,7 +203,7 @@ func restore(raw: Variant, epoch: float, port_limit := Catalog.SITE_ID_LIMIT, al
 		if destination != -1 or accepted_at != 0.0 or deadline != 0.0 or raw.overdue or premium or terms:
 			return false
 	else:
-		var quote := offer(origin, destination, premium, advance_percent)
+		var quote := offer(origin, destination, premium, advance_percent, legacy_layout)
 		if quote.is_empty() or raw.debt != 0 or accepted_at > epoch + CLOCK_PRECISION or ((premium or terms) and deadline > MAX_EPOCH):
 			return false
 		if terms and (raw.reputation < quote.required_reputation or not _integer(raw.advance_amount, quote.advance, quote.advance)):
@@ -227,7 +228,7 @@ func restore(raw: Variant, epoch: float, port_limit := Catalog.SITE_ID_LIMIT, al
 	return true
 
 
-static func _read_debt_ticket(raw: Variant, debt: int, port_limit: int, allow_premium: bool) -> Dictionary:
+func _read_debt_ticket(raw: Variant, debt: int, port_limit: int, allow_premium: bool) -> Dictionary:
 	if debt <= 0 or not raw is Dictionary or raw.size() != 4 or not raw.has_all(["origin", "destination", "premium", "advance_percent"]):
 		return {}
 	if not _integer(raw.origin, 0, port_limit - 1) or not _integer(raw.destination, 0, port_limit - 1) \
@@ -235,7 +236,7 @@ static func _read_debt_ticket(raw: Variant, debt: int, port_limit: int, allow_pr
 		return {}
 	var ticket := {"origin": int(raw.origin), "destination": int(raw.destination), "premium": raw.premium,
 		"advance_percent": int(raw.advance_percent)}
-	var quote := offer(ticket.origin, ticket.destination, ticket.premium, ticket.advance_percent)
+	var quote := offer(ticket.origin, ticket.destination, ticket.premium, ticket.advance_percent, legacy_layout)
 	return ticket if not quote.is_empty() and debt <= int(quote.advance) else {}
 
 

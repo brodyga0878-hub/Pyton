@@ -7,6 +7,7 @@ const Named := preload("res://scripts/named_systems.gd")
 const Atmosphere := preload("res://scripts/atmosphere.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Ground := preload("res://scripts/ground_port.gd")
+const Settlement := preload("res://scripts/settlement_support.gd")
 const UNKNOWN_DESCRIPTION := "Сведения о системе ещё не получены."
 
 # The chart colours of authored stars are independent of their spectral class.
@@ -45,6 +46,8 @@ static func read(sim: RefCounted, system_id: int) -> Dictionary:
 	dossier.stars = _stars(system_id)
 	dossier.archive = system.get("archive", Named.ARCHIVE.get(system_id, []))
 	dossier.briefing = _briefing(system_id, system, astronomy, dossier.ports, true)
+	var settlement := Settlement.read(sim, system_id, dossier.briefing)
+	dossier.briefing["settlement"] = settlement
 	for field: String in ["scale_notice", "ephemeris_notice"]:
 		if system.has(field) or astronomy.has(field):
 			dossier[field] = str(system.get(field, astronomy.get(field, "")))
@@ -62,12 +65,9 @@ static func read(sim: RefCounted, system_id: int) -> Dictionary:
 	elif not dossier.ports.is_empty() and system.has("settlement_profile"):
 		dossier.population = str(system.settlement_profile.population)
 		dossier.economy = str(system.settlement_profile.economy)
-	elif not dossier.ports.is_empty():
-		dossier.population = "Постоянное наземное поселение на луне" if system.has("settlement_port") else "Постоянный орбитальный форпост"
-		dossier.economy = "Снабжение форпоста и местная добыча"
 	else:
-		dossier.population = "Постоянные поселения не зарегистрированы"
-		dossier.economy = "Действующих портовых рынков нет"
+		dossier.population = settlement.population
+		dossier.economy = settlement.economy if not settlement.economy.is_empty() else "Действующих портовых рынков нет"
 	var control: Dictionary = sim.factions.system_state(system_id)
 	dossier.authority = _authority(control, dossier.faction)
 	var owner := int(control.owner)
@@ -106,7 +106,7 @@ static func description_cards(sim: RefCounted, dossier: Dictionary) -> Dictionar
 	]
 	if briefing.source == "hyg":
 		composition = "Звёздная запись HYG · %s" % briefing.catalog.catalog_id
-	return {"short": "%s\n%s" % [composition, progress], "title": title, "archive": long_text,
+	return {"short": "%s\n%s\n%s" % [composition, progress, briefing.settlement.fuel], "title": title, "archive": long_text,
 		"surveys": "\n\n".join(sections)}
 
 
@@ -121,6 +121,11 @@ static func civic_description(dossier: Dictionary) -> String:
 		"Экономика · %s" % dossier.economy,
 		str(dossier.population),
 	])
+	var settlement: Dictionary = dossier.briefing.settlement
+	if settlement.upgrades > 0:
+		lines.append("Модернизировано станций · %d" % settlement.upgrades)
+	if not settlement.base.is_empty():
+		lines.append(settlement.base)
 	var staff: Vector2i = dossier.population_range
 	if staff.y > 0:
 		lines.append("Постоянные вахты по реестру портов · %d–%d человек" % [staff.x, staff.y])
@@ -220,6 +225,8 @@ static func _recorded_observation(report: Dictionary) -> String:
 		lines.append("%s · %s К" % [temperature_label, _decimal(temperature, 1)])
 	if float(data.atmosphere_height) > 0.0:
 		lines.append("Атмосферный слой модели · %s м" % _decimal(float(data.atmosphere_height)))
+	if not str(data.resource_name).is_empty():
+		lines.append("%s · остаток залежи %d ед." % [data.resource_name, data.reserve])
 	return "\n".join(lines)
 
 
@@ -330,6 +337,9 @@ static func briefing_sections(briefing: Dictionary) -> Dictionary:
 				_decimal(float(layer.height), 1), _decimal(float(layer.density)), _decimal(float(layer.entry_heat_factor)),
 			])
 	environment.append("Тела для посадки вне площадок · %d" % int(briefing.solid_surfaces))
+	var settlement: Dictionary = briefing.settlement
+	if settlement.atmospheric_surfaces > 0:
+		environment.append("Твёрдые тела с атмосферным входом · %d" % settlement.atmospheric_surfaces)
 	sections.environment = "\n\n".join(environment)
 	var support := PackedStringArray()
 	for port: Dictionary in briefing.support:
@@ -341,9 +351,15 @@ static func briefing_sections(briefing: Dictionary) -> Dictionary:
 			services.append("заправка")
 		if port.repair:
 			services.append("ремонт")
-		support.append("%s · %s%s" % [port.name, location, "\n" + " и ".join(services) if not services.is_empty() else ""])
+		var details := PackedStringArray(["%s · %s" % [port.name, location]])
+		if not services.is_empty():
+			details.append(" и ".join(services))
+		if port.has("specialty"):
+			details.append(port.specialty + (" · модернизировано" if port.upgraded else ""))
+		support.append("\n".join(details))
 	if support.is_empty():
 		support.append("Действующих игровых портов нет.")
+	support.append(Settlement.supply_text(settlement))
 	if not briefing.hydrogen.is_empty():
 		support.append("Сбор H₂ при установленном сборщике · %s" % ", ".join(briefing.hydrogen))
 	sections.support = "\n\n".join(support)

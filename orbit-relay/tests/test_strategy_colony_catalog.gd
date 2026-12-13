@@ -28,11 +28,11 @@ func _run() -> void:
 
 
 func _test_addresses_and_legacy_geometry() -> void:
-	_expect(Catalog.FIRST_STRATEGY_PORT_SITE == 1764890071 and Catalog.SITE_ID_LIMIT == 1764890074
+	_expect(Catalog.FIRST_STRATEGY_PORT_SITE == 1764890071 and Catalog.SITE_ID_LIMIT == 1764890076
 		and Catalog.is_settlement_port(Catalog.FIRST_STRATEGY_PORT_SITE - 1)
 		and not Catalog.is_strategy_port(Catalog.FIRST_STRATEGY_PORT_SITE - 1)
 		and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),
-		"Exactly three station addresses append after all prior site IDs")
+		"Five station addresses append after all prior site IDs")
 	var baseline := Generated.build(Catalog.AUTHORED_DESTINATION_COUNT)
 	for system in range(Catalog.AUTHORED_SYSTEM_COUNT, Catalog.PRE_BINARY_SYSTEM_COUNT):
 		var original: Dictionary = baseline.systems[system - Catalog.AUTHORED_SYSTEM_COUNT]
@@ -54,6 +54,10 @@ func _test_addresses_and_legacy_geometry() -> void:
 		var system := int(colony.system)
 		var port := int(colony.port)
 		var original: Dictionary = baseline.systems[system - Catalog.AUTHORED_SYSTEM_COUNT]
+		_expect(system == [7, 8, 10, 5, 9][seen_systems.size()]
+			and port == Catalog.FIRST_STRATEGY_PORT_SITE + seen_ports.size()
+			and (seen_ports.size() < 3 or colony.name.begins_with(original.name + " · ")),
+			"Original sponsor addresses stay fixed and the second wave uses local system names")
 		_expect(original.ports.is_empty() and not seen_systems.has(system) and not seen_ports.has(port)
 			and system not in [Catalog.HEATHER_SYSTEM, Catalog.LIMIT_SYSTEM]
 			and Catalog.is_port(port) and Catalog.is_procedural_port(port)

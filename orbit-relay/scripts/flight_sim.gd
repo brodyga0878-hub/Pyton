@@ -2917,10 +2917,10 @@ func passenger_board(premium := false, advance_percent := 25) -> Array[Dictionar
 	if not premium:
 		for port: int in local_ports():
 			if port != docked:
-				offers.append(Passengers.offer(docked, port, false, advance_percent))
+				offers.append(Passengers.offer(docked, port, false, advance_percent, legacy_galaxy()))
 	var interstellar := _nearest_interstellar_port()
 	if interstellar >= 0:
-		offers.append(Passengers.offer(docked, interstellar, premium, advance_percent))
+		offers.append(Passengers.offer(docked, interstellar, premium, advance_percent, legacy_galaxy()))
 	var seats_available := int(current.capacity) + ship.extra_passenger_seats() - _missing_person.occupied_seats()
 	offers = offers.filter(func(offer: Dictionary) -> bool: return not offer.is_empty())
 	for offer in offers:
@@ -5763,19 +5763,23 @@ func _collect_fuel(delta: float) -> void:
 		_announce("scoop_canister", "В трюме %d канистр водорода." % mining.cargo_amount(Economy.HYDROGEN))
 
 
+func legacy_galaxy() -> bool:
+	return cartography.legacy_layout
+
+
 func jump_tariff(origin: int, destination: int) -> int:
 	if _jump_transit_duration > 0.0 and origin == system_id and destination == jump_target:
 		return _jump_paid_fare
 	var local := origin == system_id
 	var reserve := ship.active_jump_fuel() if local else ship.active_jump_capacity()
 	var future_waste := 0 if not local and ship.drive_kind == ShipSystems.DRIVE_MILITARY else -1
-	return ship.jump_tariff(Catalog.jump_cost(origin, destination), mining.ore_hold, reserve, future_waste)
+	return ship.jump_tariff(Catalog.jump_cost(origin, destination, legacy_galaxy()), mining.ore_hold, reserve, future_waste)
 
 
 func jump_travel_seconds(origin: int, destination: int) -> float:
 	if _jump_transit_duration > 0.0 and origin == system_id and destination == jump_target:
 		return _jump_transit_duration
-	return ship.jump_duration(Catalog.jump_distance(origin, destination), mining.ore_hold)
+	return ship.jump_duration(Catalog.jump_distance(origin, destination, legacy_galaxy()), mining.ore_hold)
 
 
 func jump_drive_status() -> Dictionary:
@@ -5947,11 +5951,11 @@ func _plot_route(goal: int, known: Array[int], capacity: float, first_reserve: f
 	var include_extension: bool = not known.is_empty() and known.back() >= Catalog.SYSTEM_COUNT
 	var tariff := func(origin: int, destination: int) -> int:
 		var reserve := first_reserve if origin == system_id else capacity
-		return ship.jump_tariff(Catalog.jump_cost(origin, destination), payload, reserve, first_waste if origin == system_id else later_waste)
+		return ship.jump_tariff(Catalog.jump_cost(origin, destination, legacy_galaxy()), payload, reserve, first_waste if origin == system_id else later_waste)
 	var nearby := func(origin: int, budget: float) -> Array[int]:
 		var reserve := first_reserve if origin == system_id else capacity
-		return Catalog.jump_candidates(origin, ship.base_jump_budget(budget, payload, reserve, first_waste if origin == system_id else later_waste), include_extension)
-	return GalacticRoute.plan(system_id, goal, known, capacity, minf(first_reserve, ship.waste_budget(first_waste)), tariff, jump_travel_seconds, nearby)
+		return Catalog.jump_candidates(origin, ship.base_jump_budget(budget, payload, reserve, first_waste if origin == system_id else later_waste), include_extension, legacy_galaxy())
+	return GalacticRoute.plan(system_id, goal, known, capacity, minf(first_reserve, ship.waste_budget(first_waste)), tariff, jump_travel_seconds, nearby, legacy_galaxy())
 
 
 func planned_route() -> Dictionary:
@@ -5962,7 +5966,7 @@ func planned_route() -> Dictionary:
 			path.append(jump_target)
 		else:
 			path.append_array(_jump_route)
-	return GalacticRoute.describe(path, jump_tariff, jump_travel_seconds)
+	return GalacticRoute.describe(path, jump_tariff, jump_travel_seconds, legacy_galaxy())
 
 
 func plan_route(goal: int) -> bool:
@@ -6057,7 +6061,7 @@ func emergency_jump_status(destination := -1) -> Dictionary:
 	elif requested == system_id or not system_known(requested):
 		result.reason = "Проложите межзвёздный курс."
 	else:
-		var refuge := _emergency_refuge(system_id, requested, expedition, ship, mining.ore_hold, ship.active_jump_fuel())
+		var refuge := _emergency_refuge(system_id, requested, expedition, ship, mining.ore_hold, ship.active_jump_fuel(), -1, legacy_galaxy())
 		if refuge < 0:
 			result.reason = "Нет достижимой станции для аварийного выхода."
 		else:
@@ -6067,7 +6071,7 @@ func emergency_jump_status(destination := -1) -> Dictionary:
 
 
 static func _emergency_refuge(origin: int, requested: int, progress: RefCounted, fitted: RefCounted,
-		payload: int, reserve: float, waste := -1) -> int:
+		payload: int, reserve: float, waste := -1, legacy := false) -> int:
 	var refuge := -1
 	var price := INF
 	var budget := minf(reserve, fitted.waste_budget(waste))
@@ -6076,7 +6080,7 @@ static func _emergency_refuge(origin: int, requested: int, progress: RefCounted,
 			continue
 		if candidate >= Catalog.CORE_SYSTEM_COUNT and not progress.commissioned(candidate):
 			continue
-		var fare: int = fitted.jump_tariff(Catalog.jump_cost(origin, candidate), payload, reserve, waste)
+		var fare: int = fitted.jump_tariff(Catalog.jump_cost(origin, candidate, legacy), payload, reserve, waste)
 		if fare > 0 and fare <= budget and fare < price:
 			refuge = candidate
 			price = fare
@@ -7556,6 +7560,7 @@ func snapshot() -> Dictionary:
 		"convoy_order": convoy_order.snapshot(),
 		"passengers": passengers.snapshot(),
 		"crew": crew.snapshot(),
+		"galaxy_layout": 1 if legacy_galaxy() else 2,
 		"cartography": cartography.snapshot(), "frame": frame.snapshot(), "customs": customs.snapshot(),
 		"port_account": _port_account.snapshot(), "civic": _civic.snapshot(),
 		"missing_person": _missing_person.snapshot(),
@@ -7800,7 +7805,7 @@ func restore(state: Dictionary) -> bool:
 			return false
 		restored_system = int(state.system_id)
 		restored_jump = int(state.jump_target)
-		if restored_jump >= 0 and Catalog.jump_cost(restored_system, restored_jump) == 0:
+		if restored_jump >= 0 and restored_system == restored_jump:
 			return false
 	for key in ["position", "velocity"]:
 		if not state.get(key) is Array or state[key].size() != 3:
@@ -7939,6 +7944,20 @@ func restore(state: Dictionary) -> bool:
 			if site >= site_limit or not _site_available(site, restored_expedition, restored_cartography):
 				return false
 	var known := _known_systems(restored_expedition, restored_cartography)
+	# Geometry belongs to this flight, never to the process-wide catalog.
+	# Pre-index saves may move to the new field only if every known address
+	# is stable. This includes the endpoints of any prepaid jump.
+	if state.has("galaxy_layout"):
+		if not _integer(state.galaxy_layout, 1, 2):
+			return false
+		restored_cartography.legacy_layout = int(state.galaxy_layout) == 1
+	else:
+		for id: int in known:
+			if Catalog.is_extended_system(id) and not Catalog.Density.LOCAL.has_point(Catalog.sector_coordinates(id, true)):
+				restored_cartography.legacy_layout = true
+				break
+	var legacy_layout := restored_cartography.legacy_layout
+	restored_passengers.legacy_layout = legacy_layout
 	if restored_system not in known or (restored_jump >= 0 and restored_jump not in known):
 		return false
 	if not pre_flyby and not _integer(state.get("flyby_site"), -1, site_limit - 1):
@@ -8180,12 +8199,12 @@ func restore(state: Dictionary) -> bool:
 		if not restored_route.is_empty():
 			var path: Array[int] = [restored_system]
 			path.append_array(restored_route)
-			var tariff := func(a: int, b: int) -> int: return restored_ship.legacy_jump_tariff(Catalog.jump_cost(a, b))
+			var tariff := func(a: int, b: int) -> int: return restored_ship.legacy_jump_tariff(Catalog.jump_cost(a, b, legacy_layout))
 			var capacity := restored_ship.jump_capacity()
 			if schema >= 49:
 				# A plan may have survived a swap from the lightest hull.
 				var lightest := ShipSystems.SCOUT_HULL if schema >= 71 else ShipSystems.STARTER_HULL
-				tariff = func(a: int, b: int) -> int: return ShipSystems.minimum_jump_tariff(Catalog.jump_cost(a, b), lightest)
+				tariff = func(a: int, b: int) -> int: return ShipSystems.minimum_jump_tariff(Catalog.jump_cost(a, b, legacy_layout), lightest)
 				capacity = ShipSystems.BASE_CAPACITY + ShipSystems.EXTRA_CAPACITY
 			if not GalacticRoute.valid_path(path, known, capacity, tariff):
 				return false
@@ -8422,17 +8441,17 @@ func restore(state: Dictionary) -> bool:
 		var waste_before_charge := restored_ship.military_waste - restored_ship.waste_for_jump(int(restored_transit.fare))
 		if waste_before_charge < 0 or float(restored_transit.fare) > restored_ship.waste_budget(waste_before_charge):
 			return false
-		var base_fare := Catalog.jump_cost(restored_system, restored_jump)
+		var base_fare := Catalog.jump_cost(restored_system, restored_jump, legacy_layout)
 		var fare := restored_ship.legacy_jump_tariff(base_fare) if restored_pricing == LEGACY_JUMP_PRICING \
 			else restored_ship.jump_tariff(base_fare, restored_mining.ore_hold, reserve_before_charge, waste_before_charge)
-		var duration := restored_ship.jump_duration(Catalog.jump_distance(restored_system, restored_jump), restored_mining.ore_hold)
+		var duration := restored_ship.jump_duration(Catalog.jump_distance(restored_system, restored_jump, legacy_layout), restored_mining.ore_hold)
 		if restored_dock >= 0 or restored_landing >= 0 or restored_departure or restored_hyperspace.drive_fault or fare <= 0 or duration <= 0.0:
 			return false
 		if restored_requested >= 0:
 			if restored_pricing != MASS_JUMP_PRICING or restored_ship.hull > EMERGENCY_HULL_LIMIT:
 				return false
 			if _emergency_refuge(restored_system, restored_requested, restored_expedition, restored_ship,
-				restored_mining.ore_hold, reserve_before_charge, waste_before_charge) != restored_jump:
+				restored_mining.ore_hold, reserve_before_charge, waste_before_charge, legacy_layout) != restored_jump:
 				return false
 			duration += EMERGENCY_EXTRA_SECONDS
 		if not _number(restored_transit.remaining, 0.000001, JUMP_TRANSIT_WALL) or not _integer(restored_transit.fare, fare, fare):

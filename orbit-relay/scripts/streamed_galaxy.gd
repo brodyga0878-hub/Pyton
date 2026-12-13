@@ -1,13 +1,16 @@
 extends RefCounted
 ## The address of each system is derived from its sector and local slot.
-## Number the four quadrants symmetrically, in concentric square rings.
+## The old ring layout remains available to flights with distant discoveries.
 
 const ProceduralSystems := preload("res://scripts/procedural_systems.gd")
+const Density := preload("res://scripts/sector_density.gd")
+const CORE_SECTOR := Density.CORE
+const BOUNDS := Density.BOUNDS
 const GRID_WIDTH := 8192
 const QUADRANT_WIDTH := GRID_WIDTH / 2
 const QUADRANT_AREA := QUADRANT_WIDTH * QUADRANT_WIDTH
-const CORE_SECTOR := Vector2i(128, -48)
-const BOUNDS := Rect2i(CORE_SECTOR - Vector2i(QUADRANT_WIDTH, QUADRANT_WIDTH),
+const LEGACY_CORE := Vector2i(128, -48)
+const LEGACY_BOUNDS := Rect2i(LEGACY_CORE - Vector2i(QUADRANT_WIDTH, QUADRANT_WIDTH),
 	Vector2i(GRID_WIDTH, GRID_WIDTH))
 # Each rank represents four sectors. The three bands account for every
 # implicit address arithmetically, including the partially filled middle ring.
@@ -62,26 +65,32 @@ const PORT_ORDINAL_MULTIPLE := 3
 const CORE_NAME := "Сердцевина"
 
 
-static func sector_count(coordinates: Vector2i) -> int:
-	if not BOUNDS.has_point(coordinates):
+static func sector_count(coordinates: Vector2i, legacy := false) -> int:
+	if not legacy:
+		return Density.sector_count(coordinates)
+	if not LEGACY_BOUNDS.has_point(coordinates):
 		return 0
 	return _density(_rank(_fold(coordinates)))
 
 
-static func sector_ordinals(coordinates: Vector2i) -> Array[int]:
+static func sector_ordinals(coordinates: Vector2i, legacy := false) -> Array[int]:
+	if not legacy:
+		return Density.sector_ordinals(coordinates)
 	var result: Array[int] = []
-	if not BOUNDS.has_point(coordinates):
+	if not LEGACY_BOUNDS.has_point(coordinates):
 		return result
 	var rank := _rank(_fold(coordinates))
 	var density := _density(rank)
-	var quadrant := int(coordinates.x < CORE_SECTOR.x) + 2 * int(coordinates.y < CORE_SECTOR.y)
+	var quadrant := int(coordinates.x < LEGACY_CORE.x) + 2 * int(coordinates.y < LEGACY_CORE.y)
 	var first := _first_ordinal(rank) + quadrant * density
 	for slot in range(density):
 		result.append(first + slot)
 	return result
 
 
-static func address(ordinal: int) -> Vector3i:
+static func address(ordinal: int, legacy := false) -> Vector3i:
+	if not legacy:
+		return Density.address(ordinal)
 	var rank: int
 	var density: int
 	var local := ordinal
@@ -104,15 +113,17 @@ static func address(ordinal: int) -> Vector3i:
 	var folded := Vector2i(ring, along_ring) if along_ring <= ring else Vector2i(along_ring - ring - 1, ring)
 	var x := folded.x if (quadrant & 1) == 0 else -folded.x - 1
 	var y := folded.y if (quadrant & 2) == 0 else -folded.y - 1
-	return Vector3i(CORE_SECTOR.x + x, CORE_SECTOR.y + y, local % density)
+	return Vector3i(LEGACY_CORE.x + x, LEGACY_CORE.y + y, local % density)
 
 
-static func position_at(ordinal: int, coordinates: Vector2i, slot: int) -> Vector3:
+static func position_at(ordinal: int, coordinates: Vector2i, slot: int, legacy := false) -> Vector3:
 	var corner := Vector2(coordinates) * ProceduralSystems.SECTOR_SIZE
 	# The central system of each sector is one 8 ly leg from its neighbors.
 	# The other slots follow offset rings with enough separation even in the core.
 	if slot == 0:
 		return Vector3(corner.x + 4.0, corner.y + 4.0, 0.0)
+	if not legacy and not Density.LOCAL.has_point(coordinates):
+		return Density.position_at(coordinates, slot)
 	var seed := _seed(ordinal)
 	var index := slot - 1
 	var angle := float(index) * 2.39996322972865
@@ -189,7 +200,7 @@ static func companion_ordinal(index: int) -> int:
 static func port_index(ordinal: int) -> int:
 	if ordinal <= 0 or ordinal >= SYSTEMS or ordinal % PORT_ORDINAL_MULTIPLE != 0:
 		return -1
-	var coordinates := address(ordinal)
+	var coordinates := address(ordinal, true)
 	var sector := Vector2i(coordinates.x, coordinates.y)
 	if not PORT_BOUNDS.has_point(sector):
 		return -1
@@ -206,7 +217,7 @@ static func port_ordinal(index: int) -> int:
 	var width := PORT_BOUNDS.size.x
 	@warning_ignore("integer_division")
 	var sector := PORT_BOUNDS.position + Vector2i(index % width, index / width)
-	var first: int = sector_ordinals(sector)[0]
+	var first: int = sector_ordinals(sector, true)[0]
 	return first + posmod(-first, PORT_ORDINAL_MULTIPLE)
 
 
@@ -280,7 +291,7 @@ static func build_system(ordinal: int, first_site: int, moon_site := -1, compani
 
 
 static func _fold(coordinates: Vector2i) -> Vector2i:
-	var offset := coordinates - CORE_SECTOR
+	var offset := coordinates - LEGACY_CORE
 	return Vector2i(offset.x if offset.x >= 0 else -offset.x - 1,
 		offset.y if offset.y >= 0 else -offset.y - 1)
 

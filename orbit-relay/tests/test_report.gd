@@ -88,6 +88,11 @@ func _test_archive() -> void:
 		and report.get("event_count") == SessionIO.MAX_EVENTS and report.get("includes_flight_state", false)
 		and report.get("flight_state_source") == "live",
 		"Metadata reports the new title and version, preserves the ZIP identifier, and records the engine and event count")
+	var chart: Dictionary = report.get("galaxy", {})
+	_expect(chart.get("layout") == 2 and chart.current.system_id == flight.system_id
+		and chart.current.light_years.size() == 3 and chart.current.sector.size() == 2
+		and chart.known_systems == flight.known_systems().size() and not chart.has("destination"),
+		"Report contains the active layout and only the occupied system when no jump is selected")
 	var archived_state := _dictionary(contents.get("flight.json", ""))
 	var restored := Flight.new()
 	_expect(archived_state == _json(snapshot) and restored.restore(archived_state) and restored.credits == 714,
