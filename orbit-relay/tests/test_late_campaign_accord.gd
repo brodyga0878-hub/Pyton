@@ -56,8 +56,17 @@ func _cooperative_route() -> void:
 		and Fixture.depart(f) and f.target == Catalog.GAS_GIANT_ID, "Launch toward the actual moving giant using the advertised mission course"): return
 	f.set_autopilot(true)
 	if not _expect(_until(f, func() -> bool: return not f.autopilot, 200.0)
-		and f.operation_action("accord", "survey") and f.body_dossier(Catalog.GAS_GIANT_ID).known,
+		and f.ship.hydrogen_scoop and not f.speed_hold.enabled and f.speed_relative_to(Catalog.GAS_GIANT_ID) <= 5.0
+		and "контрольный проход" in f.status_message,
+		"The active calibration takes precedence over an installed scoop, within the original mission speed limit"): return
+	if not _expect(f.operation_action("accord", "survey") and f.body_dossier(Catalog.GAS_GIANT_ID).known,
 		"The ordinary autopilot reaches the physical gas-layer calibration range and records an actual atlas observation"): return
+	var refuel := _roundtrip_accord(f)
+	if refuel == null: return
+	refuel.set_autopilot(true)
+	_expect(refuel.autopilot and _until(refuel, func() -> bool: return not refuel.autopilot, 200.0)
+		and refuel.scoop_status().ok and refuel.speed_hold.enabled and refuel.speed_hold.setpoint == Flight.SCOOP_PASS_SPEED,
+		"After saving the reading, returning to the giant offers the usual fuel pass")
 	if not _expect(not f.operation_action("accord", "proof") and f.operation_action("accord", "follow")
 		and _travel(f, Catalog.GROUND_BODY) and f.landed_site == Catalog.GROUND_BODY,
 		"Pay the normal interstellar route and land on Lazur for the distinct ground-instrument objective"): return

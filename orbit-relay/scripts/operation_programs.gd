@@ -88,6 +88,10 @@ static func _stage_window(id: String, stage: String) -> float:
 	return float(program.nodes.get(stage, {}).get("window", program.limit))
 
 
+func needs_giant_calibration(site: int) -> bool:
+	return site == Catalog.GAS_GIANT_ID and _records.has(ACCORD) and _records[ACCORD].stage == "orbit"
+
+
 func deadline() -> float:
 	var next := INF
 	for id: String in _records:

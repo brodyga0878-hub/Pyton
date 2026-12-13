@@ -7107,6 +7107,10 @@ func _autopilot_step(delta: float) -> void:
 	var star_run := Catalog.is_star(target)
 	var gas_run := Catalog.is_gas_giant(target)
 	var scoop_run := star_run or gas_run
+	# A calibration reading requires <= 5 m/s relative to the giant itself.
+	# Restore the normal tangent approach as soon as the measurement is recorded.
+	var calibration := gas_run and _operations.needs_giant_calibration(target)
+	var fuel_pass := scoop_run and ship.hydrogen_scoop and not calibration
 	var mining_site := Catalog.is_mine_site(target)
 	var port_run := Catalog.is_port(target)
 	var ground := Ground.is_port(target)
@@ -7159,7 +7163,7 @@ func _autopilot_step(delta: float) -> void:
 		if scoop_run:
 			waypoint = target_contact(target)
 			max_speed = 30.0 if gas_run else 32.0
-			autopilot_phase = "Вход в зону сбора"
+			autopilot_phase = "К месту замера" if calibration else "Вход в зону сбора"
 		else:
 			waypoint = target_contact(target) + landing_normal * 1.8
 			drift = surface_velocity(target, waypoint)
@@ -7247,7 +7251,7 @@ func _autopilot_step(delta: float) -> void:
 			autopilot_phase = "Торможение перед входом" if clearance > 0.0 else "Снижение в атмосфере"
 	# Finish a collector approach on a tangent. Hold the signed cruise speed
 	# with the regular pilot control so braking and manual thrust can override it.
-	var passing := _approach_committed and scoop_run and ship.hydrogen_scoop \
+	var passing := _approach_committed and fuel_pass \
 		and absf(relative.length() - waypoint.distance_to(center)) < 2.0
 	if passing:
 		aim = -surface_frame.x
@@ -7264,13 +7268,16 @@ func _autopilot_step(delta: float) -> void:
 	velocity = velocity.move_toward(desired, _acceleration_limit(42.0) * delta)
 	throttle = clampf(desired_speed / (MAX_SPEED * ship.speed_factor()), 0.0, 1.0)
 	var pass_ready := passing and forward().dot(aim) > 0.99999 and velocity.distance_to(desired) < 0.05
-	var park_ready := not ship.hydrogen_scoop and displacement.length() < 2.0 and speed_relative_to(target) < 3.0
+	var park_ready := not fuel_pass and displacement.length() < 2.0 and speed_relative_to(target) < 3.0
 	if _approach_committed and scoop_run and (pass_ready or park_ready):
 		set_autopilot(false)
 		throttle = 0.0
 		if pass_ready:
 			speed_hold.set_speed(SCOOP_PASS_SPEED)
 			speed_hold.set_enabled(true)
+		if calibration:
+			_announce("gas_arrival", "Янтарь. Скорость выровнена. В задании нажмите «Записать контрольный проход».")
+			return
 		var next_step := "Ход %d м/с. Включите сбор H₂." % SCOOP_PASS_SPEED if pass_ready else "Сборщик водорода не установлен."
 		_announce("gas_arrival" if gas_run else "star_arrival", "Корабль в зоне сбора «%s». %s" % [target_name(target), next_step])
 	elif _approach_committed and not scoop_run:
