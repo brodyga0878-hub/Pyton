@@ -1,0 +1,33 @@
+{
+  "apk_sha256": "dace0d799ebb193f658256981858787c3debb01224d4d0cc209893f43a6bedc9",
+  "campaign_sha256": "b9273f1e7ff101090db769a40a6e632089568b15cf309dc73044ff6678304e84",
+  "step_light_years": 8,
+  "scope": "Campaign axial network and optional 10.5 ly geometric test with Godot boundary points. No HYG or fuel and flight simulation.",
+  "radio": {
+    "boundary_cells": 1039981,
+    "boundary_points": 1408077,
+    "hash": "fff380a3ff80d1eb484181f04c1594af423b4a3e15772efcb8e9351d5198b3e2",
+    "max_fixed": 5.80911207199097,
+    "max_local": 9.74719524383545,
+    "radius": 10.5,
+    "radio_components": 168870,
+    "cross_component_star_pairs": 61282,
+    "sectors": 42514518,
+    "systems_in_sectors": 513345483,
+    "outside_sectors": 560478,
+    "outside_systems": 587993
+  },
+  "axial_components": 186809,
+  "occupied_sectors": 43074996,
+  "includes_core": true,
+  "scan_radius_ly": 10.5,
+  "isolated_sectors_lower_bound": 3897,
+  "systems_in_isolated_sectors_lower_bound": 3897,
+  "sectors_in_home_component": 42466649,
+  "systems_in_those_sectors": 513267466,
+  "streamed_in_those_sectors": 513266442,
+  "outside_sectors": 608347,
+  "outside_systems": 666010,
+  "largest_other_component_sectors": 27426,
+  "one_sector_components": 114548
+}

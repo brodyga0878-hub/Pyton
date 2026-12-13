@@ -1,0 +1,15 @@
+{
+  "changed_counts": 3334,
+  "empty": 24033868,
+  "godot": "4.6.3-stable (official)",
+  "peak": 62,
+  "prefix_end": 513932452,
+  "prefix_errors": 0,
+  "sha256_campaign": "b9273f1e7ff101090db769a40a6e632089568b15cf309dc73044ff6678304e84",
+  "sha256_original": "7fbe29040e6d0e69d175feb549cefe8fe3cf114e1867755cfee5c8b9cf71193d",
+  "sha256_streamed": "8093ce98bd998aa218f7301650e93396c10e3fea43a268d21838c4f549eb0ef9",
+  "streamed": 513932452,
+  "systems": 513933476,
+  "apk_sha256": "dace0d799ebb193f658256981858787c3debb01224d4d0cc209893f43a6bedc9",
+  "scope": "Godot desktop with packaged APK resources"
+}

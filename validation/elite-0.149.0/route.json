@@ -1,0 +1,13 @@
+{
+  "between_sectors": 3133,
+  "capacity": 100.0,
+  "departure": 0,
+  "endpoint": 1024,
+  "jump_candidates_checked": 3134,
+  "jumps": 3134,
+  "peak_fare": 61,
+  "radio_neighbors_checked": 3134,
+  "sha256_csv": "8d0cbf71abbdccc0fc74b6dc1c9292f80114f8a78cf0825ad67d88c64e653523",
+  "sum_of_fares_full_tank": 191158,
+  "total_light_years": 25069.6568541527
+}

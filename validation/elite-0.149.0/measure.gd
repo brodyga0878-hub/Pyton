@@ -18,7 +18,6 @@ func _initialize() -> void:
 	var changes := 0
 	var peak := 0
 	var errors := 0
-	var previous := 0
 	for y in range(8192):
 		for x in range(8192):
 			var key := x + (y << 13)
