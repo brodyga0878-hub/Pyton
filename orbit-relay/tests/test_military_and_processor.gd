@@ -205,8 +205,8 @@ func _test_environment() -> void:
 		and (drag - orbit).dot(Vector3(air.drift) - orbit) > 0.0,
 		"Rotating cloud belts drag both the live ship and the route forecast toward the same moving air")
 	flight.velocity = air.drift
-	_expect(flight.scoop_status().ok and float(flight.scoop_status().relative_speed) < 0.0001,
-		"Co-moving with the cloud belt removes airspeed from the skimmer's entry constraint")
+	_expect(not flight.scoop_status().ok and float(flight.scoop_status().relative_speed) < 0.0001,
+		"Co-moving with the cloud belt leaves insufficient airflow for the collector")
 	flight.set_flight_assist(false)
 	flight.position = flight.target_position(Catalog.STAR_ID) + Vector3.UP * 700.0
 	flight.velocity = Vector3.RIGHT * 19.0

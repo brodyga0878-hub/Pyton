@@ -202,6 +202,7 @@ func _test_warp_interlocks() -> void:
 	scoop.ship.fuel = 50.0
 	scoop.select_target(Catalog.STAR_ID)
 	scoop.position = scoop.target_contact(Catalog.STAR_ID)
+	scoop.velocity = Vector3.FORWARD * Flight.SCOOP_PASS_SPEED
 	var scoop_started := scoop.scoop_action()
 	scoop.update(STEP, Vector2.ZERO, 0.0, false, false)
 	_expect(scoop_started and scoop.time_scale == 1 and not scoop.time_status().allowed

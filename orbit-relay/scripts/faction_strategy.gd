@@ -4,7 +4,7 @@ extends RefCounted
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Fronts := preload("res://scripts/faction_fronts.gd")
-const VERSION := 1
+const VERSION := 2
 const MAX_CANDIDATES := 8
 const MAX_PROJECT_UNITS := 32
 const SHIPMENT_CAPACITY := 8
@@ -17,6 +17,13 @@ const SCOUT_SECONDS := 60.0
 const SCOUT_TOTAL := 2
 const TRANSIT_SECONDS := 120.0
 const FREIGHT_FEE := 20
+# Reserve contracts draw only surplus from other permanent orbital markets.
+# A domestic detour takes one additional leg, a partner's depot takes two.
+const DOMESTIC_DEPOTS := [[1, 3], [11]]
+const RESERVE_FLOOR := 6
+const LEG_FEE := 10
+const LEG_SECONDS := 30.0
+const TIME_TOLERANCE := 0.00001
 const DECISION_SECONDS := 120.0
 const RETRY_SECONDS := 90.0
 const MAX_EVENTS_PER_ADVANCE := 128
@@ -88,7 +95,7 @@ func advance(market: RefCounted, now: float, commission: Callable) -> Array[Dict
 		var faction := _factions[slot]
 		var index := int(faction.goal)
 		if index < 0:
-			index = _choose(slot)
+			index = _choose(slot, market)
 			if index < 0:
 				faction.next_at = -1.0
 				continue
@@ -128,7 +135,7 @@ func advance(market: RefCounted, now: float, commission: Callable) -> Array[Dict
 					project.stage = "complete"
 					project.completed_at = at
 					faction.goal = -1
-					faction.next_at = at + DECISION_SECONDS if _choose(slot) >= 0 else -1.0
+					faction.next_at = at + DECISION_SECONDS if _choose(slot, market) >= 0 else -1.0
 					events.append(_event("commissioned", index, slot, at, {"owner": slot}))
 				else:
 					faction.next_at = maxf(at, now) + RETRY_SECONDS
@@ -151,22 +158,33 @@ func status(now: float) -> Dictionary:
 		var index := int(faction.goal)
 		var completed_systems: Array[int] = []
 		var completed_ports: Array[int] = []
+		var reserve_trips := 0
+		var reserve_spent := 0
 		for n in range(_projects.size()):
-			if _projects[n].stage == "complete" and _projects[n].faction == id:
+			if _projects[n].faction != id:
+				continue
+			for load: Dictionary in _projects[n].shipments:
+				if load.source_port != _candidates[n].source_ports[id]:
+					reserve_trips += 1
+					reserve_spent += int(load.paid_goods) + int(load.freight_fee)
+			if _projects[n].stage == "complete":
 				completed_systems.append(int(_candidates[n].system))
 				completed_ports.append(int(_candidates[n].port))
 		var stage: String = _projects[index].stage if index >= 0 else "idle" if faction.next_at >= 0.0 else "complete"
 		var next := float(faction.next_at)
+		var home := int(_candidates[index].source_ports[id]) if index >= 0 else -1
 		var shipment := {}
 		if index >= 0 and stage == "transit":
 			shipment = _projects[index].shipments.back().duplicate(true)
 			shipment["cost"] = int(shipment.paid_goods) + int(shipment.freight_fee)
+			shipment["reserve"] = int(shipment.source_port) != home
 		rows.append({"id": id, "name": Fronts.faction_name(id), "accent": Color("#9debd7") if id == 0 else Color("#a8c9ff"),
 			"credits": int(faction.credits), "budget": int(faction.credits), "stage": stage,
 			"stage_label": str({"idle": "Подготовка разведки", "scouting": "Разведка системы", "supply": "Снабжение стройки", "transit": "Груз в пути", "complete": "План освоения завершён"}.get(stage, stage)),
 			"goal_system": int(_candidates[index].system) if index >= 0 else -1,
 			"goal_port": int(_candidates[index].port) if index >= 0 else -1,
-			"source_port": int(_candidates[index].source_ports[id]) if index >= 0 else -1,
+			"home_port": home, "source_port": int(shipment.get("source_port", home)),
+			"reserve_trips": reserve_trips, "reserve_spent": reserve_spent,
 			"scout_progress": int(_projects[index].scout_progress) if index >= 0 else 0, "scout_total": SCOUT_TOTAL,
 			"requirements": _candidates[index].materials.duplicate() if index >= 0 else {},
 			"delivered": _delivered(_projects[index]) if index >= 0 else {}, "shipment": shipment,
@@ -183,7 +201,7 @@ func restore(raw: Variant, candidates: Array, now: float) -> bool:
 	if normalized.is_empty() or not _epoch(now) or not raw is Dictionary or raw.size() != 7 \
 			or not raw.has_all(["version", "seed", "created_at", "clock", "configuration", "factions", "projects"]):
 		return false
-	if raw.version != VERSION or not _integer(raw.seed, 0, 2147483647) or not _epoch(raw.created_at) \
+	if not _integer(raw.version, 1, VERSION) or not _integer(raw.seed, 0, 2147483647) or not _epoch(raw.created_at) \
 			or not _epoch(raw.clock) or raw.created_at > raw.clock or raw.clock > now \
 			or raw.configuration != JSON.stringify(normalized) or not raw.factions is Array or raw.factions.size() != 2 \
 			or not raw.projects is Array or raw.projects.size() != normalized.size():
@@ -192,12 +210,12 @@ func restore(raw: Variant, candidates: Array, now: float) -> bool:
 	var claimed: Array[int] = []
 	for index in range(normalized.size()):
 		var project: Variant = raw.projects[index]
-		if not _valid_project(project, normalized[index], float(raw.created_at), float(raw.clock), index):
+		if not _valid_project(project, normalized[index], float(raw.created_at), float(raw.clock), raw.version >= 2):
 			return false
 		if project.faction >= 0:
 			spent[int(project.faction)] += SCOUT_COST
 			for shipment: Dictionary in project.shipments:
-				spent[int(project.faction)] += int(shipment.paid_goods) + FREIGHT_FEE
+				spent[int(project.faction)] += int(shipment.paid_goods) + int(shipment.freight_fee)
 	for id in range(2):
 		var state: Variant = raw.factions[id]
 		if not state is Dictionary or state.size() != FACTION_FIELDS.size() or not state.has_all(FACTION_FIELDS) \
@@ -215,7 +233,7 @@ func restore(raw: Variant, candidates: Array, now: float) -> bool:
 				return false
 			claimed.append(goal)
 			var project: Dictionary = raw.projects[goal]
-			if project.stage == "transit" and not is_equal_approx(float(state.next_at), float(project.shipments.back().due_at)):
+			if project.stage == "transit" and absf(float(state.next_at) - float(project.shipments.back().due_at)) > TIME_TOLERANCE:
 				return false
 		elif raw.projects.any(func(p: Dictionary) -> bool: return p.faction == id and p.stage not in ["neutral", "complete"]):
 			return false
@@ -242,32 +260,72 @@ func restore(raw: Variant, candidates: Array, now: float) -> bool:
 			"scout_progress": int(project.scout_progress), "scouted_at": float(project.scouted_at), "completed_at": float(project.completed_at), "shipments": shipments})
 	return true
 
-func _dispatch(market: RefCounted, index: int, faction: Dictionary, at: float) -> String:
-	var definition := _candidates[index]
-	var source := int(definition.source_ports[int(faction.id)])
+static func _supply_routes(definition: Dictionary, faction: int) -> Dictionary:
+	var home := int(definition.source_ports[faction])
+	var routes := {home: 0}
+	for port: int in DOMESTIC_DEPOTS[faction]:
+		if port != home:
+			routes[port] = 1
+	var partner := int(definition.source_ports[1 - faction])
+	if not routes.has(partner):
+		routes[partner] = 2
+	return routes
+
+static func _quote_load(market: RefCounted, source: int, legs: int, missing: Dictionary) -> Dictionary:
 	var goods := {}
 	var remaining := SHIPMENT_CAPACITY
-	var missing := _missing(index)
-	var keys := missing.keys()
-	keys.sort()
 	var price := 0
-	for good: String in keys:
-		var units := mini(remaining, mini(int(missing[good]), maxi(0, int(market.stock(source, good)))))
+	var floor_stock := RESERVE_FLOOR if legs > 0 else 0
+	# _normalize_candidates sorts keys once, including when restoring a trip.
+	for good: String in missing:
+		var available := int(market.stock(source, good)) - floor_stock
+		var units := mini(remaining, mini(int(missing[good]), available))
 		if units <= 0:
 			continue
 		var quote := int(market.trade_value(source, good, "buy", units))
 		if quote <= 0:
-			return "materials"
+			continue
 		goods[good] = units
 		price += quote
 		remaining -= units
 		if remaining == 0:
 			break
-	if goods.is_empty():
-		return "materials"
-	var cost := price + FREIGHT_FEE
-	if cost > int(faction.credits) or int(faction.spent) > MAX_SPENT - cost:
-		return "credits"
+	var fee := FREIGHT_FEE + legs * LEG_FEE
+	return {"source": source, "goods": goods, "units": SHIPMENT_CAPACITY - remaining,
+		"price": price, "fee": fee, "cost": price + fee, "duration": TRANSIT_SECONDS + legs * LEG_SECONDS}
+
+func _dispatch(market: RefCounted, index: int, faction: Dictionary, at: float) -> String:
+	var definition := _candidates[index]
+	var missing := _missing(index)
+	var wanted := 0
+	for quantity: int in missing.values():
+		wanted = mini(wanted + quantity, SHIPMENT_CAPACITY)
+	var routes := _supply_routes(definition, int(faction.id))
+	var best := {}
+	var available := false
+	for port: int in routes:
+		var offer := _quote_load(market, port, int(routes[port]), missing)
+		if offer.units == 0:
+			continue
+		available = true
+		# Save for a full home load rather than paying a second haulier for
+		# fragments while the normal depot still has the entire shipment.
+		var home_full: bool = routes[port] == 0 and offer.units == wanted
+		if offer.cost > faction.credits or int(faction.spent) > MAX_SPENT - int(offer.cost):
+			if home_full:
+				return "credits"
+			continue
+		# Prefer a larger affordable load. Keep the primary supplier on ties,
+		# otherwise take the cheaper all-in reserve quote.
+		if best.is_empty() or offer.units > best.units \
+				or (offer.units == best.units and routes[best.source] > 0 and offer.cost < best.cost):
+			best = offer
+		if home_full:
+			break
+	if best.is_empty():
+		return "credits" if available else "materials"
+	var source := int(best.source)
+	var goods: Dictionary = best.goods
 	var removed: Array[String] = []
 	for good: String in goods:
 		if not market.change_stock(source, good, -int(goods[good])):
@@ -275,17 +333,17 @@ func _dispatch(market: RefCounted, index: int, faction: Dictionary, at: float) -
 				market.change_stock(source, rollback, int(goods[rollback]))
 			return "materials"
 		removed.append(good)
-	_spend(faction, cost)
+	_spend(faction, int(best.cost))
 	var project := _projects[index]
 	var sequence: int = project.shipments.size()
 	project.shipments.append({"id": "strategy-%d-%d-%d" % [definition.system, int(faction.id), sequence],
-		"source_port": source, "goods": goods, "paid_goods": price, "freight_fee": FREIGHT_FEE,
-		"departed_at": at, "due_at": at + TRANSIT_SECONDS, "delivered_at": -1.0})
+		"source_port": source, "goods": goods, "paid_goods": best.price, "freight_fee": best.fee,
+		"departed_at": at, "due_at": at + float(best.duration), "delivered_at": -1.0})
 	project.stage = "transit"
-	faction.next_at = at + TRANSIT_SECONDS
+	faction.next_at = at + float(best.duration)
 	return ""
 
-func _choose(faction: int) -> int:
+func _choose(faction: int, market: RefCounted) -> int:
 	var best := -1
 	var best_score := 9223372036854775807
 	var rank := 9223372036854775807
@@ -294,12 +352,17 @@ func _choose(faction: int) -> int:
 			continue
 		var definition := _candidates[index]
 		var units := 0
-		for amount: int in definition.materials.values():
+		var missing := 0
+		var depot := int(definition.source_ports[faction])
+		for good: String in definition.materials:
+			var amount := int(definition.materials[good])
 			units += amount
-		var source := Catalog.system_of_site(int(definition.source_ports[faction]))
+			missing += maxi(0, amount - int(market.stock(depot, good)))
+		var source := Catalog.system_of_site(depot)
 		# Prefer reachable nearby construction over an arbitrary seed ordering.
 		# The League tolerates more material use; the Commonwealth conserves it.
 		var score := roundi(Catalog.jump_distance(source, int(definition.system)) * 1000.0) + units * (40 if faction == 0 else 20)
+		score += missing * (300 if faction == 0 else 150)
 		var value := posmod(_seed * 1103515245 + int(_candidates[index].system) * 12345 + faction * 2654435761, 2147483647)
 		if score < best_score or (score == best_score and value < rank):
 			best_score = score
@@ -411,7 +474,7 @@ static func _normalize_candidates(raw: Array) -> Array[Dictionary]:
 		result.append({"system": int(value.system), "port": int(value.port), "source_ports": value.source_ports.duplicate(), "materials": materials})
 	return result
 
-static func _valid_project(raw: Variant, definition: Dictionary, created: float, clock: float, index: int) -> bool:
+static func _valid_project(raw: Variant, definition: Dictionary, created: float, clock: float, allow_reserve: bool) -> bool:
 	if not raw is Dictionary or raw.size() != PROJECT_FIELDS.size() or not raw.has_all(PROJECT_FIELDS) \
 			or not raw.stage is String or raw.stage not in STAGES or not _integer(raw.faction, -1, 1) \
 			or not _integer(raw.scout_progress, 0, SCOUT_TOTAL) or not raw.shipments is Array or raw.shipments.size() > MAX_PROJECT_UNITS:
@@ -428,15 +491,19 @@ static func _valid_project(raw: Variant, definition: Dictionary, created: float,
 	var totals := {}
 	var active := 0
 	var previous := float(raw.scouted_at)
+	var routes := _supply_routes(definition, int(raw.faction))
 	for sequence in range(raw.shipments.size()):
 		var shipment: Variant = raw.shipments[sequence]
 		if not shipment is Dictionary or shipment.size() != SHIPMENT_FIELDS.size() or not shipment.has_all(SHIPMENT_FIELDS) \
 				or shipment.id != "strategy-%d-%d-%d" % [int(definition.system), int(raw.faction), sequence] \
-				or shipment.source_port != definition.source_ports[int(raw.faction)] or not shipment.goods is Dictionary or shipment.goods.is_empty() \
-				or not _integer(shipment.paid_goods, 1, MAX_SPENT) or shipment.freight_fee != FREIGHT_FEE \
+				or not _integer(shipment.source_port, 0, Catalog.SITE_ID_LIMIT - 1) or not routes.has(int(shipment.source_port)) \
+				or not shipment.goods is Dictionary or shipment.goods.is_empty() or not _integer(shipment.paid_goods, 1, MAX_SPENT) \
 				or not _number(shipment.departed_at, previous, clock) \
-				or not _number(shipment.due_at, 0.0, MAX_EPOCH + MAX_FUTURE) \
-				or not is_equal_approx(float(shipment.due_at), float(shipment.departed_at) + TRANSIT_SECONDS):
+				or not _number(shipment.due_at, 0.0, MAX_EPOCH + MAX_FUTURE):
+			return false
+		var legs := int(routes[int(shipment.source_port)])
+		if (legs > 0 and not allow_reserve) or shipment.freight_fee != FREIGHT_FEE + legs * LEG_FEE \
+				or absf(float(shipment.due_at) - float(shipment.departed_at) - TRANSIT_SECONDS - legs * LEG_SECONDS) > TIME_TOLERANCE:
 			return false
 		var count := 0
 		for good: Variant in shipment.goods:

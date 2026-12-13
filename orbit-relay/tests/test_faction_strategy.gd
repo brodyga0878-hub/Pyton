@@ -8,11 +8,12 @@ var failures: Array[String] = []
 
 class Market extends RefCounted:
 	var counts := {0: {"ore": 100, "circuits": 100}, 10: {"ore": 100, "circuits": 100}}
+	var extra_per_unit := {}
 	var refuse_ore := false
 	func stock(port: int, good: String) -> int:
 		return int(counts.get(port, {}).get(good, 0))
-	func trade_value(_port: int, good: String, _side: String, units: int) -> int:
-		return units * (7 if good == "ore" else 11)
+	func trade_value(port: int, good: String, _side: String, units: int) -> int:
+		return units * ((7 if good == "ore" else 11) + int(extra_per_unit.get(port, 0)))
 	func change_stock(port: int, good: String, amount: int) -> bool:
 		if (refuse_ore and good == "ore" and amount < 0) or stock(port, good) + amount < 0:
 			return false
@@ -32,6 +33,8 @@ func _run() -> void:
 	_actual_market()
 	_restart_and_rejection()
 	_blocked_and_large_clock()
+	_reserve_purchasing()
+	_portfolio_choice()
 	for failure: String in failures:
 		printerr(failure)
 	print("Offline faction strategy: %d checks, %d failures" % [checks, failures.size()])
@@ -85,6 +88,95 @@ func _actual_market() -> void:
 	for row: Dictionary in strategy.status(20000.0).rows:
 		expect(row.credits >= 0 and row.credits <= Strategy.CREDIT_CAP and row.completed_systems.size() > 0,
 			"Both named factions retain bounded credited accounts and at least one completed station")
+
+
+func _reserve_purchasing() -> void:
+	var candidates := [Catalog.strategy_colonies()[0]]
+	var strategy := Strategy.new()
+	strategy.configure(candidates, 0.0)
+	var m := Market.new()
+	m.counts = {0: {"circuits": 0, "ore": 0}, 1: {"circuits": 12, "ore": 8},
+		3: {"circuits": 6, "ore": 6}, 10: {"circuits": 12, "ore": 8}}
+	var commission := func(_s: int, _p: int, _f: int, _t: float) -> bool: return true
+	strategy.advance(m, 678.0, commission)
+	var status: Dictionary = strategy.status(678.0).rows[0]
+	if not expect(status.stage == "transit" and status.source_port == 1 and status.home_port == 0
+			and status.shipment.reserve and status.reserve_trips == 1 and status.shipment.cost == 110
+			and status.shipment.freight_fee == 30 and status.reserve_spent == 110 and status.next_at == 828.0,
+			"Identical eight-unit loads favour the cheaper domestic reserve, with a real freight surcharge and longer journey"):
+		return
+	expect(m.counts[1] == {"circuits": 6, "ore": 6} and m.counts[10].circuits == 12
+		and status.credits == Strategy.INITIAL_CREDITS + 2 * Strategy.INCOME_CREDITS - Strategy.SCOUT_COST - 110,
+		"One reserve purchase debits exactly one budget and leaves the six-unit local buffer intact")
+	var saved := strategy.snapshot()
+	var restored := Strategy.new()
+	expect(restored.restore(JSON.parse_string(JSON.stringify(saved)), candidates, 678.0)
+		and restored.status(678.0).rows[0] == status, "Reload keeps the actual supplier, costs and next delivery")
+	for field in ["source_port", "freight_fee", "due_at", "version"]:
+		var bad := saved.duplicate(true)
+		match field:
+			"source_port": bad.projects[0].shipments[0].source_port = Catalog.GROUND_PAD
+			"freight_fee":
+				bad.projects[0].shipments[0].freight_fee = 20
+				bad.factions[0].spent -= 10
+				bad.factions[0].credits += 10
+			"due_at":
+				bad.projects[0].shipments[0].due_at -= 30
+				bad.factions[0].next_at -= 30
+			"version": bad.version = 1
+		expect(not restored.restore(bad, candidates, 678.0) and restored.snapshot() == saved,
+			"Forged backup transport rejected atomically: " + field)
+	m.counts[10].ore = 6
+	var waiting := restored.advance(m, 828.0, commission)
+	expect(waiting.size() == 2 and waiting[0].kind == "shipment_delivered"
+		and waiting[1].reason == "materials" and restored.status(828.0).rows[0].credits == status.credits,
+		"No reserve supplier sells its protected stock, and waiting incurs no charge")
+	m.counts[10].ore = 16
+	restored.advance(m, 918.0, commission)
+	var partner: Dictionary = restored.status(918.0).rows[0]
+	if not expect(partner.stage == "transit" and partner.source_port == 10 and partner.shipment.freight_fee == 40
+			and partner.next_at == 1098.0 and partner.reserve_trips == 2 and m.counts[10].ore == 8,
+			"A partner resupply wakes construction at the scheduled retry with a longer paid haul"):
+		return
+	restored.advance(m, 1278.0, commission)
+	expect(restored.owner(candidates[0].system) == 0 and m.counts[10].ore == 6
+		and restored.status(1278.0).rows[0].reserve_spent == 260,
+		"Commission after the final partial load preserves sponsorship and bounded paid reserve history")
+	var other := Strategy.new()
+	other.configure(candidates, 0.0)
+	m.counts[1] = {"circuits": 12, "ore": 8}
+	m.counts[10] = {"circuits": 12, "ore": 8}
+	m.extra_per_unit[1] = 3
+	other.advance(m, 678.0, commission)
+	expect(other.status(678.0).rows[0].source_port == 10 and m.counts[1].ore == 8,
+		"Market prices can outweigh a partner's higher transport fee")
+	var legacy := Strategy.new()
+	legacy.configure(candidates, 0.0)
+	m = Market.new()
+	legacy.advance(m, 678.0, commission)
+	var old := legacy.snapshot()
+	old.version = 1
+	expect(restored.restore(old, candidates, 678.0) and restored.status(678.0).rows[0].shipment.reserve == false
+		and restored.snapshot().projects == old.projects, "Version 1 home shipments upgrade without purchasing cargo twice")
+
+
+func _portfolio_choice() -> void:
+	var candidates := Catalog.strategy_colonies().slice(0, 2)
+	var m := Market.new()
+	var strategy := Strategy.new()
+	var commission := func(_s: int, _p: int, _f: int, _t: float) -> bool: return true
+	# Both sites draw from the same supplier. The closer one needs a missing good.
+	candidates[0].materials = {"crystal": 16, "ore": 2}
+	candidates[1].materials = {"circuits": 8, "ore": 10}
+	m.counts[0].crystal = 16
+	strategy.configure(candidates, 0.0)
+	strategy.advance(m, 558.0, commission)
+	var supplied: int = strategy.status(558.0).rows[0].goal_system
+	m.counts[0].crystal = 0
+	strategy.configure(candidates, 0.0)
+	strategy.advance(m, 558.0, commission)
+	expect(supplied == candidates[0].system and strategy.status(558.0).rows[0].goal_system == candidates[1].system,
+		"With the same seed and travel distances a missing local input changes the first exploration decision")
 
 func _restart_and_rejection() -> void:
 	var candidates := Catalog.strategy_colonies()

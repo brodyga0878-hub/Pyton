@@ -269,6 +269,12 @@ static func _report_capture(bytes: PackedByteArray, source: String, flight: Flig
 
 static func _trade_summary(flight: Flight) -> Dictionary:
 	var result := {}
+	var development := flight.industrial_development_status()
+	if int(development.rounds) > 0:
+		result["development"] = {"rounds": development.rounds, "mined": development.mined,
+			"consumed": development.consumed, "local_sales": development.local_sales,
+			"upgrades": development.upgrades, "mine_action": development.mine_action,
+			"factory_action": development.factory_action}
 	var ledger := flight.industrial_ledger_status()
 	if not ledger.rows.is_empty():
 		var latest: Dictionary = ledger.rows[0]

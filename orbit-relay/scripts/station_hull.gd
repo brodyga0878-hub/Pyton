@@ -1,7 +1,94 @@
 extends RefCounted
 ## Approximate solids matching the hub, arms and ring on the visible port models.
 
+const DockAccess := preload("res://scripts/dock_access.gd")
+const Ships := preload("res://scripts/ship_systems.gd")
 const RING_PORTS := [3, 10]
+const RIM_OUTER_RADIUS := 5.9
+const MAX_HULL_REACH := 6.0
+# Half sizes along the model's right, up and aft axes. The original six
+# hand-built meshes in FlightView predate the parametric fleet profiles.
+const BUILT_IN_EXTENTS := {
+	"courier": Vector3(1.79, 0.61, 1.82),
+	"surveyor": Vector3(1.33, 0.90, 2.04),
+	"freighter": Vector3(2.71, 1.23, 3.40),
+	"utility": Vector3(2.88, 1.01, 2.15),
+	"interceptor": Vector3(2.00, 0.83, 2.10),
+	"hauler": Vector3(2.48, 1.01, 3.40),
+}
+
+
+static func half_extents(hull: String, gear: float) -> Vector3:
+	var size: Vector3
+	if BUILT_IN_EXTENTS.has(hull):
+		size = BUILT_IN_EXTENTS[hull]
+	else:
+		var profile: Dictionary = Ships.HULLS[hull]
+		var body: Vector3 = profile.body
+		var engine: Vector3 = profile.engines
+		var pod: Vector2 = profile.pod
+		size = Vector3(engine.x + pod.x, maxf(body.y + 0.16, absf(engine.y) + pod.y), maxf(body.z, engine.z + 0.20))
+		match profile.get("form", ""):
+			"fighter", "escort":
+				size.x = maxf(size.x, minf(2.81, engine.x + 0.44))
+				var fin := 0.81 if profile.form == "fighter" else 1.63
+				size.y = maxf(size.y, engine.y + body.y * 1.06 * fin)
+			"scout":
+				size.z = maxf(size.z, body.z * 1.13 + 0.10)
+			"tug":
+				size.z = maxf(size.z, body.z * 0.77 + 0.32)
+		if Ships.turret_mounts_for(hull) != 0:
+			size.y = maxf(size.y, body.y + 0.30)
+		if (Ships.gun_mounts_for(hull) & Ships.AFT_MOUNT) != 0:
+			size.z = maxf(size.z, Ships.aft_muzzle_for(hull).z)
+	if gear > 0.0:
+		# The three feet extend down the nose axis. Match FlightView's stroke.
+		var travel := lerpf(0.02, 1.0, smoothstep(0.0, 1.0, gear))
+		var radius := lerpf(0.38, 1.32, travel) + 0.28
+		size = size.max(Vector3(radius, radius, lerpf(0.75, 3.92, travel) + 0.065))
+	return size
+
+
+static func hatch_clearance(offset: Vector2, axes: Basis, size: Vector3) -> float:
+	# A projected oriented box is convex. The furthest point from the
+	# aperture centre is a corner. Include depth for yawed/pitched entries.
+	var right := Vector2(axes.x.x, axes.x.y) * size.x
+	var up := Vector2(axes.y.x, axes.y.y) * size.y
+	var aft := Vector2(axes.z.x, axes.z.y) * size.z
+	var maximum := 0.0
+	for corner: Vector2 in [right + up + aft, right + up - aft, right - up + aft, right - up - aft]:
+		maximum = maxf(maximum, maxf((offset + corner).length_squared(), (offset - corner).length_squared()))
+	return DockAccess.HATCH_RADIUS - sqrt(maximum)
+
+
+static func hatch_blocked(start: Vector3, end: Vector3, axes: Basis, size: Vector3, opened: bool) -> bool:
+	# Coordinates relative to the moving hatch centre, +Z pointing outwards.
+	# Never trap ships backing away or already past a shutter that just closed.
+	if end.z > start.z or (not opened and start.z < 0.0):
+		return false
+	var depth := axes.transposed().z.abs().dot(size)
+	if end.z > depth or start.z < -depth:
+		return false
+	# Clip this step to the interval in which the hull overlaps the hatch.
+	var step := maxf(start.z - end.z, 0.000001)
+	var a := Vector2(start.x, start.y)
+	var b := Vector2(end.x, end.y)
+	var first := a.lerp(b, clampf((start.z - depth) / step, 0.0, 1.0))
+	var last := a.lerp(b, clampf((start.z + depth) / step, 0.0, 1.0))
+	var nearest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, first, last)
+	if nearest.length_squared() > RIM_OUTER_RADIUS * RIM_OUTER_RADIUS:
+		# A transit entirely outside the outer ring must remain possible.
+		var inward := axes.transposed() * Vector3(nearest.x, nearest.y, 0.0).normalized()
+		if nearest.length() - inward.abs().dot(size) > RIM_OUTER_RADIUS:
+			return false
+	if not opened:
+		return start.z > end.z
+	var before := hatch_clearance(first, axes, size)
+	var after := hatch_clearance(last, axes, size)
+	# A pilot already grazing the rim can correct laterally towards the axis.
+	if before < 0.0 and after > before and start.z - end.z < 0.0001 and first.length() <= DockAccess.HATCH_RADIUS:
+		return false
+	return minf(before, after) < 0.0
 
 
 static func contains(port: int, point: Vector3) -> bool:

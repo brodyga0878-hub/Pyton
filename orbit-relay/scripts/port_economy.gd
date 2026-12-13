@@ -257,6 +257,9 @@ static func supply_flow(good: String, local: Dictionary) -> int:
 	var settlements := 1 if streamed else int(local.settlements)
 	var production := 2 + settlements if producer else 0
 	var demand := 2 + (settlements + 1) / 2 if buyer else 0
+	if streamed and local.get("upgraded", false):
+		production += 2 if producer else 0
+		demand += 1 if buyer else 0
 	if producer and int(local.risk) >= 4:
 		production = maxi(1, production - 2)
 	return production - demand
@@ -457,11 +460,14 @@ func advance(previous_epoch: float, next_epoch: float, sim: RefCounted) -> void:
 		if not sim.station_operational(port):
 			continue
 		var local := _default_profile(port)
+		# Preserve the original storage baseline for existing saves. A commissioned
+		# workshop changes replenishment and prices, not the contents on reload.
+		var live: Dictionary = sim.market_profile(port) if Catalog.is_strategy_port(port) else local
 		var changes := _streamed_stocks[key]
 		for good: String in changes.keys():
 			var baseline := _initial_count(port, good, local)
 			var offset := int(changes[good]) - baseline
-			var recovered := intervals * (1 + maxi(0, supply_flow(good, local)))
+			var recovered := intervals * (1 + maxi(0, supply_flow(good, live)))
 			if recovered >= absi(offset):
 				changes.erase(good)
 			else:

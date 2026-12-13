@@ -98,6 +98,7 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 		"points": PackedVector3Array(), "relative_points": PackedVector3Array(), "focus_id": -1,
 		"seconds": 0.0, "impact": -1, "closest_distance": -1.0, "closest_seconds": -1.0,
 		"integration_steps": 0, "integration_policy": "moving_body_adaptive_verlet_v1",
+		"gravity_body": -1, "gravity_radius": -1.0, "next_gravity_body": -1, "next_gravity_seconds": -1.0,
 	}
 	var system: int = sim.system_id
 	var local_gravity: bool = sim.local_gravity
@@ -127,8 +128,14 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 	var elapsed := 0.0
 	var points := PackedVector3Array([position])
 	var maximum_step := Dynamics.LOCAL_COAST_STEP if local_gravity else FORECAST_STEP
+	var slots := PackedInt32Array()
+	var field: Dynamics.LocalField
 	if local_gravity:
-		result.integration_policy = "dominant_body_quantized_verlet_v1"
+		result.integration_policy = "hill_frame_quantized_verlet_v2"
+		slots = Dynamics.local_center_slots(system, ids)
+		field = Dynamics.local_field(system, position, epoch, previous_centers, slots)
+		result.gravity_body = field.body
+		result.gravity_radius = field.radius if is_finite(field.radius) else -1.0
 	while elapsed < duration - 0.0000001:
 		var delta := minf(duration - elapsed, Dynamics.coast_step_limit(system, position, velocity, epoch + elapsed, maximum_step))
 		delta = minf(delta, Atmosphere.forecast_step_limit(system, position, velocity, epoch + elapsed, delta))
@@ -138,14 +145,35 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 		result.integration_steps += 1
 		var future_centers := _centers_at(blockers, epoch + time)
 		var half_step := delta * 0.5
-		velocity += Dynamics.acceleration_at_epoch(system, position, epoch + time - delta, local_gravity) * half_step
+		var acceleration := field.acceleration if local_gravity else Dynamics.acceleration_at_epoch(system, position, epoch + time - delta)
+		velocity += acceleration * half_step
 		# Sample halfway through the coast step so a fast entry sees drag even
 		# if the segment starts just above the atmosphere.
 		var midpoint := position + velocity * half_step
 		velocity = Atmosphere.drag_at_epoch(system, midpoint, velocity, epoch + time - half_step, delta)
 		var next := position + velocity * delta
-		velocity += Dynamics.acceleration_at_epoch(system, next, epoch + time, local_gravity) * half_step
 		var contact := _swept_contact(blockers, previous_centers, future_centers, position, next, epoch + time - delta, delta)
+		if local_gravity:
+			field = Dynamics.local_field(system, next, epoch + time, future_centers, slots)
+			if result.next_gravity_body < 0 and field.body != result.gravity_body:
+				# Locate the first transition on the same drift segment used
+				# for contact detection. Never announce a change after impact.
+				var low := 0.0
+				var high := 1.0
+				var next_body := field.body
+				for iteration in range(8):
+					var fraction := (low + high) * 0.5
+					var sample := Dynamics.local_field(system, position.lerp(next, fraction), epoch + elapsed + fraction * delta)
+					if sample.body == result.gravity_body:
+						low = fraction
+					else:
+						high = fraction
+						next_body = sample.body
+				if contact.id < 0 or high < contact.fraction:
+					result.next_gravity_body = next_body
+					result.next_gravity_seconds = elapsed + high * delta
+		acceleration = field.acceleration if local_gravity else Dynamics.acceleration_at_epoch(system, next, epoch + time)
+		velocity += acceleration * half_step
 		if relative:
 			# Find the minimum within this integration step in the moving body's frame.
 			# The displayed polyline is sampled more sparsely than these calculations.

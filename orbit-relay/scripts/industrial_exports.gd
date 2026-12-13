@@ -24,6 +24,8 @@ const MAX_PAYMENT := LOT * (Economy.SUPPLY_SELL_PRICES[DESTINATION][GOOD] + Econ
 @warning_ignore("integer_division")
 const MAX_TRIPS := OPENING_BUYER_BALANCE / MIN_PAYMENT
 const VERSION := 2
+const RETAIL_PER_UNIT := 60
+var _retail_sales := 0
 const PHASE_REASONS := {
 	"waiting_output": "Ожидает партию с завода.",
 	"waiting_stock": "Мало микросхем для вывоза с учётом местного резерва.",
@@ -33,7 +35,7 @@ const PHASE_REASONS := {
 	"in_transit": "Партия в пути. Цена продажи закреплена до разгрузки.",
 	"holding": "Партия на борту. Грузовик ожидает возможности разгрузки.",
 	"scheduled": "Следующий рейс запланирован.",
-	"closed": "Закупки маршрута завершены.",
+	"closed": "Закупки приостановлены до сбыта запасов или завершены по календарю.",
 }
 const WAITING := ["waiting_output", "waiting_stock", "waiting_market", "waiting_capacity", "waiting_funds"]
 const LEGACY_FIELDS := ["version", "clock", "phase", "next_at", "departed_at", "loaded_cost", "reserved", "completed",
@@ -127,7 +129,7 @@ func status(market: RefCounted, epoch: float, produced: int, source_profile := {
 		"quote_net": int(quote.sale) - int(quote.duty), "operational": operational,
 		"loaded_cost": int(_state.loaded_cost), "reserved": reserved, "reserved_payment": reserved,
 		"reserved_duty": int(_state.reserved_duty), "duties_paid": duties_paid(),
-		"carrier_balance": _carrier_balance(), "buyer_balance": _buyer_balance(), "buyer_available": _buyer_balance() - reserved,
+		"retail_sales": _retail_sales, "carrier_balance": _carrier_balance(), "buyer_balance": _buyer_balance(), "buyer_available": _buyer_balance() - reserved,
 		"seller_received": int(_state.spent), "spent": int(_state.spent), "paid": int(_state.paid),
 		"last_cost": int(_state.last_cost), "last_payment": int(_state.last_payment), "last_duty": int(_state.last_duty),
 		"last_delivery": float(_state.last_delivery)}
@@ -137,7 +139,7 @@ func snapshot() -> Dictionary:
 	return _state.duplicate()
 
 
-func restore(raw: Variant, epoch: float, allow_legacy := true) -> bool:
+func restore(raw: Variant, epoch: float, allow_legacy := true, consumed := 0) -> bool:
 	if not raw is Dictionary or not raw.has_all(LEGACY_FIELDS) or not _number(epoch, 0.0, MAX_EPOCH):
 		return false
 	var state: Dictionary = raw.duplicate()
@@ -149,9 +151,12 @@ func restore(raw: Variant, epoch: float, allow_legacy := true) -> bool:
 	elif not _integer(raw.version, VERSION, VERSION) or not raw.has_all(DUTY_FIELDS) \
 			or raw.size() != LEGACY_FIELDS.size() + DUTY_FIELDS.size():
 		return false
-	if not _number(state.clock, 0.0, minf(MAX_EPOCH, epoch + CLOCK_TOLERANCE)) \
-			or not _integer(state.completed, 0, MAX_TRIPS) or not _valid_account(state) or not _valid_timing(state):
+	var funding := OPENING_BUYER_BALANCE + consumed * RETAIL_PER_UNIT
+	if consumed < 0 or consumed > 1000000000 or not _number(state.clock, 0.0, minf(MAX_EPOCH, epoch + CLOCK_TOLERANCE)) \
+			or not _integer(state.completed, 0, floori(float(funding) / MIN_PAYMENT)) or consumed > int(state.completed) * LOT \
+			or not _valid_account(state, funding) or not _valid_timing(state, funding):
 		return false
+	_retail_sales = consumed * RETAIL_PER_UNIT
 	_state = state
 	for key: String in ["version", "loaded_cost", "reserved", "completed", "spent", "paid", "last_cost", "last_payment"] + DUTY_FIELDS:
 		_state[key] = int(_state[key])
@@ -208,7 +213,27 @@ func _carrier_balance() -> int:
 
 
 func _buyer_balance() -> int:
-	return OPENING_BUYER_BALANCE - int(_state.paid)
+	return OPENING_BUYER_BALANCE + _retail_sales - int(_state.paid)
+
+
+# Units come from the downstream workshop. Loading a save reuses the same
+# cumulative figure instead of booking a second sale.
+func reinvest(consumed: int, epoch: float) -> void:
+	if consumed <= 0 or consumed > completed() * LOT or consumed * RETAIL_PER_UNIT <= _retail_sales:
+		return
+	_retail_sales = consumed * RETAIL_PER_UNIT
+	if phase() != "closed" or _buyer_balance() < MIN_PAYMENT or epoch + TRANSIT_SECONDS > MAX_EPOCH:
+		return
+	var ready := float(_state.last_delivery) + COOLDOWN_SECONDS
+	if ready + TRANSIT_SECONDS > MAX_EPOCH:
+		return
+	if ready > epoch:
+		_state.phase = "scheduled"
+		_state.clock = _state.last_delivery
+		_state.next_at = ready
+	else:
+		_state.clock = epoch
+		_state.phase = "waiting_output"
 
 
 @warning_ignore("integer_division")
@@ -225,10 +250,10 @@ static func _quote(market: RefCounted, source_profile: Dictionary, destination_p
 		"sale": sale, "duty": calculate_duty(sale) if apply_duty else 0}
 
 
-static func _valid_account(raw: Dictionary) -> bool:
+static func _valid_account(raw: Dictionary, funding: int) -> bool:
 	if not _integer(raw.loaded_cost, 0, MAX_COST) or not _integer(raw.reserved, 0, MAX_PAYMENT) \
-			or not _integer(raw.spent, 0, OPENING_CARRIER_BALANCE + OPENING_BUYER_BALANCE) \
-			or not _integer(raw.paid, 0, OPENING_BUYER_BALANCE) or not _integer(raw.last_cost, 0, MAX_COST) \
+			or not _integer(raw.spent, 0, OPENING_CARRIER_BALANCE + funding) \
+			or not _integer(raw.paid, 0, funding) or not _integer(raw.last_cost, 0, MAX_COST) \
 			or not _integer(raw.last_payment, 0, MAX_PAYMENT) \
 			or not _valid_locked_duty(raw.reserved_duty, int(raw.reserved)) \
 			or not _valid_locked_duty(raw.last_duty, int(raw.last_payment)) \
@@ -246,7 +271,7 @@ static func _valid_account(raw: Dictionary) -> bool:
 	var last_duty := int(raw.last_duty)
 	if cost > 0:
 		if cost < MIN_COST or reserved < maxi(MIN_PAYMENT, cost + reserved_duty + MIN_MARGIN) \
-				or paid + reserved > OPENING_BUYER_BALANCE or int(raw.spent) > OPENING_CARRIER_BALANCE + paid - duties:
+				or paid + reserved > funding or int(raw.spent) > OPENING_CARRIER_BALANCE + paid - duties:
 			return false
 	elif reserved != 0:
 		return false
@@ -270,7 +295,7 @@ static func _valid_locked_duty(value: Variant, gross: int) -> bool:
 	return _integer(value, 0, due) and (int(value) == 0 or int(value) == due)
 
 
-static func _valid_timing(raw: Dictionary) -> bool:
+static func _valid_timing(raw: Dictionary, funding: int) -> bool:
 	var clock := float(raw.clock)
 	var completed := int(raw.completed)
 	var ready := 0.0
@@ -298,10 +323,10 @@ static func _valid_timing(raw: Dictionary) -> bool:
 		"scheduled":
 			return not carrying and completed > 0 and absf(clock - float(raw.last_delivery)) <= CLOCK_TOLERANCE \
 				and ready + TRANSIT_SECONDS <= MAX_EPOCH + CLOCK_TOLERANCE \
-				and int(raw.paid) + MIN_PAYMENT <= OPENING_BUYER_BALANCE and _same_time(raw.next_at, ready)
+				and int(raw.paid) + MIN_PAYMENT <= funding and _same_time(raw.next_at, ready)
 		"closed":
 			var earliest := maxf(clock, ready)
-			return not carrying and raw.next_at == -1.0 and (int(raw.paid) + MIN_PAYMENT > OPENING_BUYER_BALANCE \
+			return not carrying and raw.next_at == -1.0 and (int(raw.paid) + MIN_PAYMENT > funding \
 				or earliest + TRANSIT_SECONDS > MAX_EPOCH - CLOCK_TOLERANCE)
 		_:
 			return raw.phase in WAITING and not carrying and clock >= ready - CLOCK_TOLERANCE \

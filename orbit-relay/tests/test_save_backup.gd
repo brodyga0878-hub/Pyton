@@ -216,7 +216,7 @@ func _test_scoop_background() -> void:
 		await process_frame
 		return
 	pilot.position = pilot.target_position(Catalog.STAR_ID) + Vector3.BACK * 310.0
-	pilot.velocity = pilot.target_velocity(Catalog.STAR_ID)
+	pilot.velocity = pilot.target_velocity(Catalog.STAR_ID) + Vector3.BACK * Flight.SCOOP_PASS_SPEED
 	pilot.yaw = PI
 	pilot.pitch = 0.0
 	if _expect(pilot.scoop_action() and pilot.scooping, "Open the scoop using its normal band and speed checks"):

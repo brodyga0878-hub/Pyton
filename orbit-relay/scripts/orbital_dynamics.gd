@@ -20,6 +20,11 @@ class Attractor:
 	var mu: float
 	var localized: bool
 	var smooth_curvature: bool
+	var parent := -1
+	var fixed_center := Vector3.ZERO
+	var frame_mu := 0.0
+	var hill_factor := 0.0
+	var depth := 0
 
 	func _init(site_id: int, source_radius: float, gravity: float, local_field := false, c2_field := false) -> void:
 		site = site_id
@@ -27,6 +32,12 @@ class Attractor:
 		mu = gravity
 		localized = local_field
 		smooth_curvature = c2_field
+
+
+class LocalField:
+	var body := -1
+	var radius := INF
+	var acceleration := Vector3.ZERO
 
 
 # Local flight and trajectory prediction share the sources for the system they sample.
@@ -37,35 +48,100 @@ static func gravity_parameter(site_id: int) -> float:
 	return Orbit.body_gravity_parameter(site_id)
 
 
-static func acceleration(sim: RefCounted, point: Vector3) -> Vector3:
+static func acceleration(sim: RefCounted, point: Vector3, local := false) -> Vector3:
 	var system: int = sim.system_id
-	if not Catalog.is_system_id(system):
+	if not Catalog.is_system_id(system) or not point.is_finite():
 		return Vector3.ZERO
+	var sources := _sources_for(system)
+	if local:
+		var centers := PackedVector3Array()
+		centers.resize(sources.size())
+		for index in range(sources.size()):
+			centers[index] = sim.target_position(sources[index].site)
+		return _field_at(sources, point, centers).acceleration
 	var total := Vector3.ZERO
-	for source: Attractor in _sources_for(system):
+	for source: Attractor in sources:
 		total += _source_acceleration(source, point, sim.target_position(source.site))
 	return total
 
 
 static func acceleration_at_epoch(system: int, point: Vector3, epoch: float, local := false) -> Vector3:
+	if local:
+		return local_field(system, point, epoch).acceleration
 	if not Catalog.is_system_id(system):
 		return Vector3.ZERO
 	var total := Vector3.ZERO
-	var strongest := Vector3.ZERO
-	var strength := 0.0
 	for source: Attractor in _sources_for(system):
 		var center: Vector3 = Orbit.sample(source.site, epoch).position
-		var pull := _source_acceleration(source, point, center)
-		if local:
-			var score := pull.length_squared()
-			if score > strength:
-				strongest = pull
-				strength = score
-		else:
-			total += pull
-	if local:
-		return strongest.snapped(Vector3.ONE * LOCAL_ACCELERATION_QUANTUM)
+		total += _source_acceleration(source, point, center)
 	return total
+
+
+static func local_field(system: int, point: Vector3, epoch: float,
+		known_centers := PackedVector3Array(), slots := PackedInt32Array()) -> LocalField:
+	if not Catalog.is_system_id(system) or not point.is_finite() or not is_finite(epoch):
+		return LocalField.new()
+	var sources := _sources_for(system)
+	var centers := PackedVector3Array()
+	centers.resize(sources.size())
+	for index in range(sources.size()):
+		# The trajectory integrator already sampled the moving obstacles.
+		var slot := slots[index] if index < slots.size() else -1
+		centers[index] = (known_centers[slot] if slot >= 0 and slot < known_centers.size()
+			else Orbit.sample(sources[index].site, epoch).position)
+	return _field_at(sources, point, centers)
+
+
+static func _field_at(sources: Array[Attractor], point: Vector3, centers: PackedVector3Array) -> LocalField:
+	var field := LocalField.new()
+	var chosen := -1
+	var best := INF
+	for index in range(sources.size()):
+		var source := sources[index]
+		if source.mu <= 0.0 or (chosen >= 0 and source.depth < sources[chosen].depth):
+			continue
+		var distance_sq := point.distance_squared_to(centers[index])
+		var boundary := INF
+		var score := distance_sq / source.mu
+		if source.hill_factor > 0.0:
+			# Instantaneous Hill sphere in the body's own parent frame. A moon
+			# inside a larger planet's sphere wins even if its pull is weaker.
+			var parent := centers[source.parent] if source.parent >= 0 else source.fixed_center
+			boundary = centers[index].distance_to(parent) * source.hill_factor
+			if source.localized:
+				boundary = minf(boundary, source.radius * GAS_FIELD_RADII)
+			if boundary <= 0.0 or distance_sq >= boundary * boundary:
+				continue
+			score = distance_sq / (boundary * boundary)
+		# In an overlap prefer the deeper hierarchy, then the smaller
+		# fractional radius. Unparented binary stars compete by direct pull.
+		if chosen < 0 or source.depth > sources[chosen].depth or score < best:
+			chosen = index
+			best = score
+			field.radius = boundary
+	if chosen < 0:
+		return field
+	field.body = sources[chosen].site
+	var relative := _source_acceleration(sources[chosen], point, centers[chosen])
+	field.acceleration = relative.snapped(Vector3.ONE * LOCAL_ACCELERATION_QUANTUM)
+	# The ship is integrated in system coordinates. Restore the acceleration
+	# of the selected translating origin and its ancestors exactly once.
+	# A binary's unbounded stellar fallback must not impart a constant
+	# barycentric acceleration to ships arbitrarily far from both stars.
+	while chosen >= 0 and sources[chosen].depth > 0:
+		var source := sources[chosen]
+		if source.frame_mu > 0.0:
+			var parent := centers[source.parent] if source.parent >= 0 else source.fixed_center
+			field.acceleration += point_acceleration(centers[chosen], parent, source.frame_mu, MIN_SOURCE_RADIUS)
+		chosen = source.parent
+	return field
+
+
+static func local_center_slots(system: int, ids: Array) -> PackedInt32Array:
+	var slots := PackedInt32Array()
+	for source: Attractor in _sources_for(system):
+		slots.append(ids.find(source.site))
+	return slots
 
 
 static func _source_acceleration(source: Attractor, point: Vector3, center: Vector3) -> Vector3:
@@ -132,5 +208,28 @@ static func _sources_for(system_id: int) -> Array[Attractor]:
 		var mu := gravity_parameter(site_id)
 		if mu > 0.0:
 			sources.append(Attractor.new(site_id, Catalog.site(site_id).radius, mu, Catalog.is_gas_giant(site_id), Catalog.is_streamed_gas_giant(site_id)))
+	var system := Catalog.system(system_id)
+	var indices := {}
+	for index in range(sources.size()):
+		indices[sources[index].site] = index
+	for source: Attractor in sources:
+		source.frame_mu = Orbit.frame_gravity_parameter(source.site)
+		var parent := Orbit.orbit_parent(source.site)
+		if parent < 0 and not Catalog.is_star(source.site) and not system.has("barycenter"):
+			parent = int(system.star)
+		source.parent = indices.get(parent, -1)
+		source.fixed_center = system.get("barycenter", Vector3.ZERO)
+		if source.parent < 0 and Catalog.is_star(source.site):
+			continue
+		var primary_mu := sources[source.parent].mu if source.parent >= 0 else Orbit.gravity_parameter(system_id)
+		if primary_mu > 0.0:
+			source.hill_factor = pow(source.mu / (3.0 * primary_mu), 1.0 / 3.0)
+			source.depth = 1
+	for source: Attractor in sources:
+		var parent := source.parent
+		while parent >= 0:
+			if sources[parent].hill_factor > 0.0:
+				source.depth += 1
+			parent = sources[parent].parent
 	_attractors[system_id] = sources
 	return sources

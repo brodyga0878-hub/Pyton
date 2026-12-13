@@ -123,9 +123,9 @@ func _test_binary_flight() -> void:
 		and flight.scoop_status().body == COMPANION and flight.thermal_status().body == COMPANION,
 		"Autopilot intercepts the moving companion and reports its own heat and collection shell"):
 		return
-	_expect(flight.speed_relative_to(COMPANION) < 3.0 and flight.target_velocity(COMPANION).length() > 0.5
+	_expect(absf(flight.speed_relative_to(COMPANION) - Flight.SCOOP_PASS_SPEED) < 0.1 and flight.target_velocity(COMPANION).length() > 0.5
 		and flight.body_dossier(COMPANION).can_scan and flight.survey_action(COMPANION),
-		"An independent companion survey requires a close, co-moving ship")
+		"Survey the companion while crossing its collection zone at the planned relative speed")
 	_check_secondary_limits(flight)
 	var companion_data: Dictionary = flight.body_dossier(COMPANION).data
 	_expect(is_equal_approx(float(companion_data.period), Orbit.period(COMPANION))
@@ -196,6 +196,7 @@ func _check_secondary_limits(flight: Flight) -> void:
 	probe.position += approaching * 12.0
 	_expect(probe.jump_status(HOME).ok, "A safe interval beyond the companion permits charging again")
 	probe.position = probe.target_position(COMPANION) + Vector3.BACK * (Catalog.SCOOP_INNER - 28.0)
+	probe.change_throttle(-1.0)
 	probe.velocity = probe.target_velocity(COMPANION)
 	_expect(not probe.scoop_status().ok and probe.thermal_status().danger
 		and _advance(probe, func() -> bool: return probe.star_heat >= Flight.HEAT_DAMAGE_LIMIT, 20.0),

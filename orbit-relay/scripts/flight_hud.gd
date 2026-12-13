@@ -946,10 +946,17 @@ func _sync_docking(status: Dictionary, automatic: bool) -> void:
 		_docking_status.text = "Можно швартоваться"
 	elif not status.in_front:
 		_docking_status.text = "Створ с обратной стороны"
+	var fits: bool = status.get("hull_clear", true)
+	var final_hatch: bool = (not ground or hangar) and status.in_front and status.range <= 15.0
+	if final_hatch and not fits:
+		_docking_status.text = "Корпус заденет обод"
 	_docking_status.add_theme_color_override("font_color", CYAN if ready else AMBER)
 	var axis_label := "Над палубой" if ground else "По оси"
 	_docking_position.text = ("%s %.1f м · вбок %.1f м" % [axis_label, float(status.axis_distance), float(status.lateral_error)]).replace(".", ",")
-	_docking_position.add_theme_color_override("font_color", CYAN if status.position_ok else INK)
+	if final_hatch:
+		_docking_position.text = ("По оси %.1f м · зазор %+.2f м" % [float(status.axis_distance), float(status.hatch_margin)]).replace(".", ",")
+	var aligned: bool = status.position_ok and fits
+	_docking_position.add_theme_color_override("font_color", CYAN if aligned else (AMBER if final_hatch and not fits else INK))
 	var closing_speed := float(status.closing_speed)
 	if absf(closing_speed) < 0.05:
 		closing_speed = 0.0
@@ -959,9 +966,9 @@ func _sync_docking(status: Dictionary, automatic: bool) -> void:
 	_docking_roll.text = alignment.replace(".", ",") + (" · синхр." if synced else "")
 	_docking_roll.add_theme_color_override("font_color", CYAN if status.roll_ok and status.aim_ok else AMBER)
 	if ground:
-		_docking_ready.text = "Палуба %s · Скорость %s · Ориентация %s · Шасси %s" % ["✓" if status.position_ok else "—", "✓" if status.speed_ok else "—", "✓" if status.roll_ok and status.aim_ok else "—", "✓" if status.get("gear_ok", false) else "—"]
+		_docking_ready.text = "Палуба %s · Скорость %s · Ориентация %s · Шасси %s" % ["✓" if aligned else "—", "✓" if status.speed_ok else "—", "✓" if status.roll_ok and status.aim_ok else "—", "✓" if status.get("gear_ok", false) else "—"]
 	else:
-		_docking_ready.text = "Створ %s · Скорость %s · Крен %s · Курс %s" % ["✓" if status.position_ok else "—", "✓" if status.speed_ok else "—", "✓" if status.roll_ok else "—", "✓" if status.aim_ok else "—"]
+		_docking_ready.text = "Створ %s · Скорость %s · Крен %s · Курс %s" % ["✓" if aligned else "—", "✓" if status.speed_ok else "—", "✓" if status.roll_ok else "—", "✓" if status.aim_ok else "—"]
 	_docking_access.visible = not ground or hangar
 	_docking_access.text = _dock_access_caption(access)
 	var tariff: Vector2i = status.get("port_tariff", Vector2i.ZERO)
@@ -1332,7 +1339,8 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 			_guidance.text = str(final_approach.reason)
 	_sync_passengers(sim)
 	_sync_thermal(stellar, entry, stellar_scoop, show_entry)
-	_sync_compact_status(sim, show_progress)
+	var scoop_guidance: bool = sim.scooping or (scoop_target and not sim.autopilot and scoop_status.get("near", false))
+	_sync_compact_status(sim, show_progress or scoop_guidance)
 	if _departure_blocked:
 		_guidance.text = str(departure.reason)
 		_guidance.add_theme_color_override("font_color", AMBER)
@@ -1351,7 +1359,8 @@ func _sync_compact_status(sim: RefCounted, show_progress: bool) -> void:
 	if not _compact_flight:
 		return
 	_compact_route.text = sim.target_name(sim.target)
-	_compact_speed.text = "%s · тяга %s" % [_speed_value.text, _thrust_value.text]
+	var setting := "цель" if sim.speed_hold.enabled else "тяга"
+	_compact_speed.text = "%s · %s %s" % [_speed_value.text, setting, _thrust_value.text]
 	if _combat_readout.visible and _projectile_alert.visible:
 		_compact_alert.text = _projectile_alert.text
 	elif _thermal_panel.visible and _thermal_level.value >= 65.0:
@@ -1854,9 +1863,8 @@ func _sync_flight(sim: RefCounted, scoop_status: Dictionary, itinerary: Dictiona
 		_route_detail.text = "До точки экспедиции %d м" % roundi(project.distance)
 		_guidance.text = "Авто  /  К точке экспедиции"
 	elif sim.scooping:
-		_guidance.text = "Сбор водорода · %d%%\nВ трюме %d кан. · свободно %d мест" % [
-			floori(100.0 * float(scoop_status.get("progress", 0.0))),
-			int(scoop_status.get("cargo_units", 0)), int(scoop_status.get("free", 0)),
+		_guidance.text = "Сбор H₂ · %d%% · %d кан.\n%s" % [
+			floori(100.0 * float(scoop_status.progress)), int(scoop_status.cargo_units), _scoop_speed(scoop_status),
 		]
 	elif not convoy.is_empty() and not sim.autopilot:
 		_sync_convoy_flight(convoy, {} if ambient_fire else fire)
@@ -1930,17 +1938,22 @@ func _frame_caption(frame: Dictionary) -> String:
 		"body": return name
 	return "Система"
 
+func _scoop_speed(status: Dictionary) -> String:
+	var reference := "облаков" if status.kind == "gas" else "звезды"
+	return ("Отн. %s %.1f · нужно %d–%d м/с" % [reference, status.relative_speed, status.min_speed, status.max_speed]).replace(".", ",")
+
+
 func _scoop_hint(status: Dictionary) -> String:
 	if status.ok:
-		return "Зона сбора водорода · свободно %d мест" % int(status.free)
+		return "Сбор H₂ · свободно %d мест\n%s" % [int(status.free), _scoop_speed(status)]
 	if status.near or not status.get("installed", true):
 		return str(status.reason)
 	if status.kind == "gas":
 		var radius := float(status.distance) - float(status.altitude)
-		return "Слой сбора %d–%d м над облаками · до %d м/с." % [
-			roundi(float(status.inner) - radius), roundi(float(status.outer) - radius), int(status.max_speed),
+		return "Сбор H₂ · %d–%d м над облаками · %d–%d м/с" % [
+			roundi(float(status.inner) - radius), roundi(float(status.outer) - radius), status.min_speed, status.max_speed,
 		]
-	return "Зона сбора %d–%d м от центра · до %d м/с." % [status.inner, status.outer, status.max_speed]
+	return "Сбор H₂ · %d–%d м от центра · %d–%d м/с" % [status.inner, status.outer, status.min_speed, status.max_speed]
 
 func _sync_orbit_flight(orbit: Dictionary, throttle: float) -> void:
 	_route.text = "Орбита  /  %s" % orbit.name

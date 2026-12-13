@@ -431,7 +431,10 @@ func _supplies(flight: Flight) -> Dictionary:
 	var industry := flight.interstate_industry_status()
 	var batches := int(industry.produced) / Industry.OUTPUT_PER_BATCH
 	totals.ore += int(industry.npc.loaded) + int(industry.ore) + batches * Industry.ORE_PER_BATCH
+	var development := flight.industrial_development_status()
+	totals.ore -= int(development.mined)
 	totals.circuits += int(flight.industrial_export_status().loaded) - int(industry.produced)
+	totals.circuits += int(development.consumed) + int(development.local_sales)
 	return totals
 
 

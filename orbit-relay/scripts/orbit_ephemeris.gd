@@ -45,6 +45,7 @@ class Track:
 	var parent := -1
 	var flyby: AsteroidFlyby.Trajectory
 	var astronomical := false
+	var frame_mu := 0.0
 	var semimajor := 0.0
 	var epoch: Vector3
 	var focus: Vector3
@@ -110,6 +111,12 @@ static func orbit_parent(site_id: int) -> int:
 	if Ground.is_port(site_id):
 		return Ground.body(site_id)
 	return _track_for(site_id).parent if Catalog.is_site_id(site_id) else -1
+
+
+static func frame_gravity_parameter(site_id: int) -> float:
+	# Acceleration of the moving origin uses its actual ephemeris. In Sol,
+	# display distances and orbital periods have different scale factors.
+	return _track_for(site_id).frame_mu if Catalog.is_site_id(site_id) else 0.0
 
 
 static func orbit_points(site_id: int, epoch := 0.0) -> PackedVector3Array:
@@ -220,6 +227,7 @@ static func _build_track(site_id: int) -> Track:
 	track.eccentric_at_epoch = atan2(axis_factor * sine, eccentricity + cosine)
 	track.mean_at_epoch = track.eccentric_at_epoch - eccentricity * sin(track.eccentric_at_epoch)
 	track.mean_motion = sqrt(mu / (semi_major * semi_major * semi_major))
+	track.frame_mu = mu
 	track.period = TAU / track.mean_motion
 	return track
 
@@ -315,6 +323,7 @@ static func _track_from_astronomical_elements(elements: Dictionary, focus := Vec
 	result.mean_at_epoch = _normalized_angle(deg_to_rad(fmod(float(elements.mean_anomaly), 360.0)))
 	result.eccentric_at_epoch = solve_eccentric_anomaly(result.mean_at_epoch, eccentricity)
 	result.mean_motion = motion
+	result.frame_mu = motion * motion * major * major * major
 	result.period = seconds
 	result.astronomical = true
 	result.epoch = _position(result, sin(result.eccentric_at_epoch), cos(result.eccentric_at_epoch))
@@ -386,6 +395,8 @@ static func _build_binary_track(site: Dictionary, system: Dictionary) -> Track:
 	var normal := Vector3.UP.rotated(tilt_axis, deg_to_rad(inclination))
 	track.minor_axis = track.major_axis.cross(normal)
 	track.mean_motion = sqrt(mu / (semimajor * semimajor * semimajor))
+	# Each star traces a different circle about the common barycenter.
+	track.frame_mu = track.mean_motion * track.mean_motion * pow(track.major_axis.length(), 3.0)
 	track.period = TAU / track.mean_motion
 	return track
 

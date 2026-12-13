@@ -117,6 +117,12 @@ var _ledger_empty: Label
 var _ledger_rows: Array[Dictionary] = []
 var _ledger_mode := false
 var _ledger_filter := ""
+var _development_button: Button
+var _development_list: VBoxContainer
+var _development_rows: Array[Dictionary] = []
+var _development_investment: Label
+var _development_stations: Label
+var _development_mode := false
 var _goods_buttons: Dictionary[String, Button] = {}
 var _goods_labels: Dictionary[String, Array] = {}
 var _medical_name: Label
@@ -241,6 +247,7 @@ func open(sim: RefCounted) -> void:
 	_passenger_scroll.scroll_vertical = 0
 	_power_mode = false
 	_ledger_mode = false
+	_development_mode = false
 	_ledger_filter = ""
 	_ledger_message.hide()
 	_selected_good = "ore"
@@ -670,6 +677,9 @@ func _build_freight() -> void:
 		button.toggle_mode = true
 		button.pressed.connect(_select_ledger_filter.bind(kind))
 		_ledger_buttons[kind] = button
+	_development_button = _button(_ledger_filters, "Экономика", 44.0)
+	_development_button.toggle_mode = true
+	_development_button.pressed.connect(_switch_development)
 	var filter_space := Control.new()
 	filter_space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ledger_filters.add_child(filter_space)
@@ -696,6 +706,62 @@ func _build_freight() -> void:
 	_ledger_list = _column(lists, 8)
 	_ledger_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ledger_empty = _label(_ledger_list, "В реестре ещё нет накладных.", 20, MUTED)
+	_build_development(lists)
+
+
+func _build_development(lists: VBoxContainer) -> void:
+	_development_list = _column(lists, 10)
+	_development_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sides := _row(_development_list, 10)
+	for good: String in ["ore", "circuits"]:
+		var card := _card(sides, 0.0, true)
+		var heading := _row(card, 8)
+		_commodity_icon(heading, 28.0).select(good, _good_accent(good))
+		var title := _industry_line(heading, 20, TEXT)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_development_rows.append({"title": title, "policy": _industry_line(card, 17, AMBER),
+			"balance": _industry_line(card, 17, MINT), "work": _industry_line(card, 16, MUTED)})
+	var stations := _card(_development_list, 0.0, true)
+	_development_investment = _industry_line(stations, 18, TEXT)
+	_development_stations = _industry_line(stations, 16, MUTED)
+
+
+func _switch_development() -> void:
+	if not is_open() or not _freight_page.visible or not _ledger_mode or not _development_button.visible:
+		return
+	_development_mode = not _development_mode
+	_reset_ledger_view()
+
+
+func _refresh_development() -> void:
+	var report: Dictionary = _sim.industrial_development_status()
+	var treasuries: Array = _sim.state_finance_status().treasuries
+	_freight_title.text = "Экономика фракций"
+	_freight_count.text = "Смен завершено · %d" % int(report.rounds)
+	if is_finite(float(report.next_at)):
+		_freight_count.text += "   Следующая через %s" % _eta(float(report.next_at) - _sim.orbit_time)
+	for button: Button in _ledger_buttons.values():
+		button.set_pressed_no_signal(false)
+	for id in range(_development_rows.size()):
+		var row := _development_rows[id]
+		var account: Dictionary = treasuries[id]
+		row.title.text = str(account.name)
+		row.policy.text = str(report.mine_label if id == 0 else report.factory_label)
+		row.balance.text = "Казна · %d кр.\nДоход промышленности · %d кр." % [
+			int(account.balance), int(account.industrial_income)]
+	_development_rows[0].work.text = "Добыто руды · %d ед. за %d кр.\nМастерские использовали %d микросхем на сумму %d кр." % [
+		int(report.mined), int(report.mine_cost), int(report.consumed), int(report.retail_sales)]
+	_development_rows[1].work.text = "Выпущено микросхем · %d ед.\nПродано приборов · %d ед.\nВыручка от приборов · %d кр." % [
+		int(_industry_status().get("produced", 0)), int(report.local_sales), int(report.device_revenue)]
+	var stations: Array = report.get("upgrades", [])
+	_development_investment.text = "Модернизация станций · %d" % stations.size()
+	if report.has("investment_cost"):
+		_development_investment.text += "   Вложено %d кр." % (stations.size() * int(report.investment_cost))
+	var details := PackedStringArray()
+	for station: Dictionary in stations:
+		var owner: Dictionary = treasuries[int(station.owner)]
+		details.append("«%s» · %s · %s" % [_sim.target_name(int(station.port)), owner.name, _sim.calendar_stamp(float(station.epoch))])
+	_development_stations.text = "Станции пока не модернизированы." if details.is_empty() else "\n".join(details)
 
 
 func _add_freight_row() -> void:
@@ -741,8 +807,15 @@ func _refresh_freight_page() -> void:
 	_freight_list.visible = not _ledger_mode
 	_freight_note.visible = not _ledger_mode
 	_ledger_filters.visible = _ledger_mode
-	_ledger_list.visible = _ledger_mode
-	if _ledger_mode:
+	_development_button.visible = _sim.has_method("industrial_development_status") and _sim.has_method("state_finance_status")
+	_development_mode = _ledger_mode and _development_button.visible and _development_mode
+	_development_button.set_pressed_no_signal(_development_mode)
+	_development_list.visible = _development_mode
+	_ledger_list.visible = _ledger_mode and not _development_mode
+	_ledger_copy.visible = not _development_mode
+	if _development_mode:
+		_refresh_development()
+	elif _ledger_mode:
 		_refresh_ledger()
 	else:
 		_ledger_message.hide()
@@ -760,6 +833,7 @@ func _select_ledger_filter(kind: String) -> void:
 	if not is_open() or not _freight_page.visible or not _ledger_mode or not _ledger_buttons.has(kind):
 		return
 	_ledger_filter = kind
+	_development_mode = false
 	_reset_ledger_view()
 
 
@@ -810,7 +884,7 @@ func _refresh_ledger() -> void:
 
 
 func _copy_ledger() -> void:
-	if not is_open() or not _freight_page.visible or not _ledger_mode or _ledger_copy.disabled:
+	if not is_open() or not _freight_page.visible or not _ledger_mode or _development_mode or _ledger_copy.disabled:
 		return
 	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 		DisplayServer.clipboard_set(_sim.industrial_ledger_csv(_ledger_filter))

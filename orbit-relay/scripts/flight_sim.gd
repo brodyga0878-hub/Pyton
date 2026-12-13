@@ -42,6 +42,7 @@ const SurfaceEva := preload("res://scripts/surface_eva.gd")
 const SurfaceOutpost := preload("res://scripts/surface_outpost.gd")
 const PlayerTransport := preload("res://scripts/player_transport.gd")
 const InterstateIndustry := preload("res://scripts/interstate_industry.gd")
+const IndustrialDevelopment := preload("res://scripts/industrial_development.gd")
 const IndustrialExports := preload("res://scripts/industrial_exports.gd")
 const IndustrialPowerSupply := preload("res://scripts/industrial_power_supply.gd")
 const PilotPowerTender := preload("res://scripts/pilot_power_tender.gd")
@@ -67,7 +68,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 87
+const SAVE_SCHEMA := 88
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -160,7 +161,8 @@ const SCOOP_RATE := 7.0
 const GAS_SCOOP_RATE := 8.5
 const GAS_SCOOP_MIN_ALTITUDE := 26.0
 const GAS_SCOOP_MAX_ALTITUDE := 84.0
-const GAS_SCOOP_SPEED := 36.0
+const GAS_SCOOP_SPEED := Catalog.GAS_SCOOP_SPEED
+const SCOOP_PASS_SPEED := 8.0
 const HEAT_SCOOP_SLOW := 55.0
 const HEAT_SCOOP_LIMIT := 76.0
 const HEAT_DAMAGE_LIMIT := 85.0
@@ -248,6 +250,7 @@ var market := Economy.new()
 var _interstate_industry := InterstateIndustry.new()
 var _state_finance := StateFinance.new()
 var _interstate_procurement := InterstateProcurement.new()
+var _development := IndustrialDevelopment.new()
 var _industrial_exports := IndustrialExports.new()
 var _industrial_power := IndustrialPowerSupply.new()
 var _pilot_power_tender := PilotPowerTender.new()
@@ -945,7 +948,7 @@ func set_flight_assist(enabled: bool) -> bool:
 
 
 func gravity_at(at: Vector3) -> Vector3:
-	return Dynamics.acceleration_at_epoch(system_id, at, orbit_time, true) if local_gravity else Dynamics.acceleration(self, at)
+	return Dynamics.acceleration(self, at, local_gravity)
 
 
 func set_local_gravity(enabled: bool) -> bool:
@@ -1183,6 +1186,10 @@ func _orbit_block_reason(focus: int, radius: float, relative_speed: float, band:
 		return "Для круговой орбиты вокруг этого тела сейчас нет безопасного диапазона"
 	if radius < band.x or radius > band.y:
 		return "Держитесь в пределах %d–%d м от центра «%s»" % [ceili(band.x), floori(band.y), target_name(focus)]
+	if local_gravity:
+		var active := Dynamics.local_field(system_id, position, orbit_time).body
+		if active >= 0 and active != focus:
+			return "Главное тело сейчас «%s». Войдите в область тяготения цели." % target_name(active)
 	if starting and relative_speed > ORBIT_MAX_SPEED:
 		return "Снизьте скорость относительно цели до %d м/с" % int(ORBIT_MAX_SPEED)
 	if ship.fuel <= 0.0 or (starting and ship.fuel < ORBIT_MIN_FUEL):
@@ -1588,7 +1595,8 @@ func docking_guidance() -> Dictionary:
 	var axis := station_axis(target)
 	var displacement := position - docking_position(target)
 	var relative_velocity := velocity - target_velocity(target)
-	var local_offset := Ground.basis(target, orbit_time).transposed() * displacement if ground else displacement.rotated(axis, -station_angle(target))
+	var dock_frame := _reference_basis(target, orbit_time).transposed()
+	var local_offset := dock_frame * displacement
 	var off_axis := Vector2(local_offset.x, local_offset.y)
 	var axis_distance := displacement.dot(axis)
 	var distance := displacement.length()
@@ -1598,6 +1606,10 @@ func docking_guidance() -> Dictionary:
 	var in_front := axis_distance >= -0.8
 	var near := distance <= DOCK_GUIDE_DISTANCE
 	var position_ok := in_front and distance <= 7.0 and off_axis.length() <= (4.7 if ground and not hangar else 3.1)
+	var has_hatch := not ground or hangar
+	var margin := StationHull.hatch_clearance(off_axis, dock_frame * attitude(),
+		StationHull.half_extents(ship.hull_id, gear_extension)) if has_hatch else 0.0
+	var hull_clear := not has_hatch or margin >= 0.0
 	var crossed_hatch := (ground and not hangar) or axis_distance <= DockAccess.HATCH_AXIS_OFFSET
 	var speed_ok := speed <= (LANDING_SPEED if ground else DOCK_SPEED)
 	var aim_ok := nose_error <= DOCK_AIM_ERROR
@@ -1607,6 +1619,8 @@ func docking_guidance() -> Dictionary:
 	var reason := "Можно садиться в порту" if ground else "Можно швартоваться"
 	if not access.ready:
 		reason = access.reason
+	elif not hull_clear and in_front and distance <= 15.0:
+		reason = "Корпус задевает край створа. Выровняйтесь по оси."
 	elif not position_ok:
 		reason = "Подойдите к посадочной отметке" if ground else "Подойдите к центру стыковочного кольца"
 	elif not crossed_hatch:
@@ -1624,8 +1638,9 @@ func docking_guidance() -> Dictionary:
 		"near": near, "in_front": in_front, "port": target,
 		"port_tariff": PortAccount.TARIFFS.get(target, Vector2i.ZERO),
 		"ground": ground, "ground_hangar": hangar, "gear_ok": gear_ok,
-		"awaiting_gear": ground and access.ready and position_ok and crossed_hatch and speed_ok and aim_ok and not gear_ok,
-		"ok": access.ready and position_ok and crossed_hatch and speed_ok and aim_ok and roll_ok and gear_ok,
+		"awaiting_gear": ground and access.ready and position_ok and hull_clear and crossed_hatch and speed_ok and aim_ok and not gear_ok,
+		"ok": access.ready and position_ok and hull_clear and crossed_hatch and speed_ok and aim_ok and roll_ok and gear_ok,
+		"hull_clear": hull_clear, "hatch_margin": margin,
 		"access": access, "cleared": access.ready, "crossed_hatch": crossed_hatch,
 		"axis_distance": axis_distance, "range": distance, "off_axis": off_axis, "lateral_error": off_axis.length(),
 		"closing_speed": -relative_velocity.dot(axis), "relative_speed": speed, "aim_error_deg": rad_to_deg(nose_error),
@@ -2379,7 +2394,10 @@ func market_profile(port: int) -> Dictionary:
 	for local_port: int in Catalog.ports_for(region):
 		if station_operational(local_port):
 			settlements += 1
-	return Economy.profile(port, int(control.owner), settlements, int(control.pressure), control.stage == "war")
+	var profile := Economy.profile(port, int(control.owner), settlements, int(control.pressure), control.stage == "war")
+	if Catalog.is_strategy_port(port) and _development.upgraded(port):
+		profile["upgraded"] = true
+	return profile
 
 
 func market_contact() -> Dictionary:
@@ -2597,8 +2615,48 @@ func interstate_procurement_flight() -> Dictionary:
 	return service
 
 
+func industrial_development_status() -> Dictionary:
+	return _development.status(orbit_time)
+
+
+func _refresh_industrial_income() -> void:
+	if _development.rounds > 0:
+		_state_finance.set_industrial_income(
+			_development.mine_net(_interstate_procurement.status(orbit_time)),
+			_development.factory_net(_industrial_exports.snapshot()))
+
+
+func _advance_development(epoch: float) -> void:
+	var settlements: Array[int] = [0, 0]
+	for colony: Dictionary in Catalog.STRATEGY_COLONIES:
+		var owner := _faction_strategy.owner(int(colony.system))
+		if owner >= 0:
+			settlements[owner] += 1
+	var output := _interstate_industry.produced_units()
+	_development.advance(market, _interstate_procurement.status(epoch),
+		_industrial_exports.status(null, epoch, output), output,
+		_state_finance.status(epoch).treasuries, settlements)
+	_industrial_exports.reinvest(_development.consumed, epoch)
+	# Only sold output can reimburse energy. Chips still in transit or stock
+	# cannot be used to reimburse the buyer.
+	var sold := _industrial_exports.completed() * IndustrialExports.LOT + _development.local_sales
+	_industrial_power.reinvest(floori(float(sold) / InterstateIndustry.OUTPUT_PER_BATCH), epoch)
+	_refresh_industrial_income()
+	_development.invest(market, _faction_strategy, _state_finance.status(epoch).treasuries, epoch)
+	_refresh_industrial_income()
+	if _industry_dispatch_limit(epoch) == "ready":
+		_interstate_procurement.resume_funded(epoch)
+	_wake_industry_carrier_for_stock()
+	_wake_industrial_exports()
+	_wake_industrial_power()
+
+
+func _exportable_production() -> int:
+	return _interstate_industry.produced_units() - _development.local_sales
+
+
 func industrial_export_status() -> Dictionary:
-	return _industrial_exports.status(market, orbit_time, _interstate_industry.produced_units(),
+	return _industrial_exports.status(market, orbit_time, _exportable_production(),
 		market_profile(IndustrialExports.SOURCE), market_profile(IndustrialExports.DESTINATION),
 		station_operational(IndustrialExports.SOURCE) and station_operational(IndustrialExports.DESTINATION), true)
 
@@ -2636,7 +2694,7 @@ func _wake_industrial_power() -> void:
 
 
 func _advance_industrial_exports(epoch: float) -> void:
-	var event := _industrial_exports.advance(market, epoch, _interstate_industry.produced_units(),
+	var event := _industrial_exports.advance(market, epoch, _exportable_production(),
 		market_profile(IndustrialExports.SOURCE), market_profile(IndustrialExports.DESTINATION),
 		station_operational(IndustrialExports.SOURCE) and station_operational(IndustrialExports.DESTINATION), true)
 	_record_industrial_trade(event, "circuits_npc", "industry-export", "industry_export_delivered")
@@ -2657,6 +2715,7 @@ func _record_industrial_trade(event: Dictionary, lane: String, prefix: String, k
 	if event.get("kind", "") != "delivered":
 		return
 	_update_trade_income()
+	_refresh_industrial_income()
 	_trade_ledger.record(lane, int(event.completed), int(event.source), int(event.payment), int(event.duty), float(event.at))
 	var report := "Из порта «%s» в порт «%s» доставлено %d ед. товара «%s». По накладной уплачено %d кр." % [
 		target_name(int(event.source)), target_name(int(event.destination)), int(event.amount),
@@ -2667,7 +2726,7 @@ func _record_industrial_trade(event: Dictionary, lane: String, prefix: String, k
 
 
 func _wake_industrial_exports() -> void:
-	if _interstate_industry.produced_units() - _industrial_exports.dispatched() >= IndustrialExports.LOT \
+	if _exportable_production() - _industrial_exports.dispatched() >= IndustrialExports.LOT \
 			or _industrial_exports.phase() == "holding":
 		_industrial_exports.wake(orbit_time)
 
@@ -2711,6 +2770,7 @@ func _advance_industry_carrier(epoch: float) -> void:
 		"departed":
 			_interstate_industry.activate(epoch)
 		"delivered":
+			_refresh_industrial_income()
 			_trade_ledger.record("ore_npc", int(event.completed), int(event.source), INDUSTRY_GROSS, INDUSTRY_DUTY, epoch)
 			var report := "%s доставил на Велар %d ед. руды из порта «%s». Выплачено %d кр., пошлина %d кр." % [
 				INDUSTRY_CARRIER_NAME, int(event.amount), target_name(int(event.source)), int(event.net), INDUSTRY_DUTY]
@@ -3791,6 +3851,7 @@ func frontier_status() -> Dictionary:
 func faction_strategy_status() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for row: Dictionary in _faction_strategy.status(orbit_time).rows:
+		row.merge(_development.policy(int(row.id)))
 		var ports: Array = row.completed_ports
 		var port := int(ports.back()) if not ports.is_empty() else -1
 		row["route_port"] = port
@@ -5471,6 +5532,12 @@ func scoop_status() -> Dictionary:
 	var near := distance <= outer + (120.0 if gas else 180.0)
 	var flow := Atmosphere.air_drift(body, position - target_position(body), target_velocity(body)) if gas else target_velocity(body)
 	var speed := velocity.distance_to(flow)
+	# Subtracting a moving body's drift in a float32 Vector3 can put an exact
+	# cruise command a few millionths of a metre per second across a boundary.
+	if absf(speed - Catalog.SCOOP_MIN_SPEED) < 0.00001:
+		speed = Catalog.SCOOP_MIN_SPEED
+	elif absf(speed - max_speed) < 0.00001:
+		speed = max_speed
 	var free := mining.free_capacity()
 	var compatible := ShipSystems.mounts_module_for(ship.hull_id, "hydrogen_scoop")
 	var reason := ""
@@ -5488,14 +5555,19 @@ func scoop_status() -> Dictionary:
 		reason = "Войдите в верхний слой атмосферы" if gas else "Подойдите к отмеченной зоне сбора"
 	elif maxf(star_heat, entry_heat) >= HEAT_SCOOP_LIMIT:
 		reason = "Корпус перегрет. Выйдите из зоны сбора и охладите корабль"
-	elif speed > max_speed:
-		reason = "Снизьте относительную скорость до %d м/с" % int(max_speed)
+	elif speed < Catalog.SCOOP_MIN_SPEED or speed > max_speed:
+		var reference := "облаков" if gas else "звезды"
+		var change := "Ускорьтесь" if speed < Catalog.SCOOP_MIN_SPEED else "Замедлитесь"
+		var shown := floorf(speed * 10.0) if speed < Catalog.SCOOP_MIN_SPEED else ceilf(speed * 10.0)
+		reason = ("%s · %.1f м/с\nНужно %d–%d м/с относительно %s" % [
+			change, shown / 10.0, Catalog.SCOOP_MIN_SPEED, max_speed, reference,
+		]).replace(".", ",")
 	elif free <= 0:
 		reason = "Трюм заполнен. Для сбора нужна свободная ячейка"
 	return {
 		"ok": reason.is_empty(), "reason": "Можно собирать водород" if reason.is_empty() else reason,
 		"near": near, "installed": ship.hydrogen_scoop, "compatible": compatible, "body": body, "kind": "gas" if gas else "star", "distance": distance, "altitude": distance - radius,
-		"inner": inner, "outer": outer, "max_speed": max_speed, "relative_speed": speed,
+		"inner": inner, "outer": outer, "min_speed": Catalog.SCOOP_MIN_SPEED, "max_speed": max_speed, "relative_speed": speed,
 		"progress": _scoop_progress, "scooping": scooping, "free": free,
 		"cargo_units": mining.cargo_amount(Economy.HYDROGEN),
 	}
@@ -5571,7 +5643,10 @@ func _atmosphere_step(delta: float) -> void:
 
 
 func _entry_heat_target(air: Dictionary) -> float:
-	return Atmosphere.heat_target(air.relative_speed, air.density, int(air.site)) * ship.entry_heat_factor()
+	var load_heat := Atmosphere.heat_target(air.relative_speed, air.density, int(air.site))
+	if air.inside and scoop_active_at(air.site):
+		load_heat += _intake_heat(air.relative_speed, GAS_SCOOP_SPEED)
+	return load_heat * ship.entry_heat_factor()
 
 
 func _update_entry_heat(delta: float, equilibrium := 0.0, airborne := false) -> void:
@@ -5602,6 +5677,12 @@ func _nearest_star() -> int:
 	return nearest
 
 
+static func _intake_heat(speed: float, limit: float) -> float:
+	# Pump load plus the energy dissipated when slowing the incoming gas.
+	var fraction := clampf(speed / limit, 0.0, 1.0)
+	return 12.0 + 34.0 * fraction * fraction
+
+
 func _heat_target() -> float:
 	# Each illuminated star heats the ship. The collector adds heat only while running.
 	var total := 0.0
@@ -5609,7 +5690,9 @@ func _heat_target() -> float:
 		var distance := position.distance_to(target_position(id))
 		var proximity := maxf(0.0, Catalog.SCOOP_OUTER - distance) / (Catalog.SCOOP_OUTER - Catalog.SCOOP_INNER)
 		var output: float = Catalog.site(id).get("stellar_heat", Catalog.stellar_heat(system_id))
-		total += 82.0 * output * proximity * proximity + (12.0 if scoop_active_at(id) else 0.0)
+		total += 82.0 * output * proximity * proximity
+		if scoop_active_at(id):
+			total += _intake_heat(speed_relative_to(id), Catalog.SCOOP_SPEED)
 	return total
 
 
@@ -6445,7 +6528,8 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		var power_stock_due := _next_power_stock_event()
 		var market_due := minf(stock_due, power_stock_due)
 		var regular_due := minf(minf(front_due, strategy_due), minf(transport_due, industry_due))
-		var due := minf(tender_due, minf(regular_due, minf(minf(carrier_due, trade_due), market_due)))
+		var shift_due := IndustrialDevelopment.next_event_time(orbit_time)
+		var due := minf(shift_due, minf(tender_due, minf(regular_due, minf(minf(carrier_due, trade_due), market_due))))
 		if due > arrival_epoch:
 			break
 		var advance := maxf(0.0, due - orbit_time)
@@ -6454,6 +6538,14 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		# Older saves can retain an overdue frontier deadline. Reschedule that
 		# round at the saved clock instead of replaying elapsed campaigns.
 		var event_time := maxf(due, orbit_time)
+		# Shift decisions run once on the hour after the market supply tick,
+		# before departures or unloading scheduled for that same timestamp.
+		if shift_due == due:
+			_advance_development(event_time)
+			if in_hyperspace:
+				_advance_mission_deadlines()
+				_apply_convoy_result(convoy_order.step(self, advance))
+			continue
 		if tender_due == due:
 			if not _pilot_power_tender.expire(event_time):
 				break
@@ -6671,7 +6763,7 @@ func _step(delta: float, steer: Vector2, bank: float, boost_requested: bool, bra
 	var next := position + velocity * delta
 	if gravity_coast:
 		velocity = (velocity + gravity_at(next) * (delta * 0.5)).limit_length(MAX_SAVED_SPEED - 1.0)
-	var shutter := _closed_hatch_between(position, next, previous_orbit_time)
+	var shutter := _hatch_obstacle_between(position, next, previous_orbit_time)
 	var obstacle := shutter if shutter >= 0 else _obstacle_at(next)
 	if obstacle < 0:
 		position = next
@@ -6679,15 +6771,18 @@ func _step(delta: float, steer: Vector2, bank: float, boost_requested: bool, bra
 		reset_time_scale()
 		var rotates := Terrain.spin_rate(_surface_body(obstacle)) > 0.0
 		var impact_speed := velocity.distance_to(surface_velocity(obstacle, next)) if rotates else speed_relative_to(obstacle)
-		if shutter >= 0 and not autopilot and impact_speed >= 20.0:
+		var closed_hatch: bool = shutter >= 0 and not dock_access.status(shutter, orbit_time).ready
+		if closed_hatch and not autopilot and impact_speed >= 20.0:
 			_law.record(factions.owner(system_id), "traffic", orbit_time)
 		var damage := _damage_player(clampf((impact_speed - IMPACT_DAMAGE_SPEED) * 0.32, 0.0, 45.0))
 		if _escape.active:
 			return
 		if damage > 0.0:
 			_announce("hull_damage", "Корпус повреждён. Прочность %.0f%%." % ship.hull)
-		elif shutter >= 0:
+		elif closed_hatch:
 			_announce("dock_denied", "Створ закрыт. Запросите допуск перед входом.")
+		elif shutter >= 0:
+			_announce("dock_denied", "Касание обода. Отойдите и выровняйте корабль по оси.")
 		elif velocity.length_squared() > 0.05:
 			_announce("clearance", "Защитное торможение у препятствия")
 		var caught_by_motion := _inside_hull(position, obstacle)
@@ -6901,6 +6996,10 @@ func _speed_hold_step(delta: float, drift: Vector3, translation: Vector3, basis:
 	var acceleration := ship.thrust_acceleration(direction, mining.ore_hold).z
 	var authority := acceleration * sqrt(maxf(0.0, 1.0 - lateral.length_squared()))
 	var correction := speed_hold.speed_delta(velocity, drift, facing, authority, delta, speed_limit)
+	# A sub-precision correction (e.g. 6.1 m/s stored in Vector3) cannot
+	# change speed but would otherwise trigger minimum fuel burn every tick.
+	if absf(wanted - projected) < 0.00001:
+		correction = 0.0
 	velocity = (velocity + facing * correction).limit_length(MAX_SAVED_SPEED - 1.0)
 	return Vector2(lateral.length(), absf(correction) / (acceleration * delta)).length()
 
@@ -6961,7 +7060,7 @@ func _inside_hull(point: Vector3, index: int, epoch := -1.0, fixed_surface := fa
 	return StationHull.contains(index, relative.rotated(Vector3.BACK, -angle))
 
 
-func _closed_hatch_between(from: Vector3, to: Vector3, previous_epoch: float) -> int:
+func _hatch_obstacle_between(from: Vector3, to: Vector3, previous_epoch: float) -> int:
 	for port: int in local_ports():
 		var ground := Ground.is_port(port)
 		if ground and not Ground.is_hangar(port):
@@ -6972,19 +7071,17 @@ func _closed_hatch_between(from: Vector3, to: Vector3, previous_epoch: float) ->
 		var frame_now := Ground.basis(port, orbit_time) if ground else Basis.IDENTITY
 		var hatch := Vector3.BACK * DockAccess.HATCH_AXIS_OFFSET
 		var end := frame_now.transposed() * (to - destination) - hatch
-		if end.z > 0.0:
+		if end.z > StationHull.MAX_HULL_REACH:
 			continue
 		var earlier: Dictionary = Orbit.sample(port, previous_epoch)
 		var frame_before := Ground.basis(port, previous_epoch) if ground else Basis.IDENTITY
 		var earlier_center: Vector3 = earlier.position + frame_before.z * float(Catalog.site(port).pad_offset)
 		var start := frame_before.transposed() * (from - earlier_center) - hatch
-		# A ship already inside the plane can always leave under its own power.
-		if start.z < 0.0 or start.z <= end.z:
+		if start.z < -StationHull.MAX_HULL_REACH or start.z < end.z:
 			continue
-		var crossing := start.lerp(end, clampf(start.z / (start.z - end.z), 0.0, 1.0))
-		if Vector2(crossing.x, crossing.y).length_squared() <= DockAccess.HATCH_RADIUS * DockAccess.HATCH_RADIUS:
-			if not dock_access.status(port, orbit_time).ready:
-				return port
+		var shape := StationHull.half_extents(ship.hull_id, gear_extension)
+		if StationHull.hatch_blocked(start, end, frame_now.transposed() * attitude(), shape, dock_access.status(port, orbit_time).ready):
+			return port
 	return -1
 
 
@@ -7148,18 +7245,33 @@ func _autopilot_step(delta: float) -> void:
 		if entry_limit < max_speed:
 			max_speed = entry_limit
 			autopilot_phase = "Торможение перед входом" if clearance > 0.0 else "Снижение в атмосфере"
+	# Finish a collector approach on a tangent. Hold the signed cruise speed
+	# with the regular pilot control so braking and manual thrust can override it.
+	var passing := _approach_committed and scoop_run and ship.hydrogen_scoop \
+		and absf(relative.length() - waypoint.distance_to(center)) < 2.0
+	if passing:
+		aim = -surface_frame.x
+		autopilot_phase = "На курс сбора"
 	_point_towards(aim, delta)
 	max_speed = _cruise_limit(max_speed)
 	var desired_speed := minf(max_speed, minf(sqrt(42.0 * displacement.length()), displacement.length() * 1.6))
 	var desired := drift + direction.normalized() * desired_speed
+	if passing:
+		desired_speed = SCOOP_PASS_SPEED
+		desired = target_velocity(target) + aim * desired_speed
 	if ship.fuel <= 0.0:
 		desired = desired.limit_length(RESERVE_SPEED)
 	velocity = velocity.move_toward(desired, _acceleration_limit(42.0) * delta)
 	throttle = clampf(desired_speed / (MAX_SPEED * ship.speed_factor()), 0.0, 1.0)
-	if _approach_committed and scoop_run and displacement.length() < 2.0 and speed_relative_to(target) < 3.0:
+	var pass_ready := passing and forward().dot(aim) > 0.99999 and velocity.distance_to(desired) < 0.05
+	var park_ready := not ship.hydrogen_scoop and displacement.length() < 2.0 and speed_relative_to(target) < 3.0
+	if _approach_committed and scoop_run and (pass_ready or park_ready):
 		set_autopilot(false)
 		throttle = 0.0
-		var next_step := "Можно включить сбор водорода." if ship.hydrogen_scoop else "Сборщик водорода не установлен."
+		if pass_ready:
+			speed_hold.set_speed(SCOOP_PASS_SPEED)
+			speed_hold.set_enabled(true)
+		var next_step := "Ход %d м/с. Включите сбор H₂." % SCOOP_PASS_SPEED if pass_ready else "Сборщик водорода не установлен."
 		_announce("gas_arrival" if gas_run else "star_arrival", "Корабль в зоне сбора «%s». %s" % [target_name(target), next_step])
 	elif _approach_committed and not scoop_run:
 		var status := selected_dock_status()
@@ -7429,6 +7541,7 @@ func snapshot() -> Dictionary:
 		"interstate_industry": _interstate_industry.snapshot(),
 		"industry_order": {"id": _industry_order_id, "settled": _industry_order_settled, "source": _industry_order_source},
 		"interstate_procurement": _interstate_procurement.snapshot(),
+		"industrial_development": _development.snapshot(),
 		"industrial_exports": _industrial_exports.snapshot(),
 		"industrial_power_supply": _industrial_power.snapshot(),
 		"pilot_power_tender": _pilot_power_tender.snapshot(), "trade_ledger": _trade_ledger.snapshot(),
@@ -7569,6 +7682,9 @@ func restore(state: Dictionary) -> bool:
 		if not _number(state.get("orbit_time"), 0.0, 3155760000.0):
 			return false
 		restored_epoch = float(state.orbit_time)
+	var restored_development := IndustrialDevelopment.new()
+	if schema >= 88 and not restored_development.restore(state.get("industrial_development"), restored_epoch):
+		return false
 	var restored_finance := StateFinance.new()
 	var restored_industry := InterstateIndustry.new()
 	var restored_procurement := InterstateProcurement.new()
@@ -7585,7 +7701,7 @@ func restore(state: Dictionary) -> bool:
 			return false
 	else:
 		restored_procurement.activate(restored_epoch)
-	if schema >= 84 and not restored_exports.restore(state.get("industrial_exports"), restored_epoch, schema < 85):
+	if schema >= 84 and not restored_exports.restore(state.get("industrial_exports"), restored_epoch, schema < 85, restored_development.consumed):
 		return false
 	if schema >= 85 and not restored_power.restore(state.get("industrial_power_supply"), restored_epoch):
 		return false
@@ -7598,7 +7714,9 @@ func restore(state: Dictionary) -> bool:
 				or not order.get("settled") is bool or (int(order.id) == 0 and order.settled):
 			return false
 		if not restored_finance.restore(state.get("state_finance"), restored_epoch, restored_exports.duties_paid(),
-				restored_power.duties_paid() + restored_tender.duties_paid(), schema >= 87) \
+				restored_power.duties_paid() + restored_tender.duties_paid(), schema >= 87,
+				restored_development.mine_net(restored_procurement.status(restored_epoch)),
+				restored_development.factory_net(restored_exports.snapshot())) \
 				or not restored_industry.restore(state.get("interstate_industry"), restored_epoch):
 			return false
 		restored_order_id = int(order.id)
@@ -7628,7 +7746,9 @@ func restore(state: Dictionary) -> bool:
 			if int(factory.ore) + pending_lots * INDUSTRY_LOT > int(factory.ore_capacity) \
 					or int(authority.balance) < INDUSTRY_GROSS * pending_lots - INDUSTRY_DUTY * (pending_lots - 1):
 				return false
-	if restored_exports.dispatched() > restored_industry.produced_units() \
+	if restored_exports.dispatched() + restored_development.local_sales > restored_industry.produced_units() \
+			or (restored_development.rounds == 0 and restored_power.reinvested_units() > 0) \
+			or restored_power.reinvested_units() * InterstateIndustry.OUTPUT_PER_BATCH > restored_exports.completed() * IndustrialExports.LOT + restored_development.local_sales \
 			or (not restored_industry.active() and (restored_power.loaded() > 0 or restored_power.completed() > 0
 				or restored_tender.pending() or restored_tender.completed() > 0)):
 		return false
@@ -7774,6 +7894,8 @@ func restore(state: Dictionary) -> bool:
 		if not restored_strategy.configure(Catalog.strategy_colonies(), restored_epoch):
 			return false
 	elif not restored_strategy.restore(state.get("faction_strategy"), Catalog.strategy_colonies(), restored_epoch):
+		return false
+	if not restored_development.valid_commissions(restored_strategy):
 		return false
 	restored_expedition.bind_strategy(restored_strategy)
 	restored_factions.bind_strategy(restored_strategy)
@@ -8582,6 +8704,7 @@ func restore(state: Dictionary) -> bool:
 	_ship_hangar = restored_hangar
 	_player_transport = restored_transport
 	market = restored_market
+	_development = restored_development
 	_state_finance = restored_finance
 	_interstate_industry = restored_industry
 	_interstate_procurement = restored_procurement

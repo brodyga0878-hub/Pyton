@@ -51,10 +51,12 @@ func _test_integrator(pilot: Flight) -> void:
 	var initial_snapshot := pilot.snapshot()
 	if not _expect(pilot.set_local_gravity(true), "The physical pilot can select dominant-body gravity"):
 		return
-	_expect(pilot.gravity_at(pilot.position).is_equal_approx(giant_pull.snapped(quantum))
-		and pilot.gravity_at(pilot.position).distance_to(summed_pull) > 0.00001
-		and pilot.position == initially, "The dominant giant's quantized pull replaces the sum without moving the ship")
 	var primary := Catalog.star_for(pilot.system_id)
+	var center_acceleration := Dynamics.point_acceleration(giant.position, pilot.target_position(primary),
+		Dynamics.gravity_parameter(primary), Catalog.stellar_clearance(primary))
+	_expect(pilot.gravity_at(pilot.position).is_equal_approx(giant_pull.snapped(quantum) + center_acceleration)
+		and pilot.gravity_at(pilot.position).distance_to(summed_pull) > 0.00001
+		and pilot.position == initially, "The moving giant's acceleration and quantized relative pull replace the summed field without a position jump")
 	var far := pilot.target_position(primary) + Vector3.UP * 740.0
 	var radial := Dynamics.point_acceleration(far, pilot.target_position(primary),
 		Dynamics.gravity_parameter(primary), Catalog.stellar_clearance(primary))
@@ -74,11 +76,14 @@ func _test_integrator(pilot: Flight) -> void:
 		"A previous flight keeps summed gravity and its exact position")
 	var summed_forecast := reloaded.orbit_forecast(GIANT, DURATION)
 	var forecast := pilot.orbit_forecast(GIANT, DURATION)
-	_expect(forecast.integration_policy == "dominant_body_quantized_verlet_v1" and forecast.impact == -1
+	_expect(forecast.integration_policy == "hill_frame_quantized_verlet_v2" and forecast.impact == -1
+		and forecast.gravity_body == GIANT and is_equal_approx(forecast.gravity_radius, radius * Dynamics.GAS_FIELD_RADII)
 		and forecast.seconds == DURATION and forecast.points.size() > 1 and pilot.snapshot() == before,
 		"The prediction integrates the selected model in the moving system and has no side effects")
-	_expect(forecast.points[-1].distance_to(summed_forecast.points[-1]) > 1.0,
-		"The selectable field changes the trajectory at meaningful navigational scale")
+	var divergence: float = forecast.points[-1].distance_to(summed_forecast.points[-1])
+	print("Local giant vs summed 90 s divergence: %.5f m" % divergence)
+	_expect(divergence > 0.05 and divergence < 1.0,
+		"Following the moving center leaves a small difference due to the other bodies and the stellar tidal field")
 	var fuel := pilot.ship.fuel
 	for _step in range(roundi(DURATION / 0.1)):
 		pilot.update(0.1, Vector2.ZERO, 0.0, false, false)
@@ -104,6 +109,8 @@ func _test_map_touch(pilot: Flight) -> void:
 	game._map._set_panel("trajectory")
 	await process_frame
 	var button: Button = game._map._gravity_model_button
+	_expect(Catalog.site(GIANT).name in game._map._orbit_reference.text,
+		"The selected gravitational source is identified separately from the map focus")
 	if _expect(viewport.get_visible_rect().encloses(button.get_global_rect())
 		and button.is_visible_in_tree() and "главное тело" in button.text,
 		"The selected gravity mode is readable on the actual system map"):

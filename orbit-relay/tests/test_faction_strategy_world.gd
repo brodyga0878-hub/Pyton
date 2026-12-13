@@ -10,6 +10,7 @@ var _failures: Array[String] = []
 
 func _initialize() -> void:
 	_test_growth_and_docking()
+	_test_third_colony()
 	_test_legacy()
 	for failure in _failures:
 		printerr(failure)
@@ -109,6 +110,57 @@ func _test_legacy() -> void:
 	_expect(pilot.restore(old) and pilot.credits == old.credits and pilot.system_id == old.system_id
 		and pilot.faction_strategy_status().size() == 2 and pilot.snapshot().schema == Flight.SAVE_SCHEMA,
 		"Schema 79 boots the new factions from the saved calendar without charging the pilot")
+
+
+func _test_third_colony() -> void:
+	var flight := Flight.new()
+	flight._advance_world_calendar(5000.0)
+	var progress := flight.faction_strategy_status()
+	var stalled: Dictionary = progress[0]
+	if not _expect(stalled.stage == "supply" and stalled.delivered.ore == stalled.requirements.ore
+			and stalled.delivered.circuits < stalled.requirements.circuits and flight.market.stock(0, "circuits") == 0,
+			"Normal freight leaves the third project short of circuits at its home depot"):
+		return
+	var missing := int(stalled.requirements.circuits) - int(stalled.delivered.circuits)
+	var site := int(stalled.goal_port)
+	# All earlier orders used their original depots. Test migration from the
+	# old faction ledger in precisely the state where those orders once stalled.
+	var old := flight.snapshot()
+	old.faction_strategy.version = 1
+	var resumed := Flight.new()
+	if not _expect(resumed.restore(JSON.parse_string(JSON.stringify(old, "", true, true))),
+			"The old half-built settlement remains eligible to purchase after upgrade"):
+		return
+	for _tick in range(50):
+		var due := float(resumed.faction_strategy_status()[0].next_at)
+		if due < 0.0 or due > 14400.0:
+			break
+		resumed._advance_world_calendar(due - resumed.orbit_time)
+		var row: Dictionary = resumed.faction_strategy_status()[0]
+		if row.shipment.is_empty():
+			continue
+		if not _expect(row.shipment.reserve and row.source_port != 0 and row.shipment.goods == {"circuits": missing}
+				and row.shipment.cost == row.reserve_spent and not resumed.station_operational(site),
+				"The sponsor pays for the actual missing circuits and waits for the alternative supplier"):
+			return
+		var loaded := Flight.new()
+		if not _expect(loaded.restore(JSON.parse_string(JSON.stringify(resumed.snapshot(), "", true, true)))
+				and loaded.faction_strategy_status() == resumed.faction_strategy_status(),
+				"JSON restore preserves supplier, departure, freight fee and the faction's current priorities"):
+			return
+		resumed = loaded
+		break
+	flight._advance_world_calendar(14400.0 - flight.orbit_time)
+	resumed._advance_world_calendar(14400.0 - resumed.orbit_time)
+	var direct := flight.snapshot()
+	var split := resumed.snapshot()
+	_expect(direct.faction_strategy == split.faction_strategy and resumed.market.snapshot() == flight.market.snapshot()
+		and resumed.credits == 0, "One calendar skip and two restarts yield the same budgets, shipments and markets without charging the pilot")
+	for candidate in Catalog.strategy_colonies():
+		_expect(resumed.station_operational(candidate.port) and resumed.factions.owner(candidate.system) in [0, 1],
+			"All three stations commission autonomously with their original sponsor authority")
+	_expect(resumed.faction_strategy_status()[0].reserve_trips == 1 and resumed.faction_strategy_status()[0].reserve_spent > 0
+		and resumed.factions.owner(stalled.goal_system) == 0, "Buying elsewhere did not transfer ownership or pay twice")
 
 
 func _jump(flight: Flight, destination: int) -> bool:

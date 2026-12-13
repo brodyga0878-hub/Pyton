@@ -27,6 +27,7 @@ var _sim: RefCounted
 var _insets: MarginContainer
 var _location: Label
 var _project_panel: VBoxContainer
+var _project_card: PanelContainer
 var _project_tab: Button
 var _project_title: Label
 var _issuer: Label
@@ -160,6 +161,7 @@ func is_open() -> bool:
 
 func _build_project(body: HBoxContainer) -> void:
 	var card := _card(body, 458.0)
+	_project_card = card.get_parent()
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	card.add_child(tabs)
@@ -432,8 +434,11 @@ func _build_strategy(card: VBoxContainer) -> void:
 		var row := _column(panel, 5)
 		var name := _label(row, "", 20, INK)
 		var budget := _label(row, "", 17, MINT)
+		var policy := _label(row, "", 17, INK)
+		var outcome := _label(row, "", 16, MUTED)
 		var goal := _label(row, "", 17, INK)
 		var supplies := _label(row, "", 16, MUTED)
+		var supplier := _label(row, "", 16, MUTED)
 		var schedule := _label(row, "", 16, AMBER)
 		var station := _label(row, "", 17, MINT)
 		var route := _button(row, "К станции")
@@ -441,6 +446,7 @@ func _build_strategy(card: VBoxContainer) -> void:
 		route.pressed.connect(_request_strategy_route.bind(index))
 		_touch_buttons.append(route)
 		_strategy_rows.append({"panel": panel, "name": name, "budget": budget, "goal": goal,
+			"policy": policy, "outcome": outcome, "supplier": supplier,
 			"supplies": supplies, "schedule": schedule, "station": station, "route": route, "faction": -1})
 
 
@@ -479,16 +485,23 @@ func _refresh_strategy() -> void:
 		var status: Dictionary = rows[index]
 		row.faction = int(status.id)
 		row.name.text = str(status.name)
-		row.budget.text = "Бюджет · %d кр." % int(status.credits)
+		row.budget.text = "Бюджет освоения · %d кр." % int(status.credits)
+		row.policy.text = str(status.get("policy_label", ""))
+		row.outcome.text = str(status.get("policy_result", ""))
+		row.policy.visible = not row.policy.text.is_empty()
+		row.outcome.visible = not row.outcome.text.is_empty()
 		var goal := int(status.goal_system)
 		var place := "цель пока не выбрана"
 		if Sector.is_system_id(goal):
 			place = "«%s»" % Sector.system(goal).name if _sim.system_known(goal) else "неизвестная система"
-		row.goal.text = "%s · %s" % [str(status.stage_label), place]
+		row.goal.text = str(status.stage_label) if status.stage == "complete" else "%s · %s" % [str(status.stage_label), place]
 		if str(status.stage) == "scouting":
 			row.goal.text += " · %d/%d" % [int(status.scout_progress), int(status.scout_total)]
 		var shipment: Dictionary = status.shipment
 		row.supplies.text = "Груз в пути · %s" % _strategy_goods(shipment.goods) if not shipment.is_empty() else _strategy_supplies(status)
+		row.supplies.visible = status.stage != "complete"
+		row.supplier.text = _supplier_caption(status)
+		row.supplier.visible = not row.supplier.text.is_empty()
 		var next := float(status.next_at)
 		row.schedule.visible = next > float(_sim.orbit_time)
 		if row.schedule.visible:
@@ -500,8 +513,22 @@ func _refresh_strategy() -> void:
 			var station := int(completed.back())
 			var system := Sector.system_of_site(station)
 			row.station.text = "Введена · «%s»" % _sim.target_name(station) if _sim.system_known(system) else "Введена станция · система ещё не изучена"
+			if completed.size() > 1:
+				row.station.text += " · Всего %d" % completed.size()
 		row.route.visible = _can_strategy_route(status)
 		row.route.disabled = not row.route.visible
+
+
+func _supplier_caption(status: Dictionary) -> String:
+	var shipment: Dictionary = status.shipment
+	var source := int(shipment.get("source_port", -1))
+	if Sector.is_site_id(source) and Sector.is_port(source) and _sim.system_known(Sector.system_of_site(source)):
+		var label := "Резервная закупка" if shipment.get("reserve", false) else "Поставка"
+		return "%s · «%s» · %d кр., из них за рейс %d" % [
+			label, _sim.target_name(source), int(shipment.cost), int(shipment.freight_fee)]
+	if status.get("reserve_trips", 0) > 0:
+		return "Резервные закупки · %d на сумму %d кр." % [int(status.reserve_trips), int(status.reserve_spent)]
+	return ""
 
 
 static func _strategy_goods(goods: Dictionary) -> String:
@@ -811,7 +838,8 @@ func _notification(what: int) -> void:
 
 
 func _update_insets() -> void:
-	var insets := Vector4(24, 20, 24, 20)
+	var viewport_width := get_viewport().get_visible_rect().size.x
+	var insets := Vector4(12, 10, 12, 10) if viewport_width < 1000 else Vector4(24, 20, 24, 20)
 	if OS.has_feature("android"):
 		var window := Vector2(DisplayServer.window_get_size())
 		var safe_area := DisplayServer.get_display_safe_area()
@@ -825,6 +853,12 @@ func _update_insets() -> void:
 	_insets.add_theme_constant_override("margin_top", ceili(insets.y))
 	_insets.add_theme_constant_override("margin_right", ceili(insets.z))
 	_insets.add_theme_constant_override("margin_bottom", ceili(insets.w))
+	var compact := viewport_width - insets.x - insets.z < 960.0
+	_project_card.custom_minimum_size.x = 416.0 if compact else 458.0
+	_fronts_card.custom_minimum_size.x = 326.0 if compact else 414.0
+	_convoy_tab.text = "Конвои" if compact else "Заказы конвоев"
+	for tab: Button in [_project_tab, _convoy_tab, _search_tab, _lunar_tab, _fronts_tab, _strategy_tab]:
+		tab.add_theme_font_size_override("font_size", 16 if compact else 18)
 	_fit_strategy_height.call_deferred()
 
 

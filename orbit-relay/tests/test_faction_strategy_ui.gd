@@ -48,6 +48,14 @@ func test_board(size:Vector2i)->void:
  expect(board._strategy_rows[0].goal.text.contains("неизвестная") and not board._strategy_rows[0].goal.text.contains(str(Catalog.system(Catalog.HEATHER_SYSTEM).name)),"Unknown strategy goals do not disclose unexplored system names")
  expect(board._strategy_rows[0].supplies.text.contains("2/4") and board._strategy_rows[1].supplies.text.contains("Груз в пути") and board._strategy_rows[1].supplies.text.contains("×6"),"Current deliveries and real shipment quantities are separate readable fields")
  expect(board._strategy_rows[0].schedule.text.contains("2:00") and board._strategy_rows[1].schedule.text.contains("Прибытие"),"Scheduled phase/arrival includes countdown and calendar")
+ expect(not board._strategy_rows[0].policy.visible and not board._strategy_rows[1].supplier.visible,"No empty placeholders when older status objects omit optional procurement details")
+ pilot.display_rows[0].policy_label="Приоритет · Добыча руды"
+ pilot.display_rows[0].policy_result="Добыто 8 ед. · Израсходовано 12 микросхем"
+ pilot.display_rows[1].shipment.merge({"reserve":true,"cost":289,"freight_fee":30,"source_port":1})
+ board.refresh();await settled()
+ expect(board._strategy_rows[0].policy.text==pilot.display_rows[0].policy_label and board._strategy_rows[0].outcome.text==pilot.display_rows[0].policy_result and board._strategy_rows[0].policy.visible,"Each faction shows both its current economic priority and its measured result")
+ var source:Label=board._strategy_rows[1].supplier
+ expect(source.visible and source.text.contains(pilot.target_name(1)) and source.text.contains("289") and source.text.contains("30") and source.text.contains("Резервная"),"Supplier, total paid and shipping fee refer to the current reserve shipment")
  expect(not board._strategy_rows[0].route.visible and board._strategy_rows[1].route.visible,"Only an existing known operational station exposes a route action")
  expect(pilot.snapshot()==before,"Opening and inspecting strategy leaves the complete voyage unchanged")
  var route:Button=board._strategy_rows[1].route
@@ -84,6 +92,13 @@ func test_main()->void:
  expect(game.flight.snapshot()==before,"Production strategy presentation is read-only")
  tap(view,game._frontier._close_button,"Закрыть");await settled()
  expect(not game._frontier.is_open() and game._hud._input_enabled,"Closing the optional overview restores normal flight input")
+ game.flight._advance_world_calendar(3600.0)
+ game._update_display(0.0);tap(view,game._hud._actions["frontier"],"Фракции после часа");await settled()
+ if not game._frontier._strategy_scroll.visible:tap(view,game._frontier._strategy_tab,"Стратегия через час");await settled()
+ for state:Dictionary in game.flight.faction_strategy_status():
+  var entry:Dictionary=game._frontier._strategy_rows[int(state.id)]
+  expect(not entry.policy.text.is_empty() and entry.policy.text==state.get("policy_label","") and not entry.outcome.text.is_empty() and entry.outcome.text==state.get("policy_result",""),"Hourly economic decisions on the board agree with the live simulation")
+ tap(view,game._frontier._close_button,"Закрыть после часа");await settled()
  var destination:Dictionary={}
  for attempt in range(24):
   for row:Dictionary in game.flight.faction_strategy_status():
@@ -106,6 +121,7 @@ func test_main()->void:
 func run()->void:
  await test_board(Vector2i(1280,720))
  await test_board(Vector2i(960,540))
+ await test_board(Vector2i(854,480))
  await test_main()
  for failure:String in failures:printerr(failure)
  print("Faction strategy interface: %d checks, %d failures"%[checks,failures.size()]);quit(int(not failures.is_empty()))

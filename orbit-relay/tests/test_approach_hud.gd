@@ -74,11 +74,18 @@ func _test_orbital_context(viewport: SubViewport, game: Node) -> void:
 		and dock.disabled and not clearance.is_visible_in_tree(),
 		"Approach retains roll control while the simulator queues clearance")
 	if _expect(_await_open(flight, PORT), "Wait for the actual hatch to open"):
-		_set_offset(flight, PORT, Vector3.BACK * minf(5.0, DockAccess.HATCH_AXIS_OFFSET - 1.0))
 		flight.velocity = flight.target_velocity(PORT)
 		flight.roll = flight.station_angle(PORT)
+		_set_offset(flight, PORT, Vector3(2.85, 0.0, 5.0))
 		game._update_display(0.0)
 		await process_frame
+		_expect(dock.disabled and "обод" in hud._docking_status.text and "зазор -" in hud._docking_position.text
+			and "Створ —" in hud._docking_ready.text, "Negative clearance warns about a wing strike and disables capture")
+		_set_offset(flight, PORT, Vector3.BACK * minf(5.0, DockAccess.HATCH_AXIS_OFFSET - 1.0))
+		game._update_display(0.0)
+		await process_frame
+		_expect(not dock.disabled and "зазор +" in hud._docking_position.text,
+			"A centred ship shows the recovered positive margin before tapping capture")
 		_tap(viewport, dock, "Capture the ready dock using touch")
 		_expect(flight.docked == PORT and flight.station_services_available() and not hud._approach_context,
 			"Completed approach restores ordinary port service controls")

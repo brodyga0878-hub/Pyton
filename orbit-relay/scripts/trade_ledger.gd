@@ -200,7 +200,7 @@ static func _valid_totals(kind: String, count: int, raw_gross: Variant, raw_duty
 		var maximum := Exports.calculate_duty(int(raw_gross))
 		var minimum := maximum if count == 1 else Exports.calculate_duty(Exports.MIN_PAYMENT)
 		return _integer(raw_duty, 0, 0) or _integer(raw_duty, minimum, maximum)
-	if not _integer(raw_gross, count * Power._minimum_payment(), Power.OPENING_BUYER_BALANCE):
+	if not _integer(raw_gross, count * Power._minimum_payment(), count * Power.OPENING_BUYER_BALANCE):
 		return false
 	# Summed rounding losses are bounded by one credit for each additional receipt.
 	var upper := Power._duty(int(raw_gross))

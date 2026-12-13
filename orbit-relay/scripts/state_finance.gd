@@ -12,8 +12,8 @@ const EMPTY_DEPOSIT := {"principal": 0, "opened_at": -1.0, "closed_at": -1.0, "p
 const MAX_CREDITS := 1000000000
 const MAX_EPOCH := 3155760000.0
 const INITIAL_TREASURY := 4800
-const MAX_PUBLIC_TOTAL := INITIAL_TREASURY * INITIAL_TREASURY
-const MAX_TRADE_INCOME := 10000
+const MAX_PUBLIC_TOTAL := 2000000000
+const MAX_TRADE_INCOME := MAX_CREDITS
 const RECEIPT_LIMIT := 16
 const BANK_NAME := "Расчётный банк"
 const BANK_OPENING_RESERVE := 2400
@@ -37,6 +37,16 @@ var _deposit_opened := -1.0
 var _deposit_closed := -1.0
 var _deposit_paid := 0
 var _trade_income: Array[int] = [0, 0]
+# Derived from completed industrial sales and extraction payroll, never from pilot cash.
+var _industrial_income: Array[int] = [0, 0]
+
+
+func set_industrial_income(mines: int, industry: int) -> bool:
+	if mines < -INITIAL_TREASURY - _trade_income[0] or mines > MAX_PUBLIC_TOTAL \
+			or industry < 0 or industry > MAX_PUBLIC_TOTAL:
+		return false
+	_industrial_income = [mines, industry]
+	return true
 
 
 func set_trade_income(helion: int, velar: int) -> bool:
@@ -263,7 +273,7 @@ func snapshot() -> Dictionary:
 			"closed_at": _deposit_closed, "paid": _deposit_paid}}
 
 
-func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_income := 0, require_deposit := false) -> bool:
+func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_income := 0, require_deposit := false, mine_net := 0, factory_net := 0) -> bool:
 	if not _valid_trade_income(helion_trade_income, velar_trade_income) or not _epoch(epoch) \
 			or not raw is Dictionary or not _integer(raw.get("version"), VERSION if require_deposit else 1, VERSION):
 		return false
@@ -275,10 +285,14 @@ func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_i
 	var archived: Array[Dictionary] = []
 	var totals: Array[Dictionary] = []
 	var restored_income: Array[int] = [helion_trade_income, velar_trade_income]
+	if mine_net < -INITIAL_TREASURY - helion_trade_income or mine_net > MAX_PUBLIC_TOTAL \
+			or factory_net < 0 or factory_net > MAX_PUBLIC_TOTAL:
+		return false
+	var production: Array[int] = [mine_net, factory_net]
 	var last_epoch := 0.0
 	var last_sequence := 0
 	for authority in range(restored_income.size()):
-		var funding := INITIAL_TREASURY + restored_income[authority]
+		var funding := INITIAL_TREASURY + restored_income[authority] + production[authority]
 		var entry := _read_archive(raw.archived[authority], epoch, funding)
 		if entry.is_empty() or (int(entry.sequence) > 0 and raw.receipts.size() != RECEIPT_LIMIT):
 			return false
@@ -295,7 +309,7 @@ func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_i
 			return false
 		var authority := int(value.authority)
 		var tally := totals[authority]
-		var balance := INITIAL_TREASURY + restored_income[authority] - int(tally.payouts) + int(tally.tariffs)
+		var balance := INITIAL_TREASURY + restored_income[authority] + production[authority] - int(tally.payouts) + int(tally.tariffs)
 		if not _integer(value.gross, 1, balance) or not _integer(value.duty, 0, int(value.gross) - 1):
 			return false
 		var sequence := _sequence(value.reference)
@@ -321,6 +335,7 @@ func restore(raw: Variant, epoch: float, helion_trade_income := 0, velar_trade_i
 	_receipts = receipts
 	_earned_interest = int(raw.earned_interest)
 	_loan = bank.loan
+	_industrial_income = production
 	_trade_income = restored_income
 	return true
 
@@ -336,7 +351,8 @@ func _treasury(authority: int) -> Dictionary:
 		result.tariffs += int(row.duty)
 		result.sequence = _sequence(row.reference)
 	result.customs_income = _trade_income[authority]
-	result.balance = INITIAL_TREASURY + _trade_income[authority] - int(result.payouts) + int(result.tariffs)
+	result.industrial_income = _industrial_income[authority]
+	result.balance = INITIAL_TREASURY + _trade_income[authority] + _industrial_income[authority] - int(result.payouts) + int(result.tariffs)
 	result.erase("epoch")
 	return result
 

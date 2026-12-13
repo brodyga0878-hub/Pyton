@@ -41,6 +41,12 @@ func _check_gas_conditions() -> void:
 	_check(not flight.scoop_status().ok and not flight.scoop_action(),
 		"Excess speed is checked relative to the moving atmosphere")
 	flight.velocity = air.drift
+	_check(not flight.scoop_action() and flight.scoop_status().relative_speed == 0.0,
+		"Co-rotation with the atmosphere cannot power the scoop")
+	flight.velocity = Vector3(air.drift) + Vector3.FORWARD * 12.0
+	flight.yaw = 0.0
+	flight.speed_hold.set_enabled(true)
+	flight.speed_hold.set_speed(12.0)
 	flight.entry_heat = Flight.HEAT_SCOOP_LIMIT
 	_check(not flight.scoop_action(), "A heat-cutoff gas scoop cannot be restarted")
 	flight.entry_heat = 0.0
@@ -99,7 +105,10 @@ func _check_collecting_with_full_cargo() -> void:
 	Fixture.launch(flight)
 	flight.select_target(Catalog.STAR_ID)
 	flight.position = flight.target_contact(Catalog.STAR_ID)
-	flight.velocity = Vector3.ZERO
+	flight.yaw = 0.0
+	flight.velocity = Vector3.FORWARD * Flight.SCOOP_PASS_SPEED
+	flight.speed_hold.set_enabled(true)
+	flight.speed_hold.set_speed(Flight.SCOOP_PASS_SPEED)
 	flight.ship.fuel = 92.5
 	flight.ship.jump_fuel = 0.0
 	_check(flight.mining.insert_cargo("ore", flight.ship.cargo_capacity()) and not flight.scoop_action(),
@@ -121,7 +130,7 @@ func _gas_approach(altitude: float) -> Flight:
 	Fixture.launch(flight)
 	flight.select_target(Giant)
 	flight.position = flight.target_position(Giant) + Vector3.BACK * (float(Catalog.site(Giant).radius) + altitude)
-	flight.velocity = flight.target_velocity(Giant)
+	flight.velocity = flight.target_velocity(Giant) + Vector3.FORWARD * 12.0
 	return flight
 
 

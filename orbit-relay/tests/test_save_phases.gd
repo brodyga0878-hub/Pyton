@@ -153,7 +153,7 @@ func _test_unpowered_modes() -> void:
 	if _expect(Fixture.depart(scooper) and scooper.select_target(Catalog.STAR_ID), "Approach the normal stellar collection zone"):
 		var star := Catalog.STAR_ID
 		scooper.position = scooper.target_position(star) + Vector3.BACK * 315.0
-		scooper.velocity = scooper.target_velocity(star)
+		scooper.velocity = scooper.target_velocity(star) + Vector3.RIGHT * Flight.SCOOP_PASS_SPEED
 		if _expect(scooper.scoop_status().ok and scooper.scoop_action(), "Activate the existing installed stellar scoop"):
 			var restored := _round_trip(scooper, ["scoop"], false)
 			if restored != null:

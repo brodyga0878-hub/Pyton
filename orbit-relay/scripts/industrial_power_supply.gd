@@ -18,8 +18,12 @@ const OPENING_BUYER_BALANCE := 2600
 const MIN_MARGIN := 6
 const MAX_EPOCH := Industry.MAX_EPOCH
 const CLOCK_TOLERANCE := Industry.CLOCK_TOLERANCE
-const VERSION := 1
+const VERSION := 2
 const FIELDS := ["version", "clock", "phase", "next_at", "cargo", "receipts"]
+const ARCHIVE_FIELDS := ["count", "spent", "paid", "duties", "last", "reinvested_at", "quotes"]
+const EMPTY_ARCHIVE := {"count": 0, "spent": 0, "paid": 0, "duties": 0, "last": {}, "reinvested_at": -1.0, "quotes": {}}
+# The route has fixed ports. Only their eligible stock levels can change the two prices.
+const QUOTE_LIMIT := (Economy.MAX_STOCK - STOCK_FLOOR - LOT + 1) * (DEMAND_STOCK_LIMIT + 1)
 const TERMS := ["departed_at", "cost", "payment"]
 const WAITING := ["waiting_demand", "waiting_stock", "waiting_market", "waiting_capacity", "waiting_funds"]
 const PHASE_REASONS := {
@@ -31,7 +35,7 @@ const PHASE_REASONS := {
 	"in_transit": "Партия в пути. Цена и пошлина закреплены до разгрузки.",
 	"holding": "Партия на борту. Перевозчик ожидает возможности разгрузки.",
 	"scheduled": "Следующая проверка запасов запланирована.",
-	"closed": "Закупки маршрута завершены.",
+	"closed": "Закупки приостановлены до пополнения счёта или завершены по календарю.",
 }
 
 var _clock := 0.0
@@ -39,6 +43,7 @@ var _phase := "waiting_demand"
 var _next_at := -1.0
 var _cargo: Dictionary = {}
 var _receipts: Array[Dictionary] = []
+var _archive := EMPTY_ARCHIVE.duplicate(true)
 var _spent := 0
 var _paid := 0
 var _duties := 0
@@ -53,7 +58,52 @@ func loaded() -> int:
 
 
 func completed() -> int:
-	return _receipts.size()
+	return int(_archive.count) + _receipts.size()
+
+
+func reinvested_units() -> int:
+	return int(_archive.count) * LOT
+
+
+## Reimburse complete, already delivered invoices once, in arrival order. The
+## caller supplies cumulative factory consumption, never an increment or a price.
+func reinvest(used_cells: int, epoch: float) -> int:
+	if not _number(epoch, maxf(_clock, float(_archive.reinvested_at)), minf(MAX_EPOCH, next_event_time())) \
+			or used_cells < reinvested_units() + LOT or _receipts.is_empty():
+		return 0
+	var reimbursement := 0
+	while not _receipts.is_empty() and reinvested_units() + LOT <= used_cells:
+		var receipt: Dictionary = _receipts.pop_front()
+		var cost := int(receipt.cost)
+		var payment := int(receipt.payment)
+		var bucket := _quote_key(cost, payment)
+		if not _archive.quotes.has(bucket):
+			_archive.quotes[bucket] = 0
+		_archive.quotes[bucket] += 1
+		_archive.count += 1
+		_archive.spent += cost
+		_archive.paid += payment
+		_archive.duties += _duty(payment)
+		_archive.last = receipt
+		_archive.reinvested_at = epoch
+		reimbursement += payment
+	if _phase == "closed" and _buyer_balance() >= _minimum_payment():
+		var ready := float(_last_receipt().arrived_at) + COOLDOWN_SECONDS
+		if maxf(ready, epoch) + TRANSIT_SECONDS <= MAX_EPOCH:
+			if epoch < ready:
+				_phase = "scheduled"
+				_next_at = ready
+			else:
+				_phase = "waiting_demand"
+				_clock = epoch
+		else:
+			# The calendar, not a depleted account, now keeps the route closed.
+			_clock = epoch
+	return reimbursement
+
+
+func _last_receipt() -> Dictionary:
+	return _archive.last if _receipts.is_empty() else _receipts.back()
 
 
 func duties_paid() -> int:
@@ -72,7 +122,7 @@ func flight() -> Dictionary:
 
 
 func wake(epoch: float) -> bool:
-	if not _number(epoch, maxf(0.0, _clock - CLOCK_TOLERANCE), MAX_EPOCH) or _next_at >= 0.0 \
+	if not _number(epoch, maxf(float(_archive.reinvested_at), maxf(0.0, _clock - CLOCK_TOLERANCE)), MAX_EPOCH) or _next_at >= 0.0 \
 			or (_phase not in WAITING and _phase != "holding"):
 		return false
 	_clock = maxf(epoch, _clock)
@@ -106,7 +156,7 @@ func advance(market: RefCounted, epoch: float, demand: bool, source_profile := {
 func status(market: RefCounted, epoch: float, demand: bool, source_profile := {}, destination_profile := {},
 		operational := true) -> Dictionary:
 	var quote := _quote(market, source_profile, destination_profile)
-	var last: Dictionary = {} if _receipts.is_empty() else _receipts.back()
+	var last := _last_receipt()
 	var last_payment := int(last.get("payment", 0))
 	var reserved := int(_cargo.get("payment", 0))
 	return {"phase": _phase, "reason": PHASE_REASONS[_phase], "name": NAME, "source": SOURCE, "destination": DESTINATION,
@@ -118,6 +168,7 @@ func status(market: RefCounted, epoch: float, demand: bool, source_profile := {}
 		"departed_at": _cargo.get("departed_at", -1.0), "loaded_cost": _cargo.get("cost", 0),
 		"reserved": reserved, "reserved_payment": reserved, "reserved_duty": _duty(reserved),
 		"carrier_balance": _carrier_balance(), "buyer_balance": _buyer_balance(), "buyer_available": _buyer_balance() - reserved,
+		"reinvested": int(_archive.paid), "reinvested_units": reinvested_units(), "reinvested_at": float(_archive.reinvested_at),
 		"seller_received": _spent, "spent": _spent, "paid": _paid, "duties_paid": _duties,
 		"last_cost": last.get("cost", 0), "last_payment": last_payment, "last_duty": _duty(last_payment),
 		"last_net": last_payment - _duty(last_payment), "last_delivery": last.get("arrived_at", -1.0)}
@@ -138,7 +189,7 @@ func _departure_block(quote: Dictionary, demand: bool, operational: bool) -> Str
 		return "waiting_stock"
 	if int(quote.cost) > _carrier_balance() or int(quote.sale) > _buyer_balance():
 		return "waiting_funds"
-	return "waiting_market" if int(quote.sale) - _duty(quote.sale) - int(quote.cost) < MIN_MARGIN else ""
+	return "" if _valid_quote(int(quote.cost), int(quote.sale)) else "waiting_market"
 
 
 func _unload(market: RefCounted, operational: bool) -> Dictionary:
@@ -173,17 +224,21 @@ func _carrier_balance() -> int:
 
 
 func _buyer_balance() -> int:
-	return OPENING_BUYER_BALANCE - _paid
+	return OPENING_BUYER_BALANCE + int(_archive.paid) - _paid
 
 
 func snapshot() -> Dictionary:
-	return {"version": VERSION, "clock": _clock, "phase": _phase, "next_at": _next_at,
+	var result := {"version": 1, "clock": _clock, "phase": _phase, "next_at": _next_at,
 		"cargo": _cargo.duplicate(), "receipts": _receipts.duplicate(true)}
+	if int(_archive.count) > 0:
+		result.version = VERSION
+		result["archive"] = _archive.duplicate(true)
+	return result
 
 
 func restore(raw: Variant, epoch: float) -> bool:
-	if not raw is Dictionary or raw.size() != FIELDS.size() or not raw.has_all(FIELDS) \
-			or not _integer(raw.version, VERSION, VERSION) or not _number(epoch, 0.0, MAX_EPOCH) \
+	if not raw is Dictionary or not raw.has_all(FIELDS) or not _integer(raw.version, 1, VERSION) \
+			or raw.size() != FIELDS.size() + int(raw.version == VERSION) or not _number(epoch, 0.0, MAX_EPOCH) \
 			or not _number(raw.clock, 0.0, minf(MAX_EPOCH, epoch + CLOCK_TOLERANCE)) \
 			or not raw.cargo is Dictionary or not raw.receipts is Array:
 		return false
@@ -193,6 +248,14 @@ func restore(raw: Variant, epoch: float) -> bool:
 		return false
 	var receipts: Array[Dictionary] = []
 	var next_departure := 0.0
+	var archive := EMPTY_ARCHIVE.duplicate(true)
+	if raw.version == VERSION:
+		archive = _read_archive(raw.get("archive"), epoch, clock)
+		if archive.is_empty() or (raw.next_at != -1.0 and not _number(raw.next_at, float(archive.reinvested_at), MAX_EPOCH)):
+			return false
+		next_departure = float(archive.last.arrived_at) + COOLDOWN_SECONDS
+	# All archived invoices have been reimbursed. Validate the remaining
+	# purchases against the original working capital, including cargo in transit.
 	var spent := 0
 	var paid := 0
 	var duties := 0
@@ -220,10 +283,63 @@ func restore(raw: Variant, epoch: float) -> bool:
 	_next_at = float(raw.next_at)
 	_cargo = cargo
 	_receipts = receipts
-	_spent = spent
-	_paid = paid
-	_duties = duties
+	_archive = archive
+	_spent = spent + int(archive.spent)
+	_paid = paid + int(archive.paid)
+	_duties = duties + int(archive.duties)
 	return true
+
+
+static func _quote_key(cost: int, payment: int) -> String:
+	return "%d/%d" % [cost, payment]
+
+
+static func _valid_quote(cost: int, payment: int) -> bool:
+	return cost >= LOT and payment >= _minimum_payment() and payment <= _maximum_payment() \
+		and absi(cost - LOT * Economy.price(SOURCE, GOOD, "buy")) <= LOT * Economy.MAX_STOCK_PRICE_CHANGE \
+		and payment - _duty(payment) - cost >= MIN_MARGIN
+
+
+# Recompute every archived total from counts by quote. Summing the rounded
+# duty of each invoice is different from rounding the duty of their sum.
+static func _read_archive(raw: Variant, epoch: float, clock: float) -> Dictionary:
+	var max_trips := floori((clock + COOLDOWN_SECONDS + CLOCK_TOLERANCE) / (TRANSIT_SECONDS + COOLDOWN_SECONDS))
+	if not raw is Dictionary or raw.size() != ARCHIVE_FIELDS.size() or not raw.has_all(ARCHIVE_FIELDS) \
+			or not _integer(raw.count, 1, max_trips) or not _number(raw.reinvested_at, 0.0, epoch) \
+			or not raw.quotes is Dictionary or raw.quotes.is_empty() or raw.quotes.size() > QUOTE_LIMIT:
+		return {}
+	var limit := int(raw.count)
+	var minimum := _minimum_payment()
+	var departure := (limit - 1) * (TRANSIT_SECONDS + COOLDOWN_SECONDS)
+	if not _valid_terms(raw.last, 4, minimum, departure, clock, 0, 0, 0) \
+			or not _number(raw.last.get("arrived_at"), float(raw.last.departed_at) + TRANSIT_SECONDS - CLOCK_TOLERANCE,
+				minf(clock, float(raw.reinvested_at))) \
+			or not raw.quotes.has(_quote_key(int(raw.last.cost), int(raw.last.payment))):
+		return {}
+	var archive := EMPTY_ARCHIVE.duplicate(true)
+	for key: Variant in raw.quotes:
+		if not key is String or key.length() > 16 or not _integer(raw.quotes[key], 1, limit - int(archive.count)):
+			return {}
+		var values: PackedStringArray = key.split("/")
+		if values.size() != 2 or not values[0].is_valid_int() or not values[1].is_valid_int():
+			return {}
+		var cost := values[0].to_int()
+		var payment := values[1].to_int()
+		if key != _quote_key(cost, payment) or not _valid_quote(cost, payment):
+			return {}
+		var count := int(raw.quotes[key])
+		archive.quotes[key] = count
+		archive.count += count
+		archive.paid += payment * count
+		archive.spent += cost * count
+		archive.duties += _duty(payment) * count
+	for field: String in ["count", "paid", "spent", "duties"]:
+		if not _integer(raw[field], int(archive[field]), int(archive[field])):
+			return {}
+	archive.last = _read_terms(raw.last)
+	archive.last["arrived_at"] = float(raw.last.arrived_at)
+	archive.reinvested_at = float(raw.reinvested_at)
+	return archive
 
 
 static func _valid_terms(raw: Variant, size: int, minimum: int, earliest: float, clock: float,
@@ -233,7 +349,7 @@ static func _valid_terms(raw: Variant, size: int, minimum: int, earliest: float,
 			or not _integer(raw.cost, LOT, OPENING_CARRIER_BALANCE + paid - duties - spent) \
 			or not _integer(raw.payment, minimum, OPENING_BUYER_BALANCE - paid):
 		return false
-	return int(raw.payment) - _duty(raw.payment) - int(raw.cost) >= MIN_MARGIN
+	return _valid_quote(int(raw.cost), int(raw.payment))
 
 
 static func _read_terms(raw: Dictionary) -> Dictionary:
@@ -275,6 +391,10 @@ static func _quote(market: RefCounted, source_profile: Dictionary, destination_p
 
 static func _minimum_payment() -> int:
 	return LOT * maxi(1, Economy.price(DESTINATION, GOOD, "sell") - Economy.MAX_STOCK_PRICE_CHANGE)
+
+
+static func _maximum_payment() -> int:
+	return LOT * (Economy.price(DESTINATION, GOOD, "sell") + Economy.MAX_STOCK_PRICE_CHANGE)
 
 
 static func _duty(payment: int) -> int:

@@ -231,9 +231,15 @@ func _test_finite_treasury() -> void:
 	var later := Flight.new()
 	if not _expect(later.restore(_json(pilot.snapshot())), "An exhausted carrier and treasury can be restored"):
 		return
-	_advance_to(later, exhausted_at + 10000.0)
+	_advance_to(later, 3599.0)
 	_expect(_npc(later).completed == funded_lots and _treasury(later) == treasury and later.credits == 0,
-		"A long wait neither mints a new budget nor replays any earlier receipt")
+		"An idle carrier cannot mint a new budget or replay a receipt before economic settlement")
+	_advance_to(later, exhausted_at + 10000.0)
+	var funded := _treasury(later)
+	_expect(_npc(later).completed > funded_lots and funded.industrial_income > 0 and later.credits == 0
+		and funded.balance == opening + funded.industrial_income + funded.customs_income + funded.tariffs - funded.payouts
+		and funded.payouts == _npc(later).completed * Flight.INDUSTRY_GROSS,
+		"Paid sales reopen the exhausted route and only newly delivered ore earns a settlement")
 
 
 func _test_alternate_offices() -> void:

@@ -56,6 +56,14 @@ func _test_manual_depletion() -> void:
 		"Brake can stop an empty ship and the tank never becomes negative")
 
 
+func _set_stellar_pass(flight: Flight, speed := Flight.SCOOP_PASS_SPEED) -> void:
+	flight.yaw = -PI * 0.5
+	flight.pitch = 0.0
+	flight.velocity = flight.forward() * speed
+	flight.speed_hold.set_speed(speed)
+	flight.speed_hold.set_enabled(true)
+
+
 func _test_scoop_safety() -> void:
 	var flight := Flight.new()
 	flight.ship.fuel = 50.0
@@ -74,6 +82,9 @@ func _test_scoop_safety() -> void:
 	flight.velocity = Vector3.BACK * 40.0
 	_expect(not flight.scoop_status().ok and not flight.scoop_action(), "The scoop rejects excessive speed")
 	flight.velocity = Vector3.ZERO
+	_expect(not flight.scoop_status().ok and not flight.scoop_action() and "Ускорьтесь" in flight.status_message,
+		"A stationary ship has no incoming gas flow and is told to accelerate")
+	_set_stellar_pass(flight)
 	_expect(flight.scoop_status().ok and flight.scoop_action() and flight.scooping,
 		"The scoop opens at safe speed inside the stellar band")
 	_step_flight(flight, 1.0)
@@ -100,8 +111,8 @@ func _test_scoop_safety() -> void:
 	_expect(not flight.dock_action() and not flight.mine_action() and flight.mining.ore_hold == gathered,
 		"The star supports neither touchdown nor mining")
 	flight.position = center + Vector3.BACK * 310.0
-	flight.velocity = Vector3.ZERO
 	flight.change_throttle(-1.0)
+	_set_stellar_pass(flight)
 	flight.ship.fuel = flight.ship.capacity()
 	_expect(flight.mining.insert_cargo("ore", flight.mining.free_capacity() - 1) and flight.scoop_action(),
 		"Full engines do not prevent a scoop from filling the last cargo slot")
@@ -116,8 +127,9 @@ func _test_stellar_heat() -> void:
 	Fixture.launch(flight)
 	flight.select_target(Catalog.STAR_ID)
 	var center := flight.target_position(Catalog.STAR_ID)
-	flight.position = center + Vector3.BACK * (Catalog.SCOOP_INNER + 1.0)
-	flight.velocity = Vector3.ZERO
+	# A grazing pass transverse to the star stays close to the hot inner edge.
+	flight.position = center + Vector3.BACK * (Catalog.SCOOP_INNER + 0.1) + Vector3.LEFT * 40.0
+	_set_stellar_pass(flight, 6.1)
 	flight.ship.fuel = 10.0
 	if not _expect(flight.scoop_action(), "A cool ship can initially collect at the inner edge of the band"):
 		return
@@ -141,6 +153,8 @@ func _test_stellar_heat() -> void:
 		_expect(not resumed.restore(malformed) and resumed.snapshot() == intact,
 			"An invalid saved temperature is rejected atomically: %s" % invalid)
 	flight.position = center + Vector3.BACK * (Catalog.STAR_CLEARANCE + 0.3)
+	flight.change_throttle(-1.0)
+	flight.velocity = Vector3.ZERO
 	var hull_before := flight.ship.hull
 	_step_flight(flight, 8.0)
 	_expect(flight.thermal_status().danger and flight.thermal_status().level == "critical"
@@ -159,6 +173,7 @@ func _test_stellar_heat() -> void:
 		and not flight.thermal_status().blocked,
 		"Cooling clears the hazardous state without further hull damage or implicit repairs")
 	flight.position = center + Vector3.BACK * 310.0
+	_set_stellar_pass(flight)
 	_expect(flight.scoop_action(), "A cooled ship can collect fuel again at the safe stellar radius")
 
 

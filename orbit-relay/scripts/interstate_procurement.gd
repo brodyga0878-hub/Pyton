@@ -58,6 +58,15 @@ func flight() -> Dictionary:
 		"arrival_at": departed + TRANSIT_SECONDS}
 
 
+func resume_funded(epoch: float) -> void:
+	# Old versions stored an exhausted contracting authority as a terminal route.
+	if phase() == "closed" and _epoch(epoch) and epoch + TRANSIT_SECONDS <= MAX_EPOCH \
+			and epoch >= float(_state.clock) and epoch >= float(_state.last_delivery) + COOLDOWN_SECONDS:
+		_state.phase = "waiting_budget"
+	if phase() == "waiting_budget":
+		wake(epoch)
+
+
 func wake(epoch: float) -> bool:
 	if _state.is_empty() or _state.phase not in WAIT_PHASES or _state.next_at >= 0.0 \
 			or not _epoch(epoch) or epoch < float(_state.clock):
@@ -100,7 +109,7 @@ func status(epoch: float) -> Dictionary:
 		"eta": maxf(0.0, due - epoch) if due >= 0.0 else 0.0,
 		"departed_at": float(_state.get("departed_at", -1.0)), "completed": completed(),
 		"last_source": int(_state.get("last_source", -1)), "last_delivery": float(_state.get("last_delivery", -1.0)),
-		"balance": _balance(), "spent": int(_state.get("spent", 0)), "received": int(_state.get("received", 0))}
+		"loaded_cost": int(_state.get("loaded_cost", 0)), "balance": _balance(), "spent": int(_state.get("spent", 0)), "received": int(_state.get("received", 0))}
 
 
 func snapshot() -> Dictionary:

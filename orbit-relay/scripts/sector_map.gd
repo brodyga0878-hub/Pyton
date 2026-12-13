@@ -357,7 +357,7 @@ func _build_trajectory_panel(parent: PanelContainer) -> void:
 	_forecast_horizon_button = _button(readout, "Прогноз: 3 мин · изменить", 44)
 	_forecast_horizon_button.pressed.connect(_cycle_forecast_horizon)
 	_gravity_model_button = _button(readout, "Поле: суммарное", 44)
-	_gravity_model_button.tooltip_text = "Меняет тяготение в режиме инерции и в прогнозе"
+	_gravity_model_button.tooltip_text = "В режиме главного тела при входе в сферу Хилла меняется центр тяготения. Действует в полёте по инерции и в прогнозе."
 	_gravity_model_button.pressed.connect(_request_gravity_model)
 	readout.add_child(HSeparator.new())
 	_orbit_values = _build_metrics(readout, ORBIT_METRICS)
@@ -765,10 +765,12 @@ func _select_site(id: int) -> void:
 		_detail.text += "\nРуда %d · кристаллы %d · лёд %d кр.\nТопливо %d кр./ед." % prices
 		_show_port_freight(id)
 	elif entry.kind == "star":
-		_detail.text += "\nСбор в %d–%d м от центра\nСкорость до %d м/с" % [Sector.SCOOP_INNER, Sector.SCOOP_OUTER, Sector.SCOOP_SPEED]
+		_detail.text += "\nСбор в %d–%d м от центра\nХод у звезды %d–%d м/с" % [
+			Sector.SCOOP_INNER, Sector.SCOOP_OUTER, Sector.SCOOP_MIN_SPEED, Sector.SCOOP_SPEED,
+		]
 	elif Sector.is_gas_giant(id):
 		var atmosphere := Atmosphere.profile(id)
-		_detail.text += "\nСбор водорода в облаках · без посадки"
+		_detail.text += "\nСбор H₂ · %d–%d м/с относительно облаков" % [Sector.SCOOP_MIN_SPEED, Sector.GAS_SCOOP_SPEED]
 		if not atmosphere.is_empty():
 			_detail.text += "\nТолщина атмосферы · %d м" % roundi(float(atmosphere.height))
 		if _gas_moon >= 0 and Orbit.orbit_parent(_gas_moon) == id:
@@ -1035,10 +1037,10 @@ static func _surface_survey(surface: String, spin: float) -> String:
 
 static func _scoop_survey(kind: String) -> String:
 	match kind:
-		"star": return "%d–%d м от центра · до %d м/с · нужен сборщик" % [
-			Sector.SCOOP_INNER, Sector.SCOOP_OUTER, Sector.SCOOP_SPEED,
+		"star": return "%d–%d м от центра · %d–%d м/с · нужен сборщик" % [
+			Sector.SCOOP_INNER, Sector.SCOOP_OUTER, Sector.SCOOP_MIN_SPEED, Sector.SCOOP_SPEED,
 		]
-		"gas": return "Верхний слой атмосферы · нужен сборщик"
+		"gas": return "Верхние облака · %d–%d м/с · нужен сборщик" % [Sector.SCOOP_MIN_SPEED, Sector.GAS_SCOOP_SPEED]
 		_: return ""
 
 
@@ -1155,6 +1157,8 @@ func _refresh_trajectory() -> void:
 		"escape": _orbit_state.text = "Незамкнутая траектория"
 		_: _orbit_state.text = "Орбита не рассчитана"
 	_orbit_reference.text = ("Радиусы от центра звезды «%s»" if stellar else "Радиусы от центра тела «%s»") % status.name
+	if int(forecast.gravity_body) >= 0:
+		_orbit_reference.text += "\nГлавное тело — %s" % Sector.site(forecast.gravity_body).name
 	var measurable: bool = status.classification != "unavailable"
 	for key: String in ["radius", "periapsis", "apoapsis"]:
 		var radius := float(status[key])
@@ -1171,6 +1175,11 @@ func _refresh_trajectory() -> void:
 	if _chart.forecast.size() >= 2 or _chart.forecast_impact >= 0:
 		var duration := _duration_label(float(forecast.seconds))
 		_forecast_summary.text = "Прогноз без тяги · %s" % duration
+		if float(forecast.gravity_radius) > 0.0:
+			_forecast_summary.text += "\nРадиус области тяготения · %s" % _distance_label(forecast.gravity_radius).replace(".", ",")
+		if int(forecast.next_gravity_body) >= 0:
+			_forecast_summary.text += "\nПереход к «%s» через %s" % [
+				Sector.site(forecast.next_gravity_body).name, _duration_label(forecast.next_gravity_seconds)]
 		if _chart.forecast_impact >= 0:
 			_forecast_summary.text += "\nСтолкновение с объектом «%s»" % Sector.site(_chart.forecast_impact).name
 		if moving_reference and float(forecast.closest_seconds) > 0.01 and _chart.forecast_impact != _orbit_focus:
