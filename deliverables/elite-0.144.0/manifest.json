@@ -1,0 +1,114 @@
+{
+  "name": "Elite",
+  "version": "0.144.0",
+  "status": "release_candidate",
+  "source_commit": "559c2caac20e794af9878a2eb96b271ea0ee7c77",
+  "runtime_export_commit": "559c2caac20e794af9878a2eb96b271ea0ee7c77",
+  "source_archive_files": 345,
+  "source_only_changes_after_export": [],
+  "content": {
+    "save_schema": 84,
+    "previous_save_schema": 83,
+    "solar_bodies": 40,
+    "hyg_stellar_entries": 4380,
+    "factory_circuit_export": {
+      "origin": "Створ",
+      "destination": "Перевал",
+      "units_per_lot": 6
+    },
+    "requires_internet": false
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 169,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.143.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 116
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 164,
+      "failures": 0,
+      "assertions_reported": 87664
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 269,
+      "assertions": 42059,
+      "failures": 0,
+      "suites": {
+        "test_android_report_share": 79,
+        "test_calendar": 71,
+        "test_cockpit_navigation": 26,
+        "test_crew": 50,
+        "test_economy": 191,
+        "test_fleet_shipyard": 175,
+        "test_frontier_freight": 33,
+        "test_industrial_exports": 24,
+        "test_industrial_exports_ui": 24,
+        "test_industrial_exports_world": 24,
+        "test_interstate_industry": 17,
+        "test_interstate_industry_ui": 47,
+        "test_interstate_procurement": 19,
+        "test_interstate_procurement_contact": 23,
+        "test_interstate_procurement_world": 41,
+        "test_interstate_voyage": 19,
+        "test_market_industry": 65,
+        "test_npc_freight": 198,
+        "test_player_transport": 44,
+        "test_player_transport_ui": 31,
+        "test_player_transport_world": 11,
+        "test_port_bank_ui": 16,
+        "test_report": 91,
+        "test_save_backup": 46,
+        "test_sector": 405,
+        "test_shipyard": 152,
+        "test_solar_identity": 105,
+        "test_solar_object_map": 16,
+        "test_solar_voyage": 16,
+        "test_state_finance": 60,
+        "test_stellar_catalog": 39442,
+        "test_stellar_reference_copy": 43,
+        "test_system_dossier": 277,
+        "test_voyage_entry": 68,
+        "test_voyage_import": 81,
+        "test_voyage_upgrade": 29
+      },
+      "startup_passed": true
+    },
+    "runtime_upgrade": {
+      "source_apk_sha256": "a08fcfad2cb0b229ed9b494cb84e8c7dfb833dc74c383339a077e61a357d970e",
+      "old_checks": 12,
+      "new_checks": 23,
+      "verified_old_files": 5,
+      "cases": [
+        "solar_landing_and_observation",
+        "named_voyage",
+        "diagnostics_zip",
+        "hired_named_crew",
+        "market_cargo_and_bank_loan",
+        "active_npc_procurement_and_treasury_settlement",
+        "schema83_factory_stock_and_circuit_export_with_no_retroactive_payment"
+      ],
+      "from_version": "0.143.0"
+    }
+  },
+  "files": {
+    "Elite-0.144.0-arm64.apk": {
+      "bytes": 37467168,
+      "sha256": "f2e7cb17685a1d667bb7ec88f817df1c71414a712d7a1301a4e87b82d112f71f"
+    },
+    "Elite-0.144.0-source.zip": {
+      "bytes": 15178048,
+      "sha256": "74d392ab4ddd7f5a9478605249710a602be1b25275af5707d71d0b78f4cfa5fc"
+    }
+  }
+}
