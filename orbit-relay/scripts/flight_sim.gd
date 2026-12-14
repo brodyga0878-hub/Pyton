@@ -146,6 +146,7 @@ const JUMP_CHARGE := 2.5
 const JUMP_TRANSIT_WALL := 0.45
 const LEGACY_JUMP_PRICING := 0
 const MASS_JUMP_PRICING := 1
+const BRIDGE_PRICING := 2
 const SAVE_CLOCK_LIMIT := 3155760000.0
 const JUMP_BRAKE := 67.0
 const NAVIGATOR_JUMP_CHARGE := 2.2
@@ -699,6 +700,41 @@ func galaxy_scan_status() -> Dictionary:
 	elif count == 0:
 		reason = "В пределах радиуса нет неизвестных систем"
 	return {"allowed": reason.is_empty(), "unseen_count": count, "range": Catalog.GENERATED_SCAN_RANGE, "reason": reason}
+
+
+func deep_scan_status() -> Dictionary:
+	var result := cartography.deep_contacts(system_id)
+	var reason := ""
+	if legacy_galaxy():
+		reason = "Для дальнего поиска начните отдельный рейс на новой карте"
+	elif Catalog.is_astronomical_system(system_id):
+		reason = "В каталоге HYG действует обычный радиоскан"
+	elif not system_known(system_id) or _escape.active:
+		reason = "Дальний поиск с этого борта недоступен"
+	elif jump_seconds_left > 0.0 or _departure_requested:
+		reason = "Дождитесь окончания манёвра"
+	elif result.unseen_count == 0:
+		reason = "Новых дальних сигналов нет"
+	result["reason"] = reason
+	result["allowed"] = reason.is_empty()
+	return result
+
+
+func scan_deep_space() -> bool:
+	var scan := deep_scan_status()
+	if not scan.allowed:
+		return false
+	var count := 0
+	for id: int in scan.targets:
+		if cartography.mark_discovered(id, orbit_time):
+			count += 1
+	if count == 0:
+		return false
+	var note := "Дальний поиск · открыто систем %d." % count
+	if not scan.exits.is_empty():
+		note += " Мостов в секторе %d." % scan.exits.size()
+	_announce("deep_scan", note)
+	return true
 
 
 func scan_galaxy() -> bool:
@@ -5900,6 +5936,12 @@ func select_jump_drive(id: String) -> bool:
 	return true
 
 
+func jump_uses_bridge() -> bool:
+	if _jump_transit_duration > 0.0:
+		return _jump_paid_pricing == BRIDGE_PRICING
+	return not _jump_emergency and Catalog.is_deep_link(system_id, jump_target, legacy_galaxy())
+
+
 func jump_progress_status() -> Dictionary:
 	var active := jump_seconds_left > 0.0
 	var transit := _jump_transit_duration > 0.0
@@ -6170,7 +6212,7 @@ func _charge_jump(delta: float) -> void:
 	jump_seconds_left = minf(jump_seconds_left, JUMP_TRANSIT_WALL)
 	_jump_transit_duration = float(status.duration)
 	_jump_paid_fare = fare
-	_jump_paid_pricing = MASS_JUMP_PRICING
+	_jump_paid_pricing = BRIDGE_PRICING if not _jump_emergency and Catalog.is_deep_link(system_id, jump_target, legacy_galaxy()) else MASS_JUMP_PRICING
 	if _jump_emergency:
 		_jump_requested = jump_target
 		jump_target = int(status.destination)
@@ -8430,18 +8472,22 @@ func restore(state: Dictionary) -> bool:
 				return false
 		if not restored_transit.has_all(receipt_fields) or restored_transit.size() != receipt_fields.size():
 			return false
-		if not _integer(restored_transit.get("pricing", LEGACY_JUMP_PRICING), LEGACY_JUMP_PRICING, MASS_JUMP_PRICING):
+		if not _integer(restored_transit.get("pricing", LEGACY_JUMP_PRICING), LEGACY_JUMP_PRICING, BRIDGE_PRICING):
 			return false
 		restored_pricing = int(restored_transit.get("pricing", LEGACY_JUMP_PRICING))
 		if not _integer(restored_transit.fare, 1, int(restored_ship.active_jump_capacity())):
 			return false
-		if restored_ship.drive_kind == ShipSystems.DRIVE_MILITARY and restored_pricing != MASS_JUMP_PRICING:
+		if restored_ship.drive_kind == ShipSystems.DRIVE_MILITARY and restored_pricing == LEGACY_JUMP_PRICING:
+			return false
+		if restored_pricing == BRIDGE_PRICING and (state.get("galaxy_layout") != 2 or restored_requested >= 0
+				or not Catalog.is_deep_link(restored_system, restored_jump, legacy_layout)):
 			return false
 		var reserve_before_charge := restored_ship.active_jump_fuel() + float(restored_transit.fare)
 		var waste_before_charge := restored_ship.military_waste - restored_ship.waste_for_jump(int(restored_transit.fare))
 		if waste_before_charge < 0 or float(restored_transit.fare) > restored_ship.waste_budget(waste_before_charge):
 			return false
-		var base_fare := Catalog.jump_cost(restored_system, restored_jump, legacy_layout)
+		# A pre-bridge payment between these same stars must keep its original price.
+		var base_fare := Catalog.jump_cost(restored_system, restored_jump, legacy_layout, restored_pricing == BRIDGE_PRICING)
 		var fare := restored_ship.legacy_jump_tariff(base_fare) if restored_pricing == LEGACY_JUMP_PRICING \
 			else restored_ship.jump_tariff(base_fare, restored_mining.ore_hold, reserve_before_charge, waste_before_charge)
 		var duration := restored_ship.jump_duration(Catalog.jump_distance(restored_system, restored_jump, legacy_layout), restored_mining.ore_hold)

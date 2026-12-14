@@ -7,6 +7,7 @@ signal hyperspace_track_requested()
 signal hyperspace_analysis_requested(id: String)
 signal route_cancel_requested()
 signal galaxy_scan_requested()
+signal deep_scan_requested()
 signal star_reference_exported(text: String, clipboard_copied: bool)
 signal briefing_exported(text: String, clipboard_copied: bool)
 signal dismissed()
@@ -92,6 +93,12 @@ var _core_button: Button
 var _zoom_in_button: Button
 var _zoom_out_button: Button
 var _scan_button: Button
+var _deep_scan_button: Button
+var _bridge_button: Button
+var _bridge_origin := -1
+var _bridge_exits: Array[int] = []
+var _deep_batch: Array[int] = []
+var _deep_results: Array[int] = []
 var _scope_label: Label
 var _scan_label: Label
 var _page_label: Label
@@ -125,6 +132,7 @@ var _dossier_imports: Label
 var _dossier_exports: Label
 var _dossier_secondary: Label
 var _dossier_observations: Label
+var _dossier_dos: Label
 var _dossier_archive_title: Label
 var _dossier_archive_text: Label
 var _dossier_briefing_source: Label
@@ -414,8 +422,21 @@ func _build_chart(parent: HBoxContainer) -> void:
 	column.add_child(_chart)
 	_chart.resized.connect(_refresh_atlas_caption)
 	_set_rotation_available(true)
-	_scan_label = _label(column, "", 14, MUTED)
+	var scan_row := HBoxContainer.new()
+	scan_row.add_theme_constant_override("separation", 6)
+	column.add_child(scan_row)
+	_scan_label = _label(scan_row, "", 14, MUTED)
 	_scan_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_scan_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scan_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_deep_scan_button = _button(scan_row, "Дальний поиск", 44)
+	_deep_scan_button.add_theme_font_size_override("font_size", 15)
+	_deep_scan_button.pressed.connect(_scan_deep_space)
+	_bridge_button = _button(scan_row, "", 44)
+	_bridge_button.add_theme_font_size_override("font_size", 15)
+	_bridge_button.add_theme_color_override("font_color", GalaxyChart.BRIDGE)
+	_bridge_button.pressed.connect(_next_deep_result)
+	_bridge_button.hide()
 	_echo_row = HBoxContainer.new()
 	_echo_row.add_theme_constant_override("separation", 7)
 	column.add_child(_echo_row)
@@ -479,6 +500,7 @@ func open(sim: RefCounted) -> void:
 	_directory = false
 	_chart.reset_view()
 	_last_scan_count = 0
+	_deep_batch.clear()
 	_collect_known_systems()
 	# A large survey opens on its bounded density/sector atlas. The catalogue
 	# still contains every discovery and the traditional view stays selectable.
@@ -569,6 +591,7 @@ func refresh() -> void:
 		drive.name, _decimal(float(drive.mass_t)), _decimal(float(drive.range_ly)),
 	]
 	_drive.tooltip_text = "Расчёт по текущей массе и запасу. При полном баке до %s св. л." % _decimal(float(drive.max_range_ly))
+	_refresh_bridge_cost(preview)
 	_refresh_travel_estimates(preview, available)
 	_itinerary.visible = available
 	_budget.visible = available
@@ -622,7 +645,8 @@ func _refresh_travel_estimates(preview: Dictionary, available: bool) -> void:
 	for leg: Dictionary in preview.legs:
 		var origin := str(Sector.system(int(leg.origin)).name)
 		var destination := str(Sector.system(int(leg.destination)).name)
-		schedule.append("%s → %s · %s" % [origin, destination, _duration(float(leg.seconds))])
+		var kind := "Мост · " if Sector.is_deep_link(int(leg.origin), int(leg.destination), _legacy) else ""
+		schedule.append("%s%s → %s · %s" % [kind, origin, destination, _duration(float(leg.seconds))])
 	_leg_times.text = "\n".join(schedule)
 
 
@@ -865,8 +889,15 @@ func _refresh_atlas_caption() -> void:
 		var status := "Пусто" if count + measured == 0 else "Систем %d" % count
 		if measured > 0:
 			status += " · Каталог +%d" % measured
+		var bridges := _chart.centered_bridge_count()
+		if bridges > 0:
+			status += " · Мостов %d" % bridges
 		_scope_label.text = "Сектор %d / %d · %s" % [sector.x, sector.y, status]
 		_scope_label.tooltip_text = "Сектор в центре экрана. Серые сигналы относятся к кампании, золотистые — к Солнцу и каталогу HYG."
+		if bridges > 0:
+			if _scope_label.size.x < 330:
+				_scope_label.text = "Мостов %d · %d / %d" % [bridges, sector.x, sector.y]
+			_scope_label.tooltip_text += " Ромб в углу сектора означает, что здесь есть мосты. В этом секторе выполните дальний поиск."
 	else:
 		var mode := "Профиль X/Z" if _elevation else "Атлас"
 		_scope_label.text = "%s · Всего %s · Открыто %d" % [mode, _count_text(Sector.GALAXY_SYSTEM_COUNT), _known.size()]
@@ -1041,6 +1072,67 @@ func _refresh_scanner() -> void:
 	if _last_scan_count > 0:
 		result = "Открыто систем: %d · %s" % [_last_scan_count, result]
 	_scan_label.text = "Радиус поиска %s св. л. · %s" % [_decimal(float(scan.range)), result]
+	_refresh_deep_scanner(float(scan.range))
+
+
+func _refresh_deep_scanner(radio_range: float) -> void:
+	_bridge_origin = -1
+	_bridge_exits.clear()
+	_deep_results.clear()
+	_bridge_button.hide()
+	_deep_scan_button.visible = not (_astronomy or _legacy or Sector.is_astronomical_system(int(_flight.system_id)))
+	if not _deep_scan_button.visible:
+		_chart.set_local_bridges(-1, _bridge_exits)
+		return
+	var deep: Dictionary = _flight.deep_scan_status()
+	_deep_scan_button.disabled = not deep.allowed
+	_deep_scan_button.tooltip_text = ("Искать до %s св. л. и открывать мосты через пустые секторы" % _decimal(deep.range)
+		if deep.allowed else str(deep.reason))
+	if _known_lookup.has(int(deep.anchor)):
+		_bridge_origin = int(deep.anchor)
+		for id: int in deep.exits:
+			if _known_lookup.has(id):
+				_bridge_exits.append(id)
+	_chart.set_local_bridges(_bridge_origin, _bridge_exits)
+	# Keep bridge browsing stable across scans and reloads. Ordinary new
+	# signals stay in the catalogue, including those from previous batches.
+	_deep_results.assign(_bridge_exits)
+	if _deep_results.is_empty():
+		for id: int in _deep_batch:
+			if _known_lookup.has(id):
+				_deep_results.append(id)
+	if not _deep_results.is_empty():
+		_bridge_button.show()
+		_bridge_button.disabled = _flight.jump_seconds_left > 0.0
+		var index := _deep_results.find(_candidate)
+		var caption := "Цель" if _bridge_exits.is_empty() else "Мост"
+		var count := "%d/%d" % [index + 1, _deep_results.size()] if index >= 0 else str(_deep_results.size())
+		_bridge_button.text = "%s %s ›" % [caption, count]
+		_bridge_button.tooltip_text = "Перейти к следующей открытой цели дальнего поиска"
+	if not deep.exits.is_empty():
+		if _bridge_exits.is_empty():
+			_scan_label.text = "Найдены мосты · запустите поиск" if _compact_layout else "Найдены мосты · нажмите «Дальний поиск»"
+		elif _candidate in _bridge_exits and _bridge_origin != int(_flight.system_id):
+			_scan_label.text = "Вход · %s" % Sector.system(_bridge_origin).name
+		else:
+			_scan_label.text = "Мостов · %d" % _bridge_exits.size() if _compact_layout else "Мостов в секторе · %d" % _bridge_exits.size()
+	elif _compact_layout:
+		_scan_label.text = "Открыто · %d" % _last_scan_count if _last_scan_count > 0 else "Радиоскан · %s св. л." % _decimal(radio_range)
+
+
+func _refresh_bridge_cost(preview: Dictionary) -> void:
+	if _candidate not in _bridge_exits:
+		return
+	var distance := Sector.jump_distance(_bridge_origin, _candidate)
+	var fare: int = _flight.jump_tariff(_bridge_origin, _candidate)
+	for leg: Dictionary in preview.get("legs", []):
+		if leg.origin == _bridge_origin and leg.destination == _candidate:
+			fare = int(leg.fuel)
+			break
+	var entry := str(Sector.system(_bridge_origin).name)
+	var label := "Мост · %s св. л. · %d ед." % [_decimal(distance), fare]
+	_description.text = "Вход в мост · %s. %s\n%s" % [entry, _affiliation.text, _description.text]
+	_affiliation.text = label
 
 
 func _toggle_scope() -> void:
@@ -1221,7 +1313,59 @@ func _scan_galaxy() -> void:
 		if is_open():
 			_collect_known_systems()
 			_last_scan_count = maxi(0, _known.size() - before)
+			_deep_batch.clear()
 			refresh()
+
+
+func _scan_deep_space() -> void:
+	if not is_open() or not _deep_scan_button.is_visible_in_tree() or _deep_scan_button.disabled:
+		return
+	_clear_touches()
+	var scan: Dictionary = _flight.deep_scan_status()
+	if not scan.allowed:
+		refresh()
+		return
+	var fresh: Array[int] = []
+	for id: int in scan.targets:
+		if not _known_lookup.has(id):
+			fresh.append(id)
+	deep_scan_requested.emit()
+	if not is_open():
+		return
+	_collect_known_systems()
+	_deep_batch.clear()
+	for id in fresh:
+		if _known_lookup.has(id):
+			_deep_batch.append(id)
+	_last_scan_count = _deep_batch.size()
+	if _deep_batch.is_empty():
+		refresh()
+	else:
+		_show_deep_result(_deep_batch[0])
+
+
+func _next_deep_result() -> void:
+	if not is_open() or not _bridge_button.is_visible_in_tree() or _bridge_button.disabled or _deep_results.is_empty():
+		return
+	var index := (_deep_results.find(_candidate) + 1) % _deep_results.size()
+	_show_deep_result(_deep_results[index])
+
+
+func _show_deep_result(id: int) -> void:
+	if _astronomy or _legacy or not _flight.system_known(id):
+		return
+	_release_search()
+	_directory = false
+	_campaign_search.text = ""
+	_sector_focus = -1
+	_elevation = false
+	_atlas = true
+	_show_dossier(false)
+	_select_system(id)
+	var from_id := _bridge_origin if id in _bridge_exits else int(_flight.system_id)
+	_chart.focus_scan_result(from_id, id)
+	_refresh_atlas_caption()
+	_update_zoom_buttons()
 
 
 static func _page_scroll(parent: Control) -> ScrollContainer:
@@ -1306,6 +1450,7 @@ func _build_dossier(parent: Control) -> void:
 	_dossier_archive_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dossier_archive_text = _dossier_text(archive)
 	_dossier_observations = _dossier_text(archive)
+	_dossier_dos = _dossier_text(archive)
 	var briefing := _dossier_pages[DossierPage.BRIEFING]
 	_label(briefing, SystemDossier.BRIEFING_HEADERS.source, 17, MINT)
 	_dossier_briefing_source = _dossier_text(briefing)
@@ -1337,6 +1482,8 @@ func _refresh_dossier() -> void:
 	_dossier_archive_text.text = cards.archive
 	_dossier_observations.text = cards.surveys
 	_dossier_observations.visible = not cards.surveys.is_empty()
+	_dossier_dos.text = str(cards.get("dos", ""))
+	_dossier_dos.visible = not _dossier_dos.text.is_empty()
 	_refresh_briefing(system.get("briefing", {}))
 	_refresh_dossier_trade(system)
 	if not system.known:
@@ -1790,7 +1937,7 @@ func _button_at(point: Vector2) -> Button:
 		_dossier_button, _close_button,
 		_scope_button, _atlas_button, _astronomy_button, _sun_button, _projection_button, _drag_button, _ship_button, _core_button,
 		_zoom_in_button, _zoom_out_button, _star_copy_button, _star_compare_button,
-		_scan_button, _previous_page_button, _next_page_button, _directory_button
+		_scan_button, _deep_scan_button, _bridge_button, _previous_page_button, _next_page_button, _directory_button
 	]:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
 			return button
@@ -1813,7 +1960,8 @@ func _chart_local(point: Vector2) -> Vector2:
 
 
 func _update_insets() -> void:
-	var insets := Vector4(24, 20, 24, 20)
+	var short_screen := get_viewport().get_visible_rect().size.y < 570.0
+	var insets := Vector4(24, 10, 24, 10) if short_screen else Vector4(24, 20, 24, 20)
 	if OS.has_feature("android"):
 		var display := Vector2(DisplayServer.window_get_size())
 		var safe := DisplayServer.get_display_safe_area()
@@ -1828,6 +1976,13 @@ func _update_insets() -> void:
 	_insets.add_theme_constant_override("margin_right", ceili(insets.z))
 	_insets.add_theme_constant_override("margin_bottom", ceili(insets.w))
 	_compact_layout = get_viewport().get_visible_rect().size.x - insets.x - insets.z < 960.0
+	# Keep the six catalogue buttons and the route scroll reachable when
+	# the historical name and jump details are both shown on a short screen.
+	_system_grid.columns = 3 if short_screen else 2
+	_system_grid.custom_minimum_size.y = 91 if short_screen else 138
+	for button in _catalog_buttons:
+		button.add_theme_font_size_override("font_size", 14 if short_screen else 17)
+	_destination.add_theme_font_size_override("font_size", 21 if short_screen else 26)
 	_fit_detail_panel()
 
 

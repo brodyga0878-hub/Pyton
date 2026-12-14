@@ -91,6 +91,7 @@ const STRATEGY_COLONIES := [
 ]
 const STRATEGY_SYSTEM_INDEX := {7: 0, 8: 1, 10: 2, 5: 3, 9: 4}
 const SITE_ID_LIMIT := FIRST_STRATEGY_SITE + len(STRATEGY_COLONIES)
+const DeepLinks := preload("res://scripts/deep_space_links.gd")
 const Density := preload("res://scripts/sector_density.gd")
 const SectorNames := preload("res://scripts/sector_names.gd")
 const GALAXY_BOUNDS := StreamedGalaxy.BOUNDS
@@ -870,12 +871,46 @@ static func stellar_heat(system_id: int) -> float:
 	return system(system_id).get("stellar_heat", 1.0)
 
 
-static func jump_cost(origin: int, destination: int, legacy := false) -> int:
+static func deep_anchor(system_id: int, legacy := false) -> int:
+	if legacy or not is_system_id(system_id) or is_astronomical_system(system_id):
+		return -1
+	var ids := StreamedGalaxy.sector_ordinals(sector_coordinates(system_id))
+	return -1 if ids.is_empty() else SYSTEM_COUNT + ids[0]
+
+
+static func deep_exits(system_id: int, legacy := false) -> Array[int]:
+	var result: Array[int] = []
+	if legacy or not is_extended_system(system_id):
+		return result
+	var origin := StreamedGalaxy.address(system_id - SYSTEM_COUNT)
+	if origin.z != 0:
+		return result
+	for cell: Vector2i in DeepLinks.neighbors(Vector2i(origin.x, origin.y)):
+		var ids := StreamedGalaxy.sector_ordinals(cell)
+		if not ids.is_empty():
+			result.append(SYSTEM_COUNT + ids[0])
+	return result
+
+
+static func is_deep_link(origin: int, destination: int, legacy := false) -> bool:
+	if legacy or not is_extended_system(origin) or not is_extended_system(destination) or origin == destination:
+		return false
+	var a := StreamedGalaxy.address(origin - SYSTEM_COUNT)
+	if a.z != 0:
+		return false
+	var b := StreamedGalaxy.address(destination - SYSTEM_COUNT)
+	return b.z == 0 and DeepLinks.connects(Vector2i(a.x, a.y), Vector2i(b.x, b.y))
+
+
+static func jump_cost(origin: int, destination: int, legacy := false, with_links := true) -> int:
 	if origin == destination or not is_system_id(origin) or not is_system_id(destination):
 		return 0
 	if origin < AUTHORED_SYSTEM_COUNT and destination < AUTHORED_SYSTEM_COUNT:
 		return JUMP_COSTS[origin][destination]
-	return ceili(jump_distance(origin, destination, legacy) * GENERATED_JUMP_PER_LIGHT_YEAR + GENERATED_JUMP_ENTRY)
+	var distance := jump_distance(origin, destination, legacy)
+	if with_links and distance > GENERATED_SCAN_RANGE and is_deep_link(origin, destination, legacy):
+		return DeepLinks.fare(distance)
+	return ceili(distance * GENERATED_JUMP_PER_LIGHT_YEAR + GENERATED_JUMP_ENTRY)
 
 
 static func jump_candidates(origin: int, base_budget: int, include_extension := false, legacy := false) -> Array[int]:
@@ -884,6 +919,12 @@ static func jump_candidates(origin: int, base_budget: int, include_extension := 
 	var candidates: Array[int] = []
 	if distance >= 0.0:
 		candidates = generated_systems_near(origin, distance + 0.00001, include_extension, legacy)
+	# Distant bridge endpoints are not in the local spatial lookup. The route
+	# planner intersects these candidates with the pilot's discoveries.
+	if not legacy and base_budget >= DeepLinks.BASE_FARE and is_extended_system(origin):
+		for id: int in deep_exits(origin):
+			if id not in candidates and jump_cost(origin, id) <= base_budget:
+				candidates.append(id)
 	for id in range(AUTHORED_SYSTEM_COUNT):
 		if id != origin:
 			candidates.append(id)

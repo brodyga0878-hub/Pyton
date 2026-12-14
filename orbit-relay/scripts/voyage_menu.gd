@@ -7,6 +7,7 @@ const Library := preload("res://scripts/voyage_library.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
 const ShipSystems := preload("res://scripts/ship_systems.gd")
 const CHANGE_NOTICE := "При переключении автосохранение изменится. Для отдельного хранения сохраните именную копию."
+const EXPEDITION_NOTICE := "Сектор 32 / 717. Баки полны. Откройте «Галактика → Дальний поиск», чтобы найти два моста. Для возвращения соберите у звезды восемь канистр водорода и пополните прыжковый запас."
 const TEXT := Color("e9f4f7")
 const MUTED := Color("a9bec8")
 const ACCENT := Color("a2e7d2")
@@ -20,7 +21,8 @@ var _heading: Label
 var _status: Label
 var _scroll: ScrollContainer
 var _slot_rows: VBoxContainer
-var _slot_actions: HBoxContainer
+var _slot_actions: GridContainer
+var _session_actions: VBoxContainer
 var _empty: Label
 var _details: VBoxContainer
 var _prompt: Label
@@ -208,12 +210,14 @@ func handle_back() -> bool:
 
 func _build_session_actions(parent: HBoxContainer) -> void:
 	var group := VBoxContainer.new()
+	_session_actions = group
 	group.custom_minimum_size.x = 290
 	group.add_theme_constant_override("separation", 10)
 	parent.add_child(group)
 	_label(group, "Текущий рейс", 22, MUTED)
 	_add_action(group, "continue", "Продолжить")
 	_add_action(group, "new_solar", "Рейс у Земли").tooltip_text = "Начать рядом с Землёй в Солнечной системе."
+	_add_action(group, "new_deep", "Дальняя экспедиция").tooltip_text = EXPEDITION_NOTICE
 	_add_action(group, "new", "Новый рейс · кампания")
 	_add_action(group, "recover", "Восстановить резерв")
 	_add_action(group, "import", "Загрузить файл")
@@ -236,8 +240,9 @@ func _build_saved_flights(parent: HBoxContainer) -> void:
 	_slot_rows.add_theme_constant_override("separation", 6)
 	_scroll.add_child(_slot_rows)
 	_empty = _label(_slot_rows, "Именных копий пока нет.", 18, MUTED)
-	_slot_actions = HBoxContainer.new()
-	_slot_actions.add_theme_constant_override("separation", 8)
+	_slot_actions = GridContainer.new()
+	_slot_actions.add_theme_constant_override("h_separation", 8)
+	_slot_actions.add_theme_constant_override("v_separation", 8)
 	group.add_child(_slot_actions)
 	_add_action(_slot_actions, "create", "Сохранить копию")
 	_add_action(_slot_actions, "load", "Открыть")
@@ -288,6 +293,7 @@ func _sync() -> void:
 	_actions["continue"].disabled = pending or (_startup and not _primary_available)
 	_actions["new"].disabled = pending
 	_actions["new_solar"].disabled = pending
+	_actions["new_deep"].disabled = pending
 	_actions["recover"].disabled = pending or not _backup_available
 	_actions["import"].disabled = pending
 	_actions["create"].disabled = _startup or _slot_names.size() >= Library.MAX_SLOTS
@@ -321,6 +327,11 @@ func _request_action(action: String) -> void:
 	match action:
 		"commander_card":
 			notify(CommanderRecord.describe(_active_commander, true))
+		"new_deep":
+			var notice := EXPEDITION_NOTICE
+			if not _startup or _primary_available or _backup_available:
+				notice += "\n" + CHANGE_NOTICE
+			_begin_pending(action, "", notice, "Начать экспедицию")
 		"new", "new_solar":
 			if _startup and not _primary_available and not _backup_available:
 				_emit_action(action)
@@ -490,7 +501,9 @@ func _restore_scroll(offset: int) -> void:
 
 
 func _update_insets() -> void:
-	var margins := Vector4(28, 22, 28, 22)
+	var viewport_size := get_viewport().get_visible_rect().size
+	var compact := viewport_size.y < 600
+	var margins := Vector4(12, 8, 12, 8) if compact else Vector4(28, 22, 28, 22)
 	if OS.has_feature("android"):
 		var window := Vector2(DisplayServer.window_get_size())
 		var safe_area := DisplayServer.get_display_safe_area()
@@ -500,6 +513,13 @@ func _update_insets() -> void:
 			margins.y += maxf(0.0, safe_area.position.y * scale.y)
 			margins.z += maxf(0.0, (window.x - safe_area.end.x) * scale.x)
 			margins.w += maxf(0.0, (window.y - safe_area.end.y) * scale.y)
+	# Keep all six launch actions reachable on short landscape displays.
+	_slot_actions.columns = 2 if viewport_size.x - margins.x - margins.z < 960 else 4
+	_session_actions.add_theme_constant_override("separation", 4 if compact else 10)
+	_prompt.add_theme_font_size_override("font_size", 17 if compact else 19)
+	for item in _session_actions.get_children():
+		if item is Button:
+			item.custom_minimum_size.y = 44 if compact else 53
 	_insets.add_theme_constant_override("margin_left", ceili(margins.x))
 	_insets.add_theme_constant_override("margin_top", ceili(margins.y))
 	_insets.add_theme_constant_override("margin_right", ceili(margins.z))

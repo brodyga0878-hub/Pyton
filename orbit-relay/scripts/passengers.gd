@@ -44,7 +44,7 @@ static func offer(origin: int, destination: int, premium := false, advance_perce
 	var fare := 0
 	var duration := 0.0
 	if interstellar:
-		var jump_cost := Catalog.jump_cost(origin_system, destination_system, legacy)
+		var jump_cost := Catalog.jump_cost(origin_system, destination_system, legacy, false)
 		if jump_cost <= 0:
 			return {}
 		seats = CABIN_CAPACITY

@@ -291,6 +291,20 @@ static func _galaxy_summary(flight: Flight) -> Dictionary:
 		var record := {"system_id": id, "sector": [cell.x, cell.y], "light_years": [point.x, point.y, point.z],
 			"campaign_systems": Catalog.campaign_sector_count(cell, legacy),
 			"astronomical_systems": Catalog.astronomical_sector_system_ids(cell).size()}
+		if field == "current":
+			var found: Array[int] = []
+			var anchor := Catalog.deep_anchor(id, legacy)
+			for other: int in Catalog.deep_exits(anchor, legacy):
+				if flight.system_known(other):
+					found.append(other)
+			record["known_bridge_exits"] = found
+			if not found.is_empty():
+				record["bridge_origin"] = anchor
+		else:
+			record["bridge_available"] = Catalog.is_deep_link(flight.system_id, id, legacy)
+			record["bridge"] = flight.jump_uses_bridge()
+			record["jump_fare"] = flight.jump_tariff(flight.system_id, id)
+			record["jump_light_years"] = Catalog.jump_distance(flight.system_id, id, legacy)
 		var historical := Catalog.sector_reference(id, legacy)
 		if not historical.is_empty():
 			record["dos_reference"] = historical

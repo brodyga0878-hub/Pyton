@@ -19,6 +19,10 @@ const TEMPERATURE_REFERENCE := 278.0
 const ORBITAL_REFERENCE := 1000.0
 const STELLAR_RADIUS_REFERENCE := 220.0
 
+const DEEP_SCAN_RANGE := 16.0
+const DEEP_BATCH := 3
+var _deep_origin := -1
+var _deep_candidates: Array[int] = []
 var legacy_layout := false
 var _records: Dictionary[int, float] = {}
 var _discovered: Dictionary[int, float] = {}
@@ -117,6 +121,47 @@ func neighbors_to_discover(system_id: int) -> Array[int]:
 		if not discovered(candidate) and (not astronomy or Catalog.is_astronomical_system(candidate)):
 			neighbors.append(candidate)
 	return neighbors
+
+
+func deep_contacts(system_id: int) -> Dictionary:
+	var exits: Array[int] = []
+	var targets: Array[int] = []
+	var result := {"anchor": -1, "exits": exits, "targets": targets, "unseen_count": 0, "range": DEEP_SCAN_RANGE}
+	if legacy_layout or not Catalog.is_system_id(system_id) or Catalog.is_astronomical_system(system_id):
+		return result
+	var anchor := Catalog.deep_anchor(system_id)
+	exits.assign(Catalog.deep_exits(anchor))
+	if not exits.is_empty():
+		result.anchor = anchor
+		if system_id != anchor:
+			targets.append(anchor)
+		targets.append_array(exits)
+	# Keep the normal radio sweep intact. Survey the next three uncharted
+	# signals in the outer shell per action, with stable ties by system ID.
+	if system_id != _deep_origin:
+		_deep_candidates.clear()
+		_deep_origin = system_id
+		var distances := {}
+		for id: int in Catalog.generated_systems_near(system_id, DEEP_SCAN_RANGE, true):
+			if Catalog.is_astronomical_system(id) or id in targets:
+				continue
+			var distance := Catalog.jump_distance(system_id, id)
+			if distance > Catalog.GENERATED_SCAN_RANGE:
+				distances[id] = distance
+				_deep_candidates.append(id)
+		_deep_candidates.sort_custom(func(a: int, b: int) -> bool:
+			return a < b if distances[a] == distances[b] else distances[a] < distances[b])
+	var picked := 0
+	for id: int in _deep_candidates:
+		if not discovered(id):
+			targets.append(id)
+			picked += 1
+			if picked == DEEP_BATCH:
+				break
+	for id: int in targets:
+		if not discovered(id):
+			result.unseen_count += 1
+	return result
 
 
 func discover_from(system_id: int, epoch: float) -> int:

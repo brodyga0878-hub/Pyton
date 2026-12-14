@@ -1,6 +1,7 @@
 extends Node
 
 const Flight = preload("res://scripts/flight_sim.gd")
+const DeepExpedition := preload("res://scripts/deep_expedition.gd")
 const FlightView = preload("res://scripts/flight_view.gd")
 const FlightCamera = preload("res://scripts/flight_camera.gd")
 const ShipSystems = preload("res://scripts/ship_systems.gd")
@@ -119,6 +120,7 @@ func _ready() -> void:
 	_galaxy.hyperspace_analysis_requested.connect(_analyze_hyperspace_trail)
 	_galaxy.route_cancel_requested.connect(_cancel_jump_route)
 	_galaxy.galaxy_scan_requested.connect(_galaxy_scan)
+	_galaxy.deep_scan_requested.connect(_deep_scan)
 	_galaxy.dismissed.connect(_close_galaxy)
 	add_child(_services)
 	_services.build()
@@ -955,7 +957,7 @@ func _deliver_notice() -> void:
 		"career_order_accepted", "career_order_proved", "career_order_course", "career_order_paid", "career_order_expired", "career_order_removed",
 		"story_brief", "story_registry", "story_mirror", "story_collect_key", "story_submit", "story_verify", "story_finale", "story_course",
 		"flight_assist", "reference_frame", "time_paused", "time_resumed", "autopilot_equipment", "navigation_computer", "missile_telemetry", "speed_hold_on", "speed_hold_off",
-		"survey_record", "galaxy_scan", "customs_inspection", "customs_paid",
+		"survey_record", "galaxy_scan", "deep_scan", "customs_inspection", "customs_paid",
 		"orbit_start", "orbit_complete", "orbit_abort", "orbit_cancel",
 		"rendezvous_start", "rendezvous_hold", "rendezvous_abort", "rendezvous_cancel", "rendezvous_finish",
 	]:
@@ -1020,6 +1022,12 @@ func _voyage_action(action: String, slot_id: String, slot_name: String) -> void:
 					_voyages.notify("Автосохранение недоступно.")
 		"new":
 			_replace_voyage(Flight.new(), "Начат новый рейс.")
+		"new_deep":
+			var candidate := DeepExpedition.create()
+			if candidate == null:
+				_voyages.notify("Точка экспедиции недоступна.")
+				return
+			_replace_voyage(candidate, "Дальняя экспедиция. Откройте «Галактика → Дальний поиск».")
 		"new_solar":
 			var candidate := Flight.new()
 			candidate.start_solar_voyage()
@@ -1553,6 +1561,16 @@ func _map_survey(site: int) -> void:
 		_io.trace("atlas_observation", {"site": site, "system": flight.system_id, "orbit_time": flight.orbit_time})
 		_deliver_notice()
 	_map.refresh_survey()
+
+
+func _deep_scan() -> void:
+	if not _galaxy.is_open():
+		return
+	if flight.scan_deep_space():
+		_io.trace("deep_survey", {"system": flight.system_id, "epoch": flight.orbit_time,
+			"known_systems": flight.known_systems().size(), "bridges": flight.deep_scan_status().exits.size()})
+		_deliver_notice()
+	_galaxy.refresh()
 
 
 func _galaxy_scan() -> void:

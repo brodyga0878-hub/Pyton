@@ -8,6 +8,7 @@ const Atmosphere := preload("res://scripts/atmosphere.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Ground := preload("res://scripts/ground_port.gd")
 const Settlement := preload("res://scripts/settlement_support.gd")
+const DosDossier := preload("res://scripts/dos_dossier.gd")
 const UNKNOWN_DESCRIPTION := "Сведения о системе ещё не получены."
 
 # The chart colours of authored stars are independent of their spectral class.
@@ -46,6 +47,9 @@ static func read(sim: RefCounted, system_id: int) -> Dictionary:
 	dossier.stars = _stars(system_id)
 	dossier.archive = system.get("archive", Named.ARCHIVE.get(system_id, []))
 	dossier.briefing = _briefing(system_id, system, astronomy, dossier.ports, true)
+	var historical := DosDossier.read(Catalog.sector_reference(system_id, sim.legacy_galaxy()))
+	if not historical.is_empty():
+		dossier.briefing["dos"] = historical
 	var settlement := Settlement.read(sim, system_id, dossier.briefing)
 	dossier.briefing["settlement"] = settlement
 	for field: String in ["scale_notice", "ephemeris_notice"]:
@@ -107,7 +111,7 @@ static func description_cards(sim: RefCounted, dossier: Dictionary) -> Dictionar
 	if briefing.source == "hyg":
 		composition = "Звёздная запись HYG · %s" % briefing.catalog.catalog_id
 	return {"short": "%s\n%s\n%s" % [composition, progress, briefing.settlement.fuel], "title": title, "archive": long_text,
-		"surveys": "\n\n".join(sections)}
+		"surveys": "\n\n".join(sections), "dos": DosDossier.archive(briefing)}
 
 
 static func civic_description(dossier: Dictionary) -> String:
@@ -322,6 +326,9 @@ static func briefing_sections(briefing: Dictionary) -> Dictionary:
 		]
 		if int(bodies.dwarf) > 0:
 			sections.bodies += "\nКарликовые планеты %d" % int(bodies.dwarf)
+	if briefing.known_in_flight and briefing.has("dos"):
+		sections.bodies += "\n\n%s\n%s" % [briefing.dos.summary, briefing.dos.address]
+		sections.bodies += "\nНазвания и орбиты объектов DOS приведены во вкладке «Архив»."
 	if not bool(briefing.known_in_flight):
 		sections.environment = "Данные для рейса откроются после радиосканирования."
 		sections.support = "Координаты доступны для просмотра. Для планирования прыжка выполните радиоскан в зоне обнаружения."

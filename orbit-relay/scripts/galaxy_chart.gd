@@ -8,6 +8,7 @@ const TEXT := Color("e8f4fa")
 const MUTED := Color("a5bac7")
 const MINT := Color("9debd7")
 const AMBER := Color("f3c991")
+const BRIDGE := Color("c2b9ff")
 const BORDER := Color("365561")
 const FIELD := Color("081622")
 const MIN_ZOOM := 1.0
@@ -39,6 +40,8 @@ var jump_tariff: Callable
 var planned_path: Array[int] = []
 var preview_path: Array[int] = []
 var contested: Array[int] = []
+var _bridge_origin := -1
+var _bridge_exits: Array[int] = []
 var _known_systems: Dictionary[int, bool] = {}
 var _known_ids: Array[int] = []
 var _systems: Array[int] = []
@@ -56,6 +59,7 @@ var _focus := -1
 var _atlas := false
 var _legacy := false
 var _density_cells: Dictionary[Vector2i, int] = {}
+var _bridge_counts: Dictionary[Vector2i, int] = {}
 var _density_rect := Rect2i()
 var _astronomy := false
 var _galactic_scale := false
@@ -109,12 +113,42 @@ func set_systems(known: Array[int], systems: Array[int], focus: int, elevation: 
 	_atlas_view_changed()
 
 
+func set_local_bridges(origin: int, exits: Array[int]) -> void:
+	# The on-board chart is scoped to the current sector. Never project
+	# unscanned destinations, even when panning across an isolated island.
+	_bridge_origin = -1
+	_bridge_exits.clear()
+	if _astronomy or _legacy or not _known_systems.has(origin):
+		return
+	for id in exits:
+		if _known_systems.has(id):
+			_bridge_exits.append(id)
+	if not _bridge_exits.is_empty():
+		_bridge_origin = origin
+
+
+func focus_scan_result(origin: int, destination: int) -> void:
+	if not _atlas or _elevation or not _known_systems.has(origin) or not _known_systems.has(destination):
+		return
+	# A frontier expedition may retain discoveries thousands of light
+	# years away. Fit only the selected pair, with room for their labels.
+	var a := _project(origin, false)
+	var b := _project(destination, false)
+	var extent := (a - b).abs().max(Vector2.ONE * 9.0)
+	var span := (size * 0.62).max(Vector2.ONE)
+	var pixels_at_fit := _pixels_per_light_year() / _zoom
+	_zoom = clampf(minf(span.x / extent.x, span.y / extent.y) / pixels_at_fit, MIN_ZOOM, MAX_ATLAS_ZOOM)
+	_view_offset = _bound_offset((a + b) * 0.5 - _center)
+	_atlas_view_changed()
+
+
 func set_legacy_galaxy(active: bool) -> void:
 	if active == _legacy:
 		return
 	_legacy = active
 	_density_rect = Rect2i()
 	_density_cells.clear()
+	_bridge_counts.clear()
 	_atlas_sector_rect = Rect2i()
 	_atlas_signals.clear()
 	_rebuild_positions()
@@ -290,6 +324,10 @@ func atlas_shows_cells() -> bool:
 	return _density_rect.has_area()
 
 
+func centered_bridge_count() -> int:
+	return _bridge_counts.get(atlas_center_sector(), 0)
+
+
 func _atlas_view_changed() -> void:
 	if _pending_astronomy_focus >= 0 and size.x >= 64.0 and size.y >= 64.0:
 		focus_astronomy(_pending_astronomy_focus)
@@ -300,11 +338,16 @@ func _atlas_view_changed() -> void:
 		# Only read newly visible sectors while dragging. Never instantiate
 		# systems to paint a density cell. A zero is a genuine empty cell.
 		var counts: Dictionary[Vector2i, int] = {}
+		var bridges: Dictionary[Vector2i, int] = {}
 		for y in range(cells.position.y, cells.end.y):
 			for x in range(cells.position.x, cells.end.x):
 				var sector := Vector2i(x, y)
 				counts[sector] = _density_cells[sector] if _density_cells.has(sector) else Sector.campaign_sector_count(sector, _legacy)
+				if not _legacy and counts[sector] > 0:
+					# Only the number of passages is public. Destinations require a scan.
+					bridges[sector] = _bridge_counts[sector] if _bridge_counts.has(sector) else Sector.DeepLinks.neighbors(sector).size()
 		_density_cells = counts
+		_bridge_counts = bridges
 	var visible := cells if cells.get_area() <= MAX_ATLAS_SECTORS else Rect2i()
 	if visible != _atlas_sector_rect:
 		var signals: Dictionary[int, Vector2] = {}
@@ -436,6 +479,10 @@ func _marker_ids() -> Array[int]:
 	for id: int in [current, candidate, planned]:
 		if _known_systems.has(id) and id not in markers:
 			markers.append(id)
+	if _bridge_origin >= 0:
+		for id: int in [_bridge_origin] + _bridge_exits:
+			if id not in markers:
+				markers.append(id)
 	return markers
 
 
@@ -612,6 +659,10 @@ func _draw_atlas_sectors(bounds: Rect2) -> void:
 			draw_rect(rect, Color(BORDER, 0.68 * lines), false, 1.0)
 		if cell == focus and minf(rect.size.x, rect.size.y) > 1.5:
 			draw_rect(rect.grow(-0.75), Color(MINT, 0.7), false, 1.5)
+		if pitch >= 28.0 and _bridge_counts.get(cell, 0) > 0:
+			var hint := corner + Vector2(7, 7)
+			if bounds.grow(-5.0).has_point(hint):
+				_draw_bridge_marker(hint, 3.5)
 	var interior := bounds.grow(-3.0)
 	for id: int in _atlas_signals:
 		if _known_systems.has(id):
@@ -697,10 +748,40 @@ func _has_edge(path: Array[int], a: int, b: int) -> bool:
 	return false
 
 
+func _draw_bridge_marker(point: Vector2, radius: float) -> void:
+	var marker := PackedVector2Array([point + Vector2.UP * radius, point + Vector2.RIGHT * radius,
+		point + Vector2.DOWN * radius, point + Vector2.LEFT * radius, point + Vector2.UP * radius])
+	draw_polyline(marker, BRIDGE, 1.5, true)
+
+
+func _draw_bridges(active: Array[int], preview: Array[int]) -> void:
+	if _bridge_origin < 0 or _detailed or _astronomy or _legacy:
+		return
+	var bounds := Rect2(Vector2.ZERO, size).grow(-3.0)
+	var start := marker_position(_bridge_origin)
+	var visible_link := false
+	for id in _bridge_exits:
+		var end := marker_position(id)
+		if end.distance_squared_to(start) < 30.0 * 30.0:
+			continue
+		var clipped := _clip_segment(start, end, bounds)
+		if clipped.size() != 2 or clipped[0].distance_squared_to(clipped[1]) < 4.0:
+			continue
+		visible_link = true
+		if not _has_edge(active, _bridge_origin, id) and not _has_edge(preview, _bridge_origin, id):
+			draw_dashed_line(clipped[0], clipped[1], Color(BRIDGE, 0.70), 1.8, 5.0, true, true)
+		if bounds.grow(-10.0).has_point(end):
+			draw_arc(end, 9.0, 0, TAU, 28, BRIDGE, 1.4, true)
+	if visible_link and bounds.grow(-12.0).has_point(start):
+		_draw_bridge_marker(start, 11.0)
+
+
 func _draw_routes(active: Array[int], preview: Array[int]) -> void:
+	_draw_bridges(active, preview)
 	if not _atlas and not _astronomy and _systems.has(current) and (_detailed or _systems.size() <= 32):
 		for id in _systems:
-			if not _leg_reachable(current, id) or _has_edge(active, current, id) or _has_edge(preview, current, id):
+			if (current == _bridge_origin and id in _bridge_exits) or not _leg_reachable(current, id) \
+					or _has_edge(active, current, id) or _has_edge(preview, current, id):
 				continue
 			_draw_leg(current, id, Color("425e69"), 1.1, true, false)
 	for step in range(1, active.size()):
