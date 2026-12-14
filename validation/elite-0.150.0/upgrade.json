@@ -1,0 +1,369 @@
+{
+  "status": "verified",
+  "source_apk_sha256": "dace0d799ebb193f658256981858787c3debb01224d4d0cc209893f43a6bedc9",
+  "old_checks": 39,
+  "new_checks": 73,
+  "old": {
+    "version": "0.149.0",
+    "schema": 88,
+    "assertions": 39,
+    "failures": 0,
+    "asset_entries": 288,
+    "package_sha256": "dace0d799ebb193f658256981858787c3debb01224d4d0cc209893f43a6bedc9",
+    "package_kind": "apk"
+  },
+  "new": {
+    "version": "0.150.0",
+    "schema": 88,
+    "assertions": 73,
+    "failures": 0,
+    "asset_entries": 327,
+    "package_sha256": "a882016fc0987da10a8d02d3b6134ff81a34357cee2367e090a39249dedf41b0",
+    "package_kind": "apk"
+  },
+  "verified_old_files": 13,
+  "cases": [
+    "home_route",
+    "near_id_coordinate_fingerprint",
+    "explicit_legacy_and_indexed_layouts",
+    "eight_atlas_layout_controls_at_positive_x_and_negative_y_20_and_21",
+    "ordinary_radio_scan_and_stellar_observation",
+    "preplanned_eight_ly_route",
+    "old_named_library_slot",
+    "restoration_from_old_and_new_diagnostic_archives",
+    "paid_jump_from_json_and_zip",
+    "arrival_without_double_charge",
+    "five_existing_ports",
+    "no_retroactive_payments",
+    "one_hour_economy_after_migration",
+    "sol_earth_identity",
+    "individual_voyage_modes"
+  ],
+  "original": {
+    "current": {
+      "layout": 2,
+      "paid": {
+        "duration": 44.0,
+        "fare": 61,
+        "fuel": 39.0
+      },
+      "route": {
+        "distance": 8.0,
+        "fuel": 61,
+        "goal": {
+          "id": 403610983,
+          "name": "Келонир 180E9968",
+          "position": [
+            -468.0,
+            -436.0,
+            0.0
+          ],
+          "sector": [
+            -59,
+            -55
+          ],
+          "star": 1210833074
+        },
+        "here": {
+          "id": 403610975,
+          "name": "Вэреваль 180E9960",
+          "position": [
+            -476.0,
+            -436.0,
+            0.0
+          ],
+          "sector": [
+            -60,
+            -55
+          ],
+          "star": 1210833050
+        },
+        "known": 47,
+        "path": [
+          403610975,
+          403610983
+        ],
+        "there": {
+          "id": 403610983,
+          "name": "Келонир 180E9968",
+          "position": [
+            -468.0,
+            -436.0,
+            0.0
+          ],
+          "sector": [
+            -59,
+            -55
+          ],
+          "star": 1210833074
+        },
+        "time": 44.0
+      }
+    },
+    "edges": [
+      {
+        "id": 644870,
+        "legacy": true,
+        "sector": [
+          20,
+          0
+        ]
+      },
+      {
+        "id": 632942,
+        "legacy": true,
+        "sector": [
+          21,
+          0
+        ]
+      },
+      {
+        "id": 905830,
+        "legacy": true,
+        "sector": [
+          0,
+          -20
+        ]
+      },
+      {
+        "id": 905774,
+        "legacy": true,
+        "sector": [
+          0,
+          -21
+        ]
+      },
+      {
+        "id": 644870,
+        "legacy": false,
+        "sector": [
+          20,
+          0
+        ]
+      },
+      {
+        "id": 408264844,
+        "legacy": false,
+        "sector": [
+          21,
+          0
+        ]
+      },
+      {
+        "id": 905830,
+        "legacy": false,
+        "sector": [
+          0,
+          -20
+        ]
+      },
+      {
+        "id": 406508783,
+        "legacy": false,
+        "sector": [
+          0,
+          -21
+        ]
+      }
+    ],
+    "home": {
+      "distance": 9.78632402420044,
+      "fuel": 70,
+      "goal": {
+        "id": 892736,
+        "name": "Делалис D9B41",
+        "position": [
+          9.070487976074219,
+          -3.206178903579712,
+          0.23750348389148712
+        ],
+        "sector": [
+          1,
+          -1
+        ],
+        "star": 2678333
+      },
+      "here": {
+        "id": 0,
+        "name": "Гелион",
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sector": [
+          0,
+          0
+        ],
+        "star": 9
+      },
+      "known": 100,
+      "path": [
+        0,
+        1,
+        892736
+      ],
+      "there": {
+        "id": 1,
+        "name": "Велар",
+        "position": [
+          3.5999999046325684,
+          -2.200000047683716,
+          0.0
+        ],
+        "sector": [
+          0,
+          -1
+        ],
+        "star": 14
+      },
+      "time": 64.0
+    },
+    "legacy": {
+      "layout": 1,
+      "paid": {
+        "duration": 44.0,
+        "fare": 61,
+        "fuel": 39.0
+      },
+      "route": {
+        "distance": 8.0,
+        "fuel": 61,
+        "goal": {
+          "id": 478456696,
+          "name": "Айлэсса 1C84A779",
+          "position": [
+            32012.0,
+            25604.0,
+            0.0
+          ],
+          "sector": [
+            4001,
+            3200
+          ],
+          "star": 1435370213
+        },
+        "here": {
+          "id": 478301796,
+          "name": "Морнювар 1C824A65",
+          "position": [
+            32004.0,
+            25604.0,
+            0.0
+          ],
+          "sector": [
+            4000,
+            3200
+          ],
+          "star": 1434905513
+        },
+        "known": 32,
+        "path": [
+          478301796,
+          478456696
+        ],
+        "there": {
+          "id": 478456696,
+          "name": "Айлэсса 1C84A779",
+          "position": [
+            32012.0,
+            25604.0,
+            0.0
+          ],
+          "sector": [
+            4001,
+            3200
+          ],
+          "star": 1435370213
+        },
+        "time": 44.0
+      }
+    },
+    "near": {
+      "sectors": 1681,
+      "sha256": "df2c53d7f5361066f0368035ad8d5dedef56b0c1db0293db39f455c5efd41db5",
+      "systems": 28221
+    },
+    "ports": [
+      {
+        "id": 1764890071,
+        "opened": 1038.0,
+        "owner": 0,
+        "system": 7
+      },
+      {
+        "id": 1764890072,
+        "opened": 7050.0,
+        "owner": 0,
+        "system": 8
+      },
+      {
+        "id": 1764890073,
+        "opened": 4020.0,
+        "owner": 1,
+        "system": 10
+      },
+      {
+        "id": 1764890074,
+        "opened": 13620.0,
+        "owner": 1,
+        "system": 5
+      },
+      {
+        "id": 1764890075,
+        "opened": 12420.0,
+        "owner": 0,
+        "system": 9
+      }
+    ],
+    "solar": {
+      "id": 513933476,
+      "name": "Sol / Солнечная система",
+      "position": [
+        0.0,
+        -5.0,
+        0.0
+      ],
+      "sector": [
+        0,
+        -1
+      ],
+      "star": 1541800553
+    }
+  },
+  "continued": {
+    "epoch": 18000.0,
+    "ports": [
+      {
+        "id": 1764890071,
+        "opened": 1038.0,
+        "owner": 0,
+        "system": 7
+      },
+      {
+        "id": 1764890072,
+        "opened": 7050.0,
+        "owner": 0,
+        "system": 8
+      },
+      {
+        "id": 1764890073,
+        "opened": 4020.0,
+        "owner": 1,
+        "system": 10
+      },
+      {
+        "id": 1764890074,
+        "opened": 13620.0,
+        "owner": 1,
+        "system": 5
+      },
+      {
+        "id": 1764890075,
+        "opened": 12420.0,
+        "owner": 0,
+        "system": 9
+      }
+    ]
+  }
+}

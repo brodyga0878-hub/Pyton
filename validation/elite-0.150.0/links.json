@@ -1,0 +1,189 @@
+{
+  "scope": "Campaign sector centers and ordinary 10.5 ly radio components. Geometric connectivity only. Excludes HYG.",
+  "format": "EL01, little-endian uint32 directed record count then ordered (uint32 source, uint32 target). Key = DOS x + 8192 * DOS y.",
+  "index_sha256": "76c46a20cfddd76b56f1d4e96708a4f7b7aa1c6bcb7d404d2235427091233e24",
+  "bytes": 2701912,
+  "sha256": "61e51953733777c81133b843ddfbe53e83867d15805ebdd4df419c76a90bd091",
+  "ordinary_components": 168870,
+  "linked_components": 1,
+  "directed_records": 337738,
+  "links": 168869,
+  "occupied_endpoints": 264759,
+  "max_degree": 4,
+  "occupied_sectors": 43074996,
+  "reachable_before": 513345483,
+  "reachable_after": 513933476,
+  "additional_systems": 587993,
+  "distance_min_ly": 11.313708498984761,
+  "distance_max_ly": 1536.0833310728947,
+  "degree_histogram": {
+    "1": 200873,
+    "2": 55151,
+    "3": 8377,
+    "4": 358
+  },
+  "distances": [
+    {
+      "squared_cell_distance": 2,
+      "light_years": 11.313708498984761,
+      "links": 121700
+    },
+    {
+      "squared_cell_distance": 4,
+      "light_years": 16.0,
+      "links": 29097
+    },
+    {
+      "squared_cell_distance": 5,
+      "light_years": 17.88854381999832,
+      "links": 12269
+    },
+    {
+      "squared_cell_distance": 8,
+      "light_years": 22.627416997969522,
+      "links": 1940
+    },
+    {
+      "squared_cell_distance": 9,
+      "light_years": 24.0,
+      "links": 1142
+    },
+    {
+      "squared_cell_distance": 10,
+      "light_years": 25.298221281347036,
+      "links": 1117
+    },
+    {
+      "squared_cell_distance": 13,
+      "light_years": 28.844410203711913,
+      "links": 677
+    },
+    {
+      "squared_cell_distance": 16,
+      "light_years": 32.0,
+      "links": 229
+    },
+    {
+      "squared_cell_distance": 17,
+      "light_years": 32.984845004941285,
+      "links": 317
+    },
+    {
+      "squared_cell_distance": 18,
+      "light_years": 33.94112549695428,
+      "links": 94
+    },
+    {
+      "squared_cell_distance": 20,
+      "light_years": 35.77708763999664,
+      "links": 62
+    },
+    {
+      "squared_cell_distance": 25,
+      "light_years": 40.0,
+      "links": 153
+    },
+    {
+      "squared_cell_distance": 26,
+      "light_years": 40.792156108742276,
+      "links": 21
+    },
+    {
+      "squared_cell_distance": 29,
+      "light_years": 43.08131845707603,
+      "links": 27
+    },
+    {
+      "squared_cell_distance": 32,
+      "light_years": 45.254833995939045,
+      "links": 11
+    },
+    {
+      "squared_cell_distance": 34,
+      "light_years": 46.647615158762406,
+      "links": 8
+    },
+    {
+      "squared_cell_distance": 2273,
+      "light_years": 381.40791811392694,
+      "links": 1
+    },
+    {
+      "squared_cell_distance": 4913,
+      "light_years": 560.7423650840018,
+      "links": 1
+    },
+    {
+      "squared_cell_distance": 9593,
+      "light_years": 783.5508917741081,
+      "links": 1
+    },
+    {
+      "squared_cell_distance": 32040,
+      "light_years": 1431.9776534569246,
+      "links": 1
+    },
+    {
+      "squared_cell_distance": 36868,
+      "light_years": 1536.0833310728947,
+      "links": 1
+    }
+  ],
+  "over_48_ly": [
+    {
+      "a": [
+        -2878,
+        -5081
+      ],
+      "b": [
+        -2795,
+        -5029
+      ],
+      "light_years": 783.5508917741081
+    },
+    {
+      "a": [
+        -2516,
+        -4885
+      ],
+      "b": [
+        -2514,
+        -4693
+      ],
+      "light_years": 1536.0833310728947
+    },
+    {
+      "a": [
+        -4903,
+        -3805
+      ],
+      "b": [
+        -4950,
+        -3753
+      ],
+      "light_years": 560.7423650840018
+    },
+    {
+      "a": [
+        1920,
+        -1841
+      ],
+      "b": [
+        1962,
+        -1667
+      ],
+      "light_years": 1431.9776534569246
+    },
+    {
+      "a": [
+        1302,
+        1083
+      ],
+      "b": [
+        1349,
+        1091
+      ],
+      "light_years": 381.40791811392694
+    }
+  ]
+}

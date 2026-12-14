@@ -1,0 +1,115 @@
+{
+  "round_trips": [
+    {
+      "canisters": 9,
+      "distance": 783.550903320312,
+      "elapsed": 6321.75000000035,
+      "endpoint": 159483,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 96023,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 783.550903320312,
+      "elapsed": 6321.75000000035,
+      "endpoint": 96023,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 159483,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 1536.08337402344,
+      "elapsed": 12341.7499999996,
+      "endpoint": 1993012,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 603485,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 1536.08337402344,
+      "elapsed": 12341.7499999996,
+      "endpoint": 603485,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 1993012,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 560.742370605469,
+      "elapsed": 4537.75000000035,
+      "endpoint": 33298944,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 30793716,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 560.742370605469,
+      "elapsed": 4537.75000000035,
+      "endpoint": 30793716,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 33298944,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 1431.97766113281,
+      "elapsed": 11507.7499999996,
+      "endpoint": 212184507,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 190348843,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 1431.97766113281,
+      "elapsed": 11507.7499999996,
+      "endpoint": 190348843,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 212184507,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 381.407928466797,
+      "elapsed": 3103.74999999997,
+      "endpoint": 474598726,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 474331459,
+      "returned": true
+    },
+    {
+      "canisters": 9,
+      "distance": 381.407928466797,
+      "elapsed": 3103.74999999997,
+      "endpoint": 474331459,
+      "fare": 94,
+      "fuel_after": 2.0,
+      "hull": 100.0,
+      "origin": 474598726,
+      "returned": true
+    }
+  ],
+  "scope": "One fresh start at each endpoint. In-transit ZIP, stellar scoop and return without editing fuel or time."
+}

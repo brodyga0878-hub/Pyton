@@ -1,0 +1,40 @@
+{
+  "packaged_assets": 327,
+  "compiled_scripts": 140,
+  "native_alignment": {
+    "lib/arm64-v8a/libc++_shared.so": 16384,
+    "lib/arm64-v8a/libgodot_android.so": 16384
+  },
+  "apk_sha256": "a882016fc0987da10a8d02d3b6134ff81a34357cee2367e090a39249dedf41b0",
+  "startup_passed": true,
+  "suites": {
+    "test_density_atlas": 38,
+    "test_expanded_galaxy": 20984,
+    "test_faction_strategy_world": 47,
+    "test_galactic_atlas": 77,
+    "test_galactic_routes": 59,
+    "test_report": 92,
+    "test_sector_density": 30771,
+    "test_sector_names": 144,
+    "test_sector_voyage": 129,
+    "test_physical_dossier": 101,
+    "test_procedural_galaxy": 149,
+    "test_save_backup": 46,
+    "test_save_phases": 72,
+    "test_solar_identity": 105,
+    "test_stellar_catalog": 39442,
+    "test_system_dossier": 277,
+    "test_voyage_import": 81,
+    "test_voyage_library": 34,
+    "test_voyage_upgrade": 29,
+    "test_cartography": 56,
+    "test_deep_expedition": 45,
+    "test_deep_links": 53,
+    "test_deep_scan_ui": 39,
+    "test_dos_dossier": 51,
+    "test_dos_system_profile": 4296,
+    "test_fuel_modules": 37
+  },
+  "failures": [],
+  "assertions": 97254
+}

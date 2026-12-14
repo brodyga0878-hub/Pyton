@@ -1,0 +1,20 @@
+{
+  "directions_by_fare": {
+    "84": 301594,
+    "85": 30702,
+    "86": 4046,
+    "87": 1252,
+    "88": 134,
+    "94": 10
+  },
+  "directions_checked": 337738,
+  "endpoints_checked": 264759,
+  "failures": 0,
+  "full_tank": 100.0,
+  "link_table_sha256": "61e51953733777c81133b843ddfbe53e83867d15805ebdd4df419c76a90bd091",
+  "maximum_fare": 94,
+  "minimum_fare": 84,
+  "payload": 0,
+  "peak_distance_ly": 1536.08337402344,
+  "scope": "Godot campaign anchor survey, jump candidates, symmetry, legacy exclusion and starting hull full-tank fares. No continuous flight."
+}
