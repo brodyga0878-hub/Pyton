@@ -3,6 +3,14 @@ extends Node3D
 
 const Surface = preload("res://scripts/surface_terrain.gd")
 
+# Large systems may contain dozens of moons. Generate their sampled terrain
+# only on approach. Two thresholds avoid rebuilding at the edge of the range.
+const DETAIL_RADII := 15.0
+const RELEASE_RADII := 19.0
+const DETAIL_MIN_DISTANCE := 320.0
+
+var _planet_mesh: MeshInstance3D
+var _distance_mesh: SphereMesh
 var _gate: Node3D
 var _gate_ring: MeshInstance3D
 var _field_deposit: MultiMeshInstance3D
@@ -23,7 +31,7 @@ var _visual_profile := 1
 static var _rock_shader: Shader
 
 
-func build(site: Dictionary, site_id: int) -> void:
+func build(site: Dictionary, site_id: int, stream_surface := false) -> void:
 	if _built:
 		return
 	_built = true
@@ -38,7 +46,15 @@ func build(site: Dictionary, site_id: int) -> void:
 	_seed = site.seed
 	var face := Vector3(0, 0, _face_z)
 	_surface_paint = _rock_paint()
-	_add_mesh(self, _rock_mesh(), _surface_paint, Vector3.ZERO)
+	if _kind == "planet" and site.get("dos_type", 0) == 10:
+		_surface_paint.set_shader_parameter("temperate_radius", _radius)
+	if stream_surface and _kind in ["planet", "moon"]:
+		_distance_mesh = SphereMesh.new()
+		_distance_mesh.radius = _radius * (0.975 if _kind == "moon" else 0.985)
+		_distance_mesh.height = _distance_mesh.radius * 2.0
+		_distance_mesh.radial_segments = 32
+		_distance_mesh.rings = 16
+	_planet_mesh = _add_mesh(self, _distance_mesh if _distance_mesh != null else _rock_mesh(), _surface_paint, Vector3.ZERO)
 	_make_landing_marks(face)
 	var crystals := _make_deposit()
 	_add_batch(self, crystals).transform = Surface.deposit(_site_id, Vector3.BACK)
@@ -55,7 +71,7 @@ func set_visual_profile(profile: int) -> void:
 	if _surface_paint == null:
 		return
 	_surface_paint.set_shader_parameter("profile", _visual_profile)
-	if _visual_profile > 0 and _debris == null:
+	if _visual_profile > 0 and _debris == null and _planet_mesh.mesh != _distance_mesh:
 		_debris = _make_surface_debris()
 	if _debris != null:
 		_debris.visible = _visual_profile > 0
@@ -64,6 +80,18 @@ func set_visual_profile(profile: int) -> void:
 
 
 func sync(ship_position: Vector3, selected: bool, flight_visible: bool, field_direction: Vector3) -> void:
+	if _distance_mesh != null:
+		var distance := position.distance_squared_to(ship_position)
+		var near := maxf(_radius * DETAIL_RADII, DETAIL_MIN_DISTANCE)
+		var far := maxf(_radius * RELEASE_RADII, DETAIL_MIN_DISTANCE * 1.25)
+		if _planet_mesh.mesh == _distance_mesh and distance <= near * near:
+			_planet_mesh.mesh = _rock_mesh()
+			set_visual_profile(_visual_profile)
+		elif _planet_mesh.mesh != _distance_mesh and distance > far * far:
+			_planet_mesh.mesh = _distance_mesh
+			if _debris != null:
+				_debris.queue_free()
+				_debris = null
 	_gate.visible = selected and flight_visible
 	_gate_ring.visible = to_local(ship_position).z > _gate.position.z + 14.0
 	_field_deposit.visible = not field_direction.is_zero_approx() and not field_direction.is_equal_approx(Vector3.BACK)
@@ -125,6 +153,7 @@ render_mode diffuse_burley, shadows_disabled;
 uniform vec4 rock_color : source_color = vec4(0.48, 0.45, 0.42, 1.0);
 uniform vec4 seam_color : source_color = vec4(0.62, 0.48, 0.36, 1.0);
 uniform float bands_strength = 1.0;
+uniform float temperate_radius = 0.0;
 uniform float terrain_regions = 0.0;
 uniform float ice_fraction = 0.0;
 uniform int profile = 1;
@@ -222,6 +251,31 @@ void fragment() {
 		float normal_visibility = smoothstep(0.10, 0.46, clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0));
 		roughness += (1.0 - normal_visibility) * detail_visibility * 0.055;
 		NORMAL = relief_normal(VERTEX, normalize(NORMAL), relief * normal_visibility);
+	}
+	// Orbital climate detail on temperate worlds. This is illustrative,
+	// independent of landing heights and of any real geographic coastline.
+	if (temperate_radius > 0.0 && profile > 0) {
+		float distant = smoothstep(0.35, 1.25, length(VERTEX) / temperate_radius);
+		vec3 weights = radial * radial;
+		vec3 relief_map = triplanar_data(radial * 0.36 + detail_offset, weights);
+		float elevation = relief_map.g * 0.66 + relief_map.r * 0.34 + provinces * 0.09;
+		float land = smoothstep(0.51, 0.54, elevation);
+		float peaks = smoothstep(0.58, 0.81, elevation);
+		float polar = smoothstep(0.76, 0.91, abs(radial.y) + (relief_map.r - 0.50) * 0.40);
+		vec3 ocean = mix(vec3(0.009, 0.058, 0.16), vec3(0.038, 0.29, 0.36), smoothstep(0.37, 0.54, elevation));
+		vec3 ground = mix(vec3(0.048, 0.125, 0.074), vec3(0.45, 0.30, 0.17), peaks);
+		vec3 world = mix(mix(ocean, ground, land), vec3(0.73, 0.88, 0.95), polar);
+		vec3 circulation = vec3(radial.y, -radial.x, radial.z) * 0.82;
+		circulation.x += 0.07 * sin(radial.x * 6.0 + radial.y * 12.0) + 0.04 * relief_map.g;
+		float mist = triplanar_data(circulation + detail_offset.zxy, weights).g + provinces * 0.06;
+		float clouds = smoothstep(0.49, 0.72, mist);
+		world = mix(world, vec3(0.83, 0.92, 0.99), clouds);
+		vec3 globe_normal = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(radial, 0.0)).xyz);
+		NORMAL = normalize(mix(NORMAL, globe_normal, distant * 0.91));
+		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		world = mix(world, vec3(0.16, 0.46, 0.81), rim * rim * 0.84);
+		stone = mix(stone, world, distant);
+		roughness = mix(roughness, mix(0.56, 0.89, max(clouds, land)), distant);
 	}
 	ALBEDO = stone;
 	METALLIC = 0.0;

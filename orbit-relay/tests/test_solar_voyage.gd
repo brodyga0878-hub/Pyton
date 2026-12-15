@@ -38,7 +38,7 @@ func _test_catalog() -> void:
 	var required := [
 		"Солнце", "Меркурий", "Венера", "Земля", "Луна", "Марс", "Юпитер", "Сатурн", "Уран", "Нептун",
 		"Церера", "Плутон", "Хаумеа", "Макемаке", "Эрида"]
-	if not _expect(Catalog.ports_for(SOL).is_empty() and targets.size() >= 40
+	if not _expect(Catalog.ports_for(SOL).size() == 18 and targets.size() == 60
 		and required.all(func(body: String) -> bool: return body in names),
 		"The real Solar system exposes the Sun, all planets and the recognized dwarf planets"):
 		return

@@ -56,7 +56,10 @@ static func generated_archive(system_id: int, operational_ports: Array) -> Array
 		if parent < 0: parent = primary
 		hierarchy.append("%s → %s; период модели %.1f с." % [site.name, Catalog.site(parent).name, period])
 	var result: Array[String] = ["Структура системы и навигация"]
-	result.append("Авторский процедурный мир. Размеры, периоды и расстояния ниже относятся к игровой модели; это не запись наблюдательного астрономического каталога.")
+	if Catalog.has_dos_system(system_id):
+		result.append("Имена объектов взяты из архива DOS. Дополнительные объекты кампании сохранены. Периоды и расстояния относятся к модели полёта.")
+	else:
+		result.append("Авторский процедурный мир. Размеры, периоды и расстояния ниже относятся к игровой модели; это не запись наблюдательного астрономического каталога.")
 	result.append("Звёзд: %d; каменистых планет: %d; лун: %d; астероидов: %d; комет: %d; газовых гигантов: %d." % [counts.star, counts.planet, counts.moon, counts.asteroid, counts.comet, counts.gas])
 	if not hierarchy.is_empty(): result.append("Родители орбит:\n" + "\n".join(hierarchy))
 	if not resources.is_empty(): result.append("Ресурсы, отмеченные в каталоге: " + ", ".join(resources) + ". Текущий остаток залежи проверяется при обследовании и добыче.")

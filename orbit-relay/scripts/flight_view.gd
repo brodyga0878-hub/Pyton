@@ -6,6 +6,7 @@ const MiningRigView = preload("res://scripts/mining_rig_view.gd")
 const StarView = preload("res://scripts/star_view.gd")
 const TrafficView = preload("res://scripts/traffic_view.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
+const StationHull = preload("res://scripts/station_hull.gd")
 const DockAccess = preload("res://scripts/dock_access.gd")
 const Ground = preload("res://scripts/ground_port.gd")
 const ShipSystems = preload("res://scripts/ship_systems.gd")
@@ -61,6 +62,7 @@ static var _paint_panel_data: Texture2D
 static var _brushed_panel_data: Texture2D
 static var _hatch_panel_geometry: ArrayMesh
 static var _fragment_shader: Shader
+static var _gas_shader: Shader
 
 
 class DockHatch extends Node3D:
@@ -245,6 +247,10 @@ var _navigation_corridor: MeshInstance3D
 var _surface_views: Dictionary[int, Node3D] = {}
 var _flyby_id := -1
 var _stations: Dictionary[int, Node3D] = {}
+# Reuse identical unpainted port parts within this system. Materials, lights,
+# shutters and orbital transforms remain independent per port.
+var _cylinders: Dictionary[Vector4, CylinderMesh] = {}
+var _rings: Dictionary[Vector3, TorusMesh] = {}
 var _dock_hatches: Dictionary[int, DockHatch] = {}
 var _approaches: Dictionary[int, Node3D] = {}
 var _gate_materials: Dictionary[int, StandardMaterial3D] = {}
@@ -330,6 +336,8 @@ func _load_sector(id: int) -> void:
 		remove_child(_sector)
 		_sector.queue_free()
 	_stations.clear()
+	_cylinders.clear()
+	_rings.clear()
 	_dock_hatches.clear()
 	_approaches.clear()
 	_gate_materials.clear()
@@ -344,7 +352,7 @@ func _load_sector(id: int) -> void:
 	_system_id = id
 	_star_id = Catalog.star_for(id)
 	_gas_giant_id = Catalog.gas_giant_for(id)
-	camera.far = 400000.0 if id == Catalog.SOLAR_SYSTEM else (16000.0 if Catalog.system(id).has("companion_planet") else 8000.0)
+	camera.far = 400000.0 if Catalog.has_dos_system(id) else (16000.0 if Catalog.system(id).has("companion_planet") else 8000.0)
 	_backdrop_planet = null
 	_backdrop_material = null
 	_backdrop_halo_material = null
@@ -370,15 +378,12 @@ func _load_sector(id: int) -> void:
 	_sector = Node3D.new()
 	add_child(_sector)
 	_build_stars(cool, fringe)
-	if id == Catalog.SOLAR_SYSTEM:
-		for site_id: int in Catalog.gas_giants_for(id):
-			_gas_giant_views[site_id] = _build_gas_giant(false, false, site_id)
-		_set_backdrop(_gas_giant_views.get(_gas_giant_id, {}))
-	elif _gas_giant_id >= 0 or (id < Catalog.SYSTEM_COUNT and _companion_id < 0):
-		var giant := _build_gas_giant(cool, fringe, _gas_giant_id)
-		_set_backdrop(giant)
-		if _gas_giant_id >= 0:
-			_gas_giant_views[_gas_giant_id] = giant
+	for site_id: int in Catalog.gas_giants_for(id):
+		_gas_giant_views[site_id] = _build_gas_giant(cool, fringe, site_id)
+	if _gas_giant_id >= 0:
+		_set_backdrop(_gas_giant_views[_gas_giant_id])
+	elif id < Catalog.SYSTEM_COUNT and _companion_id < 0:
+		_set_backdrop(_build_gas_giant(cool, fringe, -1))
 	for site_id: int in local_stars:
 		var site := Catalog.site(site_id)
 		var star := StarView.new()
@@ -404,6 +409,7 @@ func _load_sector(id: int) -> void:
 			if enclosed:
 				_dock_hatches[site_id] = _build_dock_hatch(station, true)
 		else:
+			station.name = "OrbitalPort_%d" % site_id
 			_build_station(station, site_id, site.accent)
 			_dock_hatches[site_id] = _build_dock_hatch(station)
 		var approach := Node3D.new()
@@ -419,7 +425,7 @@ func _add_surface_view(site_id: int) -> void:
 	var body := AsteroidView.new()
 	_sector.add_child(body)
 	body.set_visual_profile(_visual_profile)
-	body.build(Catalog.site(site_id), site_id)
+	body.build(Catalog.site(site_id), site_id, Catalog.mines_for(_system_id).size() > 8)
 	_surface_views[site_id] = body
 
 
@@ -743,6 +749,10 @@ func sync(sim: RefCounted, delta: float, eva: Dictionary = {}, outpost: Dictiona
 	var primary_strength := 1.45 if _companion_id < 0 else 1.10
 	_update_stellar_light(_sunlight, _star.position, position_now, primary_strength)
 	if _companion_id >= 0:
+		# Keep the mobile light budget at two directionals, even in a cluster.
+		if _stellar_views.size() > 2:
+			_companion_id = StarView.dominant_source(_stellar_views, position_now, _star_id)
+			_fill.light_color = Color.WHITE.lerp(Catalog.site(_companion_id).accent, 0.50)
 		_update_stellar_light(_fill, _stellar_views[_companion_id].position, position_now, 0.65)
 	for site_id: int in _gas_giant_views:
 		var giant := _gas_giant_views[site_id]
@@ -800,7 +810,7 @@ func sync(sim: RefCounted, delta: float, eva: Dictionary = {}, outpost: Dictiona
 	_sync_combat_projectile(combat_state)
 	_sync_player_ordnance(combat_state)
 	_traffic.sync(sim.traffic_contacts(), sim.combat_beams())
-	_atmosphere.sync(sim, camera, settled)
+	_atmosphere.sync(sim, camera, settled, _stellar_views)
 	# Compatibility supports ordinary distance fog; keep it local and subtle.
 	# It never covers the CanvasLayer instruments and is absent outside air.
 	var haze: Dictionary = _atmosphere.local_haze()
@@ -1216,7 +1226,7 @@ func _update_reflected_light(observer: Vector3) -> void:
 		var incoming := planet.position.direction_to(observer)
 		var bounce := _reflected_fraction(observer, planet.position, float(site.radius), incoming) * 0.36
 		travel += incoming * bounce
-		var color: Color = site.accent if _system_id == Catalog.SOLAR_SYSTEM else Color(0.92, 0.73, 0.56)
+		var color: Color = site.accent if _system_id == Catalog.SOLAR_SYSTEM or Catalog.is_dos_site(site_id) else Color(0.92, 0.73, 0.56)
 		tint += Vector3(color.r, color.g, color.b) * bounce
 		flux += bounce
 	_fill.light_energy = minf(travel.length() * _sunlight.light_energy, 0.45)
@@ -1624,29 +1634,39 @@ func _box_batch(parent: Node3D, paint: Material, shapes: Array) -> MultiMesh:
 
 
 func _cylinder(parent: Node3D, paint: Material, at: Vector3, radius_front: float, radius_back: float, length: float, segments := STATION_RADIAL_SEGMENTS) -> MeshInstance3D:
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius_front
-	cylinder.bottom_radius = radius_back
-	cylinder.height = length
-	cylinder.radial_segments = segments
-	cylinder.rings = 1
+	var key := Vector4(radius_front, radius_back, length, segments)
+	var cylinder: CylinderMesh = _cylinders.get(key)
+	if cylinder == null:
+		cylinder = CylinderMesh.new()
+		cylinder.top_radius = radius_front
+		cylinder.bottom_radius = radius_back
+		cylinder.height = length
+		cylinder.radial_segments = segments
+		cylinder.rings = 1
+		_cylinders[key] = cylinder
 	var item := _mesh(parent, cylinder, paint, at)
 	item.rotation.x = PI * 0.5
 	return item
 
 
 func _ring(parent: Node3D, paint: Material, at: Vector3, radius: float, thickness: float, segments := 32) -> void:
-	var ring := TorusMesh.new()
-	ring.inner_radius = radius - thickness * 0.5
-	ring.outer_radius = radius + thickness * 0.5
-	ring.rings = segments
-	ring.ring_segments = 8
+	var key := Vector3(radius, thickness, segments)
+	var ring: TorusMesh = _rings.get(key)
+	if ring == null:
+		ring = TorusMesh.new()
+		ring.inner_radius = radius - thickness * 0.5
+		ring.outer_radius = radius + thickness * 0.5
+		ring.rings = segments
+		ring.ring_segments = 8
+		_rings[key] = ring
 	var item := _mesh(parent, ring, paint, at)
 	item.rotation.x = PI * 0.5
 
 
 func _build_station(station: Node3D, index: int, accent: Color) -> void:
-	var primary := Color("#8c9bab") if index == 0 else Color("#969692").lerp(accent, 0.16)
+	var form := StationHull.form_for(index)
+	var panels := form == StationHull.Form.PANELS
+	var primary := Color("#8c9bab") if panels else Color("#969692").lerp(accent, 0.16)
 	var ceramic := _panel_finish(primary, 0.28, 0.56, Vector2(5, 3))
 	var graphite := _panel_finish(Color("#2a3b49"), 0.51, 0.68, Vector2(4, 2))
 	var glow := _light(accent)
@@ -1658,7 +1678,7 @@ func _build_station(station: Node3D, index: int, accent: Color) -> void:
 	_ring(station, graphite, Vector3(0, 0, -6.65), 8.0, 0.7, 56)
 	_build_dock_fittings(station, ceramic, graphite, glow)
 	_build_station_structure(station, ceramic, graphite, glow)
-	if index in [3, 10]:
+	if form == StationHull.Form.RING:
 		_build_ring_station(station, glow)
 		return
 
@@ -1666,12 +1686,12 @@ func _build_station(station: Node3D, index: int, accent: Color) -> void:
 	var plates: Array = []
 	var lamps: Array = []
 	var stripes: Array = []
-	var arms := 4 if index == 0 else 3
+	var arms := 4 if panels else 3
 	for arm in range(arms):
-		var angle := TAU * float(arm) / float(arms) + (PI * 0.5 if index == 0 else PI * 0.16)
+		var angle := TAU * float(arm) / float(arms) + (PI * 0.5 if panels else PI * 0.16)
 		var radial := Vector3(cos(angle), sin(angle), 0.0)
 		var tangent := Vector3(-radial.y, radial.x, 0.0)
-		if index == 0:
+		if panels:
 			struts.append([radial * 13.0 + Vector3(0, 0, -4), Vector3(14.0, 2.45, 3.15), angle])
 			for side: float in [-1.0, 1.0]:
 				var panel := radial * 16.6 + tangent * side * 4.0 + Vector3(0, 0, -4.3)
@@ -2699,7 +2719,8 @@ func _set_backdrop(giant: Dictionary) -> void:
 
 func _sync_gas_lighting(giant: Dictionary, epoch: float) -> void:
 	var planet: Node3D = giant.planet
-	var light_direction := planet.position.direction_to(_star.position)
+	var source := StarView.dominant_source(_stellar_views, planet.position)
+	var light_direction := planet.position.direction_to(_stellar_views[source].position)
 	for paint: ShaderMaterial in [giant.material, giant.halo, giant.ring]:
 		if paint != null:
 			paint.set_shader_parameter("light_direction", light_direction)
@@ -2712,7 +2733,7 @@ func _build_gas_giant(cool: bool, fringe: bool, site_id: int) -> Dictionary:
 	_sector.add_child(planet)
 	var physical := site_id >= 0
 	var site := Catalog.site(site_id) if physical else {}
-	var streamed := physical and Catalog.is_streamed_gas_giant(site_id)
+	var streamed := physical and (Catalog.is_streamed_gas_giant(site_id) or Catalog.is_dos_site(site_id))
 	planet.name = "GasGiant_%d" % site_id if physical else "DistantGasGiant"
 	if not physical:
 		var display_scale := 1.65 if cool else 1.0
@@ -2730,8 +2751,9 @@ func _build_gas_giant(cool: bool, fringe: bool, site_id: int) -> Dictionary:
 	sphere.height = sphere.radius * 2.0
 	sphere.radial_segments = 72
 	sphere.rings = 36
-	var shader := Shader.new()
-	shader.code = """
+	if _gas_shader == null:
+		_gas_shader = Shader.new()
+		_gas_shader.code = """
 shader_type spatial;
 render_mode unshaded;
 uniform bool cool = false;
@@ -2827,20 +2849,20 @@ void fragment() {
 }
 """
 	var material := ShaderMaterial.new()
-	material.shader = shader
+	material.shader = _gas_shader
 	material.set_shader_parameter("cool", cool)
 	material.set_shader_parameter("fringe", fringe)
 	material.set_shader_parameter("physical_atmosphere", physical)
 	material.set_shader_parameter("cloud_radius", sphere.radius)
 	material.set_shader_parameter("cloud_detail", preload("res://assets/materials/cloud_bands.png"))
-	if site.has("gas_palette_low"):
+	if site.has("gas_palette_low") or Catalog.is_dos_site(site_id):
 		var accent: Color = site.accent
 		material.set_shader_parameter("custom_palette", true)
 		material.set_shader_parameter("palette_low", site.get("gas_palette_low", accent.darkened(0.48)))
 		material.set_shader_parameter("palette_high", site.get("gas_palette_high", accent.lightened(0.22)))
 	var ring_basis := Basis.IDENTITY
 	if streamed:
-		var seed := int(site.seed)
+		var seed := int(site.get("seed", site_id))
 		var phase := float(posmod(seed, 4093)) / 4093.0
 		var density := float((seed >> 12) & 255) / 255.0
 		ring_basis = Basis(Vector3.FORWARD, lerpf(-0.33, 0.13, phase)) * Basis(Vector3.RIGHT, lerpf(1.24, 1.56, density))

@@ -72,6 +72,8 @@ static func archive(briefing: Dictionary) -> String:
 		if row.kind == "planet" and row.type_code >= 13 and row.type_code <= 16:
 			kind = "газовый гигант"
 		lines.append("%s№%d  %s · %s%s" % [margin, row.index, label, kind, parent])
+		if row.kind in ["planet", "moon", "star", "orbital_port"]:
+			lines.append(margin + Profile.TYPES[row.type_code])
 		var parameters := _parameters(row)
 		if not parameters.is_empty():
 			lines.append(margin + parameters)

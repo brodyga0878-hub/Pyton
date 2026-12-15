@@ -82,6 +82,7 @@ var _convoy_info: Label
 var _detail_title: Label
 var _detail: Label
 var _view_button: Button
+var _vicinity_button: Button
 var _trajectory_button: Button
 var _rendezvous_button: Button
 var _survey_button: Button
@@ -130,6 +131,10 @@ var _site_list: VBoxContainer
 var _solar_targets: VBoxContainer
 var _solar_search: LineEdit
 var _solar_clear: Button
+var _ports_filter: Button
+var _ports_only := false
+var _search_terms: Dictionary[int, PackedStringArray] = {}
+var _port_parents: Dictionary[int, int] = {}
 var _solar_scroll: ScrollContainer
 var _solar_site_list: VBoxContainer
 var _solar_empty: Label
@@ -182,7 +187,12 @@ func build() -> void:
 	_title.clip_text = true
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_here = _label(header, "", 17, MUTED)
+	_here.clip_text = true
+	_here.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_here.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_vicinity_button = _button(header, "Вблизи", 44)
+	_vicinity_button.hide()
+	_vicinity_button.pressed.connect(func() -> void: _refresh_vicinity(_chart.zoom_host < 0))
 	_view_button = _button(header, "Сбоку", 44)
 	_view_button.custom_minimum_size.x = 106
 	_view_button.pressed.connect(_toggle_projection)
@@ -242,6 +252,8 @@ func build() -> void:
 	list.add_child(spacer)
 	_solar_targets.visibility_changed.connect(func() -> void: spacer.visible = not _solar_targets.visible)
 	_detail_title = _label(list, "", 21, TEXT)
+	_detail_title.clip_text = true
+	_detail_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_detail = _label(list, "", 16, MUTED)
 	_detail.custom_minimum_size.y = 58.0
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -266,19 +278,23 @@ func _build_solar_targets(parent: VBoxContainer) -> void:
 	search_row.add_theme_constant_override("separation", 5)
 	_solar_targets.add_child(search_row)
 	_solar_search = LineEdit.new()
-	_solar_search.placeholder_text = "Поиск по названию или номеру"
+	_solar_search.placeholder_text = "Имя или №"
 	_solar_search.max_length = 96
 	_solar_search.custom_minimum_size.y = 44
 	_solar_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_solar_search.text_changed.connect(_filter_solar_sites)
 	_solar_search.text_submitted.connect(_select_solar_match)
 	search_row.add_child(_solar_search)
+	_ports_filter = _button(search_row, "Порты", 44)
+	_ports_filter.toggle_mode = true
+	_ports_filter.tooltip_text = "Только действующие порты. Введите название порта или его планеты."
+	_ports_filter.pressed.connect(func() -> void: _set_ports_filter(not _ports_only))
 	_solar_clear = _button(search_row, "×", 44)
 	_solar_clear.custom_minimum_size.x = 44
 	_solar_clear.tooltip_text = "Очистить поиск"
 	_solar_clear.pressed.connect(func() -> void:
 		_solar_search.text = ""
-		_filter_solar_sites(""))
+		_set_ports_filter(false))
 	_solar_scroll = ScrollContainer.new()
 	_solar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_solar_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -292,20 +308,82 @@ func _build_solar_targets(parent: VBoxContainer) -> void:
 	_solar_targets.hide()
 
 
+func _set_ports_filter(enabled: bool) -> void:
+	_ports_only = enabled
+	_ports_filter.set_pressed_no_signal(enabled)
+	_solar_search.placeholder_text = "Порт или планета" if enabled else "Имя или №"
+	_filter_solar_sites(_solar_search.text)
+
+
+func _catalog_matches(query: String) -> Array[int]:
+	# All results are actual local flight IDs. Only the original forty Sol
+	# bodies have contiguous IDs and a numeric astronomical designation.
+	var solar := int(_flight.system_id) == Sector.SOLAR_SYSTEM
+	var key := Solar._identity_search_key(query)
+	var matches: Array[int] = []
+	var prefixes: Array[int] = []
+	var parts: Array[int] = []
+	var blank := query.strip_edges().is_empty()
+	if not blank and key.is_empty():
+		return matches
+	var number := -1
+	for prefix: String in ["№", "#", "dos", "дос"]:
+		if key.begins_with(prefix) and key.trim_prefix(prefix).is_valid_int():
+			number = key.trim_prefix(prefix).to_int()
+			break
+	if not solar and key.is_valid_int():
+		number = key.to_int()
+	if solar and not blank and number < 0 and not _ports_only:
+		for index: int in Solar.search(query):
+			var body := Sector.STREAMED_SITE_LIMIT + index
+			if _site_buttons.has(body):
+				matches.append(body)
+	for id: int in _listed_targets:
+		if (_ports_only and not _port_parents.has(id)) or id in matches:
+			continue
+		if blank:
+			matches.append(id)
+			continue
+		if number >= 0:
+			if number > 0 and int(Sector.site(id).get("dos_index", 0)) == number:
+				matches.append(id)
+			continue
+		if key.is_valid_int():
+			continue
+		var rank := _match_rank(id, key)
+		if _ports_only:
+			rank = mini(rank, _match_rank(_port_parents[id], key))
+		match rank:
+			0: matches.append(id)
+			1: prefixes.append(id)
+			2: parts.append(id)
+	matches.append_array(prefixes)
+	matches.append_array(parts)
+	return matches
+
+
+func _match_rank(id: int, key: String) -> int:
+	var rank := 3
+	for alias: String in _search_terms.get(id, PackedStringArray()):
+		if key == alias:
+			return 0
+		if alias.begins_with(key):
+			rank = 1
+		elif key in alias:
+			rank = mini(rank, 2)
+	return rank
+
+
 func _filter_solar_sites(query: String) -> void:
 	_touches.clear()
 	_scroll_touch = -1
-	_solar_matches.clear()
-	var matches: Array = range(Solar.SITE_COUNT) if query.strip_edges().is_empty() else Solar.search(query)
-	for index: int in matches:
-		var site := Sector.STREAMED_SITE_LIMIT + index
-		if _site_buttons.has(site):
-			_solar_matches.append(site)
+	_solar_matches = _catalog_matches(query)
+	_ports_filter.text = "Порты · %d" % (_solar_matches.size() if _ports_only else _port_parents.size())
 	for site: int in _site_buttons:
 		_site_buttons[site].visible = site in _solar_matches
 	for rank in range(_solar_matches.size()):
 		_solar_site_list.move_child(_site_buttons[_solar_matches[rank]], rank)
-	_solar_clear.disabled = query.is_empty()
+	_solar_clear.disabled = query.is_empty() and not _ports_only
 	_solar_empty.visible = _solar_matches.is_empty()
 	_solar_scroll.scroll_vertical = 0
 
@@ -527,17 +605,18 @@ func open(sim: RefCounted) -> void:
 	_star_focus = Sector.star_for(system_id)
 	_orbit_focus = int(sim.orbit_maneuver_focus) if sim.orbit_maneuver and sim.orbit_maneuver_focus >= 0 else _star_focus
 	_frame_focus = -1
-	_title.text = "Карта системы «%s»" % Sector.system(system_id).name
-	_title.tooltip_text = _title.text
+	_title.tooltip_text = "Карта системы «%s»" % Sector.system(system_id).name
+	_title.text = str(Sector.system(system_id).name) if Sector.has_dos_system(system_id) else _title.tooltip_text
 	var here := _current_site()
 	_here.text = "В полёте" if here < 0 else str(Sector.site(here).name)
+	_here.tooltip_text = _here.text
 	var targets: Array = sim.local_targets()
 	var stellar_ids := Sector.stars_for(system_id)
 	var multiple_stars := stellar_ids.size() > 1
 	_refresh_target_buttons(system_id, targets, stellar_ids)
-	if system_id == Sector.SOLAR_SYSTEM:
+	if _solar_targets.visible:
 		_solar_search.text = ""
-		_filter_solar_sites("")
+		_set_ports_filter(false)
 	_chart.center_of_mass = Sector.system(system_id).get("barycenter", Vector3.INF)
 	_chart.stellar_orbits.clear()
 	if multiple_stars:
@@ -551,6 +630,8 @@ func open(sim: RefCounted) -> void:
 	var height_sign := "+" if height >= 0.5 else "−" if height <= -0.5 else ""
 	_chart.ship_height = height_sign + _distance_label(absf(height))
 	_chart.centers.clear()
+	_chart.zoom_host = -1
+	_chart.zoom_sites.clear()
 	for id: int in targets:
 		_chart.centers[id] = sim.target_position(id)
 	_chart.traffic = sim.traffic_contacts()
@@ -617,6 +698,8 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 	_compact_home_ports = compact_ports
 	_site_buttons.clear()
 	_focus_buttons.clear()
+	_search_terms.clear()
+	_port_parents.clear()
 	var gas_moon := int(Sector.system(system_id).get("gas_moon", -1))
 	_gas_moon = gas_moon if targets.has(gas_moon) and targets.has(Orbit.orbit_parent(gas_moon)) else -1
 	for container: Container in [_site_list, _solar_site_list, _focus_choices, _companion_focus_choices]:
@@ -624,14 +707,13 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 			if child != _solar_empty:
 				container.remove_child(child)
 				child.queue_free()
-	var solar := system_id == Sector.SOLAR_SYSTEM
-	_site_list.visible = not solar
-	_solar_targets.visible = solar
-	if solar:
+	var searchable := system_id == Sector.SOLAR_SYSTEM or Sector.has_dos_system(system_id)
+	_site_list.visible = not searchable
+	_solar_targets.visible = searchable
+	if searchable:
 		for id: int in targets:
-			var identity := Solar.identity_at(id - Sector.STREAMED_SITE_LIMIT)
-			if not identity.is_empty():
-				_add_site(_solar_site_list, id, "%s · %s" % [identity.name, identity.official_name])
+			_add_catalog_site(id)
+		_ports_filter.visible = not _port_parents.is_empty()
 	else:
 		_add_sector_sites(system_id, targets, stellar_ids, compact_ports)
 
@@ -649,6 +731,41 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 			_focus_buttons[id].tooltip_text = str(body.name)
 		elif body.kind in ["planet", "moon", "gas"]:
 			_add_focus_button(body_focuses, id, str(body.name))
+	if searchable:
+		for button: Button in _focus_buttons.values():
+			button.clip_text = true
+			button.tooltip_text = button.text
+
+
+func _add_catalog_site(id: int) -> void:
+	var entry := Sector.site(id)
+	var number := int(entry.get("dos_index", 0))
+	var original := str(entry.get("dos_name", ""))
+	var identity: Dictionary = entry.get("identity", {})
+	var name := str(entry.name)
+	var caption := name
+	var aliases := PackedStringArray([Solar._identity_search_key(name), Solar._identity_search_key(original)])
+	if not identity.is_empty():
+		aliases.append(Solar._identity_search_key(identity.official_name))
+		caption += " · " + str(identity.official_name)
+	elif number > 0:
+		# A stable row number also disambiguates parents with the same name.
+		caption = "№%d · %s" % [number, name]
+	if entry.kind == "port":
+		var parent := int(entry.get("ground_body", entry.get("orbit_parent", -1)))
+		_port_parents[id] = parent
+		if parent >= 0:
+			caption += " · " + str(Sector.site(parent).name)
+	elif original != name and not original.is_empty() and identity.is_empty():
+		caption += " · " + original
+	_search_terms[id] = aliases
+	_add_site(_solar_site_list, id, caption)
+	var button := _site_buttons[id]
+	button.tooltip_text = caption if original in caption else "%s · %s" % [caption, original]
+	# The 344 px sidebar leaves 288 px after padding and the scrollbar.
+	var width := button.get_theme_font("font").get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	button.add_theme_font_size_override("font_size", 15 if width > 288 else 16)
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 
 func _add_sector_sites(system_id: int, targets: Array, stellar_ids: Array, compact_ports: bool) -> void:
@@ -715,6 +832,7 @@ func _select_site(id: int) -> void:
 	if _candidate != id:
 		_survey_scroll.scroll_vertical = 0
 	_candidate = id
+	_refresh_vicinity(_chart.zoom_host >= 0)
 	_update_solar_focus_choices()
 	_chart.selected_site = id
 	_chart.freight_contact = ""
@@ -732,7 +850,8 @@ func _select_site(id: int) -> void:
 	for key: int in _site_buttons:
 		_site_buttons[key].set_pressed_no_signal(key == id)
 	var entry = Sector.site(id)
-	_detail_title.text = str(entry.name)
+	_detail_title.text = "№%d · %s" % [entry.dos_index, entry.name] if Sector.is_dos_site(id) else str(entry.name)
+	_detail_title.tooltip_text = _detail_title.text
 	var distance := _distance_label(_flight.position.distance_to(_chart.centers[id]))
 	var category := str(Sector.kind_name(entry.kind))
 	if is_flyby:
@@ -744,6 +863,8 @@ func _select_site(id: int) -> void:
 			category = "%s на «%s»" % [berth, parent_name]
 		else:
 			category = "%s · %s" % [berth, parent_name]
+	elif Sector.is_port(id) and Sector.is_dos_site(id) and int(entry.get("orbit_parent", -1)) >= 0:
+		category = "Орбита · %s" % Sector.site(entry.orbit_parent).name
 	elif entry.get("rings", false) and Sector.is_streamed_gas_giant(id):
 		category = "Газовый гигант с кольцами"
 	elif id == _gas_moon:
@@ -845,6 +966,40 @@ func _toggle_projection() -> void:
 	_chart.queue_redraw()
 
 
+func _refresh_vicinity(enabled: bool) -> void:
+	# Keep the full set of positions for routing. The close view draws and
+	# hit-tests only the host and the children of the selected orbital level.
+	_touch_sites.clear()
+	_chart.zoom_host = -1
+	_chart.zoom_sites.clear()
+	_vicinity_button.hide()
+	_here.show()
+	_chart.queue_redraw()
+	if not _solar_targets.visible or not _navigation_panel.visible or not _chart.centers.has(_candidate):
+		return
+	var host := int(_port_parents.get(_candidate, _candidate))
+	if host < 0 or Sector.is_star(host):
+		return
+	var surface := Ground.is_port(_candidate)
+	var children: Array[int] = []
+	for id: int in _listed_targets:
+		if surface and not Ground.is_port(id):
+			continue
+		if Orbit.orbit_parent(id) == host:
+			children.append(id)
+	if children.is_empty():
+		return
+	_vicinity_button.show()
+	_here.hide()
+	_vicinity_button.text = "Вся система" if enabled else "Вблизи"
+	_vicinity_button.tooltip_text = "Показать систему" if enabled else "Приблизить «%s»" % Sector.site(host).name
+	if enabled:
+		_chart.zoom_host = host
+		_chart.zoom_sites[host] = _chart.centers[host]
+		for id: int in children:
+			_chart.zoom_sites[id] = _chart.centers[id]
+
+
 func _toggle_trajectory() -> void:
 	_set_panel("navigation" if _trajectory_panel.visible else "trajectory")
 
@@ -872,6 +1027,7 @@ func _set_panel(panel: String) -> void:
 	_trajectory_button.set_pressed_no_signal(_trajectory_panel.visible)
 	_rendezvous_button.set_pressed_no_signal(_rendezvous_panel.visible)
 	_survey_button.set_pressed_no_signal(_survey_panel.visible)
+	_refresh_vicinity(false)
 	if _trajectory_panel.visible:
 		_refresh_trajectory()
 	elif _rendezvous_panel.visible:
@@ -892,15 +1048,32 @@ func refresh_survey() -> void:
 	var range_to_center := float(_survey_status.get("range", -1.0))
 	var relative_speed := float(_survey_status.get("relative_speed", -1.0))
 	_survey_target.text = str(_survey_status.get("name", "Цель не выбрана"))
-	var identity: Dictionary = Sector.site(_candidate).get("identity", {})
-	_survey_identity.visible = not identity.is_empty()
-	if _survey_identity.visible:
+	var entry := Sector.site(_candidate)
+	var identity: Dictionary = entry.get("identity", {})
+	var number := int(entry.get("dos_index", 0))
+	_survey_identity.visible = not identity.is_empty() or number > 0
+	_survey_identity.text = ""
+	_survey_identity.tooltip_text = ""
+	if not identity.is_empty():
 		var designations := " · ".join(identity.designations)
 		_survey_identity.text = str(identity.official_name)
 		if not designations.is_empty():
 			_survey_identity.text += " · " + designations
-		_survey_identity.text += "\n" + str(identity.source)
-		_survey_identity.tooltip_text = str(identity.source_url)
+		if not str(identity.get("source", "")).is_empty():
+			_survey_identity.text += "\n" + str(identity.source)
+		_survey_identity.tooltip_text = str(identity.get("source_url", ""))
+	if number > 0:
+		if not _survey_identity.text.is_empty():
+			_survey_identity.text += "\n"
+		_survey_identity.text += "Архив DOS · №%d · %s" % [number, entry.dos_name]
+		_survey_identity.text += "\n" + str(Sector.DosFlight.Profile.TYPES[entry.dos_type])
+		var parent_row := int(entry.dos_parent)
+		if parent_row > 0:
+			# Historical binary systems contain centres of mass, which do not
+			# appear as selectable destinations in the local flight model.
+			var parent := Sector.dos_target(_flight.system_id, parent_row)
+			var name := str(Sector.site(parent).name) if parent >= 0 else "Центр масс"
+			_survey_identity.text += "\nРодитель · №%d · %s" % [parent_row, name]
 	_survey_state.text = "Наблюдение сохранено" if known else "Данных наблюдения пока нет"
 	if catalog_known and not known:
 		_survey_state.text = "Каталожные данные · личное наблюдение не записано"
@@ -1345,8 +1518,8 @@ func _notification(what: int) -> void:
 func _button_at(point: Vector2) -> Button:
 	for button: Button in [
 		_select_button, _frame_button, _frame_rotation_button, _orbit_button, _rendezvous_action, _rendezvous_finish,
-		_scan_button, _view_button, _trajectory_button, _rendezvous_button, _survey_button, _close_button,
-		_forecast_horizon_button, _gravity_model_button, _solar_clear,
+		_scan_button, _view_button, _vicinity_button, _trajectory_button, _rendezvous_button, _survey_button, _close_button,
+		_forecast_horizon_button, _gravity_model_button, _solar_clear, _ports_filter,
 	]:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point):
 			return button
@@ -1385,6 +1558,12 @@ func _size_changed() -> void:
 	_insets.add_theme_constant_override("margin_top", int(safe_insets.y))
 	_insets.add_theme_constant_override("margin_right", int(safe_insets.z))
 	_insets.add_theme_constant_override("margin_bottom", int(safe_insets.w))
+	var compact := get_viewport().get_visible_rect().size.x <= 1000
+	_here.custom_minimum_size.x = 78 if compact else 178
+	_title.add_theme_font_size_override("font_size", 19 if compact else 32)
+	for button: Button in [_vicinity_button, _view_button, _trajectory_button, _rendezvous_button, _survey_button, _close_button]:
+		button.add_theme_font_size_override("font_size", 15 if compact else 17)
+		button.custom_minimum_size.x = 75 if compact else 106
 	_chart.queue_redraw()
 
 
@@ -1479,6 +1658,8 @@ class SectorChart extends Control:
 	var stellar_orbits: Dictionary[int, PackedVector3Array] = {}
 	var side_view := false
 	var centers: Dictionary[int, Vector3] = {}
+	var zoom_host := -1
+	var zoom_sites: Dictionary[int, Vector3] = {}
 	var active_site := -1
 	var selected_site := -1
 	var orbit := PackedVector3Array()
@@ -1510,12 +1691,22 @@ class SectorChart extends Control:
 		return _bounds_for_plane(true) if side_view else _bounds_xz()
 
 	func _bounds_for_plane(side: bool) -> Rect2:
+		if zoom_host >= 0:
+			var host := centers[zoom_host]
+			var radius := float(Sector.site(zoom_host).radius) * 1.20
+			for point: Vector3 in zoom_sites.values():
+				radius = maxf(radius, point.distance_to(host))
+			if zoom_host != selected_site:
+				for point: Vector3 in orbit:
+					radius = maxf(radius, point.distance_to(host))
+			return Rect2(_plane_point(host, side) - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
 		var minimum := Vector2(INF, INF)
 		var maximum := Vector2(-INF, -INF)
 		var positions: Array[Vector3] = centers.values()
 		if side:
 			positions.append(ship_position)
 		if side or center_of_mass.is_finite() or Sector.is_streamed_gas_moon(selected_site) or Sector.is_strategy_port(selected_site) \
+			or Sector.is_dos_site(selected_site) \
 			or (selected_site >= 0 and Sector.is_astronomical_system(Sector.system_of_site(selected_site))):
 			for orbit_point: Vector3 in orbit:
 				positions.append(orbit_point)
@@ -1577,7 +1768,7 @@ class SectorChart extends Control:
 		var distance := 30.0
 		var plot := _plot_bounds()
 		var bounds := _bounds()
-		for id: int in centers:
+		for id: int in (zoom_sites if zoom_host >= 0 else centers):
 			var marker := _project(centers[id], plot, bounds)
 			var separation := point.distance_to(marker)
 			if separation < distance:
@@ -1598,34 +1789,45 @@ class SectorChart extends Control:
 		var font := ThemeDB.fallback_font
 		var plot := _plot_bounds()
 		var bounds := _bounds()
+		var zoomed := zoom_host >= 0
+		var points := zoom_sites if zoomed else centers
+		if zoomed:
+			var body := Sector.site(zoom_host)
+			var center := _project(centers[zoom_host], plot, bounds)
+			var radius := float(body.radius) * minf(plot.size.x, plot.size.y) / bounds.size.x
+			draw_circle(center, radius, Color(body.accent, 0.13), true, -1.0, true)
+			draw_arc(center, radius, 0.0, TAU, 96, Color(body.accent, 0.70), 1.4, true)
 		var plane_y := _project(Vector3(0.0, star_plane_y, 0.0), plot, bounds).y
-		if side_view:
+		if side_view and not zoomed:
 			draw_dashed_line(Vector2(1.0, plane_y), Vector2(size.x - 1.0, plane_y), STAR_PLANE_COLOR, 1.2, 7.0, true, true)
 		var atmosphere := _atmosphere_outline()
 		if not atmosphere.is_empty():
 			_draw_atmosphere(atmosphere, plot, bounds)
 		for id: int in stellar_orbits:
-			if id != selected_site:
+			if not zoomed and id != selected_site:
 				_draw_orbit(stellar_orbits[id], plot, bounds, Color(Sector.site(id).accent, 0.48), 1.2)
-		_draw_orbit(orbit, plot, bounds, ORBIT_COLOR, 1.7)
+		if selected_site != zoom_host:
+			_draw_orbit(orbit, plot, bounds, ORBIT_COLOR, 1.7)
 		if forecast_visible:
 			if not system_forecast.is_empty():
 				_draw_forecast(system_forecast, plot, bounds, SYSTEM_FORECAST_COLOR, true)
 			if not forecast.is_empty():
 				_draw_forecast(forecast, plot, bounds, TRAJECTORY, system_forecast.is_empty())
-		var ship := _project(ship_position, plot, bounds).clamp(Vector2(18, 35), size - Vector2(18, 28))
-		if side_view:
+		var ship := _project(ship_position, plot, bounds)
+		var ship_visible := not zoomed or area.grow(-12.0).has_point(ship)
+		ship = ship.clamp(Vector2(18, 35), size - Vector2(18, 28))
+		if side_view and not zoomed:
 			draw_line(ship, Vector2(ship.x, plane_y), Color(STAR_PLANE_COLOR, 0.72), 1.0, true)
 		var has_rendezvous := rendezvous_visible and not rendezvous.is_empty()
 		if has_rendezvous:
 			_draw_rendezvous(plot, bounds, ship)
-		if not has_rendezvous and centers.has(active_site):
+		if not has_rendezvous and ship_visible and points.has(active_site):
 			_draw_course(ship, _project(centers[active_site], plot, bounds), Color("4d928c"), 1.5)
-		if not has_rendezvous and centers.has(selected_site) and selected_site != active_site:
+		if not has_rendezvous and ship_visible and points.has(selected_site) and selected_site != active_site:
 			_draw_course(ship, _project(centers[selected_site], plot, bounds), Color("d9a569"), 1.8)
 		var view_caption := "ВИД СБОКУ · XY" if side_view else "ВИД СВЕРХУ · XZ"
-		var ship_caption := "▲  Корабль"
-		if side_view:
+		var ship_caption := "▲  Корабль" if ship_visible else "Корабль за рамкой"
+		if side_view and not zoomed:
 			ship_caption += " · Высота %s" % ship_height
 		var ship_legend_width := font.get_string_size(ship_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 22.0
 		var label_boxes: Array[Rect2] = [Rect2(11, 10, 148, 24), Rect2(11, size.y - 32, ship_legend_width, 24)]
@@ -1648,14 +1850,14 @@ class SectorChart extends Control:
 			var y := 37.0 if forecast_visible or has_rendezvous else 10.0
 			var caption := "Граница атмосферы · %s" % Sector.site(atmosphere.site).name
 			label_boxes.append(_draw_line_legend(font, 165.0, caption, atmosphere.color, y))
-		if side_view:
+		if side_view and not zoomed:
 			var plane_label_y := plane_y - 30.0 if plane_y >= 66.0 else plane_y + 6.0
 			var plane_caption := "Плоскость барицентра" if center_of_mass.is_finite() else "Плоскость звезды"
 			var plane_legend := Rect2(11.0, plane_label_y, 185.0 if center_of_mass.is_finite() else 145.0, 24.0)
 			label_boxes.append(plane_legend)
 			draw_rect(plane_legend, CHART_BACKGROUND)
 			draw_string(font, plane_legend.position + Vector2(7, 17), plane_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MUTED)
-		if not orbit_caption.is_empty():
+		if not orbit_caption.is_empty() and selected_site != zoom_host:
 			var width := font.get_string_size(orbit_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 40.0
 			var legend := Rect2(size.x - width - 11.0, 10, width, 24)
 			label_boxes.append(legend)
@@ -1663,18 +1865,26 @@ class SectorChart extends Control:
 			var swatch := legend.position + Vector2(6, 12)
 			draw_line(swatch, swatch + Vector2(20, 0), ORBIT_COLOR, 1.7, true)
 			draw_string(font, legend.position + Vector2(32, 17), orbit_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MUTED)
-		if centers.has(selected_site) and centers.has(freight_peer):
+		if points.has(selected_site) and points.has(freight_peer):
 			_draw_course(_project(centers[selected_site], plot, bounds), _project(centers[freight_peer], plot, bounds), Color(MINT, 0.48), 1.35)
-		_draw_traffic(font, plot, bounds, ship, label_boxes)
-		for center: Vector3 in centers.values():
+		if not zoomed:
+			_draw_traffic(font, plot, bounds, ship, label_boxes)
+		for center: Vector3 in points.values():
 			var point := _project(center, plot, bounds)
 			label_boxes.append(Rect2(point - Vector2(15, 15), Vector2(30, 30)))
-		if center_of_mass.is_finite():
+		if not zoomed and center_of_mass.is_finite():
 			var mass_marker := _project(center_of_mass, plot, bounds)
 			draw_line(mass_marker - Vector2(5, 0), mass_marker + Vector2(5, 0), MUTED, 1.5, true)
 			draw_line(mass_marker - Vector2(0, 5), mass_marker + Vector2(0, 5), MUTED, 1.5, true)
 			_draw_site_label(font, "Барицентр", mass_marker, label_boxes)
-		for id: int in centers:
+		# Whole-system views can place several moons and ports in one pixel.
+		# Give the selected label first choice of space and its marker the top layer.
+		var draw_order := points.keys()
+		if centers.size() > 10 and centers.has(selected_site):
+			draw_order.erase(selected_site)
+			draw_order.append(selected_site)
+			_draw_site_label(font, str(Sector.site(selected_site).name), _project(centers[selected_site], plot, bounds), label_boxes, true)
+		for id: int in draw_order:
 			var entry = Sector.site(id)
 			var marker := _project(centers[id], plot, bounds)
 			var tint: Color = entry.accent
@@ -1721,13 +1931,15 @@ class SectorChart extends Control:
 					_draw_ring_half(marker, tint, 0.0)
 			else:
 				draw_colored_polygon(PackedVector2Array([marker + Vector2(-8, 3), marker + Vector2(-3, -8), marker + Vector2(7, -3), marker + Vector2(6, 7)]), tint)
-			_draw_site_label(font, str(entry.name), marker, label_boxes)
+			if centers.size() <= 10 or id != selected_site:
+				_draw_site_label(font, str(entry.name), marker, label_boxes)
 		for contact: Dictionary in traffic:
 			var contact_id := str(contact.get("id", ""))
-			if not contact_id.is_empty() and (contact_id == order_convoy or contact_id == freight_contact):
+			if not zoomed and not contact_id.is_empty() and (contact_id == order_convoy or contact_id == freight_contact):
 				var point := _project(contact.position, plot, bounds)
 				_draw_site_label(font, str(contact.name), point, label_boxes)
-		_draw_ship(ship)
+		if ship_visible:
+			_draw_ship(ship)
 
 	func _draw_ring_half(marker: Vector2, tint: Color, start: float) -> void:
 		draw_set_transform(marker, -0.25, Vector2(1.0, 0.34))
@@ -1887,17 +2099,18 @@ class SectorChart extends Control:
 		if start.distance_squared_to(finish) > 100.0:
 			draw_dashed_line(start, finish, color, width, 9.0, true, true)
 
-	func _draw_site_label(font: Font, caption: String, marker: Vector2, used: Array[Rect2]) -> void:
+	func _draw_site_label(font: Font, caption: String, marker: Vector2, used: Array[Rect2], priority := false) -> void:
 		const FONT_SIZE := 16
 		var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 		var size_px := Vector2(width + 10, 22)
+		var gap := 27 if priority else 17
 		var positions := [
-			marker + Vector2(17, -10),
-			marker + Vector2(-width - 26, -10),
-			marker + Vector2(-width / 2.0 - 5, 22),
-			marker + Vector2(-width / 2.0 - 5, -39),
+			marker + Vector2(gap, -10),
+			marker + Vector2(-size_px.x - gap, -10),
+			marker + Vector2(-size_px.x / 2.0, gap),
+			marker + Vector2(-size_px.x / 2.0, -size_px.y - gap),
 		]
-		var box := Rect2(positions[0].clamp(Vector2.ONE, size - size_px - Vector2.ONE), size_px)
+		var box := Rect2()
 		for label_position: Vector2 in positions:
 			var proposed := Rect2(label_position.clamp(Vector2.ONE, size - size_px - Vector2.ONE), size_px)
 			var free := true
@@ -1908,6 +2121,10 @@ class SectorChart extends Control:
 			if free:
 				box = proposed
 				break
+		if not box.has_area():
+			if centers.size() > 10 and not priority:
+				return
+			box = Rect2(positions[0].clamp(Vector2.ONE, size - size_px - Vector2.ONE), size_px)
 		used.append(box)
 		draw_rect(box, CHART_BACKGROUND.lightened(0.022))
 		draw_string(font, box.position + Vector2(5, 16), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, TEXT)

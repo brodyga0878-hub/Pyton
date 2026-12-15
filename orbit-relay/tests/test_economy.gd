@@ -499,7 +499,7 @@ func _run_planetary_courier(game: Node, outbound: Dictionary, inbound: Dictionar
 
 func _nearby_planetary_pair(flight: Flight) -> Array:
 	for system: int in Catalog.generated_systems_near(Catalog.HOME_SYSTEM, Catalog.GENERATED_SCAN_RANGE, true):
-		var ports := Catalog.ports_for(system)
+		var ports := Catalog.freight_pair(system)
 		if ports.size() == 2 and Catalog.is_streamed_port(ports[0]) and Catalog.is_streamed_surface_port(ports[1]) \
 			and Ground.is_hangar(ports[1]) and flight.jump_tariff(Catalog.HOME_SYSTEM, system) <= flight.ship.active_jump_fuel():
 			return ports

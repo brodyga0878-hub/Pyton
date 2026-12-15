@@ -6,6 +6,9 @@ const CORONA_SPAN := 1.48
 const MARKER_RADIUS := 10.5
 
 static var _shared_plasma: ImageTexture
+static var _photosphere_shader: Shader
+static var _corona_shader: Shader
+static var _stream_shader: Shader
 
 var _radius := 0.0
 var _corona: MeshInstance3D
@@ -18,14 +21,38 @@ var _scoop_stream: MeshInstance3D
 var _visual_profile := 1
 
 
+# Angular area is a cheap proxy for the dominant local light. A companion
+# planet can face its parent even when the primary star is behind it.
+static func dominant_source(stars: Dictionary, at: Vector3, exclude := -1) -> int:
+	var result := -1
+	var most := -1.0
+	for id: int in stars:
+		if id == exclude:
+			continue
+		var star: Node3D = stars[id]
+		var radius := float(star._radius)
+		var weight := radius * radius / maxf(1.0, star.position.distance_squared_to(at))
+		if weight > most:
+			result = id
+			most = weight
+	return result
+
+
 func setup(star: Dictionary, scoop_inner: float, scoop_outer: float, cool := false) -> void:
 	position = star.center
 	_radius = star.radius
+	# "cool" selects the blue palette here. A cool red dwarf in the flight
+	# catalogue has a low temperature, so use its actual colour for both layers.
+	var dos_star := star.has("dos_type") and not star.has("astronomical_body")
+	if dos_star:
+		cool = star.accent.b > star.accent.r
 	_build_photosphere(cool)
 	_build_corona(cool)
 	var red_dwarf: bool = star.get("spectral_class", "") == "M V"
-	if red_dwarf:
+	if red_dwarf or dos_star:
 		var tint := Vector3(1.0, 0.57, 0.75)
+		if dos_star:
+			tint = Vector3(star.accent.r, star.accent.g, star.accent.b)
 		_photosphere_paint.set_shader_parameter("stellar_tint", tint)
 		_corona_paint.set_shader_parameter("stellar_tint", tint)
 	set_visual_profile(_visual_profile)
@@ -35,7 +62,7 @@ func setup(star: Dictionary, scoop_inner: float, scoop_outer: float, cool := fal
 
 	var glow := OmniLight3D.new()
 	glow.light_color = Color("#9dcbff") if cool else Color("#ffb461")
-	if red_dwarf:
+	if red_dwarf or dos_star:
 		glow.light_color = star.accent
 	glow.light_energy = 1.65
 	glow.omni_range = 950.0
@@ -83,8 +110,9 @@ func _build_photosphere(cool: bool) -> void:
 	_sphere = SphereMesh.new()
 	_sphere.radius = _radius
 	_sphere.height = _radius * 2.0
-	var shader := Shader.new()
-	shader.code = """
+	if _photosphere_shader == null:
+		_photosphere_shader = Shader.new()
+		_photosphere_shader.code = """
 shader_type spatial;
 render_mode unshaded;
 uniform sampler2D plasma : filter_linear_mipmap, repeat_enable;
@@ -115,7 +143,7 @@ void fragment() {
 }
 """
 	_photosphere_paint = ShaderMaterial.new()
-	_photosphere_paint.shader = shader
+	_photosphere_paint.shader = _photosphere_shader
 	if _shared_plasma == null:
 		_shared_plasma = _plasma_texture()
 	_photosphere_paint.set_shader_parameter("plasma", _shared_plasma)
@@ -153,8 +181,9 @@ static func _plasma_texture() -> ImageTexture:
 
 func _build_corona(cool: bool) -> void:
 	var quad := QuadMesh.new()
-	var shader := Shader.new()
-	shader.code = """
+	if _corona_shader == null:
+		_corona_shader = Shader.new()
+		_corona_shader.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 uniform bool cool = false;
@@ -187,7 +216,7 @@ void fragment() {
 }
 """
 	_corona_paint = ShaderMaterial.new()
-	_corona_paint.shader = shader
+	_corona_paint.shader = _corona_shader
 	_corona_paint.set_shader_parameter("cool", cool)
 	_corona = _add_mesh(quad, _corona_paint)
 	_corona.visible = false
@@ -242,8 +271,9 @@ func _build_scoop_stream() -> void:
 			shapes.set_uv(Vector2(float((ray * 7) % 20) / 20.0, float(ray % 4) / 4.0))
 			shapes.add_vertex(point)
 
-	var shader := Shader.new()
-	shader.code = """
+	if _stream_shader == null:
+		_stream_shader = Shader.new()
+		_stream_shader.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
 varying float visibility;
@@ -259,7 +289,7 @@ void fragment() {
 }
 """
 	var paint := ShaderMaterial.new()
-	paint.shader = shader
+	paint.shader = _stream_shader
 	_scoop_stream = _add_mesh(shapes.commit(), paint)
 	_scoop_stream.custom_aabb = AABB(Vector3(-18.0, -18.0, -32.0), Vector3(36.0, 36.0, 34.0))
 	_scoop_stream.visible = false

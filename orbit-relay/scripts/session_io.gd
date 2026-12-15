@@ -308,6 +308,18 @@ static func _galaxy_summary(flight: Flight) -> Dictionary:
 		var historical := Catalog.sector_reference(id, legacy)
 		if not historical.is_empty():
 			record["dos_reference"] = historical
+			if field == "current" and Catalog.has_dos_system(id):
+				record["dos_targets"] = Catalog.targets_for(id).filter(func(site: int) -> bool:
+					return Catalog.site(site).has("dos_index")).size()
+				record["dos_ports"] = Catalog.ports_for(id).filter(Catalog.is_dos_site).size()
+				for role: String in ["target", "docked"]:
+					var site_id := flight.target if role == "target" else flight.docked
+					if Catalog.system_of_site(site_id) != id:
+						continue
+					var site := Catalog.site(site_id)
+					if site.has("dos_index"):
+						record["dos_" + role] = {"id": site_id, "index": site.dos_index,
+							"name": site.dos_name, "parent": site.dos_parent}
 		data[field] = record
 	return data
 

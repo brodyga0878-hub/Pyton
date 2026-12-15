@@ -199,7 +199,10 @@ func status_for(port: int, epoch: float) -> Array[Dictionary]:
 	if not _valid_epoch(epoch):
 		return result
 	if Catalog.is_procedural_port(port) and port != Catalog.LUNAR_OUTPOST_PORT:
-		return services(Catalog.system_of_site(port), epoch)
+		# Additional destinations do not own an existing two-terminal line.
+		if not Catalog.is_dos_site(port):
+			return services(Catalog.system_of_site(port), epoch)
+		return result
 	for index in range(_ships.size()):
 		if _active(index) and epoch >= _route_seed(index) and port in ROUTES[index].ports:
 			result.append(_service_for(index, epoch))
@@ -565,12 +568,8 @@ static func _planetary_event_time(system: int, step: int, seed: float) -> float:
 
 
 static func _planetary_route(system: int) -> Dictionary:
-	if not Catalog.is_extended_system(system):
-		return {}
-	var ports := Catalog.ports_for(system)
+	var ports := Catalog.freight_pair(system)
 	if ports.size() != 2:
-		return {}
-	if ports != Catalog.settlement_pair(system) and (not Catalog.is_streamed_port(ports[0]) or not Catalog.is_streamed_surface_port(ports[1])):
 		return {}
 	var goods: Array = PLANETARY_GOODS.get(Catalog.site(ports[1]).specialty, [])
 	return {} if goods.is_empty() else {"ports": ports, "goods": goods}

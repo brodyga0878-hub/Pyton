@@ -292,17 +292,17 @@ func _test_briefing(map: GalaxyMap) -> void:
 	_tap(map._dossier_tabs[GalaxyMap.DossierPage.BRIEFING], "Read the Solar flight briefing")
 	await process_frame
 	var solar: Dictionary = Dossier.read(flight, Catalog.SOLAR_SYSTEM).briefing
-	_expect(solar.known_in_flight and solar.source == "solar" and solar.bodies.gas == 4 and solar.bodies.moon == 25
+	_expect(solar.known_in_flight and solar.source == "solar" and solar.bodies.gas == 4 and solar.bodies.moon == 27
 		and solar.bodies.planet == 4 and solar.bodies.dwarf == 5 and "Карликовые планеты 5" in map._dossier_briefing_bodies.text
 		and solar.climates.size() == Atmosphere.source_sites(Catalog.SOLAR_SYSTEM).size()
-		and solar.support.is_empty() and solar.hydrogen.has("Солнце") and solar.hydrogen.has("Юпитер")
+		and solar.support.size() == 18 and solar.hydrogen.has("Солнце") and solar.hydrogen.has("Юпитер")
 		and "Венера" in map._dossier_briefing_environment.text and "нагрев ×1,35" in map._dossier_briefing_environment.text
-		and "Действующих игровых портов нет." in map._dossier_briefing_support.text,
-		"The operational Solar briefing lists its modeled atmospheres and hydrogen sources without inventing ports")
+		and "Лондон" in map._dossier_briefing_support.text and "Галилей" in map._dossier_briefing_support.text,
+		"The operational Solar briefing lists its modeled atmospheres and hydrogen sources and active ports")
 	var solar_report := _copy_from_map(map, "Copy the operational Solar briefing")
 	_expect(solar_report.begins_with("Сводка системы · Sol / Солнечная система\n")
 		and "Параметры модели полёта" in solar_report and "Венера\nСлой" in solar_report
-		and "нагрев ×1,35" in solar_report and "Действующих игровых портов нет." in solar_report
+		and "нагрев ×1,35" in solar_report and "Дедал" in solar_report and "Город Титан" in solar_report
 		and "Сбор H₂" in solar_report and solar.catalog.sources.all(func(link: String) -> bool: return link in solar_report),
 		"The complete Solar text identifies simulated entry and available support, with every reference link")
 	if compact:
@@ -359,7 +359,7 @@ func _test_description_cards(map: GalaxyMap) -> void:
 	flight.position = flight.target_position(earth) + Vector3.BACK * (float(Catalog.site(earth).radius) + 60.0)
 	flight.velocity = flight.target_velocity(earth)
 	var public_solar := Dossier.description_cards(flight, Dossier.read(flight, Catalog.SOLAR_SYSTEM))
-	_expect("jpl.nasa.gov" in public_solar.archive and "Планет 8 · карликовых планет 5 · спутников 25" in public_solar.short
+	_expect("jpl.nasa.gov" in public_solar.archive and "Планет 8 · карликовых планет 5 · спутников 27" in public_solar.short
 		and "Радиус по каталогу" not in public_solar.surveys, "Published Solar metadata is separate from the personal observation log")
 	_expect(flight.survey_action(earth), "The Solar comparison uses a recorded personal observation of Earth")
 	var solar := Dossier.description_cards(flight, Dossier.read(flight, Catalog.SOLAR_SYSTEM))

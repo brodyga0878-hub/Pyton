@@ -7,6 +7,7 @@ const Library := preload("res://scripts/voyage_library.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
 const ShipSystems := preload("res://scripts/ship_systems.gd")
 const CHANGE_NOTICE := "При переключении автосохранение изменится. Для отдельного хранения сохраните именную копию."
+const LAVE_NOTICE := "Lave Station · 100 кр. · баки на 90%. В доке доступны «Биржа» и «Сервис». Для старта нажмите «Запросить выход»."
 const EXPEDITION_NOTICE := "Сектор 32 / 717. Баки полны. Откройте «Галактика → Дальний поиск», чтобы найти два моста. Для возвращения соберите у звезды восемь канистр водорода и пополните прыжковый запас."
 const TEXT := Color("e9f4f7")
 const MUTED := Color("a9bec8")
@@ -23,6 +24,7 @@ var _scroll: ScrollContainer
 var _slot_rows: VBoxContainer
 var _slot_actions: GridContainer
 var _session_actions: VBoxContainer
+var _nearby_starts: HBoxContainer
 var _empty: Label
 var _details: VBoxContainer
 var _prompt: Label
@@ -216,7 +218,11 @@ func _build_session_actions(parent: HBoxContainer) -> void:
 	parent.add_child(group)
 	_label(group, "Текущий рейс", 22, MUTED)
 	_add_action(group, "continue", "Продолжить")
-	_add_action(group, "new_solar", "Рейс у Земли").tooltip_text = "Начать рядом с Землёй в Солнечной системе."
+	_nearby_starts = HBoxContainer.new()
+	_nearby_starts.add_theme_constant_override("separation", 6)
+	group.add_child(_nearby_starts)
+	_add_action(_nearby_starts, "new_solar", "Рейс у Земли").tooltip_text = "Начать рядом с Землёй в Солнечной системе."
+	_add_action(_nearby_starts, "new_lave", "Рейс из Lave").tooltip_text = LAVE_NOTICE
 	_add_action(group, "new_deep", "Дальняя экспедиция").tooltip_text = EXPEDITION_NOTICE
 	_add_action(group, "new", "Новый рейс · кампания")
 	_add_action(group, "recover", "Восстановить резерв")
@@ -293,6 +299,7 @@ func _sync() -> void:
 	_actions["continue"].disabled = pending or (_startup and not _primary_available)
 	_actions["new"].disabled = pending
 	_actions["new_solar"].disabled = pending
+	_actions["new_lave"].disabled = pending
 	_actions["new_deep"].disabled = pending
 	_actions["recover"].disabled = pending or not _backup_available
 	_actions["import"].disabled = pending
@@ -327,11 +334,11 @@ func _request_action(action: String) -> void:
 	match action:
 		"commander_card":
 			notify(CommanderRecord.describe(_active_commander, true))
-		"new_deep":
-			var notice := EXPEDITION_NOTICE
+		"new_deep", "new_lave":
+			var notice := LAVE_NOTICE if action == "new_lave" else EXPEDITION_NOTICE
 			if not _startup or _primary_available or _backup_available:
 				notice += "\n" + CHANGE_NOTICE
-			_begin_pending(action, "", notice, "Начать экспедицию")
+			_begin_pending(action, "", notice, "Начать в Lave" if action == "new_lave" else "Начать экспедицию")
 		"new", "new_solar":
 			if _startup and not _primary_available and not _backup_available:
 				_emit_action(action)
@@ -513,11 +520,11 @@ func _update_insets() -> void:
 			margins.y += maxf(0.0, safe_area.position.y * scale.y)
 			margins.z += maxf(0.0, (window.x - safe_area.end.x) * scale.x)
 			margins.w += maxf(0.0, (window.y - safe_area.end.y) * scale.y)
-	# Keep all six launch actions reachable on short landscape displays.
+	# Keep the two nearby starts side by side on short landscape displays.
 	_slot_actions.columns = 2 if viewport_size.x - margins.x - margins.z < 960 else 4
 	_session_actions.add_theme_constant_override("separation", 4 if compact else 10)
 	_prompt.add_theme_font_size_override("font_size", 17 if compact else 19)
-	for item in _session_actions.get_children():
+	for item in _session_actions.get_children() + _nearby_starts.get_children():
 		if item is Button:
 			item.custom_minimum_size.y = 44 if compact else 53
 	_insets.add_theme_constant_override("margin_left", ceili(margins.x))

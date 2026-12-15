@@ -90,7 +90,11 @@ const STRATEGY_COLONIES := [
 		"source_ports": [0, 10], "materials": {"machinery": 6, "computers": 4}, "orbit_radius": 3600.0},
 ]
 const STRATEGY_SYSTEM_INDEX := {7: 0, 8: 1, 10: 2, 5: 3, 9: 4}
-const SITE_ID_LIMIT := FIRST_STRATEGY_SITE + len(STRATEGY_COLONIES)
+const DosFlight := preload("res://scripts/dos_flight.gd")
+const FIRST_DOS_SITE := FIRST_STRATEGY_SITE + len(STRATEGY_COLONIES)
+const SITE_ID_LIMIT := FIRST_DOS_SITE + DosFlight.Index.COUNT
+const LAVE_SYSTEM := 949734
+const GATEWAY_SYSTEM := 921404
 const DeepLinks := preload("res://scripts/deep_space_links.gd")
 const Density := preload("res://scripts/sector_density.gd")
 const SectorNames := preload("res://scripts/sector_names.gd")
@@ -254,7 +258,37 @@ static var _strategy_systems: Dictionary[int, Dictionary] = {}
 static var _strategy_sites: Dictionary[int, Dictionary] = {}
 
 
+static var _dos_owners := DosFlight.owners(FIRST_DOS_SITE)
+static var _dos_systems: Dictionary[int, Dictionary] = {}
+
+
+static func is_dos_site(id: int) -> bool:
+	return id >= FIRST_DOS_SITE and id < SITE_ID_LIMIT
+
+
+static func has_dos_system(id: int) -> bool:
+	return DosFlight.Index.SYSTEMS.has(id)
+
+
+static func _dos_entry(id: int) -> Dictionary:
+	if not _dos_systems.has(id):
+		_dos_systems[id] = DosFlight.build(id, _base_system(id), FIRST_DOS_SITE, _base_site)
+	return _dos_systems[id]
+
+
+static func dos_target(system_id: int, row_index: int) -> int:
+	if not has_dos_system(system_id):
+		return -1
+	return int(_dos_entry(system_id).by_row.get(row_index, -1))
+
+
 static func site(id: int) -> Dictionary:
+	if _dos_owners.has(id):
+		return _dos_entry(_dos_owners[id]).sites[id]
+	return _base_site(id)
+
+
+static func _base_site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
 	if is_strategy_port(id):
@@ -301,6 +335,8 @@ static func site(id: int) -> Dictionary:
 
 
 static func system(id: int) -> Dictionary:
+	if has_dos_system(id):
+		return _dos_entry(id).system
 	if STRATEGY_SYSTEM_INDEX.has(id):
 		return _strategy_system(id)
 	return _base_system(id)
@@ -381,7 +417,7 @@ static func is_settlement_port(id: int) -> bool:
 
 
 static func is_strategy_port(id: int) -> bool:
-	return id >= FIRST_STRATEGY_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_STRATEGY_SITE and id < FIRST_DOS_SITE
 
 
 static func strategy_colonies() -> Array[Dictionary]:
@@ -437,11 +473,25 @@ static func settlement_pair(system_id: int) -> Array[int]:
 	return result
 
 
+static func freight_pair(system_id: int) -> Array:
+	# New terminals must not displace a running two-stop freight service.
+	var research := settlement_pair(system_id)
+	if not research.is_empty():
+		return research
+	if not is_extended_system(system_id):
+		return []
+	var index := StreamedGalaxy.port_index(system_id - SYSTEM_COUNT)
+	return [FIRST_STREAMED_PORT_SITE + index, FIRST_STREAMED_SURFACE_PORT_SITE + index] if index >= 0 else []
+
+
 static func is_procedural_surface_port(id: int) -> bool:
-	return is_streamed_surface_port(id) or is_recursive_surface_port(id) or is_settlement_surface_port(id)
+	return is_streamed_surface_port(id) or is_recursive_surface_port(id) or is_settlement_surface_port(id) \
+		or (is_dos_site(id) and site(id).dos_type == 35)
 
 
 static func is_procedural_port(id: int) -> bool:
+	if is_dos_site(id):
+		return site(id).kind == "port"
 	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id) or is_settlement_port(id) or is_strategy_port(id)
 
 
@@ -763,6 +813,8 @@ static func _index_generated_systems() -> Dictionary:
 
 
 static func system_of_site(id: int) -> int:
+	if is_dos_site(id):
+		return _dos_owners[id]
 	if not is_site_id(id):
 		return -1
 	if is_strategy_port(id):

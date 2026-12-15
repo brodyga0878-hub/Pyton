@@ -182,7 +182,7 @@ func _test_coordinate_catalog() -> void:
 	_expect(bounds == Rect2i(-5912, -5413, 8192, 8192) and center == Vector2i(-1816, -1317),
 		"The campaign origin maps to cell (5912, 5413) and the core to (4096, 4096)")
 	_expect(Catalog.STREAMED_SYSTEM_LIMIT == 513933476 and Catalog.sector_coordinates(center_id) == center
-		and Catalog.is_extended_system(center_id) and Catalog.system(center_id).name == "Сердцевина",
+		and Catalog.is_extended_system(center_id) and Catalog.system(center_id).name == "Quena" and Catalog.stars_for(center_id).size() == 2,
 		"The same-scale extension has a stable address for its own central system")
 	for corner: Vector2i in [first, Vector2i(last.x, first.y), Vector2i(first.x, last.y), last,
 			first - Vector2i.ONE, bounds.end]:
@@ -344,8 +344,8 @@ func _test_streamed_port_bank() -> void:
 		_expect(Streamed.port_index(ordinal) == index and Streamed.moon_index(ordinal) == -1
 			and Streamed.companion_index(ordinal) == -1 and Catalog.sector_coordinates(system) == sector
 			and Catalog.system_of_site(port) == system and Catalog.is_streamed_port(port) and Catalog.is_port(port)
-			and Catalog.targets_for(system) == [primary, primary + 1, primary + 2, port, surface_port]
-			and Catalog.ports_for(system) == [port, surface_port] and Catalog.stars_for(system) == [primary]
+			and Catalog.targets_for(system).filter(_before_dos) == [primary, primary + 1, primary + 2, port, surface_port]
+			and Catalog.ports_for(system).filter(_before_dos) == [port, surface_port] and Catalog.stars_for(system).filter(_before_dos) == [primary]
 			and row.arrival_port == port and row.arrival_target == primary,
 			"Near-home sector %s retains its orbital dock and original three addresses" % str(sector))
 		var port_path := Orbit.extrema(port)
@@ -395,7 +395,7 @@ func _test_flyby_bank() -> void:
 			and Catalog.flyby_for(system, CLOCK_LIMIT) == last_event and Catalog.system_of_site(last_event) == system
 			and Catalog.flyby_for(system, -1.0) == -1 and Catalog.flyby_for(system, CLOCK_LIMIT + 1.0) == -1
 			and not Catalog.flyby_open(last_event, CLOCK_LIMIT) and Catalog.flyby_open_time(last_event) > CLOCK_LIMIT
-			and Catalog.targets_for(system).size() == 5 and Catalog.ports_for(system) == [port, limit + index],
+			and Catalog.targets_for(system).filter(_before_dos).size() == 5 and Catalog.ports_for(system).filter(_before_dos) == [port, limit + index],
 			"Flyby IDs round-trip at both clock endpoints in sector %d without changing its base targets" % index)
 	for cycle: int in [0, 1, 47, 2048, LAST_CYCLE - 1]:
 		for index: int in [0, 40, 80]:
@@ -447,7 +447,7 @@ func _check_flyby_orbit(id: int, system: int) -> void:
 		and path.size() > 2 and path[0].distance_to(path[-1]) > 4000.0,
 		"The finite derivative agrees with analytic velocity and the visible path remains open")
 	var old_envelope := Catalog.SCOOP_OUTER
-	for target: int in Catalog.targets_for(system):
+	for target: int in Catalog.targets_for(system).filter(_before_dos):
 		var distance: float = Orbit.extrema(target).y
 		if Ground.is_port(target):
 			distance = Orbit.extrema(Ground.body(target)).y + Ground.anchor_offset(target, 0.0).length()
@@ -479,9 +479,9 @@ func _test_streamed_surface_port_bank() -> void:
 		_expect(Catalog.system_of_site(port) == system and Ground.is_port(port) and Catalog.is_port(port)
 			and not Ground.is_port(orbital_port) and Ground.body(port) == planet
 			and Ground.is_hangar(port) == hangar and site.port_class == port_class
-			and Catalog.ports_for(system) == [orbital_port, port] and Catalog.system(system).arrival_port == orbital_port
+			and Catalog.ports_for(system).filter(_before_dos) == [orbital_port, port] and Catalog.system(system).arrival_port == orbital_port
 			and Catalog.system(system).arrival_target == primary
-			and Catalog.targets_for(system) == [primary, planet, primary + 2, orbital_port, port],
+			and Catalog.targets_for(system).filter(_before_dos) == [primary, planet, primary + 2, orbital_port, port],
 			"The generated berth follows its parent planet and appends after the existing four sector targets")
 		_check_surface_anchor(port, planet, 73.5 + float(index) * 103.0)
 	var recorded := Catalog.site(first)
@@ -1175,3 +1175,7 @@ func _expect(value: bool, description: String) -> bool:
 	if not value:
 		_failures.append(description)
 	return value
+
+
+static func _before_dos(id: int) -> bool:
+	return id < Catalog.FIRST_DOS_SITE

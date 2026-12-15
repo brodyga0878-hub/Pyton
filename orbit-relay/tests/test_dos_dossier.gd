@@ -53,9 +53,9 @@ func _test_unlocks() -> void:
 	_expect("Архив DOS · Lave" in cards.dos and "Сектор DOS 5909 / 5406 · запись 1" in cards.dos
 		and "Planet Lave · планета (№1)" in cards.dos and "Lave Station · орбитальный порт (№2)" in cards.dos,
 		"The original Lave station remains linked to its planet")
-	_expect(dossier.ports.is_empty() and dossier.briefing.support.is_empty() and not "Lave Station" in cards.surveys
-		and "Действующих портов в рейсе · 0" in cards.dos and pilot.snapshot() == initial,
-		"The historical station creates no campaign services, observations or discoveries")
+	_expect(dossier.ports == [Catalog.dos_target(lave, 3)] and dossier.briefing.support.size() == 1 and not "Lave Station" in cards.surveys
+		and "Действующих портов в рейсе · 1" in cards.dos and pilot.snapshot() == initial,
+		"The historical station offers services without creating observations or discoveries")
 	var missing := Historical.read({"id": -1})
 	_expect(missing.is_empty() and Historical.archive({}).is_empty(), "Missing profiles are omitted")
 
@@ -78,12 +78,12 @@ func _test_solar() -> void:
 	_expect("Земля / Earth · планета (№1)" in cards.dos and "Лондон / London · наземный порт (№5)" in cards.dos
 		and "Луна / Moon · спутник (№5)" in cards.dos and "Галилей / Galileo · орбитальный порт (№16)" in cards.dos,
 		"Earth to Moon to Galileo uses the original parent numbers")
-	_expect("В рейсе · звёзд 1 · планет 8 · спутников 25" in cards.dos and "Карликовых планет в рейсе · 5" in cards.dos
-		and "Карликовых планет" not in cards.surveys and "jpl.nasa.gov" in cards.archive and solar.ports.is_empty(),
+	_expect("В рейсе · звёзд 1 · планет 8 · спутников 27" in cards.dos and "Карликовых планет в рейсе · 5" in cards.dos
+		and "Карликовых планет" not in cards.surveys and "jpl.nasa.gov" in cards.archive and solar.ports.size() == 18,
 		"Campaign, NASA/JPL data and personal records stay distinct")
 	var summary := Dossier.portable_briefing(solar.briefing)
 	_expect("Архив DOS · Sol" in summary and "Сектор DOS 5912 / 5412 · запись 1" in summary
-		and "Лондон / London" not in summary and "Действующих игровых портов нет" in summary,
+		and "Лондон / London" not in summary and "Галилей" in summary and "Лондон" in summary,
 		"Portable briefing keeps concise source-qualified counts and campaign availability")
 	var cold := Flight.new()
 	_expect(cold.restore(state) and Dossier.description_cards(cold, Dossier.read(cold, Catalog.SOLAR_SYSTEM)) == cards
@@ -103,7 +103,7 @@ func _test_tree() -> void:
 		"Triple star hierarchy retains separate names and barycenter")
 	var center: String = Dossier.description_cards(pilot, Dossier.read(pilot, core)).dos
 	_expect("Архив DOS · Quena" in center and "Quena A · звезда (№1)" in center and "Quena B · звезда (№1)" in center
-		and "В рейсе · звёзд 1 · планет 1" in center, "DOS binary at the core does not replace the live system")
+		and "В рейсе · звёзд 2 · планет 1" in center, "Quena now also has a pair of stars in flight")
 	var data := Dossier.read(pilot, gateway)
 	var text: String = Dossier.description_cards(pilot, data).dos
 	_expect("Архив DOS · Gateway" in text and "Сектор DOS 5911 / 5416 · запись 7" in text

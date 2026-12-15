@@ -87,8 +87,8 @@ func _test_kepler() -> void:
 
 func _test_catalog() -> void:
 	var sol := Catalog.SOLAR_SYSTEM
-	var sites := Catalog.targets_for(sol)
-	_expect(sites.size() == Solar.SITE_COUNT, "Every declared Solar body is reachable through the public catalogue")
+	var sites := Catalog.targets_for(sol).filter(func(id: int) -> bool: return not Catalog.is_port(id))
+	_expect(sites.size() == Solar.SITE_COUNT + 2, "Every declared Solar body is reachable through the public catalogue")
 	var moon_count := 0
 	for id: int in sites:
 		var site := Catalog.site(id)
@@ -121,7 +121,7 @@ func _test_catalog() -> void:
 			if not point.is_finite() or point.distance_to(bounds_center) > extrema.y + 0.1:
 				_expect(false, "A map vertex escapes the finite parent-relative ellipse for %s" % site.name)
 				break
-	_expect(moon_count >= 20, "The astronomical hierarchy includes the supplied satellite families")
+	_expect(moon_count == 27, "The astronomical hierarchy includes the supplied satellite families")
 	var earth: Vector3 = Orbit.sample(Catalog.SOLAR_EARTH, 0.0).position / Solar.AU_IN_SCENE
 	_expect(absf(earth.x - -0.177171) < 0.0001 and absf(earth.z - -0.967214) < 0.0001 and absf(earth.y) < 0.00001,
 		"Earth's J2000 mean-element position agrees with the external ecliptic reference quadrant and radius")

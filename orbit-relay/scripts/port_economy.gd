@@ -2,6 +2,7 @@ extends RefCounted
 ## Local tariffs, inventories and offered freight routes.
 
 const Catalog := preload("res://scripts/sector_catalog.gd")
+const Orbit := preload("res://scripts/orbit_ephemeris.gd")
 const HYDROGEN := "hydrogen"
 const PRE_HYDROGEN_GOODS := ["ore", "crystal", "ice", "circuits", "medical"]
 const LEGACY_GOODS := ["ore", "crystal", "ice", "circuits", "medical", HYDROGEN]
@@ -341,7 +342,9 @@ static func courier(id: String) -> Dictionary:
 
 static func _planetary_courier(port: int) -> Dictionary:
 	# Stable save IDs identify a real origin, never a transient catalog order.
-	# Reject addresses outside the two reserved 81-port ranges before loading sites.
+	# Keep issued contracts valid after adding destinations to the same system.
+	if Catalog.is_dos_site(port):
+		return _historical_courier(port) if Catalog.is_port(port) else {}
 	if not Catalog.is_procedural_port(port):
 		return {}
 	var specialist: Array = Catalog.settlement_pair(Catalog.system_of_site(port)) if Catalog.is_settlement_port(port) else []
@@ -354,7 +357,7 @@ static func _planetary_courier(port: int) -> Dictionary:
 	elif not Catalog.is_streamed_port(orbital_port) or not Catalog.is_streamed_surface_port(surface_port):
 		return {}
 	var system := Catalog.system_of_site(port)
-	var pair := Catalog.ports_for(system)
+	var pair := Catalog.freight_pair(system)
 	if pair.size() != 2 or not pair.has(orbital_port) or not pair.has(surface_port):
 		return {}
 	if Catalog.system_of_site(orbital_port) != system or Catalog.system_of_site(surface_port) != system:
@@ -372,6 +375,36 @@ static func _planetary_courier(port: int) -> Dictionary:
 		"title": ("Приборные кассеты на орбиту" if upward else "Приборные кассеты в лунный институт") if not specialist.is_empty() else ("Груз на орбиту" if upward else "Доставка на планету"),
 		"cargo": str(payload.cargo), "duration": 270 if to_hangar else 240,
 	}
+
+
+static func _historical_courier(origin: int) -> Dictionary:
+	# Match a dock to the nearest other historical terminal, preferring
+	# ground/orbit transfers on one world. Use epoch zero so that travelling
+	# bodies cannot silently change the destination of an accepted ticket.
+	var port := Catalog.site(origin)
+	var surface := port.has("ground_body")
+	var host := int(port.get("ground_body", port.get("orbit_parent", -1)))
+	var start: Vector3 = Orbit.sample(origin, 0.0).position
+	var stop := -1
+	var rank := 3
+	var distance := INF
+	for id: int in Catalog.ports_for(Catalog.system_of_site(origin)):
+		if id == origin or not Catalog.is_dos_site(id):
+			continue
+		var candidate := Catalog.site(id)
+		var parent := int(candidate.get("ground_body", candidate.get("orbit_parent", -1)))
+		var priority := 2 if parent != host else int(candidate.has("ground_body") == surface)
+		var gap := start.distance_to(Orbit.sample(id, 0.0).position)
+		if priority < rank or (priority == rank and gap < distance):
+			rank = priority
+			distance = gap
+			stop = id
+	if stop == -1:
+		return {}
+	var goods: Dictionary = PLANETARY_PAYLOADS[port.specialty]
+	return {"id": PLANETARY_DELIVERY_PREFIX + str(origin), "origin": origin, "stops": [stop],
+		"title": "Доставка в порт «%s»" % Catalog.site(stop).name, "cargo": str(goods.cargo),
+		"duration": 360 + ceili(distance / 8.0), "reward": 205 + int(goods.premium) + ceili(distance / 24.0)}
 
 
 func stock(port: int, good: String, hidden := false) -> int:

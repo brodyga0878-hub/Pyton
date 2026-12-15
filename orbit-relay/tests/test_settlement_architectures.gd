@@ -35,7 +35,7 @@ func run() -> void:
 func _test_catalog() -> void:
 	var first := Catalog.FIRST_SETTLEMENT_SITE
 	expect(first == 1764890068 and Catalog.FIRST_STRATEGY_PORT_SITE == 1764890071
-		and Catalog.SITE_ID_LIMIT == 1764890076 and Catalog.GALAXY_SYSTEM_COUNT == 513937857,
+		and Catalog.FIRST_DOS_SITE == 1764890076 and Catalog.SITE_ID_LIMIT == 1764891752 and Catalog.GALAXY_SYSTEM_COUNT == 513937857,
 		"Two settlement architectures retain their exact three-site bank before the new strategy stations")
 	expect(not Catalog.is_settlement_port(first - 1) and not Catalog.is_settlement_port(first + 3)
 		and not Catalog.is_recursive_surface_port(first), "The old lunar bank and new settlement bank stay disjoint")
@@ -47,7 +47,15 @@ func _test_catalog() -> void:
 		var old := Galaxy.build_system(ordinal, Catalog.DESTINATION_COUNT + ordinal * 3, moon)
 		var unchanged: bool = Catalog.targets_for(system).slice(0, old.system.targets.size()) == old.system.targets
 		for n in range(old.system.targets.size()):
-			unchanged = unchanged and Catalog.site(old.system.targets[n]) == old.sites[n]
+			var current := Catalog.site(old.system.targets[n]).duplicate()
+			if current.has("dos_index"):
+				unchanged = unchanged and current.kind == "star" and current.dos_name != ""
+				unchanged = unchanged and current.dos_temperature_k > 0 and current.accent is Color
+				current.accent = old.sites[n].accent
+				for key in ["dos_index", "dos_name", "dos_type", "dos_parent", "dos_temperature_k"]:
+					current.erase(key)
+				current.name = old.sites[n].name
+			unchanged = unchanged and current == old.sites[n]
 		expect(unchanged and old.system.ports.is_empty(), "A previously uninhabited destination keeps every original record and orbit")
 		var port := first + index
 		expect(Catalog.system_of_site(port) == system and Catalog.is_procedural_port(port)

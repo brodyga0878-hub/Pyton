@@ -9,6 +9,20 @@ const DECK_RADIUS := 12.0
 const HANGAR_APERTURE := 4.4
 const HANGAR_TOP := 6.0
 const BERTH_CLEARANCE := 6.0
+# A sphere of radius 14.43 bounds the 12 m deck and 8 m foundation.
+const BERTH_SPACING := 30.0
+# Approximate terrestrial cities and lunar/Martian landmarks, north/east.
+# These are bearings for site selection in the scaled scene, not DOS coordinates.
+const SOL_BEARINGS := {
+	"earth": {
+		"London": Vector2(51.5, -0.1), "Paris": Vector2(48.9, 2.4),
+		"Tokyo": Vector2(35.7, 139.7), "New York": Vector2(40.7, -74.0),
+		"New Moscow": Vector2(55.8, 37.6), "New San Francisco": Vector2(37.8, -122.4),
+		"Sydney": Vector2(-33.9, 151.2),
+	},
+	"moon": {"Apollonius City": Vector2(4.5, 61.1)},
+	"mars": {"Olympus Village": Vector2(18.7, -133.8), "Quenisset": Vector2(34.6, 40.1)},
+}
 
 static var _anchors: Dictionary[int, Transform3D] = {}
 
@@ -50,7 +64,7 @@ static func clear_landing_direction(id: int, direction: Vector3) -> Vector3:
 		return direction
 	for axis: Vector3 in [anchor.basis.x, -anchor.basis.x, anchor.basis.y, -anchor.basis.y]:
 		var nearby := (anchor.origin + axis * (DECK_RADIUS + 7.0)).normalized()
-		if Terrain.landable(host, nearby) and not covers(id, anchor.affine_inverse() * Terrain.contact(host, nearby)):
+		if Terrain.landable(host, nearby) and _clear_of_ports(host, nearby):
 			return nearby
 	return Vector3.BACK
 
@@ -58,8 +72,18 @@ static func clear_landing_direction(id: int, direction: Vector3) -> Vector3:
 static func clear_legacy_location(host: int, direction: Vector3) -> Vector3:
 	for port: int in Catalog.ports_for(Catalog.system_of_site(host)):
 		if Catalog.is_procedural_surface_port(port) and body(port) == host:
-			return clear_landing_direction(port, direction)
+			var adjusted := clear_landing_direction(port, direction)
+			if adjusted != direction:
+				return adjusted
 	return direction
+
+
+static func _clear_of_ports(host: int, direction: Vector3) -> bool:
+	var contact := Terrain.contact(host, direction)
+	for port: int in Catalog.ports_for(Catalog.system_of_site(host)):
+		if is_port(port) and body(port) == host and covers(port, _anchor(port).affine_inverse() * contact):
+			return false
+	return true
 
 
 static func local_hull(id: int, relative: Vector3) -> bool:
@@ -106,6 +130,9 @@ static func _anchor(id: int) -> Transform3D:
 	if _anchors.has(id):
 		return _anchors[id]
 	var host := body(id)
+	if Catalog.is_dos_site(id):
+		_anchors[id] = _dos_anchor(id, host)
+		return _anchors[id]
 	var direction: Vector3 = Catalog.site(id).ground_direction.normalized()
 	if Catalog.is_procedural_surface_port(id):
 		# Near a rotation pole the moving approach has a small lateral speed.
@@ -115,6 +142,63 @@ static func _anchor(id: int) -> Transform3D:
 		anchor = _terrain_anchor(host, -direction)
 	_anchors[id] = anchor
 	return anchor
+
+
+static func _dos_anchor(id: int, host: int) -> Transform3D:
+	# Place ports by stable ID, regardless of which one is selected first.
+	# Legacy sites retain their original anchors. Keep the free-landing
+	# approach at +Z clear for old pilots, rigs and the mining autopilot.
+	var previous: Array[Transform3D] = []
+	for other: int in Catalog.ports_for(Catalog.system_of_site(host)):
+		if other < id and is_port(other) and body(other) == host:
+			previous.append(_anchor(other))
+	var aim := _preferred_direction(host, id)
+	# At the playable scale two European city centres are less than one
+	# deck radius apart. Split the needed clearance equally along their arc.
+	if host == Catalog.SOLAR_EARTH and Catalog.site(id).dos_name in ["London", "Paris"]:
+		var other := "Paris" if Catalog.site(id).dos_name == "London" else "London"
+		var neighbour := _bearing(host, SOL_BEARINGS.earth[other])
+		var half_angle := asin(BERTH_SPACING * 0.5 / float(Catalog.site(host).radius))
+		aim = aim.rotated(neighbour.cross(aim).normalized(), half_angle - 0.5 * aim.angle_to(neighbour))
+	var tangent := aim.cross(Vector3.UP if absf(aim.y) < 0.98 else Vector3.RIGHT).normalized()
+	for ring in range(46):
+		var angle := deg_to_rad(4.0 * ring)
+		var count := 1 if ring == 0 else maxi(8, ceili(sin(angle) * 32.0))
+		for step in range(count):
+			var ray := aim * cos(angle) + tangent.rotated(aim, TAU * step / count) * sin(angle)
+			var anchor := _terrain_anchor(host, ray.normalized())
+			if anchor.basis.z.dot(ray) < 0.98 or anchor.origin.distance_to(Terrain.contact(host, Vector3.BACK)) < DECK_RADIUS + 8.0:
+				continue
+			if _clear_approach(anchor, previous) and _deck_clears_terrain(host, anchor):
+				return anchor
+	push_error("No clear landing site for DOS port %d" % id)
+	return _terrain_anchor(host, aim)
+
+
+static func _clear_approach(anchor: Transform3D, previous: Array[Transform3D]) -> bool:
+	for other: Transform3D in previous:
+		var separation := anchor.origin - other.origin
+		if separation.length_squared() < BERTH_SPACING * BERTH_SPACING:
+			return false
+		# The outward approach axes must diverge as altitude increases.
+		if separation.dot(anchor.basis.z) < 0.0 or separation.dot(other.basis.z) > 0.0:
+			return false
+	return true
+
+
+static func _preferred_direction(host: int, id: int) -> Vector3:
+	var port := Catalog.site(id)
+	var locations: Dictionary = SOL_BEARINGS.get(Catalog.site(host).get("astronomical_body", ""), {})
+	if not locations.has(port.dos_name):
+		return Vector3(port.ground_direction).normalized()
+	return _bearing(host, locations[port.dos_name])
+
+
+static func _bearing(host: int, coordinates: Vector2) -> Vector3:
+	var north := Terrain.spin_axis(host)
+	var meridian := Vector3.BACK.slide(north).normalized()
+	var latitude := deg_to_rad(coordinates.x)
+	return (north * sin(latitude) + meridian.rotated(north, deg_to_rad(coordinates.y)) * cos(latitude)).normalized()
 
 
 static func _terrain_anchor(host: int, direction: Vector3) -> Transform3D:

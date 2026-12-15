@@ -1,8 +1,10 @@
 extends RefCounted
 ## Approximate solids matching the hub, arms and ring on the visible port models.
 
+const Catalog := preload("res://scripts/sector_catalog.gd")
 const DockAccess := preload("res://scripts/dock_access.gd")
 const Ships := preload("res://scripts/ship_systems.gd")
+enum Form { PODS, PANELS, RING }
 const RING_PORTS := [3, 10]
 const RIM_OUTER_RADIUS := 5.9
 const MAX_HULL_REACH := 6.0
@@ -91,6 +93,18 @@ static func hatch_blocked(start: Vector3, end: Vector3, axes: Basis, size: Vecto
 	return minf(before, after) < 0.0
 
 
+# The DOS station classes select existing campaign silhouettes. Keep the
+# visible hull and solid regions on exactly the same variant.
+static func form_for(port: int) -> Form:
+	if Catalog.is_dos_site(port):
+		match int(Catalog.site(port).get("dos_type", 0)):
+			33: return Form.PANELS
+			34: return Form.RING
+	if port in RING_PORTS:
+		return Form.RING
+	return Form.PANELS if port == 0 else Form.PODS
+
+
 static func contains(port: int, point: Vector3) -> bool:
 	var radial := Vector2(point.x, point.y).length()
 	if radial > 25.0 or point.z < -9.0 or point.z > 2.65:
@@ -99,13 +113,14 @@ static func contains(port: int, point: Vector3) -> bool:
 		return true
 	if point.z > 1.3 and radial >= 4.4 and radial <= 7.0:
 		return true
-	if port in RING_PORTS:
+	var form := form_for(port)
+	if form == Form.RING:
 		if point.z > -2.1 or point.z < -7.1:
 			return false
 		if radial >= 15.1 and radial <= 20.65:
 			return true
 		return _arms(point, 8, PI * 0.125, 7.0, 18.0, 0.72, -3.8, 1.0)
-	if port == 0:
+	if form == Form.PANELS:
 		if _arms(point, 4, PI * 0.5, 6.0, 20.0, 1.49, -4.0, 1.85):
 			return true
 		for arm in range(4):

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const DosFlightProfile := preload("res://scripts/dos_system_profile.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Procedural := preload("res://scripts/procedural_systems.gd")
 const Factions := preload("res://scripts/faction_fronts.gd")
@@ -50,6 +51,7 @@ static func read(sim: RefCounted, system_id: int) -> Dictionary:
 	var historical := DosDossier.read(Catalog.sector_reference(system_id, sim.legacy_galaxy()))
 	if not historical.is_empty():
 		dossier.briefing["dos"] = historical
+		dossier.briefing["dos_in_flight"] = Catalog.has_dos_system(system_id)
 	var settlement := Settlement.read(sim, system_id, dossier.briefing)
 	dossier.briefing["settlement"] = settlement
 	for field: String in ["scale_notice", "ephemeris_notice"]:
@@ -329,6 +331,10 @@ static func briefing_sections(briefing: Dictionary) -> Dictionary:
 	if briefing.known_in_flight and briefing.has("dos"):
 		sections.bodies += "\n\n%s\n%s" % [briefing.dos.summary, briefing.dos.address]
 		sections.bodies += "\nНазвания и орбиты объектов DOS приведены во вкладке «Архив»."
+	if briefing.get("dos_in_flight", false):
+		if briefing.source == "generated":
+			sections.source = "Именная система Frontier: First Encounters с дополнительными целями кампании."
+		sections.source += "\nДля выбора объекта введите его имя или номер DOS на карте системы. Орбиты и размеры адаптированы к масштабу полёта."
 	if not bool(briefing.known_in_flight):
 		sections.environment = "Данные для рейса откроются после радиосканирования."
 		sections.support = "Координаты доступны для просмотра. Для планирования прыжка выполните радиоскан в зоне обнаружения."
@@ -452,6 +458,11 @@ static func stellar_class(site_id: int) -> String:
 	var star := Catalog.site(site_id)
 	if star.get("kind", "") != "star":
 		return ""
+	if star.has("dos_type"):
+		# Avoid classifying a giant or a compact remnant by the colour of
+		# a randomly generated main-sequence star that occupied this slot.
+		return str({18: "M", 19: "M", 20: "M", 21: "K", 22: "G", 23: "F", 24: "A",
+			25: "D", 28: "B"}.get(star.dos_type, DosFlightProfile.TYPES[star.dos_type]))
 	var spectrum := str(star.get("spectral_class", ""))
 	if not spectrum.is_empty():
 		return spectrum
@@ -467,6 +478,9 @@ static func stellar_temperature(site_id: int) -> float:
 		return float(physical.temperature_k)
 	if Catalog.is_astronomical_system(Catalog.system_of_site(site_id)):
 		return 0.0
+	var star := Catalog.site(site_id)
+	if star.has("dos_temperature_k"):
+		return float(star.dos_temperature_k)
 	return STELLAR_TEMPERATURES.get(stellar_class(site_id), 0.0)
 
 

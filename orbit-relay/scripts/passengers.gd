@@ -2,6 +2,7 @@ extends RefCounted
 ## One passenger booking occupies cabins rather than cargo space.
 
 const Catalog = preload("res://scripts/sector_catalog.gd")
+const Orbit := preload("res://scripts/orbit_ephemeris.gd")
 const Finance := preload("res://scripts/state_finance.gd")
 const CABIN_CAPACITY := 2
 const PREMIUM_SEATS := 3
@@ -52,6 +53,11 @@ static func offer(origin: int, destination: int, premium := false, advance_perce
 		duration = 350.0 + ceilf(Catalog.jump_distance(origin_system, destination_system, legacy) * 12.0)
 	else:
 		var distance: float = Catalog.site(origin).center.distance_to(Catalog.site(destination).center)
+		if Catalog.is_dos_site(origin) or Catalog.is_dos_site(destination):
+			# Keep tickets deterministic on reload. Solar hosts share a zero
+			# local origin until parent motion and ground rotation are applied.
+			var start: Vector3 = Orbit.sample(origin, 0.0).position
+			distance = start.distance_to(Orbit.sample(destination, 0.0).position)
 		fare = 240 + ceili(distance / 18.0)
 		duration = 210.0 + ceilf(distance / 12.0)
 	if premium:

@@ -1,6 +1,7 @@
 extends Node
 
 const Flight = preload("res://scripts/flight_sim.gd")
+const LaveVoyage := preload("res://scripts/lave_voyage.gd")
 const DeepExpedition := preload("res://scripts/deep_expedition.gd")
 const FlightView = preload("res://scripts/flight_view.gd")
 const FlightCamera = preload("res://scripts/flight_camera.gd")
@@ -1022,6 +1023,12 @@ func _voyage_action(action: String, slot_id: String, slot_name: String) -> void:
 					_voyages.notify("Автосохранение недоступно.")
 		"new":
 			_replace_voyage(Flight.new(), "Начат новый рейс.")
+		"new_lave":
+			var candidate := LaveVoyage.create()
+			if candidate == null:
+				_voyages.notify("Док Lave Station недоступен.")
+				return
+			_replace_voyage(candidate, "Lave Station · «Биржа», «Сервис» или «Запросить выход».")
 		"new_deep":
 			var candidate := DeepExpedition.create()
 			if candidate == null:

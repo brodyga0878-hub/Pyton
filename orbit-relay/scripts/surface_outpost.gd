@@ -30,6 +30,10 @@ func active() -> bool:
 
 
 static func placement_status(body: int, patch: Vector3) -> Dictionary:
+	return _placement_status(body, patch, Catalog.SITE_ID_LIMIT)
+
+
+static func _placement_status(body: int, patch: Vector3, port_limit: int) -> Dictionary:
 	var result := {"allowed": false, "reason": "Нужна твёрдая поверхность"}
 	if not Catalog.is_site_id(body) or not Catalog.is_mine_site(body) or Catalog.is_flyby(body):
 		return result
@@ -47,7 +51,7 @@ static func placement_status(body: int, patch: Vector3) -> Dictionary:
 			result.reason = "Фундаменту нужна ровная площадка диаметром 6 м"
 			return result
 	for port: int in Catalog.ports_for(Catalog.system_of_site(body)):
-		if not Ground.is_port(port) or Ground.body(port) != body:
+		if port >= port_limit or not Ground.is_port(port) or Ground.body(port) != body:
 			continue
 		var foundation := Ground.anchor_offset(port, 0.0) - Ground.basis(port, 0.0).z * Ground.BERTH_CLEARANCE
 		if origin.distance_to(foundation) <= Ground.DECK_RADIUS + FOOTPRINT_RADIUS + 1.0:
@@ -143,7 +147,23 @@ func snapshot() -> Dictionary:
 		"stage": stage, "cargo": _stored.duplicate()}
 
 
-func restore(raw: Variant, site_limit := Catalog.SITE_ID_LIMIT, available := Callable()) -> bool:
+# Search outward on the original body. Every replacement must satisfy the
+# current slope and foundation rules and leave the ship and installations clear.
+static func _nearby_foundation(body: int, patch: Vector3, clear: Callable) -> Vector3:
+	var axes := Basis.looking_at(-patch, Vector3.UP if absf(patch.y) < 0.95 else Vector3.RIGHT)
+	var radius := Terrain.radius_at(body, patch)
+	for ring in range(1, 21):
+		var arc := minf(PI, ring * 2.0 / radius)
+		for step in range(16):
+			var angle := step * TAU / 16.0
+			var tangent := axes.x * cos(angle) + axes.y * sin(angle)
+			var candidate := (patch * cos(arc) + tangent * sin(arc)).normalized()
+			if placement_status(body, candidate).allowed and (not clear.is_valid() or clear.call(body, Terrain.point(body, candidate))):
+				return candidate
+	return Vector3.ZERO
+
+
+func restore(raw: Variant, site_limit := Catalog.SITE_ID_LIMIT, available := Callable(), clear := Callable()) -> bool:
 	if not raw is Dictionary or site_limit <= 0 or site_limit > Catalog.SITE_ID_LIMIT:
 		return false
 	if raw.is_empty():
@@ -163,9 +183,16 @@ func restore(raw: Variant, site_limit := Catalog.SITE_ID_LIMIT, available := Cal
 			return false
 	var restored_site := int(raw.site)
 	var restored_direction := Vector3(raw.direction[0], raw.direction[1], raw.direction[2])
-	if not placement_status(restored_site, restored_direction).allowed \
-		or (available.is_valid() and not available.call(restored_site)):
+	if available.is_valid() and not available.call(restored_site):
 		return false
+	if not placement_status(restored_site, restored_direction).allowed:
+		# Never repair invalid saves. Only move a base if the old location
+		# becomes legal when the new DOS landing facilities are excluded.
+		if site_limit != Catalog.FIRST_DOS_SITE or not _placement_status(restored_site, restored_direction, site_limit).allowed:
+			return false
+		restored_direction = _nearby_foundation(restored_site, restored_direction, clear)
+		if restored_direction == Vector3.ZERO:
+			return false
 	if not raw.cargo is Dictionary or raw.cargo.size() > Economy.GOODS.size():
 		return false
 	var restored_cargo: Dictionary[String, int] = {}

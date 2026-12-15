@@ -44,7 +44,13 @@ func _ports() -> void:
 		var data: Dictionary = dossier.briefing.settlement
 		var kind := "hangar" if Ground.is_hangar(ground) else "pad"
 		var building := "ангаром" if kind == "hangar" else "площадка"
-		_expect(data.sites.orbit == 1 and data.sites[kind] == 1 and building in dossier.population
+		var counts := {"orbit": 1, "pad": int(kind == "pad"), "hangar": int(kind == "hangar")}
+		var reference := Catalog.sector_reference(region)
+		if Catalog.has_dos_system(region):
+			var source := Catalog.DosFlight.Profile.read(reference.id)
+			counts.orbit += int(source.orbital_ports)
+			counts.pad += int(source.surface_ports)
+		_expect(data.sites == counts and building in dossier.population
 			and dossier.population_range == Vector2i.ZERO and "Нет данных" in Dossier.civic_description(dossier),
 			"Paired ports have a surface type without invented staffing counts in %d" % region)
 		var summary := Dossier.portable_briefing(dossier.briefing)

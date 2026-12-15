@@ -569,7 +569,7 @@ func _test_planetary_freight() -> void:
 	var system := -1
 	for candidate: int in Catalog.generated_systems_near(HOME, Catalog.GENERATED_SCAN_RANGE, true):
 		var reachable := 2 * flight.jump_tariff(HOME, candidate) <= flight.ship.active_jump_fuel()
-		if reachable and Catalog.is_extended_system(candidate) and Catalog.ports_for(candidate).size() == 2:
+		if reachable and Catalog.is_extended_system(candidate) and Catalog.freight_pair(candidate).size() == 2:
 			system = candidate
 			break
 	if not _expect(system >= 0, "One of the nearby published systems has a paired orbital and planetary berth"):

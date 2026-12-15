@@ -293,7 +293,7 @@ static func _site_for_point(system: int, point: Vector3, epoch: float, sim: RefC
 
 static func source_sites(system: int) -> Array[int]:
 	var sources: Array[int] = []
-	if system == Catalog.SOLAR_SYSTEM:
+	if Catalog.has_dos_system(system):
 		sources.assign(Catalog.system(system).get("atmospheric_sites", []))
 		return sources
 	var original := _site_for_system(system)

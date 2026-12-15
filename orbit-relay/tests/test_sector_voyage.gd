@@ -477,8 +477,8 @@ func _test_inhabited_voyage() -> void:
 		"Ordinary route, launch and paid jump reach the inhabited system"):
 		return
 	var ports := flight.local_ports()
-	if not _expect(ports.size() == 2 and flight.target == Catalog.star_for(destination) and flight.docked == -1,
-		"Arrival preserves the existing stellar gate and finds two local ports away from the ship"):
+	if not _expect(ports.size() >= 2 and ports.slice(0, 2) == Catalog.freight_pair(destination) and flight.target == Catalog.star_for(destination) and flight.docked == -1,
+		"Arrival preserves the existing stellar gate and finds both original terminals plus any additional ports"):
 		return
 	var port: int = ports[0]
 	var surface_port: int = ports[1]
@@ -487,8 +487,8 @@ func _test_inhabited_voyage() -> void:
 		and port >= Catalog.FIRST_STREAMED_PORT_SITE
 		and Catalog.site(port).spin != 0.0 and flight.station_operational(port)
 		and Catalog.is_streamed_surface_port(surface_port)
-		and flight.local_targets() == [previous_slot, previous_slot + 1, previous_slot + 2, port, surface_port]
-		and flight.system_dossier(destination).ports == [port, surface_port],
+		and flight.local_targets().slice(0, 5) == [previous_slot, previous_slot + 1, previous_slot + 2, port, surface_port]
+		and flight.system_dossier(destination).ports == ports,
 		"The orbital port retains its address and both ports appear in the dossier"):
 		return
 	var game := _game_for_flight(flight)

@@ -68,7 +68,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 88
+const SAVE_SCHEMA := 89
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -7640,6 +7640,22 @@ func snapshot() -> Dictionary:
 	return state
 
 
+# Only newly introduced geometry may displace a valid old flight. Test the
+# approach point against its parent, neighbouring bodies and any active flyby.
+func _dos_clearance(obstacle: int, system: int, epoch: float, visitor: int, progress: RefCounted, atlas: RefCounted) -> Dictionary:
+	var sample := Orbit.sample(obstacle, epoch)
+	var distance := float(Catalog.site(obstacle).gate_offset)
+	var axis := Ground.basis(obstacle, epoch).z if Ground.is_port(obstacle) else _surface_axis(obstacle, epoch)
+	if Catalog.is_star(obstacle):
+		distance = maxf(distance, Catalog.SCOOP_OUTER + 12.0)
+	for direction: Vector3 in [axis, -axis, Vector3.UP, Vector3.DOWN, Vector3.RIGHT, Vector3.LEFT]:
+		var point: Vector3 = sample.position + direction * distance
+		if _blocked(point, system, epoch, progress, atlas) or (visitor >= 0 and _inside_hull(point, visitor, epoch)):
+			continue
+		return {"position": point, "velocity": sample.velocity}
+	return {}
+
+
 func restore(state: Dictionary) -> bool:
 	if not _integer(state.get("schema"), 1, SAVE_SCHEMA):
 		return false
@@ -7654,6 +7670,7 @@ func restore(state: Dictionary) -> bool:
 	for setting: String in ["local_gravity", "watch_calendar"]:
 		if state.has(setting) and (schema < 74 or not state[setting] is bool):
 			return false
+	var pre_dos_sites := schema < 89
 	var pre_settlements := schema < 74
 	var pre_recursive_moon := schema < 73
 	var pre_red_family := schema < 72
@@ -7929,6 +7946,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_SETTLEMENT_SITE
 		elif schema < 80:
 			site_limit = Catalog.FIRST_STRATEGY_PORT_SITE
+		elif pre_dos_sites:
+			site_limit = Catalog.FIRST_DOS_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -8179,7 +8198,7 @@ func restore(state: Dictionary) -> bool:
 	var restored_mining := MiningRig.new()
 	var restored_hangar := ShipHangar.new()
 	if schema >= 52 and not restored_hangar.restore(state.get("ship_hangar"),
-		func(port: int) -> bool: return _is_shipyard_port(port) and _site_available(port, restored_expedition, restored_cartography)):
+		func(port: int) -> bool: return _is_shipyard_port(port) and available_port.call(port)):
 		return false
 	var restored_transport := PlayerTransport.new()
 	if schema >= 81 and not restored_transport.restore(state.get("player_transport"), restored_epoch,
@@ -8733,15 +8752,49 @@ func restore(state: Dictionary) -> bool:
 		restored_position = flyby_center + Vector3.BACK * float(Catalog.site(restored_flyby).gate_offset)
 		restored_velocity = Vector3.ZERO
 	var velocity_limit := MAX_SAVED_SPEED if schema >= 6 else MAX_SPEED * 1.56
-	if restored_velocity.length() > velocity_limit or (restored_in_flight and _blocked(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)):
+	if restored_velocity.length() > velocity_limit:
 		return false
+	if restored_in_flight:
+		var obstacle := _obstacle_at(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)
+		if obstacle >= 0:
+			if not pre_dos_sites or not Catalog.is_dos_site(obstacle):
+				return false
+			var safe := _dos_clearance(obstacle, restored_system, restored_epoch, restored_flyby, restored_expedition, restored_cartography)
+			if safe.is_empty():
+				return false
+			restored_position = safe.position
+			# A charged jump must remain at rest through any subsequent load.
+			restored_velocity = Vector3.ZERO if restored_escape.active or not restored_transit.is_empty() else safe.velocity
 	var restored_eva := SurfaceEva.new()
-	var restored_outpost := SurfaceOutpost.new()
-	if schema >= 81 and not restored_outpost.restore(state.get("surface_outpost"), site_limit,
-			func(site: int) -> bool: return _site_available(site, restored_expedition, restored_cartography)):
-		return false
+	# Validate the old tether against its actual landing point before moving
+	# the ship. A pilot displaced by a new platform returns safely aboard.
 	if schema >= 81 and (not restored_eva.restore(state.get("surface_eva"), restored_landing, restored_direction)
 			or (restored_eva.active() and (restored_escape.active or Catalog.is_flyby(restored_landing)))):
+		return false
+	if pre_dos_sites:
+		if restored_landing >= 0 and Catalog.has_dos_system(restored_system):
+			var patch := Ground.clear_legacy_location(restored_landing, restored_direction)
+			if restored_eva.active() and (patch != restored_direction or Ground.clear_legacy_location(
+					restored_landing, restored_eva.direction) != restored_eva.direction):
+				restored_eva.clear()
+			restored_direction = patch
+		if restored_processor.active() and Catalog.has_dos_system(Catalog.system_of_site(restored_processor.site)):
+			restored_processor.direction = Ground.clear_legacy_location(restored_processor.site, restored_processor.direction)
+		for unit: RefCounted in restored_rig_fleet.units:
+			if unit.active() and Catalog.has_dos_system(Catalog.system_of_site(unit.site_id)):
+				unit.direction = Ground.clear_legacy_location(unit.site_id, unit.direction)
+	var restored_outpost := SurfaceOutpost.new()
+	if schema >= 81 and not restored_outpost.restore(state.get("surface_outpost"), site_limit,
+			func(site: int) -> bool: return _site_available(site, restored_expedition, restored_cartography),
+			func(site: int, point: Vector3) -> bool:
+				if site == restored_landing and point.distance_to(Terrain.point(site, restored_direction)) < 11.0:
+					return false
+				if site == restored_processor.site and point.distance_to(Terrain.point(site, restored_processor.direction)) < 8.0:
+					return false
+				for unit: RefCounted in restored_rig_fleet.units:
+					if unit.site_id == site and point.distance_to(Terrain.point(site, unit.direction)) < 8.0:
+						return false
+				return true):
 		return false
 	set_autopilot(false)
 	position = restored_position

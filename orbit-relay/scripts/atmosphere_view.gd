@@ -3,6 +3,7 @@ extends Node3D
 ## This view reads the simulation; it neither computes drag nor changes heat.
 
 const Catalog = preload("res://scripts/sector_catalog.gd")
+const StarView = preload("res://scripts/star_view.gd")
 const Atmosphere = preload("res://scripts/atmosphere.gd")
 const MAX_STREAKS := 22
 const SHELL_SEGMENTS := [32, 56, 96]
@@ -78,7 +79,7 @@ func set_visual_profile(profile: int) -> void:
 		_entry_paint.set_shader_parameter("profile", _profile)
 
 
-func sync(sim: RefCounted, camera: Camera3D, settled: bool) -> void:
+func sync(sim: RefCounted, camera: Camera3D, settled: bool, stars: Dictionary = {}) -> void:
 	setup(int(sim.system_id))
 	var star_id := Catalog.star_for(int(sim.system_id))
 	var star: Vector3 = sim.target_position(star_id)
@@ -86,6 +87,10 @@ func sync(sim: RefCounted, camera: Camera3D, settled: bool) -> void:
 	for site_id: int in _shells:
 		var shell: MeshInstance3D = _shells[site_id]
 		shell.position = sim.target_position(site_id)
+		if stars.size() > 1:
+			var source := StarView.dominant_source(stars, shell.position)
+			star = stars[source].position
+			star_radius = float(Catalog.site(source).radius)
 		var outer := _shell_meshes[site_id].radius
 		var paint: ShaderMaterial = _shell_paints[site_id]
 		paint.set_shader_parameter("body_center", shell.global_position)
@@ -96,6 +101,8 @@ func sync(sim: RefCounted, camera: Camera3D, settled: bool) -> void:
 	_camera_haze = Atmosphere.sample(sim, camera.global_position, sim.velocity)
 	if bool(_camera_haze.inside):
 		var center: Vector3 = sim.target_position(int(_camera_haze.site))
+		if stars.size() > 1:
+			star = stars[StarView.dominant_source(stars, center)].position
 		var sun_elevation := center.direction_to(camera.global_position).dot(center.direction_to(star))
 		_camera_haze["daylight"] = smoothstep(-0.15, 0.37, sun_elevation)
 		_camera_haze["twilight"] = smoothstep(-0.24, -0.03, sun_elevation) * (1.0 - smoothstep(0.02, 0.42, sun_elevation))

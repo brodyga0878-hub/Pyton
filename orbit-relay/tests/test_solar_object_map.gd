@@ -28,9 +28,10 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var targets := Catalog.targets_for(Catalog.SOLAR_SYSTEM)
-	_expect(map._site_buttons.size() == Solar.SITE_COUNT and map._solar_matches == targets
+	_expect(map._site_buttons.size() == targets.size() and targets.size() == Solar.SITE_COUNT + 20
+		and map._solar_matches == targets
 		and Catalog.gas_giants_for(Catalog.SOLAR_SYSTEM).all(func(site: int) -> bool: return map._site_buttons.has(site)),
-		"The normal local map lists all forty named Solar bodies, including all four giants")
+		"The normal local map lists the original 40 Solar bodies plus two moons and eighteen ports")
 	var view := Rect2(Vector2.ZERO, Vector2(viewport.size))
 	var list_rect := map._solar_scroll.get_global_rect()
 	_expect(view.encloses(list_rect) and list_rect.size.y >= 82.0 and view.encloses(map._select_button.get_global_rect()),
@@ -57,7 +58,7 @@ func _run() -> void:
 	var visible_end := map._site_buttons[end_site].get_global_rect().intersection(list_rect)
 	if _expect(visible_end.has_area(), "The final catalog entry is reachable at the end of the compact list"):
 		_tap_at(viewport, visible_end.get_center())
-		_expect(map._candidate == end_site, "The final row selects the stable Halley body ID via touch")
+		_expect(map._candidate == end_site, "The final row selects its stable destination ID via touch")
 	_tap_at(viewport, map._solar_search.get_global_rect().get_center())
 	_expect(map._solar_search.has_focus(), "Touching the search field focuses the text editor")
 	for code in "1P/Halley":
@@ -66,7 +67,8 @@ func _run() -> void:
 		key.unicode = code.unicode_at(0)
 		viewport.push_input(key, true)
 	await process_frame
-	_expect(map._solar_search.text == "1P/Halley" and map._solar_matches == [end_site],
+	var halley := Catalog.STREAMED_SITE_LIMIT + Solar.SITE_COUNT - 1
+	_expect(map._solar_search.text == "1P/Halley" and map._solar_matches == [halley],
 		"Entering the real comet designation through the text editor filters the list")
 	_search(map, "Neptune")
 	await process_frame
