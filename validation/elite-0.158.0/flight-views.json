@@ -1,0 +1,739 @@
+{
+  "versions": [
+    "0.157.0",
+    "0.158.0"
+  ],
+  "engine": "Godot 4.6.3, Linux, llvmpipe",
+  "physical_android": false,
+  "checks_per_version": 243,
+  "pairs": 39,
+  "max_changed_fraction_bottom_fifth": 0.001925014392630973,
+  "same_pose_and_clock": true,
+  "changed_upper_60_percent": true,
+  "captures": [
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "before": {
+        "earth": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "8506a19176daa7b34ba4575579fc9313435f5c96e32901e417ad7b606077705c",
+          "console": "d6898a73876055c07518699cfa48e9f90fa2ce1978ecccc7001ed84b8104c90f",
+          "file": "Elite-0.157.0-1280-earth.png",
+          "sha256": "1108adfec31418c1fca89aa39a0d7295293cc96808288f7727f29f7e655fdf3a"
+        },
+        "quality0": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "adde7c96bc63de5b913de358622ae3dfc0a30231101aa2cf8dd5dc36584b3b45",
+          "console": "d6898a73876055c07518699cfa48e9f90fa2ce1978ecccc7001ed84b8104c90f",
+          "file": "Elite-0.157.0-1280-quality0.png",
+          "sha256": "4efd79f5eaff04ff59ddc264924e7f4174528b677af182bdb7f1b0f9783a19fd"
+        },
+        "quality1": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "7a0022a481be87b32acb7c0743e6a2a3b65962c72518ac4d6c7b5d673edad1bf",
+          "console": "d6898a73876055c07518699cfa48e9f90fa2ce1978ecccc7001ed84b8104c90f",
+          "file": "Elite-0.157.0-1280-quality1.png",
+          "sha256": "42cbbed0e37498a89e25b916ede2d467eaeaf019c8cf798ae9fa88f6edfb0f3f"
+        },
+        "quality2": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "8506a19176daa7b34ba4575579fc9313435f5c96e32901e417ad7b606077705c",
+          "console": "d6898a73876055c07518699cfa48e9f90fa2ce1978ecccc7001ed84b8104c90f",
+          "file": "Elite-0.157.0-1280-quality2.png",
+          "sha256": "1108adfec31418c1fca89aa39a0d7295293cc96808288f7727f29f7e655fdf3a"
+        },
+        "cockpit": {
+          "pose": "Кабина · tick 13.8666666666669 · pose [X: (0.623341, -0.059437, 0.779688), Y: (0.169392, 0.983694, -0.060435), Z: (-0.763382, 0.169745, 0.623245), O: (-806.1442, 35.74399, -1889.047)] · fov 73.0",
+          "scene": "3a6d9cdeee56df037e317fdb556f330f3b1fefb5f12c2a42d9ec44d5a6243d92",
+          "console": "7d5572745826655e5b7d895bfbc7268aa9a76191006a47bf8edfa1d19f7ec12f",
+          "file": "Elite-0.157.0-1280-cockpit.png",
+          "sha256": "f7e47b3e7cc60bedc32b50812db08f08d92bc9ca44d8a3cc79c9497d09bdcd86"
+        },
+        "orbit": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.623338, -0.059437, 0.779691), Y: (0.361199, 0.906242, -0.219683), Z: (-0.693531, 0.41856, 0.586363), O: (-814.2666, 39.80373, -1882.244)] · fov 64.0",
+          "scene": "0567bca1b656abc024ee29e9f9de9bd1e5ee85778d939fd6e43629a765275894",
+          "console": "903d4bbe26b0c0accc3c4db7143da78c5613fafb7011c93a3054d4a403f138cc",
+          "file": "Elite-0.157.0-1280-orbit.png",
+          "sha256": "73d762ef57e4858766a917acb71b154353cd4e9fff9835bf66fd74e15eee79cb"
+        },
+        "stern": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.638853, -0.062912, 0.766752), Y: (0.169999, 0.983558, -0.060941), Z: (-0.750311, 0.169279, 0.639044), O: (-810.864, 36.2631, -1885.0)] · fov 64.0587158203125",
+          "scene": "0fdbb759442fb16439faffc7c9e65ea5f8d3ea6622f7ddf08c8d61d6a5a4a237",
+          "console": "bf6f4ce8b8c0556d678a35942b3c48516fed2f18115274d118aba807ff1b2987",
+          "file": "Elite-0.157.0-1280-stern.png",
+          "sha256": "681264291980ee7e53a2ce722ef936123a0ab3ae7da810053d5d01d2610bd54b"
+        },
+        "quarter": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-806.0181, 35.93019, -1882.932)] · fov 64.0587158203125",
+          "scene": "f7c1e8ff62eb39318ff0ad55cca84e0b66ffe314da05b49a09eae755fb1ea194",
+          "console": "050efbe92484f7931406aa8825a7b06aea9d6e0c5c902468aebdb2fdd2e9160d",
+          "file": "Elite-0.157.0-1280-quarter.png",
+          "sha256": "61302555f4ec9311814f7e1a41aef17b130a1ec51738c1f79ac0f4e08409c9f7"
+        },
+        "night": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.482076, 0.135905, 0.865524), Y: (0.213666, 0.976305, -0.034293), Z: (-0.849676, 0.168401, -0.499691), O: (-811.8848, 36.60316, -1891.467)] · fov 64.0587158203125",
+          "scene": "4f091bb37f46f1c0821d2b58ad7ed83d4594bdce1a6239d117dfa6131d98b007",
+          "console": "bc03f7c66741757d55c06c8b81475a9dbb5d43246502b7f0ee0c37c008a1d67d",
+          "file": "Elite-0.157.0-1280-night.png",
+          "sha256": "5caf576f125200282486b21799d79dca3488714e49b9ca5260ce057c5e8e4f25"
+        },
+        "sunrise": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.962008, 0.176448, 0.208344), Y: (0.18887, 0.981139, 0.041154), Z: (-0.197153, 0.07894, -0.977189), O: (-807.9025, 36.28733, -1894.562)] · fov 64.0587158203125",
+          "scene": "647be52fbfe7cdc6d8de07facf853dd409cedc8da8c54c66e896794bfb36287e",
+          "console": "7524349b315314d0f5007d5e60c5c1b090b7ed0f639b88afeea490607886019a",
+          "file": "Elite-0.157.0-1280-sunrise.png",
+          "sha256": "1629f68085c733373120f0513ac7dbb345e5b6a36055c3536fcbcbf98758f6b4"
+        },
+        "thrust": {
+          "pose": "Облёт · tick 14.1166666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-805.1625, 35.60085, -1883.639)] · fov 64.0587158203125",
+          "scene": "d18c860ed5e5f96d16f213acc1fd426b3b0cada566f3d7b6aa96e2b9aab3bd7c",
+          "console": "e1e7f894c8cb47033443dc70e5f47c2705ccbeff49c655af00f3e0583c7ea955",
+          "file": "Elite-0.157.0-1280-thrust.png",
+          "sha256": "75926cc6158767827498bde1ce5ab0ec5c28c0561531634c1fde5d112a4a49a1"
+        },
+        "docking": {
+          "pose": "Сзади · tick 20.8666666666668 · pose [X: (0.951767, -0.306822, 0.0), Y: (0.306644, 0.951215, -0.034054), Z: (0.010448, 0.032412, 0.99942), O: (-785.7054, 30.44464, -1875.125)] · fov 67.0",
+          "scene": "b10f52f11e5b1248c10fd0f3fd35a0c8ab62b8f2f5d4f9a577fada4c7205cc14",
+          "console": "46905d7a3f4e1ea1969074ca39a0685fa3b34d0943294028f833405b41120411",
+          "file": "Elite-0.157.0-1280-docking.png",
+          "sha256": "0907e12659d8ba9c8d2850292d893eb117c1bbdeaa3964f983eae5db3eb7ff44"
+        },
+        "ring": {
+          "pose": "Сзади · tick 23.35 · pose [X: (0.999359, 0.035807, -0.000001), Y: (-0.035786, 0.998779, -0.034054), Z: (-0.001218, 0.034032, 0.99942), O: (-786.6055, 29.19763, -1911.983)] · fov 67.0",
+          "scene": "611a73cb9954d4eb20e073053918bd8a41e120f8718582139ecf744df5c03d8b",
+          "console": "e6378c26550434b35ece1ba5dc08ab44fee75cedd26c72ddf186ebac3478e3ed",
+          "file": "Elite-0.157.0-1280-ring.png",
+          "sha256": "4f4380f7f2bc78a33e942d442f8eb410fddd954c59a98fe92cf9f0b2be852bb6"
+        }
+      },
+      "after": {
+        "earth": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "2d28ef4a3a999c4aa277562a4db21096d179eb7b5cfd355ccbd5aec4ba58d0dd",
+          "console": "0a833b0645046b27e20d36d5d25c5b8f4c19349124b47663a83c29558dc348ed",
+          "file": "Elite-0.158.0-1280-earth.png",
+          "sha256": "c4224c90814d68dde9cde3d0ca7c395da6db60addb6632e2f39d2e2b1ca2b90f",
+          "panel_changed_pixels": 3,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 1.6276041666666666e-05
+        },
+        "quality0": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "aa091670d0f9397401d9dc0bee3a5af0c293839c5bc3a608a8b346a79ffb7e52",
+          "console": "d6898a73876055c07518699cfa48e9f90fa2ce1978ecccc7001ed84b8104c90f",
+          "file": "Elite-0.158.0-1280-quality0.png",
+          "sha256": "b101d6613204b964bf3950fcef565989482b069f4cac3a5842f399027d84bc94",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "quality1": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "cb2b068b3ba8a02e511d49d6e6a9826036de3a4e20f27b03d25ee9c3292e13ed",
+          "console": "0a833b0645046b27e20d36d5d25c5b8f4c19349124b47663a83c29558dc348ed",
+          "file": "Elite-0.158.0-1280-quality1.png",
+          "sha256": "9b21732e949661ff57dead512116ce36d037fbeff25274dee6f00fa9ca8715ad",
+          "panel_changed_pixels": 3,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 1.6276041666666666e-05
+        },
+        "quality2": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "2d28ef4a3a999c4aa277562a4db21096d179eb7b5cfd355ccbd5aec4ba58d0dd",
+          "console": "0a833b0645046b27e20d36d5d25c5b8f4c19349124b47663a83c29558dc348ed",
+          "file": "Elite-0.158.0-1280-quality2.png",
+          "sha256": "c4224c90814d68dde9cde3d0ca7c395da6db60addb6632e2f39d2e2b1ca2b90f",
+          "panel_changed_pixels": 3,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 1.6276041666666666e-05
+        },
+        "cockpit": {
+          "pose": "Кабина · tick 13.8666666666669 · pose [X: (0.623341, -0.059437, 0.779688), Y: (0.169392, 0.983694, -0.060435), Z: (-0.763382, 0.169745, 0.623245), O: (-806.1442, 35.74399, -1889.047)] · fov 73.0",
+          "scene": "65940389b17bb3756cbe2df43749bd7c78fba704abbfc40406badd6d66c0c6fc",
+          "console": "7d5572745826655e5b7d895bfbc7268aa9a76191006a47bf8edfa1d19f7ec12f",
+          "file": "Elite-0.158.0-1280-cockpit.png",
+          "sha256": "6e101a183ca117e6ab4dd6a15c420e8095fa2ce46310d31d1eaea88fdc12743d",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "orbit": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.623338, -0.059437, 0.779691), Y: (0.361199, 0.906242, -0.219683), Z: (-0.693531, 0.41856, 0.586363), O: (-814.2666, 39.80373, -1882.244)] · fov 64.0",
+          "scene": "1dc8248e6f639c5f8acbaaf847979e7ba3a571a6a59e0aa3756bf11af603cacc",
+          "console": "903d4bbe26b0c0accc3c4db7143da78c5613fafb7011c93a3054d4a403f138cc",
+          "file": "Elite-0.158.0-1280-orbit.png",
+          "sha256": "cead170611a684465f7efaf50d9bf53bee62006439455c89db97638c1cdf2b77",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "stern": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.638853, -0.062912, 0.766752), Y: (0.169999, 0.983558, -0.060941), Z: (-0.750311, 0.169279, 0.639044), O: (-810.864, 36.2631, -1885.0)] · fov 64.0587158203125",
+          "scene": "31406200d8324db413407be164110b29b417f7a67fc2ceeb18c6eebea227e920",
+          "console": "bf6f4ce8b8c0556d678a35942b3c48516fed2f18115274d118aba807ff1b2987",
+          "file": "Elite-0.158.0-1280-stern.png",
+          "sha256": "b481fb09cf62b0cbf66c87123b4f00e54e0571830c47a89ba950c7c5c102659e",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "quarter": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-806.0181, 35.93019, -1882.932)] · fov 64.0587158203125",
+          "scene": "dbbee1a410f179ceee430b5b7e6ac60b2403222a5184d81f4341eedf79e4bec9",
+          "console": "ff252d613d9f4da1e3072069dc12a3f0cf56e81f6a593d582a673b71905e1c06",
+          "file": "Elite-0.158.0-1280-quarter.png",
+          "sha256": "876d3fc00ff291faafd43dd99ca999d85cc9b0c52b176e0442cbebc807729a61",
+          "panel_changed_pixels": 1,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 5.4253472222222224e-06
+        },
+        "night": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.482076, 0.135905, 0.865524), Y: (0.213666, 0.976305, -0.034293), Z: (-0.849676, 0.168401, -0.499691), O: (-811.8848, 36.60316, -1891.467)] · fov 64.0587158203125",
+          "scene": "5faf000c1b950cd88b8c172997c46c084b30890c75cc2218b0074178691471bb",
+          "console": "03def2f774b6cc384062f68d031f6947592d4b313b8d98101801aa753d127719",
+          "file": "Elite-0.158.0-1280-night.png",
+          "sha256": "180084d0cf9fecef140954eec7954c7a64cd05a7f0bbd16452937a81db4b8748",
+          "panel_changed_pixels": 294,
+          "panel_max_difference": 2,
+          "panel_changed_fraction": 0.0015950520833333333
+        },
+        "sunrise": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.962008, 0.176448, 0.208344), Y: (0.18887, 0.981139, 0.041154), Z: (-0.197153, 0.07894, -0.977189), O: (-807.9025, 36.28733, -1894.562)] · fov 64.0587158203125",
+          "scene": "fae6540e71f8d35d9eb56faf7f12b11a98fe4b980d451dd100ee4ee160e1a6ce",
+          "console": "e81d740772e1020f437e6a05ffcb9a72700332f4bc4a1fb59e380aed406ca4c6",
+          "file": "Elite-0.158.0-1280-sunrise.png",
+          "sha256": "c6c91529e4b7833809cd242dd9f33ec48c61f5ffb0bb8e389b7a47b20df277c0",
+          "panel_changed_pixels": 159,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 0.0008626302083333333
+        },
+        "thrust": {
+          "pose": "Облёт · tick 14.1166666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-805.1625, 35.60085, -1883.639)] · fov 64.0587158203125",
+          "scene": "ddaae8ce6ab625f019eb8a0159c135e719c37b528df3b856d381f817469a30bb",
+          "console": "913193833bfcc0fc03d53b6cc4405a721b753175882d761098debaf6f8793d9c",
+          "file": "Elite-0.158.0-1280-thrust.png",
+          "sha256": "b6ddf7707755e0f4185be3473e73591ae7833455df9cee7c5b96a83325cd5a09",
+          "panel_changed_pixels": 1,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 5.4253472222222224e-06
+        },
+        "docking": {
+          "pose": "Сзади · tick 20.8666666666668 · pose [X: (0.951767, -0.306822, 0.0), Y: (0.306644, 0.951215, -0.034054), Z: (0.010448, 0.032412, 0.99942), O: (-785.7054, 30.44464, -1875.125)] · fov 67.0",
+          "scene": "2fc2dfc511c782803a537bf2b389edd5e4aacc5bbef8cc53eb9dd8f6db079020",
+          "console": "46905d7a3f4e1ea1969074ca39a0685fa3b34d0943294028f833405b41120411",
+          "file": "Elite-0.158.0-1280-docking.png",
+          "sha256": "bffa774fbe84b8abb74f914cf7eaa98e3d0c2277be91ce4068b6f291dfa7a7e7",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "ring": {
+          "pose": "Сзади · tick 23.35 · pose [X: (0.999359, 0.035807, -0.000001), Y: (-0.035786, 0.998779, -0.034054), Z: (-0.001218, 0.034032, 0.99942), O: (-786.6055, 29.19763, -1911.983)] · fov 67.0",
+          "scene": "cd7e2bbb8a1594a9d0784fa020b1f65492a5f627e7cc8e992692c0aedea843a4",
+          "console": "8a1626463c4931dcd27fe4b18c034258484a04adf09eb71c38d4220168cdc197",
+          "file": "Elite-0.158.0-1280-ring.png",
+          "sha256": "06d1ffcae5cab0838e2b7a0df9c3a0d6ebf268999084117e28738a60c2846e99",
+          "panel_changed_pixels": 263,
+          "panel_max_difference": 6,
+          "panel_changed_fraction": 0.0014268663194444444
+        }
+      },
+      "flight": [
+        "Pilot Elite-0.156.0-Earth.zip · SHA256 5007391dc637db15cd36e1d61476507ba443e9e2b5e6f0786800bb8e907aa79d · time 13.8666666666669 · hull courier · fuel 91.2366666666678 · station Авраам Линкольн · distance 50.4062194824219 · relative speed 0.0",
+        "Thrust · 0.7 · 0.25000000000001 s · speed 8.58483695983887 · hull 100.0 · fuel 91.0291666666678",
+        "docking · 10.0499999999997 s · hull 100.0 · Швартовка завершена. Станция «Авраам Линкольн»."
+      ],
+      "published": [
+        "docking"
+      ]
+    },
+    {
+      "size": [
+        1544,
+        720
+      ],
+      "before": {
+        "earth": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "7a2bce73ecbaad29e864850308075f4809c43413c2cd5aafa96945917639e85b",
+          "console": "16351bc90fd92ea371f5c993b5170c65acc1389fd1f978cd7dc956b128ccd81a",
+          "file": "Elite-0.157.0-1544-earth.png",
+          "sha256": "93a2307650bcda984258792700f5082a37804f6d270dcba40d5377887aee6116"
+        },
+        "quality0": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "e0a3c633ee2ff58a0e1d3dfbda7f2ee0c26d5d8c61f156b5ab8a2f4670ed0478",
+          "console": "16351bc90fd92ea371f5c993b5170c65acc1389fd1f978cd7dc956b128ccd81a",
+          "file": "Elite-0.157.0-1544-quality0.png",
+          "sha256": "2c1f79d6d8417484e1e82ebf69d5cf975547724cf75b4b10acf9a73ab02a4ee5"
+        },
+        "quality1": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "2da41499dd9d64560477ecf00026604e0d5a16d7844ee34737a83b07bfa1e944",
+          "console": "16351bc90fd92ea371f5c993b5170c65acc1389fd1f978cd7dc956b128ccd81a",
+          "file": "Elite-0.157.0-1544-quality1.png",
+          "sha256": "ceb4d64fe5f9b35e167b5797755b123747b77959f71d33e31ec3c7bc594532d9"
+        },
+        "quality2": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "7a2bce73ecbaad29e864850308075f4809c43413c2cd5aafa96945917639e85b",
+          "console": "16351bc90fd92ea371f5c993b5170c65acc1389fd1f978cd7dc956b128ccd81a",
+          "file": "Elite-0.157.0-1544-quality2.png",
+          "sha256": "93a2307650bcda984258792700f5082a37804f6d270dcba40d5377887aee6116"
+        },
+        "cockpit": {
+          "pose": "Кабина · tick 13.8666666666669 · pose [X: (0.623341, -0.059437, 0.779688), Y: (0.169392, 0.983694, -0.060435), Z: (-0.763382, 0.169745, 0.623245), O: (-806.1442, 35.74399, -1889.047)] · fov 73.0",
+          "scene": "b846e887de48b5a1b22f59e938688b0e0f4522e3a595ba117a5479dff2dc3170",
+          "console": "a9d7f12aa16d3d97fda7b6a2fb4c9b9ecac9eedc1ce1a800ed8087d5f8303cc3",
+          "file": "Elite-0.157.0-1544-cockpit.png",
+          "sha256": "c18924f37cb3855c72d2b2685a53982cd248d047100bd757d76368384e6eb56c"
+        },
+        "orbit": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.623338, -0.059437, 0.779691), Y: (0.361199, 0.906242, -0.219683), Z: (-0.693531, 0.41856, 0.586363), O: (-814.2666, 39.80373, -1882.244)] · fov 64.0",
+          "scene": "757a1ee95660d6d29ca931a41dd14fd9753b1d52b5d73f80557159e84ccf4458",
+          "console": "f2e1aed5e0c7e44339dd2b5568a031558ba18453a3c01d6b3ee0301cc4a3f559",
+          "file": "Elite-0.157.0-1544-orbit.png",
+          "sha256": "646dc5f9d173d234fd7b89f5c6a6496891d39df0a47cf02c1cb81b66e208a06b"
+        },
+        "stern": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.638853, -0.062912, 0.766752), Y: (0.169999, 0.983558, -0.060941), Z: (-0.750311, 0.169279, 0.639044), O: (-810.864, 36.2631, -1885.0)] · fov 64.0587158203125",
+          "scene": "06ee3b0a63ece4fe10e1e6bf80952fd05e14573eaf4548efe4cf1b0b48f6d2cf",
+          "console": "4f785cb3503e96795c14102bbfbac4d648f79c1c5c96e8196ce304e97711b887",
+          "file": "Elite-0.157.0-1544-stern.png",
+          "sha256": "68189cc0c13f6c628da2cb9214efd289577d31f289ef8d36de19efee9b451a39"
+        },
+        "quarter": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-806.0181, 35.93019, -1882.932)] · fov 64.0587158203125",
+          "scene": "7918af3003236ffb6d8e54b199fe644a57e08e3b10aa9ca3946c25d659b41574",
+          "console": "5c94cb49bc84d12e5c5b55d22131de44fc0e0b5b1c6e7994d3b5d2bc7c451a62",
+          "file": "Elite-0.157.0-1544-quarter.png",
+          "sha256": "97745e9bad82bac44eedd4d3bd07d45bf222862bef269788d19836aa8f825c5e"
+        },
+        "night": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.482076, 0.135905, 0.865524), Y: (0.213666, 0.976305, -0.034293), Z: (-0.849676, 0.168401, -0.499691), O: (-811.8848, 36.60316, -1891.467)] · fov 64.0587158203125",
+          "scene": "9286b16a559f358e3201be25e5adc1486e9c16e2f401bd6f098701ef936b9961",
+          "console": "77dbe5625f4ec2c414f91e42e7b4b42d87c96880d2c614900a544fdabf8f432a",
+          "file": "Elite-0.157.0-1544-night.png",
+          "sha256": "0175a09bc496f38302c83b75c7f4828d368b93b88ffda11ef502cc65583678ca"
+        },
+        "sunrise": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.962008, 0.176448, 0.208344), Y: (0.18887, 0.981139, 0.041154), Z: (-0.197153, 0.07894, -0.977189), O: (-807.9025, 36.28733, -1894.562)] · fov 64.0587158203125",
+          "scene": "b88c5472bd97b1fade0d5de7adf4a6dcf231e0481e9a09c14b532549d208d294",
+          "console": "0396ff44d445057e1e4233c6ac23dba7e8d45df202b1dac5fce120c4e9b906ea",
+          "file": "Elite-0.157.0-1544-sunrise.png",
+          "sha256": "c71ef8112107ee530984d4d8833b6910001877f3d69366d9ea8dadc7a6b87743"
+        },
+        "thrust": {
+          "pose": "Облёт · tick 14.1166666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-805.1625, 35.60085, -1883.639)] · fov 64.0587158203125",
+          "scene": "1ea2bcb9a0ec506c4952e6bd94abeb73b9050e28c5c43ab1957924eaa3f91ba3",
+          "console": "3594b6ddc5dfec53e7bfca7bb87b0db37fbb0eaa2bb3c2a7bdaf4da4ee324a74",
+          "file": "Elite-0.157.0-1544-thrust.png",
+          "sha256": "bc45ed82e0efd8e3bbb43914cdcf5d82170ca40b8a903acf2a115c84d4673eec"
+        },
+        "docking": {
+          "pose": "Сзади · tick 20.8666666666668 · pose [X: (0.951767, -0.306822, 0.0), Y: (0.306644, 0.951215, -0.034054), Z: (0.010448, 0.032412, 0.99942), O: (-785.7054, 30.44464, -1875.125)] · fov 67.0",
+          "scene": "b2d4022f40e34948ede3cffa2813e5e5fd2f59ca50e292006f412cebeeb8d7df",
+          "console": "c28fe2acdc7a919a6a2702689cf676c36b4a2a6963893fa22ccd16bad16f4700",
+          "file": "Elite-0.157.0-1544-docking.png",
+          "sha256": "93e46afffabf7effcb51e8b17f405b7bb9e235eca959190bd5b02485b77ac6fd"
+        },
+        "ring": {
+          "pose": "Сзади · tick 23.35 · pose [X: (0.999359, 0.035807, -0.000001), Y: (-0.035786, 0.998779, -0.034054), Z: (-0.001218, 0.034032, 0.99942), O: (-786.6055, 29.19763, -1911.983)] · fov 67.0",
+          "scene": "aa964cd91415a1b6080f21b2a356b6ef7cc6504b536b166a9db97562b1d3101a",
+          "console": "8b4c91be675341a1488acb65aebddaf5a305c2c832c5b46a2619e5cec0b21d99",
+          "file": "Elite-0.157.0-1544-ring.png",
+          "sha256": "91275d25feb6fbb9f6c03fe2f40b9f249ca69df9b44b02941d2deaf981782dc5"
+        }
+      },
+      "after": {
+        "earth": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "0ac6e351d6b5112ef31d7a1bd7c9047ee782de6edb34bd967f0130d13a144b99",
+          "console": "eb5055ccc8ba5bd7353ca6109933efa3fb7bfa538c3848bb91223c4caac5cd35",
+          "file": "Elite-0.158.0-1544-earth.png",
+          "sha256": "73f0c255e59322a0b88172371e10cf90f9156e353edb2296b14b3886dfaa33c8",
+          "panel_changed_pixels": 4,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 1.799078871617732e-05
+        },
+        "quality0": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "1de18fac5ed8211a8de8bd262e8da9dd4c2bc0e46f1c49b821669ef82a5a4a1c",
+          "console": "16351bc90fd92ea371f5c993b5170c65acc1389fd1f978cd7dc956b128ccd81a",
+          "file": "Elite-0.158.0-1544-quality0.png",
+          "sha256": "5ff8b04072a03088ac5834276f07b04da24ebb98e960d95399e3ea1bd291a98d",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "quality1": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "652e065d920f80f3c7b9c52483160299bc0cfe860a90721bd9ee0fe6268404a0",
+          "console": "eb5055ccc8ba5bd7353ca6109933efa3fb7bfa538c3848bb91223c4caac5cd35",
+          "file": "Elite-0.158.0-1544-quality1.png",
+          "sha256": "13f8293dd8a5d63f85d9beb0d779a33733c172bd3d506556feb4605b91f3af39",
+          "panel_changed_pixels": 4,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 1.799078871617732e-05
+        },
+        "quality2": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "0ac6e351d6b5112ef31d7a1bd7c9047ee782de6edb34bd967f0130d13a144b99",
+          "console": "eb5055ccc8ba5bd7353ca6109933efa3fb7bfa538c3848bb91223c4caac5cd35",
+          "file": "Elite-0.158.0-1544-quality2.png",
+          "sha256": "73f0c255e59322a0b88172371e10cf90f9156e353edb2296b14b3886dfaa33c8",
+          "panel_changed_pixels": 4,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 1.799078871617732e-05
+        },
+        "cockpit": {
+          "pose": "Кабина · tick 13.8666666666669 · pose [X: (0.623341, -0.059437, 0.779688), Y: (0.169392, 0.983694, -0.060435), Z: (-0.763382, 0.169745, 0.623245), O: (-806.1442, 35.74399, -1889.047)] · fov 73.0",
+          "scene": "f79beec02616df6457233058f972546aa5ecd6320cf54c220604a4d21a8d6a24",
+          "console": "a9d7f12aa16d3d97fda7b6a2fb4c9b9ecac9eedc1ce1a800ed8087d5f8303cc3",
+          "file": "Elite-0.158.0-1544-cockpit.png",
+          "sha256": "222f1fede1bcca52bc8aa24e7fd4e42ebafe147e2fd8dd33e233597ae4fac19c",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "orbit": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.623338, -0.059437, 0.779691), Y: (0.361199, 0.906242, -0.219683), Z: (-0.693531, 0.41856, 0.586363), O: (-814.2666, 39.80373, -1882.244)] · fov 64.0",
+          "scene": "c810a6e4fa67a3754305fb8d4fd5ca940809ff50590d003ae40b96a8a49d45d3",
+          "console": "7a7fdba442325b6b59792e4781446035e703631261d341d1f5349ae2ae6703bd",
+          "file": "Elite-0.158.0-1544-orbit.png",
+          "sha256": "c0dd00026f901054587da189a0f08c2911d025b01466d319d96938461c3597dd",
+          "panel_changed_pixels": 81,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 0.00036431347150259067
+        },
+        "stern": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.638853, -0.062912, 0.766752), Y: (0.169999, 0.983558, -0.060941), Z: (-0.750311, 0.169279, 0.639044), O: (-810.864, 36.2631, -1885.0)] · fov 64.0587158203125",
+          "scene": "fb9c085e52202a7b0ec390d9dc80a7891e574f611064e8bf3619ae7f26d93f58",
+          "console": "4f785cb3503e96795c14102bbfbac4d648f79c1c5c96e8196ce304e97711b887",
+          "file": "Elite-0.158.0-1544-stern.png",
+          "sha256": "df939077bdd9444aba390dde2b0ca8bc805294983e76a239eae85578ce04daf3",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "quarter": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-806.0181, 35.93019, -1882.932)] · fov 64.0587158203125",
+          "scene": "2430eb0f690adfa3cdbc1575f6bd0e8c31c331f021d2c7718554a470a7033eb7",
+          "console": "977efefb73c613c46d035a52730fb08204562ffda68d1b182e557749647f35f7",
+          "file": "Elite-0.158.0-1544-quarter.png",
+          "sha256": "5512f4c03224b0cdf30f17266cfa1cf59bbb74ed0b4154cfc43b25ea5790559d",
+          "panel_changed_pixels": 1,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 4.49769717904433e-06
+        },
+        "night": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.482076, 0.135905, 0.865524), Y: (0.213666, 0.976305, -0.034293), Z: (-0.849676, 0.168401, -0.499691), O: (-811.8848, 36.60316, -1891.467)] · fov 64.0587158203125",
+          "scene": "a2138931078e391caf0df832009127ff347310679d9e086485cc52d7ebde74af",
+          "console": "2375b9cc920c74163a7b90eaf4ea1bb01e99df9259ab4142993bf74a6f462cf3",
+          "file": "Elite-0.158.0-1544-night.png",
+          "sha256": "4d4f1011cd071ad386fc9df709adb7fd68f76aebcd2daa9b0d1e5c193456aa81",
+          "panel_changed_pixels": 428,
+          "panel_max_difference": 2,
+          "panel_changed_fraction": 0.001925014392630973
+        },
+        "sunrise": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.962008, 0.176448, 0.208344), Y: (0.18887, 0.981139, 0.041154), Z: (-0.197153, 0.07894, -0.977189), O: (-807.9025, 36.28733, -1894.562)] · fov 64.0587158203125",
+          "scene": "0525696d794fae6a11cdf5a07f05d9a58a26c354fa0cb1fd39fd4d436eafb05c",
+          "console": "07d2ecade4243792ed84295b8525b31b962b4211ffc4650163e6738e8393ffb2",
+          "file": "Elite-0.158.0-1544-sunrise.png",
+          "sha256": "b04dc8eb511138b9337e7dbcf7a365c822444d58087389d14d90a0f6e1846b4d",
+          "panel_changed_pixels": 239,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 0.0010749496257915947
+        },
+        "thrust": {
+          "pose": "Облёт · tick 14.1166666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-805.1625, 35.60085, -1883.639)] · fov 64.0587158203125",
+          "scene": "85e1ea88f6774bc5a34cb751c2d62edcc82e1b09fd28bede093d159703375305",
+          "console": "f891a1d1c820839c6885e55fbc3abdaeaab47bdf7fa71e55a1131b891024c534",
+          "file": "Elite-0.158.0-1544-thrust.png",
+          "sha256": "9c73480e5d1c848965f60c8b6abcf04ee75e44f863b55ceb2d030e6c9a30a228",
+          "panel_changed_pixels": 1,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 4.49769717904433e-06
+        },
+        "docking": {
+          "pose": "Сзади · tick 20.8666666666668 · pose [X: (0.951767, -0.306822, 0.0), Y: (0.306644, 0.951215, -0.034054), Z: (0.010448, 0.032412, 0.99942), O: (-785.7054, 30.44464, -1875.125)] · fov 67.0",
+          "scene": "c3d6c2d3cba891903f45fa3b49112de1f704f503b7a6996f53657ff04370e6f0",
+          "console": "c28fe2acdc7a919a6a2702689cf676c36b4a2a6963893fa22ccd16bad16f4700",
+          "file": "Elite-0.158.0-1544-docking.png",
+          "sha256": "2afcaf137813c995bdee1d8a34b27761aad39486f9f2798cda6b576cb4e5937a",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "ring": {
+          "pose": "Сзади · tick 23.35 · pose [X: (0.999359, 0.035807, -0.000001), Y: (-0.035786, 0.998779, -0.034054), Z: (-0.001218, 0.034032, 0.99942), O: (-786.6055, 29.19763, -1911.983)] · fov 67.0",
+          "scene": "b4ef01b7d2c1118672ce8d67d4a0969deb21f0b9378a1e4823459090c24331db",
+          "console": "95a58acda21e556599f0f107539cc7c120cd86451319ac268e392788a21b69f8",
+          "file": "Elite-0.158.0-1544-ring.png",
+          "sha256": "b43a3af5771ece432bb4c90dfd2dfb05872c0158640851d9d251806163c00570",
+          "panel_changed_pixels": 261,
+          "panel_max_difference": 6,
+          "panel_changed_fraction": 0.00117389896373057
+        }
+      },
+      "flight": [
+        "Pilot Elite-0.156.0-Earth.zip · SHA256 5007391dc637db15cd36e1d61476507ba443e9e2b5e6f0786800bb8e907aa79d · time 13.8666666666669 · hull courier · fuel 91.2366666666678 · station Авраам Линкольн · distance 50.4062194824219 · relative speed 0.0",
+        "Thrust · 0.7 · 0.25000000000001 s · speed 8.58483695983887 · hull 100.0 · fuel 91.0291666666678",
+        "docking · 10.0499999999997 s · hull 100.0 · Швартовка завершена. Станция «Авраам Линкольн»."
+      ],
+      "published": [
+        "cockpit",
+        "docking",
+        "earth",
+        "night",
+        "quarter",
+        "ring",
+        "thrust"
+      ]
+    },
+    {
+      "size": [
+        3088,
+        1440
+      ],
+      "before": {
+        "earth": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "cd57858d6c3e8c0a4d76f9f88337f0aa9003dc4765fbb26a574e0bc9ef149bcb",
+          "console": "1dffea90784cac66dbd681e14dbbecab72d97441f8106f4e80d0b290bd5b6c78",
+          "file": "Elite-0.157.0-3088-earth.png",
+          "sha256": "9e6be0d6a18504038886ae199457a1f3f86265577ba2c66ff08e41edd5c9b65f"
+        },
+        "quality0": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "ba73b4d5420871664cc77e53f551480b8b752c987201b776768c33c2ee332186",
+          "console": "1dffea90784cac66dbd681e14dbbecab72d97441f8106f4e80d0b290bd5b6c78",
+          "file": "Elite-0.157.0-3088-quality0.png",
+          "sha256": "631053da06807d3bb9bf6718a43a9998d14c57f4e04ef01044390004d8ff9e4a"
+        },
+        "quality1": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "b83f85dee1f2eda41a66a357cac71d26f82fd233284b9b8435cda5473110a791",
+          "console": "1dffea90784cac66dbd681e14dbbecab72d97441f8106f4e80d0b290bd5b6c78",
+          "file": "Elite-0.157.0-3088-quality1.png",
+          "sha256": "d8b94fbd0ee2c11083360e541aff4619ff8d7857d3f0c42863ab740112a70a10"
+        },
+        "quality2": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "cd57858d6c3e8c0a4d76f9f88337f0aa9003dc4765fbb26a574e0bc9ef149bcb",
+          "console": "1dffea90784cac66dbd681e14dbbecab72d97441f8106f4e80d0b290bd5b6c78",
+          "file": "Elite-0.157.0-3088-quality2.png",
+          "sha256": "9e6be0d6a18504038886ae199457a1f3f86265577ba2c66ff08e41edd5c9b65f"
+        },
+        "cockpit": {
+          "pose": "Кабина · tick 13.8666666666669 · pose [X: (0.623341, -0.059437, 0.779688), Y: (0.169392, 0.983694, -0.060435), Z: (-0.763382, 0.169745, 0.623245), O: (-806.1442, 35.74399, -1889.047)] · fov 73.0",
+          "scene": "c74bfc818c04dd2cb2a583f23cb9a6bf66e38b93aa78248d1e21515cb149b176",
+          "console": "ea10262f38028b656acf580a0a3b1e1bf6012da2c1ff245c2df9a3377df75462",
+          "file": "Elite-0.157.0-3088-cockpit.png",
+          "sha256": "347b2894f04c0eef23f72bf240587f7cf074d6d79374e86a551409eb59e84713"
+        },
+        "orbit": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.623338, -0.059437, 0.779691), Y: (0.361199, 0.906242, -0.219683), Z: (-0.693531, 0.41856, 0.586363), O: (-814.2666, 39.80373, -1882.244)] · fov 64.0",
+          "scene": "14224afe1033d6e06100088bf49995bae58e4ba01f67651ee50f88c7db4755ca",
+          "console": "2593d6c725eebfd00f920f41f445e7c8c84890da1169464b35ea650b00faa4f1",
+          "file": "Elite-0.157.0-3088-orbit.png",
+          "sha256": "cb3dd5009bd05d310bb08d29e4d85be059940143dac71994c919ce6558f95b4a"
+        },
+        "stern": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.638853, -0.062912, 0.766752), Y: (0.169999, 0.983558, -0.060941), Z: (-0.750311, 0.169279, 0.639044), O: (-810.864, 36.2631, -1885.0)] · fov 64.0587158203125",
+          "scene": "ce6a9136e14897a80f7349922cf08ccd7e572c0b63900ac36c4d8869c7f078c8",
+          "console": "ca43d82b50d8c6972bfd205c1ecf99c97b9382b594f4b33fec44ebba5a76eb05",
+          "file": "Elite-0.157.0-3088-stern.png",
+          "sha256": "61ffec096e12c6ae7496677a0fc4893038128d09bd71a1c8d27138b6fa1c53cf"
+        },
+        "quarter": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-806.0181, 35.93019, -1882.932)] · fov 64.0587158203125",
+          "scene": "567a1892212e995be82bd2a29c3fff7834e3a0cfa26b79ba842262ceb9989fc3",
+          "console": "85f20ed0b7443d95ba7e4d4a6413d9c8f7469524d13c13e2526f11c9580633d7",
+          "file": "Elite-0.157.0-3088-quarter.png",
+          "sha256": "bec1b51b8ff421500813d4bb075213fa7ba518a12fefedde7e7d704fa9435b03"
+        },
+        "night": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.482076, 0.135905, 0.865524), Y: (0.213666, 0.976305, -0.034293), Z: (-0.849676, 0.168401, -0.499691), O: (-811.8848, 36.60316, -1891.467)] · fov 64.0587158203125",
+          "scene": "ba91a9a39259d0e9b6e77029e0089d43405c864f9b1397f5b8865ef1f97c47ca",
+          "console": "3f7e2c7c4519b7bc4c1199e8517729135a3026a96992eae095ea961e9375cd8a",
+          "file": "Elite-0.157.0-3088-night.png",
+          "sha256": "791da21b2fe8448a75488e34fbf63cf84848a10bab45916496701603ed5748fe"
+        },
+        "sunrise": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.962008, 0.176448, 0.208344), Y: (0.18887, 0.981139, 0.041154), Z: (-0.197153, 0.07894, -0.977189), O: (-807.9025, 36.28733, -1894.562)] · fov 64.0587158203125",
+          "scene": "da47625cc67f5448bd0f2441d8e132b03a6b92f22c91cfe795ab3ffa179e4dc1",
+          "console": "a5159a3cda16aa63ddcd689187b81e27053bafcc193c5b225a405c021c2a32d3",
+          "file": "Elite-0.157.0-3088-sunrise.png",
+          "sha256": "dd63111574c9b329e8df42273efead0c0c9f0d639659365849197af63cbf8e3f"
+        },
+        "thrust": {
+          "pose": "Облёт · tick 14.1166666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-805.1625, 35.60085, -1883.639)] · fov 64.0587158203125",
+          "scene": "06723e5a08cb8e54a077dd41d3c0c6dad5f93c18b7d2e0606bf798c632bd2d39",
+          "console": "b10d3538b9932d8503761bd47b17ad4fdb2fb75f7e1d6259587dea55907d9669",
+          "file": "Elite-0.157.0-3088-thrust.png",
+          "sha256": "4fbda7b4c951d3c4ca6907f25216e441aeb43c66f84e083b67ca298db9143b96"
+        },
+        "docking": {
+          "pose": "Сзади · tick 20.8666666666668 · pose [X: (0.951767, -0.306822, 0.0), Y: (0.306644, 0.951215, -0.034054), Z: (0.010448, 0.032412, 0.99942), O: (-785.7054, 30.44464, -1875.125)] · fov 67.0",
+          "scene": "0171851d994f81f73ad141b2c54c88fdccb32b405141b45e6eaf9dfb6d48b918",
+          "console": "d0b7eb523e50f8f4e856025002d6c8cd1247ca55be72bd7dd9c63e3911483889",
+          "file": "Elite-0.157.0-3088-docking.png",
+          "sha256": "344261767447c29dda5954c8af46631604e99a0c0202906f54f0c1a714751229"
+        },
+        "ring": {
+          "pose": "Сзади · tick 23.35 · pose [X: (0.999359, 0.035807, -0.000001), Y: (-0.035786, 0.998779, -0.034054), Z: (-0.001218, 0.034032, 0.99942), O: (-786.6055, 29.19763, -1911.983)] · fov 67.0",
+          "scene": "ed88ec7f2bd18491ccbffd96a32bd3f3d9d3e1fd01cd349e50ff9229188facd2",
+          "console": "b8602a1788f787aad2d496ee313be70292d682fcf73abee573b2f7eb399b1dfc",
+          "file": "Elite-0.157.0-3088-ring.png",
+          "sha256": "573f4ddda02bd7eceb60b8719e9d960cbc80ca5036ac148b16d5e798075bf1ba"
+        }
+      },
+      "after": {
+        "earth": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "4caded0af4087807a6f0ddd3a65d9bc94e7ff9f5bd3d32f4656e90426a086d00",
+          "console": "38223bfd8347d735305b85f9384008b0264535689169a4de57f089907be9f2b0",
+          "file": "Elite-0.158.0-3088-earth.png",
+          "sha256": "a366b40a13ed9abb7a04e81b1bacb4a371f2c7e506e9f9464c19381bada53a3c",
+          "panel_changed_pixels": 21,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 2.361291018998273e-05
+        },
+        "quality0": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "59a9646961b9e35520098b30e1cbc30b15e4a0936dfd68a0d5d506e6a7a9a3b3",
+          "console": "1dffea90784cac66dbd681e14dbbecab72d97441f8106f4e80d0b290bd5b6c78",
+          "file": "Elite-0.158.0-3088-quality0.png",
+          "sha256": "1961d05fd303389b0d308b37ff611fb5e06c174d5342ba4fe07bd5ce67867a48",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "quality1": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "f2d6f4f4305d82a00f261f4f82fdcaa420505d15e87219f7da94da881985caa2",
+          "console": "38223bfd8347d735305b85f9384008b0264535689169a4de57f089907be9f2b0",
+          "file": "Elite-0.158.0-3088-quality1.png",
+          "sha256": "75f18268c405b1ee970c4c79ced9444c896b05349fcca9d0e9df1d734026a2b7",
+          "panel_changed_pixels": 21,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 2.361291018998273e-05
+        },
+        "quality2": {
+          "pose": "Сзади · tick 13.8666666666669 · pose [X: (0.623342, -0.059438, 0.779687), Y: (0.19529, 0.977343, -0.081624), Z: (-0.75717, 0.203145, 0.620826), O: (-814.4121, 39.42088, -1882.157)] · fov 67.0",
+          "scene": "4caded0af4087807a6f0ddd3a65d9bc94e7ff9f5bd3d32f4656e90426a086d00",
+          "console": "38223bfd8347d735305b85f9384008b0264535689169a4de57f089907be9f2b0",
+          "file": "Elite-0.158.0-3088-quality2.png",
+          "sha256": "a366b40a13ed9abb7a04e81b1bacb4a371f2c7e506e9f9464c19381bada53a3c",
+          "panel_changed_pixels": 21,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 2.361291018998273e-05
+        },
+        "cockpit": {
+          "pose": "Кабина · tick 13.8666666666669 · pose [X: (0.623341, -0.059437, 0.779688), Y: (0.169392, 0.983694, -0.060435), Z: (-0.763382, 0.169745, 0.623245), O: (-806.1442, 35.74399, -1889.047)] · fov 73.0",
+          "scene": "0017664ab465c556a478412d3af3f1db255ab6b7bb717dc0cb1d179d9c062b92",
+          "console": "ea10262f38028b656acf580a0a3b1e1bf6012da2c1ff245c2df9a3377df75462",
+          "file": "Elite-0.158.0-3088-cockpit.png",
+          "sha256": "ee5bde20a795426d3076e1c1a44c0821a661edd4d32478833d0302f9865f5461",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "orbit": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.623338, -0.059437, 0.779691), Y: (0.361199, 0.906242, -0.219683), Z: (-0.693531, 0.41856, 0.586363), O: (-814.2666, 39.80373, -1882.244)] · fov 64.0",
+          "scene": "44b6348936fc524fac5d89c08e3c513728fa677850e76fa27df9fa14413ab744",
+          "console": "7b18e844b480b70afd5b101ff8f6e6aca40611d333e3cd7dc5965f42f5a54ced",
+          "file": "Elite-0.158.0-3088-orbit.png",
+          "sha256": "c3e0f0d04c9c6e0eb7b04ed2c64f0e971964ff2ac37a9a75f3460c9510e35468",
+          "panel_changed_pixels": 163,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 0.00018328116004605641
+        },
+        "stern": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.638853, -0.062912, 0.766752), Y: (0.169999, 0.983558, -0.060941), Z: (-0.750311, 0.169279, 0.639044), O: (-810.864, 36.2631, -1885.0)] · fov 64.0587158203125",
+          "scene": "80e03d0c1cdd3a4d951a71f5492a85191a98daf8c2c9fd2b899e66ba2fa7325d",
+          "console": "ca43d82b50d8c6972bfd205c1ecf99c97b9382b594f4b33fec44ebba5a76eb05",
+          "file": "Elite-0.158.0-3088-stern.png",
+          "sha256": "a7c6979fd4c22dde0264741990112b9f3ea2d2af90e3108fd5c4ae0864d13be5",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "quarter": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-806.0181, 35.93019, -1882.932)] · fov 64.0587158203125",
+          "scene": "f9101f4e6143f1ed48cf97ffa4a27b6aaaec13906d12571f69c292448ec05c6f",
+          "console": "85f20ed0b7443d95ba7e4d4a6413d9c8f7469524d13c13e2526f11c9580633d7",
+          "file": "Elite-0.158.0-3088-quarter.png",
+          "sha256": "cfa69971976333ac1375e214c20dbc31789f31ebd370042ade1ce63c3f71f940",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "night": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.482076, 0.135905, 0.865524), Y: (0.213666, 0.976305, -0.034293), Z: (-0.849676, 0.168401, -0.499691), O: (-811.8848, 36.60316, -1891.467)] · fov 64.0587158203125",
+          "scene": "da5366170df158fa26e9d8c43aab99a6d7f10cf02544b47721b34cbfafab59be",
+          "console": "d7d2f58ae8d9acc9914d7dfaf0b0dd2ac7e6b8e791200f357cff9b15d3185de4",
+          "file": "Elite-0.158.0-3088-night.png",
+          "sha256": "ed3d271f873737ef4b03cbb69294670c5ed5fd93e53afe5e8b4179044e52b982",
+          "panel_changed_pixels": 858,
+          "panel_max_difference": 2,
+          "panel_changed_fraction": 0.0009647560449050086
+        },
+        "sunrise": {
+          "pose": "Облёт · tick 13.8666666666669 · pose [X: (-0.962008, 0.176448, 0.208344), Y: (0.18887, 0.981139, 0.041154), Z: (-0.197153, 0.07894, -0.977189), O: (-807.9025, 36.28733, -1894.562)] · fov 64.0587158203125",
+          "scene": "a0227e9e549a0fa6d1156caabb4e5c71afddb609debb0982d20e866ac0cbd3e9",
+          "console": "93dd2e0ca20936dd929241dbde50769b7816905c81e8c74c252734f8aabc3f3c",
+          "file": "Elite-0.158.0-3088-sunrise.png",
+          "sha256": "caa8523a18b56fe2f0f2125341a8e2b8f5869efb48947270223287aa6b639521",
+          "panel_changed_pixels": 485,
+          "panel_max_difference": 1,
+          "panel_changed_fraction": 0.000545345782959125
+        },
+        "thrust": {
+          "pose": "Облёт · tick 14.1166666666669 · pose [X: (0.977705, -0.175449, -0.11537), Y: (0.164958, 0.981715, -0.095001), Z: (0.129928, 0.073852, 0.988769), O: (-805.1625, 35.60085, -1883.639)] · fov 64.0587158203125",
+          "scene": "6d435fc7784f2da09c5380123ba63eeb4550af5e225883318a8bcb316266e3ea",
+          "console": "b10d3538b9932d8503761bd47b17ad4fdb2fb75f7e1d6259587dea55907d9669",
+          "file": "Elite-0.158.0-3088-thrust.png",
+          "sha256": "a0fad90d15ca4be6917c16158e6c0d678f42665f584254dfd01bf19df3242ab2",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "docking": {
+          "pose": "Сзади · tick 20.8666666666668 · pose [X: (0.951767, -0.306822, 0.0), Y: (0.306644, 0.951215, -0.034054), Z: (0.010448, 0.032412, 0.99942), O: (-785.7054, 30.44464, -1875.125)] · fov 67.0",
+          "scene": "3ccd0bda0927eec6f9ef341c0946b4ce796959ec8d116aa1600679e2e8ad868c",
+          "console": "d0b7eb523e50f8f4e856025002d6c8cd1247ca55be72bd7dd9c63e3911483889",
+          "file": "Elite-0.158.0-3088-docking.png",
+          "sha256": "0dce3220b3178686af7c4a7448e07655835ad3257308a9f8742001bad18dd616",
+          "panel_changed_pixels": 0,
+          "panel_max_difference": 0,
+          "panel_changed_fraction": 0.0
+        },
+        "ring": {
+          "pose": "Сзади · tick 23.35 · pose [X: (0.999359, 0.035807, -0.000001), Y: (-0.035786, 0.998779, -0.034054), Z: (-0.001218, 0.034032, 0.99942), O: (-786.6055, 29.19763, -1911.983)] · fov 67.0",
+          "scene": "f8a0d0a64aeefcaf232f667b6e1574e85088eb932104b54c25478ad41b631651",
+          "console": "4352319e52f19ec1acb2de50038e3b847f3c1cfb89dce527422fbbd906fd0003",
+          "file": "Elite-0.158.0-3088-ring.png",
+          "sha256": "148e977a9501ade6757b532a286b8790ae12cfd213ca4384b38942ee86692362",
+          "panel_changed_pixels": 531,
+          "panel_max_difference": 6,
+          "panel_changed_fraction": 0.0005970693005181347
+        }
+      },
+      "flight": [
+        "Pilot Elite-0.156.0-Earth.zip · SHA256 5007391dc637db15cd36e1d61476507ba443e9e2b5e6f0786800bb8e907aa79d · time 13.8666666666669 · hull courier · fuel 91.2366666666678 · station Авраам Линкольн · distance 50.4062194824219 · relative speed 0.0",
+        "Thrust · 0.7 · 0.25000000000001 s · speed 8.58483695983887 · hull 100.0 · fuel 91.0291666666678",
+        "docking · 10.0499999999997 s · hull 100.0 · Швартовка завершена. Станция «Авраам Линкольн»."
+      ],
+      "published": [
+        "earth",
+        "thrust"
+      ]
+    }
+  ]
+}

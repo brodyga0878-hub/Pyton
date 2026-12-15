@@ -1,12 +1,16 @@
 # Elite для Android
 
-**Версия 0.157.0 · сборка 182 · ARM64 · кандидат в релиз**
+**Версия 0.158.0 · сборка 183 · ARM64 · кандидат в релиз**
 
-[Скачать APK](deliverables/elite-0.157.0/Elite-0.157.0-arm64.apk) · [Видео полёта](deliverables/elite-0.157.0/Elite-0.157.0-flight.mp4) · [Команды в картинках PDF](deliverables/elite-0.157.0/Elite-0.157.0-guide.pdf) · [Исходники ZIP](deliverables/elite-0.157.0/Elite-0.157.0-source.zip) · [Проверки](validation/elite-0.157.0/README.md)
+[Скачать APK](deliverables/elite-0.158.0/Elite-0.158.0-arm64.apk) · [План выпуска в PDF](deliverables/elite-0.158.0/Elite-0.158.0-plan.pdf) · [Отмечать готовность в Excel](deliverables/elite-0.158.0/Elite-0.158.0-plan.xlsx) · [Исходники ZIP](deliverables/elite-0.158.0/Elite-0.158.0-source.zip) · [Проверки](validation/elite-0.158.0/README.md)
+
+Новый облик получили 45 управляемых кораблей, добывающий модуль и три типа орбитальных станций. В отчёте можно отдельно скопировать диагностику без сохранения. Для передачи самого рейса выберите ZIP. В этой версии прежняя тестовая подпись. Перед публичным выпуском нужна проверка на телефоне.
+
+![Двигатели и орбитальный порт на тяге 70%](deliverables/elite-0.158.0/Elite-0.158.0-1544-thrust.png)
+
+[Что изменилось и что осталось сделать](docs/ELITE_0_158_RU.md) · [Подход к станции](deliverables/elite-0.158.0/Elite-0.158.0-1544-docking.png) · [Полёт у Земли](deliverables/elite-0.158.0/Elite-0.158.0-3088-earth.png) · [Команды в картинках из 0.157.0](deliverables/elite-0.157.0/Elite-0.157.0-guide.pdf) · [Видео кабины 0.157.0](deliverables/elite-0.157.0/Elite-0.157.0-flight.mp4)
 
 В «Кабине HD» янтарная рамка показывает открытый раздел, голубая — действующую камеру. Для подсказки удерживайте значок 0,6 секунды. В «Настройки → Интерфейс → Полётный экран» доступны также пиксельная «Кабина DOS», компактный и подробный режимы.
-
-![Полёт у Земли в кабине HD](deliverables/elite-0.157.0/Elite-0.157.0-1544-earth.png)
 
 [Сравнить экраны и найти команды](docs/ELITE_0_157_RU.md) · [Расположение кнопок для левой руки](deliverables/elite-0.157.0/Elite-0.157.0-1544-left.png) · [Кабина DOS](deliverables/elite-0.157.0/Elite-0.157.0-1544-dos.png)
 

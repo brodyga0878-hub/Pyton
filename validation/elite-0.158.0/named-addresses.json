@@ -1,0 +1,39 @@
+{
+  "audit": "W03",
+  "source_zip_sha256": "029a15373af3ad7f69815a86809c3ae8ea30057eb073ff9cdd723a3405f69f27",
+  "native_fixture_sha256": "a2644ab94e0f8aa0137ec49d0d02bac12f82e02669ab333cd01730b92ee6a79a",
+  "dos_exe_sha256_verified": "d919566140abfc298bc9929bc9141d92526586821f017be1336253a04bca1e72",
+  "dos_direct_name_checks": 118,
+  "sector_count": 49,
+  "fixed_addresses_in_index": 117,
+  "f878_subset_in_index": 11,
+  "f878_systems": {
+    "44291861": "Lave",
+    "44291862": "Zaonce",
+    "44341016": "Sol",
+    "44341017": "Sirius",
+    "44349207": "61 Cygni",
+    "111400725": "Diso",
+    "111449879": "Ross 154",
+    "111449880": "Alpha Centauri",
+    "111466264": "Eta Cassiopeia",
+    "245618453": "Leesti",
+    "245659414": "Wolf 630"
+  },
+  "additional_addresses": {
+    "447026967": "Gateway",
+    "33558528": "Quena"
+  },
+  "unique_flight_addresses": 119,
+  "fixed_labels_matching_f830_exactly": 117,
+  "index_comments_matching_f830_exactly": 118,
+  "index_comments_matching_f830_ignoring_trailing_spaces": 119,
+  "comment_spacing_differences": [
+    {
+      "address": 245667608,
+      "comment": "Lalande 21185",
+      "native": "Lalande 21185 "
+    }
+  ],
+  "scope": "Static address and name data. Quena uses native F830 output. No flight, orbit or display check."
+}
