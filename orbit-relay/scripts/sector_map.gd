@@ -13,6 +13,7 @@ signal dismissed()
 const Sector := preload("res://scripts/sector_catalog.gd")
 const Solar := preload("res://scripts/solar_system.gd")
 const Ground := preload("res://scripts/ground_port.gd")
+const Havens := preload("res://scripts/pirate_ports.gd")
 const Atmosphere := preload("res://scripts/atmosphere.gd")
 const Economy := preload("res://scripts/port_economy.gd")
 const Expedition := preload("res://scripts/expedition.gd")
@@ -80,6 +81,7 @@ var _convoy_order: VBoxContainer
 var _convoy_name: Label
 var _convoy_info: Label
 var _detail_title: Label
+var _haven_warning: Label
 var _detail: Label
 var _view_button: Button
 var _vicinity_button: Button
@@ -254,6 +256,9 @@ func build() -> void:
 	_detail_title = _label(list, "", 21, TEXT)
 	_detail_title.clip_text = true
 	_detail_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_haven_warning = _label(list, "В порту есть скупщик трофеев.\nВне зоны охраны могут ограбить.", 16, INTERCEPT)
+	_haven_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_haven_warning.hide()
 	_detail = _label(list, "", 16, MUTED)
 	_detail.custom_minimum_size.y = 58.0
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -371,6 +376,9 @@ func _match_rank(id: int, key: String) -> int:
 			rank = 1
 		elif key in alias:
 			rank = mini(rank, 2)
+	# Role queries must not change partial matches for actual names.
+	if rank == 3 and id == _chart.haven_site and key in ["пират", "пираты", "пиратскийпорт", "скупщик"]:
+		return 0
 	return rank
 
 
@@ -611,6 +619,7 @@ func open(sim: RefCounted) -> void:
 	_here.text = "В полёте" if here < 0 else str(Sector.site(here).name)
 	_here.tooltip_text = _here.text
 	var targets: Array = sim.local_targets()
+	_chart.haven_site = Havens.port_for(system_id)
 	var stellar_ids := Sector.stars_for(system_id)
 	var multiple_stars := stellar_ids.size() > 1
 	_refresh_target_buttons(system_id, targets, stellar_ids)
@@ -759,9 +768,17 @@ func _add_catalog_site(id: int) -> void:
 	elif original != name and not original.is_empty() and identity.is_empty():
 		caption += " · " + original
 	_search_terms[id] = aliases
+	var tooltip := caption if original in caption else "%s · %s" % [caption, original]
+	if id == _chart.haven_site:
+		caption = "Пираты · №%d · %s" % [number, name]
+		tooltip = "Пиратский порт · " + tooltip
 	_add_site(_solar_site_list, id, caption)
 	var button := _site_buttons[id]
-	button.tooltip_text = caption if original in caption else "%s · %s" % [caption, original]
+	button.tooltip_text = tooltip
+	if id == _chart.haven_site:
+		button.add_theme_color_override("font_color", INTERCEPT)
+		button.add_theme_color_override("font_pressed_color", INTERCEPT)
+		button.add_theme_stylebox_override("pressed", _panel_style(Color("462c25"), INTERCEPT, 8, 9))
 	# The 344 px sidebar leaves 288 px after padding and the scrollbar.
 	var width := button.get_theme_font("font").get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	button.add_theme_font_size_override("font_size", 15 if width > 288 else 16)
@@ -850,6 +867,7 @@ func _select_site(id: int) -> void:
 	for key: int in _site_buttons:
 		_site_buttons[key].set_pressed_no_signal(key == id)
 	var entry = Sector.site(id)
+	_haven_warning.visible = id == _chart.haven_site
 	_detail_title.text = "№%d · %s" % [entry.dos_index, entry.name] if Sector.is_dos_site(id) else str(entry.name)
 	_detail_title.tooltip_text = _detail_title.text
 	var distance := _distance_label(_flight.position.distance_to(_chart.centers[id]))
@@ -1662,6 +1680,7 @@ class SectorChart extends Control:
 	var zoom_sites: Dictionary[int, Vector3] = {}
 	var active_site := -1
 	var selected_site := -1
+	var haven_site := -1
 	var orbit := PackedVector3Array()
 	var orbit_caption := ""
 	var orbit_focus := -1
@@ -1898,7 +1917,12 @@ class SectorChart extends Control:
 				draw_arc(marker, 17, 0, TAU, 32, MINT, 1.2, true)
 			if selected_site == id:
 				draw_arc(marker, 23, 0, TAU, 32, Color("f5ca8d"), 1.7, true)
-			if Ground.is_port(id):
+			if id == haven_site:
+				draw_colored_polygon(PackedVector2Array([marker + Vector2(0, -13),
+					marker + Vector2(13, 10), marker + Vector2(-13, 10)]), INTERCEPT)
+				draw_line(marker - Vector2(0, 5), marker + Vector2(0, 2), CHART_BACKGROUND, 2.5, true)
+				draw_circle(marker + Vector2(0, 6), 1.5, CHART_BACKGROUND, true, -1.0, true)
+			elif Ground.is_port(id):
 				var deck := Rect2(marker - Vector2(7, 6), Vector2(14, 12))
 				var enclosed := Ground.is_hangar(id)
 				draw_rect(deck, tint, enclosed, -1.0 if enclosed else 1.8, not enclosed)

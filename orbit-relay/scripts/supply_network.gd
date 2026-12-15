@@ -87,11 +87,15 @@ func advance(sim: RefCounted, epoch: float) -> void:
 	# merely displays them. They keep working when the pilot leaves.
 	if Catalog.has_dos_system(sim.system_id) and sim.system_known(sim.system_id):
 		activate(sim.system_id)
+	sim.piracy.before_shift(sim, epoch, _systems)
+	var listings: Array[Dictionary] = []
 	for key: String in _systems:
-		_shift(sim, int(key), _systems[key], epoch)
+		_shift(sim, int(key), _systems[key], epoch, listings)
+	if _systems.size() > 1:
+		sim.piracy.dispatch(sim, _systems, listings)
 
 
-func _shift(sim: RefCounted, system: int, region: Dictionary, epoch: float) -> void:
+func _shift(sim: RefCounted, system: int, region: Dictionary, epoch: float, listings: Array[Dictionary]) -> void:
 	region.rounds += 1
 	_arrivals(sim.market, region)
 	var offers: Array[Dictionary] = []
@@ -106,21 +110,27 @@ func _shift(sim: RefCounted, system: int, region: Dictionary, epoch: float) -> v
 		var firm: Dictionary = region.ports[key]
 		_consume(sim.market, region, firm, port, local)
 		var entry := _offer(sim.market, region, port, local)
+		sim.piracy.account_for(entry)
 		for good: String in GOODS:
 			shortage[good] = int(shortage.get(good, 0)) + _shortfall(entry, good)
 		offers.append(entry)
 	for entry: Dictionary in offers:
 		_produce(sim, system, region, entry, shortage)
 	var limit: int = maxi(1, ceili(ids.size() / 4.0)) - region.routes.size()
+	var busy := {}
+	for route: Dictionary in region.routes:
+		busy[route.source] = true
+		busy[route.destination] = true
+	offers = offers.filter(func(row: Dictionary) -> bool: return not busy.has(row.port) and not sim.piracy.busy(row.port))
 	if limit > 0 and offers.size() > 1:
-		var busy := {}
-		for route: Dictionary in region.routes:
-			busy[route.source] = true
-			busy[route.destination] = true
-		if not busy.is_empty():
-			offers = offers.filter(func(row: Dictionary) -> bool: return not busy.has(row.port))
 		for order: Dictionary in Merchant.choose(offers, epoch, limit):
 			_dispatch(sim.market, region, order)
+			busy[order.source] = true
+			busy[order.destination] = true
+	# Local carriers have first refusal. Only idle berths can accept a jump.
+	for entry: Dictionary in offers:
+		if not busy.has(entry.port):
+			listings.append(entry)
 
 
 static func _targets(port: int) -> Dictionary:
@@ -295,6 +305,7 @@ func status(sim: RefCounted) -> Dictionary:
 	var orders := []
 	var routes := []
 	var entry := _offer(sim.market, region, port, sim.market_profile(port))
+	sim.piracy.account_for(entry)
 	for good: String in GOODS:
 		if _shortfall(entry, good) > 0:
 			orders.append({"good": good, "stock": entry.stock[good], "target": entry.targets[good],

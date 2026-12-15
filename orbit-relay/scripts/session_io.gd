@@ -200,6 +200,8 @@ func _write_report_archive(destination: String, capture: Dictionary) -> Error:
 		summary["galaxy"] = capture.galaxy
 	if capture.has("industrial_trade"):
 		summary["industrial_trade"] = capture.industrial_trade
+	if capture.has("piracy"):
+		summary["piracy"] = capture.piracy
 	if capture.has("local_supply"):
 		summary["local_supply"] = capture.local_supply
 	result = _pack(zip, "report.json", JSON.stringify(summary, "\t", true, true).to_utf8_buffer())
@@ -273,6 +275,11 @@ static func _report_capture(bytes: PackedByteArray, source: String, flight: Flig
 	var capture := {"bytes": bytes, "source": source}
 	if include_trade:
 		capture["galaxy"] = _galaxy_summary(flight)
+		var fleet := flight.piracy
+		capture["piracy"] = {"delivered": fleet.total, "robbed": fleet.robbed, "lost": fleet.lost,
+			"in_transit": fleet.routes.size(), "awaiting_replacement": fleet.replacements.size(),
+			"capital": fleet.capital, "escrow": fleet.escrow, "guarded_systems": fleet.guards.size(),
+			"systems_boarded": fleet.boarded.size(), "systems_paid": fleet.truce.size()}
 		var supply := flight.supply_status()
 		if supply.available:
 			capture["local_supply"] = {"port": supply.port, "rounds": supply.rounds,

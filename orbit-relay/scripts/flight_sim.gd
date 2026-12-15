@@ -10,6 +10,7 @@ const Navigation = preload("res://scripts/orbital_navigation.gd")
 const Rendezvous = preload("res://scripts/rendezvous_navigation.gd")
 const Atmosphere = preload("res://scripts/atmosphere.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
+const Piracy := preload("res://scripts/piracy.gd")
 const SupplyNetwork := preload("res://scripts/supply_network.gd")
 const Economy = preload("res://scripts/port_economy.gd")
 const NpcFreight = preload("res://scripts/npc_freight.gd")
@@ -69,7 +70,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 90
+const SAVE_SCHEMA := 91
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -249,6 +250,7 @@ var ship := ShipSystems.new()
 var _ship_hangar := ShipHangar.new()
 var _player_transport := PlayerTransport.new()
 var market := Economy.new()
+var piracy := Piracy.new()
 var supply_network := SupplyNetwork.new()
 var _interstate_industry := InterstateIndustry.new()
 var _state_finance := StateFinance.new()
@@ -2448,6 +2450,29 @@ func market_profile(port: int) -> Dictionary:
 	return profile
 
 
+func piracy_status() -> Dictionary:
+	return piracy.status(self)
+
+
+func piracy_action(action: String, good := "") -> bool:
+	return piracy.action(self, action, good)
+
+
+func pirate_truce(cycle: int) -> bool:
+	return piracy.truce.get(str(system_id), -1) == cycle
+
+
+func pirate_demand() -> Dictionary:
+	return piracy.demand(self)
+
+
+func surrender_pirates(id: String) -> Dictionary:
+	var result := piracy.surrender(self, id)
+	if not result.is_empty() and _targeting.lock_id == id:
+		_targeting.lock_id = ""
+	return result
+
+
 func supply_status() -> Dictionary:
 	return supply_network.status(self)
 
@@ -4237,7 +4262,7 @@ func launch_decoy() -> bool:
 
 
 func _ordnance_blocked() -> bool:
-	return docked >= 0 or landed or jump_seconds_left > 0.0 or time_paused or ship.hull <= 1.0
+	return time_paused or not CivilianTraffic.airborne(self)
 
 
 func escape_status() -> Dictionary:
@@ -4681,12 +4706,17 @@ func _apply_ambient_result(result: Dictionary) -> void:
 		if award.is_empty():
 			return
 		credits += int(award.paid)
+		piracy.victory(region)
 		if award.paid > 0:
 			message += " Премия за розыск %d кр." % int(award.paid)
 		if career.prove_order("intercept", region, orbit_time):
 			message += " Перехват подтверждён. Доложите в порту выдачи приказа."
 	if event == "ambient_engaged":
 		reset_time_scale()
+		piracy.hail(self)
+		var demand := pirate_demand()
+		if not demand.is_empty():
+			message = "Пираты требуют %s ×%d · Связь · %d с" % [Economy.good_name(demand.good), demand.quantity, ceili(demand.seconds)]
 		if not patrol.in_danger(self) and not convoy_order.in_danger(self):
 			combat.reset_salvos()
 	if result.has("damage"):
@@ -4753,6 +4783,8 @@ func _apply_hostile_beam(event: String, result: Dictionary) -> void:
 		message = "Щит поглотил %.0f ед. урона." % (amount - remainder)
 		if remainder > 0.0:
 			message += " Корпус получил %.0f ед." % remainder
+	if remainder > 0.0 and event == "ambient_enemy_hit":
+		message += piracy.breach(self)
 	var source: Variant = result.get("source")
 	var hardened := event.begins_with("convoy_") or bool(result.get("hardened", false))
 	if source is Vector3 and combat.incoming_shot(source, position, system_id, orbit_time, hardened):
@@ -6550,7 +6582,7 @@ func _advance_background_clock(delta: float) -> void:
 
 
 func _advance_market_clock(previous: float) -> void:
-	var regional := supply_network.active() or Catalog.has_dos_system(system_id)
+	var regional := supply_network.active() or Catalog.has_dos_system(system_id) or not piracy.guards.is_empty()
 	if regional or freight.has_planetary_routes() or freight.frontier_active(Catalog.LUNAR_OUTPOST_SYSTEM):
 		# Run departures and deliveries before each supply tick at the same epoch.
 		var tick := (floorf(previous / Economy.SUPPLY_INTERVAL) + 1.0) * Economy.SUPPLY_INTERVAL
@@ -7610,6 +7642,7 @@ func snapshot() -> Dictionary:
 		"ship": ship.snapshot(), "ship_hangar": _ship_hangar.snapshot(), "military_drive": ship.military_snapshot(),
 		"player_transport": _player_transport.snapshot(),
 		"market": market.snapshot(), "freight": freight.snapshot(), "supply_network": supply_network.snapshot(),
+		"piracy": piracy.snapshot(),
 		"market_contacts": market.hidden_snapshot(),
 		"system_id": system_id, "jump_target": jump_target, "jump_route": _jump_route.duplicate(),
 		"jump_transit": transit,
@@ -8308,6 +8341,9 @@ func restore(state: Dictionary) -> bool:
 	var restored_network := SupplyNetwork.new()
 	if schema >= 90 and not restored_network.restore(state.get("supply_network"), restored_epoch, available_port):
 		return false
+	var restored_piracy := Piracy.new()
+	if schema >= 91 and not restored_piracy.restore(state.get("piracy"), restored_epoch, restored_network, legacy_layout):
+		return false
 	if pre_freight:
 		restored_freight.reset(restored_epoch)
 	elif not restored_freight.restore(state.get("freight"), restored_epoch, pre_frontier_freight,
@@ -8858,6 +8894,7 @@ func restore(state: Dictionary) -> bool:
 	_player_transport = restored_transport
 	market = restored_market
 	supply_network = restored_network
+	piracy = restored_piracy
 	_development = restored_development
 	_state_finance = restored_finance
 	_interstate_industry = restored_industry

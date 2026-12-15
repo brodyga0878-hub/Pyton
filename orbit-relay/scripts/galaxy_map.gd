@@ -13,6 +13,7 @@ signal briefing_exported(text: String, clipboard_copied: bool)
 signal dismissed()
 
 const Sector := preload("res://scripts/sector_catalog.gd")
+const Havens := preload("res://scripts/pirate_ports.gd")
 const GalaxyChart := preload("res://scripts/galaxy_chart.gd")
 const StellarWaypoint := preload("res://scripts/stellar_waypoint.gd")
 const Expedition := preload("res://scripts/expedition.gd")
@@ -24,6 +25,7 @@ const TEXT := Color("e8f4fa")
 const MUTED := Color("a5bac7")
 const MINT := Color("9debd7")
 const AMBER := Color("f3c991")
+const DANGER := Color("ffb18e")
 const BORDER := Color("365561")
 const SYSTEMS_PER_PAGE := 6
 const CHART_MOUSE := -2
@@ -39,6 +41,7 @@ var _system_pager: HBoxContainer
 var _route_actions: HBoxContainer
 var _current: Label
 var _destination: Label
+var _haven_warning: Label
 var _affiliation: Label
 var _coordinates: Label
 var _source_star: Label
@@ -239,6 +242,10 @@ func build() -> void:
 	_destination = _label(details, "", 26, TEXT)
 	_destination.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_destination.max_lines_visible = 2
+	# Keep the warning outside both scroll areas, including the dossier.
+	_haven_warning = _label(details, "", 16, DANGER)
+	_haven_warning.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_haven_warning.hide()
 	_affiliation = _label(details, "", 16, MINT)
 	_affiliation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_coordinates = _label(details, "", 14, MUTED)
@@ -560,6 +567,7 @@ func refresh() -> void:
 	_chart.queue_redraw()
 
 	_destination.text = str(selected.name)
+	_refresh_haven_warning(int(preview.next) if available else -1)
 	var position := Sector.system_position3(_candidate, _legacy)
 	if _astronomy:
 		position -= Sector.system_position3(Sector.SOLAR_SYSTEM)
@@ -631,6 +639,21 @@ func refresh() -> void:
 	_status.add_theme_color_override("font_color", MINT if not _jump_button.disabled else MUTED if is_current else AMBER)
 	if _dossier_scroll.visible:
 		_refresh_dossier()
+
+
+func _refresh_haven_warning(next_system: int) -> void:
+	# A safe destination can still have a dangerous first leg.
+	var port := Havens.port_for(_candidate)
+	var via := next_system != _candidate and Havens.port_for(next_system) >= 0
+	_haven_warning.visible = port >= 0 or via
+	if via and port >= 0:
+		_haven_warning.text = "Пираты в точке назначения и в %s" % Sector.system(next_system).name
+	elif via:
+		_haven_warning.text = "На пути пираты · %s · риск ограбления" % Sector.system(next_system).name
+	elif port >= 0:
+		_haven_warning.text = "Пираты · %s · риск ограбления" % Sector.site(port).name
+	else:
+		_haven_warning.text = ""
 
 
 func _refresh_travel_estimates(preview: Dictionary, available: bool) -> void:
@@ -815,6 +838,14 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 			if _name_key(alias).contains(query):
 				title = alias + " · " + title
 		button.text = title + suffix
+		var danger := Havens.port_for(id) >= 0
+		var highlighted := button.has_theme_color_override("font_color")
+		if danger and not highlighted:
+			button.add_theme_color_override("font_color", DANGER)
+			button.add_theme_color_override("font_pressed_color", DANGER)
+		elif highlighted and not danger:
+			button.remove_theme_color_override("font_color")
+			button.add_theme_color_override("font_pressed_color", MINT)
 		button.set_pressed_no_signal(id == _candidate)
 	_previous_page_button.disabled = _system_page == 0
 	_next_page_button.disabled = _system_page + 1 >= pages

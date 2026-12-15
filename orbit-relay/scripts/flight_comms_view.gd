@@ -6,6 +6,7 @@ signal dismissed()
 const Text := preload("res://scripts/flight_text.gd")
 const INK := Color("e8f7f7")
 const MINT := Color("9be7d3")
+const AMBER := Color("ffce84")
 const MUTED := Color("9cb8c4")
 const BORDER := Color("3a5962")
 const CONNECT_TIME := 0.55
@@ -196,7 +197,8 @@ func _render_state(state: Dictionary) -> void:
 	elif _scene_kind == "dispatch":
 		_title.text = "%s · %s" % [Text.text("LINK_TITLE"), _channel_title]
 	_title.tooltip_text = _channel_title
-	_close.text = Text.text("LINK_CLOSE")
+	var demanded := bool(state.get("pirate_demand", false))
+	_close.text = Text.field({"label": "К полёту", "label_en": "Resume flight"}, "label") if demanded else Text.text("LINK_CLOSE")
 	_switch.text = Text.text("LINK_NEXT")
 	_switch.visible = _channels.size() > 1 or (not _available and not _contact.is_empty())
 	_summary.text = Text.field(state, "summary")
@@ -205,15 +207,20 @@ func _render_state(state: Dictionary) -> void:
 	_portrait.scene_kind = _scene_kind
 	_portrait.linked = _connected()
 	_portrait.transmitting = not _pending_receipt.is_empty()
-	_render_dialogue()
+	_render_dialogue(demanded)
 	_refresh_actions(state.get("actions", []))
 	_update_caption()
 	_portrait.queue_redraw()
 
 
-func _render_dialogue() -> void:
+func _render_dialogue(demanded: bool) -> void:
 	_dialogue.visible = _connected()
-	if _last_command.is_empty():
+	if demanded and _last_command.is_empty():
+		_dialogue.text = Text.field({
+			"line": "Закройте связь, чтобы уйти от погони или вступить в бой.",
+			"line_en": "Close the link to evade the pirate or fight.",
+		}, "line")
+	elif _last_command.is_empty():
 		_dialogue.text = Text.text("LINK_GREETING_%s" % _scene_kind.to_upper()) if _connected() else ""
 	else:
 		_dialogue.text = Text.text("LINK_PILOT_LINE") % _last_command
@@ -241,8 +248,12 @@ func _refresh_actions(rows: Array) -> void:
 			child.queue_free()
 		_buttons.clear()
 		_hints.clear()
-		for id: String in ids:
+		for row: Dictionary in rows:
+			var id := str(row.id)
 			var button := _button(_actions, "")
+			if row.has("pirate_id"):
+				button.add_theme_color_override("font_color", AMBER)
+				button.add_theme_stylebox_override("normal", _style(Color("463020"), AMBER, 8, 11))
 			button.pressed.connect(_request_command.bind(id))
 			_buttons[id] = button
 			var hint := _label(_actions, 14, MUTED)

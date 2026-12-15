@@ -2,6 +2,7 @@ extends RefCounted
 
 const Convoys := preload("res://scripts/convoy_orders.gd")
 const Traffic := preload("res://scripts/sector_traffic.gd")
+const Ambient := preload("res://scripts/civilian_traffic.gd")
 const SCANNER_RANGE := 1400.0
 const MAPPER_PRICE := 850
 const LOCK_LIMIT := 64
@@ -11,7 +12,7 @@ var mapper_fitted := false
 
 
 static func airborne(sim: RefCounted) -> bool:
-	return sim.docked < 0 and not sim.landed and sim.jump_seconds_left <= 0.0 and sim.ship.hull > 1.0
+	return Ambient.airborne(sim)
 
 
 static func attackable(sim: RefCounted) -> Dictionary:

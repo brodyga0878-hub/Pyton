@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 signal trade_requested(good: String, side: String, quantity: int, hidden: bool)
+signal piracy_requested(action: String, good: String)
 signal courier_requested(route_id: String)
 signal courier_delivery_requested()
 signal passenger_requested(action: String, destination: int)
@@ -119,6 +120,26 @@ var _supply_routes: VBoxContainer
 var _supply_route_rows: Array[Dictionary] = []
 var _supply_idle: Label
 var _supply_history: Label
+var _piracy_tab: Button
+var _piracy_mode := false
+var _piracy_list: HBoxContainer
+var _piracy_title: Label
+var _piracy_rules: Label
+var _piracy_hire: Button
+var _piracy_loot: VBoxContainer
+var _piracy_empty: Label
+var _piracy_rows: Array[Dictionary] = []
+var _piracy_totals: Label
+var _piracy_fleet: Label
+var _piracy_routes: Label
+var _piracy_history: Label
+var _piracy_bar: HBoxContainer
+var _piracy_message: Label
+var _piracy_confirm: Button
+var _piracy_confirm_origin := Vector2.ZERO
+var _piracy_cancel: Button
+var _piracy_quotes: Dictionary[Button, Dictionary] = {}
+var _piracy_pending: Dictionary = {}
 var _scroll_drag := -1
 var _drag_scroll: ScrollContainer
 var _scroll_drag_origin := Vector2.ZERO
@@ -264,6 +285,7 @@ func open(sim: RefCounted) -> void:
 	_passenger_scroll.scroll_vertical = 0
 	_power_mode = false
 	_supply_mode = false
+	_piracy_mode = false
 	_ledger_mode = false
 	_development_mode = false
 	_ledger_filter = ""
@@ -282,6 +304,8 @@ func open(sim: RefCounted) -> void:
 
 func close() -> void:
 	_touches.clear()
+	_clear_piracy_prompt()
+	_piracy_quotes.clear()
 	_industry_quotes.clear()
 	_power_quotes.clear()
 	_reset_scroll_drag()
@@ -294,6 +318,9 @@ func is_open() -> bool:
 
 
 func show_trade_receipt(message: String) -> void:
+	if _piracy_mode and _freight_page.visible:
+		_clear_piracy_prompt(message)
+		return
 	_trade_receipt.text = message
 	_trade_receipt.visible = not message.is_empty()
 	# Keep the latest receipt for this visit when switching from a quote
@@ -465,6 +492,7 @@ func _show_courier(show_courier: bool) -> void:
 
 func _show_page(page: String) -> void:
 	_touches.clear()
+	_clear_piracy_prompt()
 	_reset_scroll_drag()
 	show_trade_receipt("")
 	_hidden_market = page == "contact"
@@ -695,6 +723,10 @@ func _build_freight() -> void:
 	_supply_tab.toggle_mode = true
 	_supply_tab.pressed.connect(_switch_supply)
 	_supply_tab.hide()
+	_piracy_tab = _button(header, "Риски", 44.0)
+	_piracy_tab.toggle_mode = true
+	_piracy_tab.pressed.connect(_switch_piracy)
+	_piracy_tab.hide()
 	_ledger_tab = _button(header, "Реестр", 44.0)
 	_ledger_tab.pressed.connect(_switch_ledger)
 	_freight_note = _label(_freight_page, "Груз списывается при отправлении и поступает на склад по прибытии. Пока биржа открыта, время приостановлено.", 16, MUTED)
@@ -715,6 +747,16 @@ func _build_freight() -> void:
 	_ledger_copy.pressed.connect(_copy_ledger)
 	_ledger_message = _label(_freight_page, "", 15, AMBER)
 	_ledger_message.hide()
+	# Keep confirmation outside the list. Repeated taps on a price or a
+	# swipe along the list cannot also approve the purchase.
+	_piracy_bar = _row(_freight_page, 10)
+	_piracy_message = _industry_line(_piracy_bar, 17, AMBER)
+	_piracy_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_piracy_confirm = _button(_piracy_bar, "Подтвердить", 46, true)
+	_piracy_confirm.pressed.connect(_confirm_piracy)
+	_piracy_cancel = _button(_piracy_bar, "Отмена", 46)
+	_piracy_cancel.pressed.connect(_clear_piracy_prompt)
+	_piracy_bar.hide()
 	_freight_scroll = ScrollContainer.new()
 	_freight_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_freight_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -736,6 +778,167 @@ func _build_freight() -> void:
 	_ledger_empty = _label(_ledger_list, "В реестре ещё нет накладных.", 20, MUTED)
 	_build_development(lists)
 	_build_supply(lists)
+	_build_piracy(lists)
+
+
+func _build_piracy(lists: VBoxContainer) -> void:
+	_piracy_list = _row(lists, 10)
+	_piracy_list.hide()
+	var local := _card(_piracy_list, 0, true)
+	local.get_parent().size_flags_stretch_ratio = 1.18
+	_piracy_title = _industry_line(local, 20, TEXT)
+	_piracy_rules = _industry_line(local, 16, MUTED)
+	_piracy_hire = _button(local, "", 46, true)
+	_piracy_hire.pressed.connect(_ask_piracy.bind(_piracy_hire))
+	_piracy_loot = _column(local, 7)
+	_piracy_empty = _industry_line(_piracy_loot, 16, MUTED)
+	_piracy_empty.text = "Склад пока пуст."
+	local.add_child(HSeparator.new())
+	_label(local, "Происшествия в сети", 19, TEXT)
+	_piracy_history = _industry_line(local, 16, MUTED)
+	var network := _card(_piracy_list, 0, true)
+	_label(network, "Торговый флот", 20, TEXT)
+	_piracy_fleet = _industry_line(network, 17, MINT)
+	_piracy_totals = _industry_line(network, 16, MUTED)
+	network.add_child(HSeparator.new())
+	_label(network, "Межзвёздные рейсы", 19, TEXT)
+	_piracy_routes = _industry_line(network, 16, TEXT)
+
+
+func _add_piracy_row() -> void:
+	var row := _row(_piracy_loot, 6)
+	var item := {"row": row, "icon": _commodity_icon(row, 26), "title": _industry_line(row, 16, TEXT)}
+	item.title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side: String in ["buy", "sell"]:
+		var button := _button(row, "", 46, side == "buy")
+		button.add_theme_font_size_override("font_size", 15)
+		button.custom_minimum_size.x = 114
+		button.pressed.connect(_ask_piracy.bind(button))
+		item[side] = button
+	_piracy_rows.append(item)
+
+
+func _switch_piracy() -> void:
+	if not is_open() or not _freight_page.visible or not _piracy_tab.visible:
+		return
+	_piracy_mode = not _piracy_mode
+	_supply_mode = false
+	_ledger_mode = false
+	_reset_ledger_view()
+
+
+func _clear_piracy_prompt(message := "") -> void:
+	_piracy_pending = {}
+	if not is_instance_valid(_piracy_bar):
+		return
+	_clear_button_touches(_piracy_confirm)
+	_clear_button_touches(_piracy_cancel)
+	_piracy_bar.visible = not message.is_empty()
+	_piracy_message.text = message
+	_piracy_confirm.hide()
+	_piracy_cancel.hide()
+
+
+func _piracy_quote(button: Button, action: String, good: String, price: int, stock: int, allowed: bool) -> void:
+	var offer := {"port": _sim.docked, "action": action, "good": good, "price": price, "stock": stock}
+	if not allowed or _piracy_quotes.get(button, {}) != offer:
+		_clear_button_touches(button)
+	button.disabled = not allowed
+	if allowed:
+		_piracy_quotes[button] = offer
+	else:
+		_piracy_quotes.erase(button)
+
+
+func _ask_piracy(button: Button) -> void:
+	if not is_open() or not button.is_visible_in_tree() or button.disabled or not _piracy_pending.is_empty() \
+			or not _piracy_quotes.has(button) or _scroll_drag >= 0:
+		return
+	_touches.clear()
+	_piracy_pending = _piracy_quotes[button]
+	var offer := _piracy_pending
+	var description := "Нанять охрану на 12 смен"
+	if offer.action != "hire":
+		description = "%s «%s» ×1" % ["Купить" if offer.action == "buy" else "Продать", Economy.good_name(offer.good)]
+	_piracy_message.text = "%s за %d кр.?" % [description, offer.price]
+	_piracy_confirm.show()
+	_piracy_cancel.show()
+	_piracy_bar.show()
+
+
+func _confirm_piracy() -> void:
+	if not is_open() or not _piracy_bar.is_visible_in_tree() or _piracy_pending.is_empty() or _scroll_drag >= 0:
+		return
+	# A touch can span a refresh, a shortage or a change of orbiting port.
+	# Revalidate the displayed price and stock before sending a single order.
+	_refresh_freight_page()
+	if _piracy_pending.is_empty():
+		return
+	var offer := _piracy_pending
+	_touches.clear()
+	_clear_piracy_prompt()
+	piracy_requested.emit(offer.action, offer.good)
+	refresh()
+
+
+static func _shift_count(count: int) -> String:
+	var unit := "смен"
+	if count % 100 not in [11, 12, 13, 14]:
+		if count % 10 == 1:
+			unit = "смену"
+		elif count % 10 in [2, 3, 4]:
+			unit = "смены"
+	return "%d %s" % [count, unit]
+
+
+func _refresh_piracy(status: Dictionary) -> void:
+	_freight_title.text = "Безопасность рейсов"
+	_freight_count.text = "Риск · %d / 100" % status.risk
+	_piracy_fleet.text = "Корабли · %d из %d" % [status.fleet, status.capacity]
+	if status.delay > 0:
+		_piracy_fleet.text += " · Замена через %s" % _shift_count(status.delay)
+	_piracy_totals.text = "Завершено рейсов · %d\nОграблено · %d   Потеряно кораблей · %d" % [status.total, status.robbed, status.lost]
+	_piracy_routes.text = "Сейчас нет рейсов." if status.routes.is_empty() else "\n\n".join(status.routes)
+	_piracy_history.text = "Пока нет происшествий." if status.history.is_empty() else "\n".join(status.history)
+	var pirate_system: bool = status.haven or not status.base_name.is_empty()
+	_piracy_hire.visible = not pirate_system and not status.guards
+	_piracy_hire.text = "Охрана на 12 смен · %d кр." % status.price
+	_piracy_quote(_piracy_hire, "hire", "", status.price, 0, _piracy_hire.visible and status.can_hire)
+	if status.haven:
+		_piracy_title.text = "Скупщик краденого"
+		_piracy_rules.text = "Налёты и ваши продажи пополняют склад пиратов. Покупки уменьшают запас. Цены в кр. за 1 ед."
+	elif pirate_system:
+		_piracy_title.text = "Пиратская база · %s" % status.base_name
+		_piracy_rules.text = "В этой системе нельзя нанять охрану. Скупщик принимает товары на базе."
+	else:
+		_piracy_title.text = "Охрана системы"
+		_piracy_rules.text = "Охрана действует ещё %s." % _shift_count(status.guard_left) if status.guards else \
+			"Охрана снижает риск нападения на грузовые рейсы в этой системе."
+		if _piracy_hire.visible and not status.can_hire:
+			_piracy_rules.text += " Недостаточно кредитов." if _sim.credits < status.price else " Наём пока недоступен."
+	_piracy_loot.visible = status.haven
+	var goods: Array = status.loot if status.haven else []
+	_piracy_empty.visible = goods.is_empty()
+	while _piracy_rows.size() < goods.size():
+		_add_piracy_row()
+	for i in range(_piracy_rows.size()):
+		var item := _piracy_rows[i]
+		item.row.visible = i < goods.size()
+		if not item.row.visible:
+			for button: Button in [item.buy, item.sell]:
+				_clear_button_touches(button)
+				_piracy_quotes.erase(button)
+			continue
+		var lot: Dictionary = goods[i]
+		item.icon.select(lot.good, _good_accent(lot.good))
+		item.title.text = "%s ×%d" % [Economy.good_name(lot.good), lot.stock]
+		for side: String in ["buy", "sell"]:
+			var price: int = lot[side]
+			var button: Button = item[side]
+			button.text = "%s · %s" % ["Купить" if side == "buy" else "Продать", str(price) if price > 0 else "—"]
+			_piracy_quote(button, side, lot.good, price, lot.stock, price > 0 and lot["can_" + side])
+	if not _piracy_pending.is_empty() and not _piracy_pending in _piracy_quotes.values():
+		_clear_piracy_prompt("Условия изменились. Проверьте цену и выберите действие заново.")
 
 
 func _build_supply(lists: VBoxContainer) -> void:
@@ -803,6 +1006,7 @@ func _switch_supply() -> void:
 	if not is_open() or not _freight_page.visible or not _supply_tab.visible:
 		return
 	_supply_mode = not _supply_mode
+	_piracy_mode = false
 	_ledger_mode = false
 	_reset_ledger_view()
 
@@ -969,6 +1173,15 @@ func _add_freight_row() -> void:
 
 
 func _refresh_freight_page() -> void:
+	var piracy: Dictionary = {}
+	if Sector.is_dos_site(_sim.docked) and _sim.has_method("piracy_status"):
+		piracy = _sim.piracy_status()
+	_piracy_tab.visible = piracy.get("available", false)
+	if _piracy_mode and not _piracy_tab.visible:
+		_clear_piracy_prompt()
+		_piracy_mode = false
+	_piracy_tab.set_pressed_no_signal(_piracy_mode)
+	_piracy_list.visible = _piracy_mode
 	var supply: Dictionary = {}
 	if Sector.is_dos_site(_sim.docked) and _sim.has_method("supply_status"):
 		supply = _sim.supply_status()
@@ -980,7 +1193,7 @@ func _refresh_freight_page() -> void:
 	_ledger_mode = _ledger_mode and _ledger_tab.visible
 	_ledger_tab.text = "К рейсам" if _ledger_mode else "Реестр"
 	_freight_title.text = "Торговый реестр" if _ledger_mode else "Грузовые корабли порта"
-	_freight_list.visible = not _ledger_mode and not _supply_mode
+	_freight_list.visible = not _ledger_mode and not _supply_mode and not _piracy_mode
 	_freight_note.visible = _freight_list.visible
 	_ledger_filters.visible = _ledger_mode
 	_development_button.visible = _sim.has_method("industrial_development_status") and _sim.has_method("state_finance_status")
@@ -990,7 +1203,9 @@ func _refresh_freight_page() -> void:
 	_development_list.visible = _development_mode
 	_ledger_list.visible = _ledger_mode and not _development_mode
 	_ledger_copy.visible = not _development_mode
-	if _supply_mode:
+	if _piracy_mode:
+		_refresh_piracy(piracy)
+	elif _supply_mode:
 		_refresh_supply(supply)
 	elif _development_mode:
 		_refresh_development()
@@ -1005,6 +1220,7 @@ func _switch_ledger() -> void:
 	if not is_open() or not _freight_page.visible or not _ledger_tab.visible:
 		return
 	_supply_mode = false
+	_piracy_mode = false
 	_ledger_mode = not _ledger_mode
 	_reset_ledger_view()
 
@@ -1019,6 +1235,7 @@ func _select_ledger_filter(kind: String) -> void:
 
 func _reset_ledger_view() -> void:
 	_touches.clear()
+	_clear_piracy_prompt()
 	_reset_scroll_drag()
 	_freight_scroll.scroll_vertical = 0
 	_ledger_message.hide()
@@ -1651,6 +1868,8 @@ func _input(event: InputEvent) -> void:
 				for hit in _buttons:
 					if _hit(hit, event.position) and hit not in _touches.values():
 						_touches[event.index] = hit
+						if hit == _piracy_confirm:
+							_piracy_confirm_origin = event.position
 						break
 			elif button != null and _hit(button, event.position):
 				button.pressed.emit()
@@ -1665,7 +1884,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		var button: Button = _touches.get(event.index)
-		if button != null and not _hit(button, event.position):
+		if button != null and (not _hit(button, event.position) or \
+				(button == _piracy_confirm and _piracy_confirm_origin.distance_to(event.position) >= 8.0)):
 			_touches.erase(event.index)
 		get_viewport().set_input_as_handled()
 
@@ -1685,6 +1905,7 @@ func _reset_scroll_drag() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_touches.clear()
+		_clear_piracy_prompt()
 		_reset_scroll_drag()
 
 

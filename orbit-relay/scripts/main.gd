@@ -144,6 +144,7 @@ func _ready() -> void:
 	add_child(_market)
 	_market.build()
 	_market.trade_requested.connect(_market_trade)
+	_market.piracy_requested.connect(_piracy_action)
 	_market.courier_requested.connect(_accept_courier)
 	_market.courier_delivery_requested.connect(_deliver_courier)
 	_market.passenger_requested.connect(_passenger_action)
@@ -953,6 +954,7 @@ func _deliver_notice() -> void:
 		"war_declared", "war_round", "war_captured", "war_repulsed", "war_convoy_delivered", "war_convoy_intercepted",
 		"convoy_order_accepted", "convoy_order_escorted", "convoy_order_failed", "convoy_order_paid",
 		"convoy_order_fire", "convoy_order_enemy_hit",
+		"pirate_guard", "pirate_paid", "pirate_trade",
 		"ambient_engaged", "ambient_fire", "ambient_enemy_hit", "ambient_victory",
 		"career_dispatch_accepted", "career_dispatch_paid", "career_dispatch_expired", "career_dispatch_course",
 		"career_order_accepted", "career_order_proved", "career_order_course", "career_order_paid", "career_order_expired", "career_order_removed",
@@ -1779,6 +1781,18 @@ func _player_transport_dispatch(id: String, destination: int, good: String, quan
 func _close_services() -> void:
 	_services.close()
 	_hud.set_input_enabled(true)
+
+
+func _piracy_action(action: String, good: String) -> void:
+	if not _market.is_open():
+		return
+	if flight.piracy_action(action, good):
+		_market.show_trade_receipt(flight.status_message)
+		_deliver_notice()
+		_update_display(0.0)
+	else:
+		_market.show_trade_receipt("Сделка недоступна. Проверьте остаток, трюм и баланс.")
+	_market.refresh()
 
 
 func _market_trade(good: String, side: String, quantity: int, hidden: bool) -> void:

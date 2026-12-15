@@ -14,8 +14,11 @@ static func status(sim: RefCounted, network: RefCounted, id: String, receipt: St
 	var contacts := _contacts(sim)
 	var selected := _contact(contacts, id)
 	var channels: Array[String] = [""]
+	var raider := {}
 	for contact: Dictionary in contacts:
 		channels.append(str(contact.id))
+		if contact.get("pirate", false) and (id.is_empty() or id == contact.id):
+			raider = contact
 	var available: bool = sim.jump_seconds_left <= 0.0 and (id.is_empty() or not selected.is_empty())
 	var signal_data := _signal_data(sim, selected)
 	var law: Dictionary = sim.law_status()
@@ -31,7 +34,7 @@ static func status(sim: RefCounted, network: RefCounted, id: String, receipt: St
 		var speaker := {} if station else patrol
 		var scene := _scene(sim, station, speaker)
 		authority.merge({"available": true, "channels": channels, "signal": _signal_data(sim, speaker), "scene": scene})
-		return authority
+		return _with_pirate_demand(sim, raider, authority)
 	var commands: Array[Dictionary] = []
 	var title := str(selected.get("name", Text.text("LINK_DISPATCH")))
 	var detail := Text.text("LINK_DISPATCH_DETAIL") if id.is_empty() and available else Text.text("LINK_TARGET_LOST")
@@ -54,8 +57,40 @@ static func status(sim: RefCounted, network: RefCounted, id: String, receipt: St
 		and not _responder(sim, contacts).is_empty())
 	commands.append(_command("distress", "LINK_DISTRESS", aid,
 		"LINK_DISTRESS_REQUIRED" if airborne else "LINK_DISTRESS_AIRBORNE"))
-	return {"title": title, "summary": detail, "receipt": receipt, "actions": commands,
-		"available": available, "channels": channels, "signal": signal_data, "scene": scene}
+	return _with_pirate_demand(sim, raider, {"title": title, "summary": detail, "receipt": receipt,
+		"actions": commands, "available": available, "channels": channels, "signal": signal_data, "scene": scene})
+
+
+static func _with_pirate_demand(sim: RefCounted, raider: Dictionary, state: Dictionary) -> Dictionary:
+	if raider.is_empty() or not raider.hostile or raider.phase != "attack" or not state.available or not _airborne(sim):
+		return state
+	var demand: Dictionary = sim.pirate_demand()
+	if demand.is_empty() or demand.seconds <= 0.0 or demand.id != raider.id:
+		return state
+	# Bind the button to exactly the contact and cargo the pilot saw, even on
+	# the shared channel. execute() rebuilds these actions before dispatch.
+	var good := str(demand.good)
+	var command := {
+		"id": "pirate_surrender:%s:%s:%d" % [raider.id, good, demand.quantity],
+		"pirate_id": raider.id, "enabled": true, "reason": "",
+		"label": "Отдать пирату · %s × %d" % [Economy.good_name(good), demand.quantity],
+		"label_en": "Hand over · %s × %d" % [good.capitalize(), demand.quantity],
+	}
+	state.actions.push_front(command)
+	state["pirate_demand"] = true
+	var warning := Text.field({
+		"line": "Пират требует груз. До атаки %d с. Полёт на паузе.",
+		"line_en": "Pirate demands cargo. Attack in %d s. Flight paused.",
+	}, "line") % ceili(demand.seconds)
+	if state.scene.kind == "patrol":
+		# A simultaneous patrol challenge must remain accessible on the shared channel.
+		state.summary = "%s · %s\n%s" % [raider.name, warning, state.summary]
+	else:
+		state.title = raider.name
+		state.summary = warning if state.scene.kind == "dispatch" else warning + "\n" + str(state.summary)
+		state.scene = _scene(sim, false, raider)
+		state.signal = _signal_data(sim, raider)
+	return state
 
 
 static func _scene(sim: RefCounted, station: bool, contact: Dictionary) -> Dictionary:
@@ -93,6 +128,9 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 	var available := false
 	for command: Dictionary in status(sim, network, id, "").actions:
 		if command.id == action and command.enabled:
+			if command.has("pirate_id"):
+				var result: Dictionary = sim.surrender_pirates(command.pirate_id)
+				return _response(result.event, result.message) if result.get("ok", false) else {}
 			available = true
 			break
 	if not available:
