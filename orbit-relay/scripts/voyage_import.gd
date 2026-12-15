@@ -7,7 +7,7 @@ const AndroidSelectedDocument := preload("res://scripts/android_selected_documen
 const SessionIO := preload("res://scripts/session_io.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
 const ENTRY_LIMITS := {
-	"report.json": 4096,
+	"report.json": 16 * 1024, # Galaxy, industry and the local economy summary.
 	"events.jsonl": SessionIO.MAX_JOURNAL_BYTES,
 	"flight.json": SessionIO.MAX_STATE_BYTES,
 }

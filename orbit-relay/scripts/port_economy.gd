@@ -18,6 +18,10 @@ const GROUPS := ["Основные", "Снабжение", "Промышленн
 const GROUP_SIZE := 6
 const MAX_HIDDEN_STOCK := 16
 const SUPPLY_INTERVAL := 300.0
+# Explicitly model these goods at the 330 FFE terminals. The rest keep their
+# original restocking schedule until they have an actual production chain.
+const LOCAL_GOODS := ["ore", "ice", "crystal", "grain", "rations", "hydrogen",
+	"alloys", "circuits", "medical", "power_cells", "scrap", "machinery"]
 const MAX_STOCK := 96
 const STOCK_PER_PRICE_STEP := 6.0
 const MAX_STOCK_PRICE_CHANGE := 8
@@ -203,6 +207,10 @@ const PLANETARY_PAYLOADS := {
 	"recycling": {"cargo": "Опечатанные сменные фильтры", "premium": 60},
 }
 
+# Only the fixed FFE ports are cached. Their initial inventories are
+# invariant across saves, whereas actual stock always belongs to the pilot.
+static var _dos_baselines := {}
+var _dos_quotes := {}
 var _stocks := _initial_stock()
 var _hidden_stocks := _initial_hidden_stock()
 # Unvisited streamed markets are at their deterministic baseline. Only changed goods are stored.
@@ -415,11 +423,28 @@ func stock(port: int, good: String, hidden := false) -> int:
 	return inventory.get(good, 0)
 
 
+func _regional_base(port: int, good: String, side: String, local: Dictionary) -> int:
+	# Ownership and war risk can change. Replace a terminal's base quotes
+	# together on a change, never cache a quantity or a stock-dependent price.
+	if local.is_empty():
+		local = _default_profile(port)
+	var table: Dictionary = _dos_quotes.get(port, {})
+	if table.is_empty() or table.profile != local:
+		table = {"profile": local.duplicate(), "buy": {}, "sell": {}}
+		_dos_quotes[port] = table
+	if not table[side].has(good):
+		table[side][good] = price(port, good, side, local)
+	return int(table[side][good])
+
+
 func trade_value(port: int, good: String, side: String, quantity: int, local: Dictionary = {}, hidden := false) -> int:
 	var capacity := MAX_HIDDEN_STOCK if hidden else MAX_STOCK
 	if quantity <= 0 or quantity > capacity:
 		return 0
-	var base := price(port, good, side, local)
+	if side not in ["buy", "sell"]:
+		return 0
+	var regional := not hidden and Catalog.is_dos_site(port) and good in LOCAL_GOODS
+	var base := _regional_base(port, good, side, local) if regional else price(port, good, side, local)
 	if hidden:
 		if local.is_empty() or not contact(port, int(local.owner)).get("goods", []).has(good):
 			return 0
@@ -436,6 +461,10 @@ func trade_value(port: int, good: String, side: String, quantity: int, local: Di
 		var shortage := normal_stock - clampi(slot, 0, capacity)
 		var step_size := 2.0 if hidden else STOCK_PER_PRICE_STEP
 		var steps := mini(floori(absi(shortage) / step_size), MAX_STOCK_PRICE_CHANGE)
+		# Quote the same stock level in both directions. Keep launch prices
+		# unchanged and signal a shortage well before the last unit is sold.
+		if regional:
+			steps += mini(15, maxi(0, absi(shortage) - 2) / 2)
 		var quote := base + signi(shortage) * steps
 		total += maxi(1, quote) if base > 0 else mini(-1, quote)
 	return total
@@ -498,6 +527,8 @@ func advance(previous_epoch: float, next_epoch: float, sim: RefCounted) -> void:
 		var live: Dictionary = sim.market_profile(port) if Catalog.is_strategy_port(port) else local
 		var changes := _streamed_stocks[key]
 		for good: String in changes.keys():
+			if Catalog.is_dos_site(port) and good in LOCAL_GOODS:
+				continue
 			var baseline := _initial_count(port, good, local)
 			var offset := int(changes[good]) - baseline
 			var recovered := intervals * (1 + maxi(0, supply_flow(good, live)))
@@ -615,6 +646,14 @@ static func _initial_stock() -> Dictionary:
 
 
 static func _initial_count(port: int, good: String, local: Dictionary = {}) -> int:
+	if local.is_empty() and Catalog.is_dos_site(port) and Catalog.is_port(port) and good in LOCAL_GOODS:
+		if not _dos_baselines.has(port):
+			var levels := {}
+			var profile_data := _default_profile(port)
+			for item: String in LOCAL_GOODS:
+				levels[item] = _initial_count(port, item, profile_data)
+			_dos_baselines[port] = levels
+		return int(_dos_baselines[port][good])
 	if not NEW_GOODS.has(good):
 		if not Catalog.is_procedural_port(port):
 			return int(INITIAL_STOCKS.get(str(port), {}).get(good, 0))

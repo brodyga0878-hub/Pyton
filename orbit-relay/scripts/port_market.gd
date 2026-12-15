@@ -102,6 +102,23 @@ var _freight_note: Label
 var _freight_empty: PanelContainer
 var _freight_empty_label: Label
 var _freight_rows: Array[Dictionary] = []
+var _supply_tab: Button
+var _supply_mode := false
+var _supply_list: HBoxContainer
+var _supply_cash: Label
+var _supply_production: Label
+var _supply_totals: Label
+var _supply_demand: Label
+var _supply_receipt: Label
+var _supply_orders: VBoxContainer
+var _supply_order_rows: Array[Dictionary] = []
+var _supply_empty: Label
+var _supply_households: Label
+var _supply_shipments: Label
+var _supply_routes: VBoxContainer
+var _supply_route_rows: Array[Dictionary] = []
+var _supply_idle: Label
+var _supply_history: Label
 var _scroll_drag := -1
 var _drag_scroll: ScrollContainer
 var _scroll_drag_origin := Vector2.ZERO
@@ -246,6 +263,7 @@ func open(sim: RefCounted) -> void:
 	_freight_scroll.scroll_vertical = 0
 	_passenger_scroll.scroll_vertical = 0
 	_power_mode = false
+	_supply_mode = false
 	_ledger_mode = false
 	_development_mode = false
 	_ledger_filter = ""
@@ -255,6 +273,8 @@ func open(sim: RefCounted) -> void:
 	_group = 0
 	_premium_offers = false
 	_passenger_advance = 25
+	_supply_receipt.text = ""
+	_supply_receipt.hide()
 	show_trade_receipt("")
 	show()
 	_show_courier(false)
@@ -276,6 +296,11 @@ func is_open() -> bool:
 func show_trade_receipt(message: String) -> void:
 	_trade_receipt.text = message
 	_trade_receipt.visible = not message.is_empty()
+	# Keep the latest receipt for this visit when switching from a quote
+	# back to supply. Never infer a transaction from an order or a price.
+	if not message.is_empty() and _sim != null and Sector.is_dos_site(_sim.docked):
+		_supply_receipt.text = message
+		_supply_receipt.show()
 
 
 func refresh() -> void:
@@ -339,10 +364,8 @@ func _build_market() -> void:
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_select_good.bind(good))
 		_goods_buttons[good] = button
-		var cells := HBoxContainer.new()
+		var cells := _row(button, 10)
 		cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cells.add_theme_constant_override("separation", 10)
-		button.add_child(cells)
 		cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		cells.offset_left = 12.0
 		cells.offset_right = -4.0
@@ -666,7 +689,12 @@ func _build_freight() -> void:
 	var header := _row(_freight_page, 12)
 	_freight_title = _label(header, "Грузовые корабли порта", 26, TEXT)
 	_freight_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_freight_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_freight_count = _label(header, "", 18, MINT)
+	_supply_tab = _button(header, "Экономика", 44.0)
+	_supply_tab.toggle_mode = true
+	_supply_tab.pressed.connect(_switch_supply)
+	_supply_tab.hide()
 	_ledger_tab = _button(header, "Реестр", 44.0)
 	_ledger_tab.pressed.connect(_switch_ledger)
 	_freight_note = _label(_freight_page, "Груз списывается при отправлении и поступает на склад по прибытии. Пока биржа открыта, время приостановлено.", 16, MUTED)
@@ -707,6 +735,147 @@ func _build_freight() -> void:
 	_ledger_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ledger_empty = _label(_ledger_list, "В реестре ещё нет накладных.", 20, MUTED)
 	_build_development(lists)
+	_build_supply(lists)
+
+
+func _build_supply(lists: VBoxContainer) -> void:
+	# Both panels share the existing touch scroll. The left side is always
+	# local to this port, while transport and household figures are system-wide.
+	_supply_list = _row(lists, 10)
+	_supply_list.hide()
+	var local := _card(_supply_list, 0.0, true)
+	local.add_theme_constant_override("separation", 4)
+	local.get_parent().size_flags_stretch_ratio = 1.18
+	_supply_cash = _industry_line(local, 20, TEXT)
+	_supply_production = _industry_line(local, 17, MINT)
+	_supply_totals = _industry_line(local, 16, MUTED)
+	_supply_demand = _industry_line(local, 16, MUTED)
+	_supply_receipt = _industry_line(local, 16, AMBER)
+	_supply_receipt.hide()
+	local.add_child(HSeparator.new())
+	_label(local, "Закупки порта", 19, TEXT)
+	var heading := _row(local, 5)
+	_label(heading, "Товар", 15, MUTED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for title: String in ["Склад", "Цель", "В пути", "Кр./ед."]:
+		_table_cell(heading, title, 15, MUTED).custom_minimum_size.x = 53.0
+	_supply_orders = _column(local, 6)
+	_supply_empty = _industry_line(_supply_orders, 16, MUTED)
+	_supply_empty.text = "Сейчас порту не нужны поставки."
+	var system := _card(_supply_list, 0.0, true)
+	_label(system, "Перевозки в системе", 20, TEXT)
+	_supply_households = _industry_line(system, 16, MUTED)
+	_supply_shipments = _industry_line(system, 17, MINT)
+	_supply_routes = _column(system, 10)
+	_supply_idle = _industry_line(_supply_routes, 16, MUTED)
+	_supply_idle.text = "Сейчас в пути нет грузов."
+	local.add_child(HSeparator.new())
+	_label(local, "Последние события в системе", 19, TEXT)
+	_supply_history = _industry_line(local, 16, MUTED)
+
+
+func _add_supply_order() -> void:
+	var button := _button(_supply_orders, "", 50.0)
+	button.pressed.connect(_inspect_supply_good.bind(_supply_order_rows.size()))
+	var cells := _row(button, 5)
+	cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cells.offset_left = 7.0
+	var icon := _commodity_icon(cells, 26.0)
+	var title := _industry_line(cells, 16, TEXT)
+	title.add_theme_constant_override("line_spacing", 0)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var values: Array[Label] = []
+	for tint: Color in [TEXT, MUTED, TEXT, MINT]:
+		var cell := _table_cell(cells, "", 17, tint)
+		cell.custom_minimum_size.x = 53.0
+		values.append(cell)
+	_supply_order_rows.append({"button": button, "icon": icon, "title": title, "values": values})
+
+
+func _add_supply_route() -> void:
+	var row := _column(_supply_routes, 3)
+	row.add_child(HSeparator.new())
+	_supply_route_rows.append({"row": row, "path": _industry_line(row, 17, TEXT),
+		"cargo": _industry_line(row, 16, AMBER), "result": _industry_line(row, 16, MUTED)})
+
+
+func _switch_supply() -> void:
+	if not is_open() or not _freight_page.visible or not _supply_tab.visible:
+		return
+	_supply_mode = not _supply_mode
+	_ledger_mode = false
+	_reset_ledger_view()
+
+
+func _inspect_supply_good(index: int) -> void:
+	if not is_open() or not _supply_list.is_visible_in_tree() or not _supply_order_rows[index].button.visible:
+		return
+	var good: String = _supply_order_rows[index].good
+	if not _goods_buttons.has(good):
+		return
+	_group = Economy.GOODS.find(good) / Economy.GROUP_SIZE
+	_selected_good = good
+	_quantity = 1
+	_show_page("market")
+
+
+func _refresh_supply(status: Dictionary) -> void:
+	_freight_title.text = "Экономика порта"
+	_freight_count.text = "Смен · %d   Следующая через %s" % [status.rounds, _eta(status.next_in)]
+	_supply_cash.text = "На счету порта · %d кр." % status.cash
+	_supply_production.text = status.production
+	_supply_totals.text = "Всего добыто %d ед. · Выпущено %d ед." % [status.mined, status.made]
+	_supply_demand.text = "За смену потреблено %d ед. · Не хватило %d ед." % [status.consumed, status.unmet]
+	_supply_demand.add_theme_color_override("font_color", AMBER if status.unmet > 0 else MUTED)
+	_supply_households.text = "Бюджет жителей системы · %d кр." % status.households
+	_supply_shipments.text = "Доставок %d · Чистая прибыль %d кр." % [status.shipments, status.profit]
+	_supply_history.text = "Пока нет событий." if status.history.is_empty() else "\n".join(status.history)
+	var orders: Array = status.orders
+	_supply_empty.visible = orders.is_empty()
+	while _supply_order_rows.size() < orders.size():
+		_add_supply_order()
+	for index in range(_supply_order_rows.size()):
+		var widget := _supply_order_rows[index]
+		widget.button.visible = index < orders.size()
+		if index >= orders.size():
+			continue
+		var order: Dictionary = orders[index]
+		if widget.get("good", "") != order.good:
+			_clear_button_touches(widget.button)
+		widget.good = order.good
+		widget.icon.select(order.good, _good_accent(order.good))
+		widget.title.text = Economy.good_name(order.good)
+		widget.button.tooltip_text = "Открыть на рынке · %s" % widget.title.text
+		widget.values[0].text = str(order.stock)
+		widget.values[0].add_theme_color_override("font_color", AMBER if order.stock + order.incoming < order.target else TEXT)
+		widget.values[1].text = str(order.target)
+		widget.values[2].text = str(order.incoming)
+		widget.values[3].text = str(order.price)
+	# Prioritise cargo that explains the local incoming column, without
+	# changing the dispatch order in the simulation's report.
+	var routes: Array[Dictionary] = []
+	var others: Array[Dictionary] = []
+	for route: Dictionary in status.routes:
+		if route.destination == status.port:
+			routes.append(route)
+		else:
+			others.append(route)
+	routes.append_array(others)
+	_supply_idle.visible = routes.is_empty()
+	while _supply_route_rows.size() < routes.size():
+		_add_supply_route()
+	for index in range(_supply_route_rows.size()):
+		var widget := _supply_route_rows[index]
+		widget.row.visible = index < routes.size()
+		if index >= routes.size():
+			continue
+		var route: Dictionary = routes[index]
+		var source := Sector.site(route.source)
+		var destination := Sector.site(route.destination)
+		widget.path.text = "№%d %s → №%d %s" % [source.dos_index, source.name, destination.dos_index, destination.name]
+		widget.path.add_theme_color_override("font_color", MINT if route.destination == status.port else TEXT)
+		widget.cargo.text = "%s · %d ед. · прибытие через %s" % [Economy.good_name(route.good), route.quantity, _eta(route.eta)]
+		widget.result.text = "Расходы %d кр. · Прибыль %d кр." % [route.cost, route.profit]
 
 
 func _build_development(lists: VBoxContainer) -> void:
@@ -800,20 +969,30 @@ func _add_freight_row() -> void:
 
 
 func _refresh_freight_page() -> void:
+	var supply: Dictionary = {}
+	if Sector.is_dos_site(_sim.docked) and _sim.has_method("supply_status"):
+		supply = _sim.supply_status()
+	_supply_tab.visible = supply.get("available", false) and supply.get("port", -1) == _sim.docked
+	_supply_mode = _supply_mode and _supply_tab.visible
+	_supply_tab.set_pressed_no_signal(_supply_mode)
+	_supply_list.visible = _supply_mode
 	_ledger_tab.visible = _sim.has_method("industrial_ledger_status")
 	_ledger_mode = _ledger_mode and _ledger_tab.visible
 	_ledger_tab.text = "К рейсам" if _ledger_mode else "Реестр"
 	_freight_title.text = "Торговый реестр" if _ledger_mode else "Грузовые корабли порта"
-	_freight_list.visible = not _ledger_mode
-	_freight_note.visible = not _ledger_mode
+	_freight_list.visible = not _ledger_mode and not _supply_mode
+	_freight_note.visible = _freight_list.visible
 	_ledger_filters.visible = _ledger_mode
 	_development_button.visible = _sim.has_method("industrial_development_status") and _sim.has_method("state_finance_status")
+	_development_button.text = "Фракции" if _supply_tab.visible else "Экономика"
 	_development_mode = _ledger_mode and _development_button.visible and _development_mode
 	_development_button.set_pressed_no_signal(_development_mode)
 	_development_list.visible = _development_mode
 	_ledger_list.visible = _ledger_mode and not _development_mode
 	_ledger_copy.visible = not _development_mode
-	if _development_mode:
+	if _supply_mode:
+		_refresh_supply(supply)
+	elif _development_mode:
 		_refresh_development()
 	elif _ledger_mode:
 		_refresh_ledger()
@@ -825,6 +1004,7 @@ func _refresh_freight_page() -> void:
 func _switch_ledger() -> void:
 	if not is_open() or not _freight_page.visible or not _ledger_tab.visible:
 		return
+	_supply_mode = false
 	_ledger_mode = not _ledger_mode
 	_reset_ledger_view()
 
@@ -1614,7 +1794,7 @@ static func _column(parent: Container, spacing: int) -> VBoxContainer:
 	return box
 
 
-static func _row(parent: Container, spacing: int) -> HBoxContainer:
+static func _row(parent: Control, spacing: int) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", spacing)
 	parent.add_child(box)

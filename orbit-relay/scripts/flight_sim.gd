@@ -10,6 +10,7 @@ const Navigation = preload("res://scripts/orbital_navigation.gd")
 const Rendezvous = preload("res://scripts/rendezvous_navigation.gd")
 const Atmosphere = preload("res://scripts/atmosphere.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
+const SupplyNetwork := preload("res://scripts/supply_network.gd")
 const Economy = preload("res://scripts/port_economy.gd")
 const NpcFreight = preload("res://scripts/npc_freight.gd")
 const GalacticRoute = preload("res://scripts/galactic_route.gd")
@@ -68,7 +69,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 89
+const SAVE_SCHEMA := 90
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -248,6 +249,7 @@ var ship := ShipSystems.new()
 var _ship_hangar := ShipHangar.new()
 var _player_transport := PlayerTransport.new()
 var market := Economy.new()
+var supply_network := SupplyNetwork.new()
 var _interstate_industry := InterstateIndustry.new()
 var _state_finance := StateFinance.new()
 var _interstate_procurement := InterstateProcurement.new()
@@ -2355,6 +2357,7 @@ func sell_ore_action() -> bool:
 	for order in _raw_sale_orders():
 		if _sell_market_cargo(order.good, order.quantity):
 			earned += int(order.payment)
+			supply_network.pilot_payment(docked, order.good, -int(order.payment), order.quantity)
 	if earned == 0:
 		return false
 	credits += earned
@@ -2372,10 +2375,19 @@ func _raw_sale_orders() -> Array[Dictionary]:
 	var orders: Array[Dictionary] = []
 	if not station_services_available() or mining.phase != MiningRig.STOWED:
 		return orders
+	var regional := Catalog.is_dos_site(docked)
+	var budget := supply_network.available_cash(docked) if regional else 1000000000
+	budget = mini(budget, 1000000000 - credits)
+	var local := market_profile(docked) if regional else {}
 	for good: String in Catalog.RESOURCES:
 		var quantity := market_limit(good, "sell")
-		if quantity > 0:
-			orders.append({"good": good, "quantity": quantity, "payment": market.trade_value(docked, good, "sell", quantity)})
+		while quantity > 0:
+			var payment := market.trade_value(docked, good, "sell", quantity, local)
+			if payment <= budget:
+				orders.append({"good": good, "quantity": quantity, "payment": payment})
+				budget -= payment
+				break
+			quantity -= 1
 	return orders
 
 
@@ -2434,6 +2446,10 @@ func market_profile(port: int) -> Dictionary:
 	if Catalog.is_strategy_port(port) and _development.upgraded(port):
 		profile["upgraded"] = true
 	return profile
+
+
+func supply_status() -> Dictionary:
+	return supply_network.status(self)
 
 
 func market_contact() -> Dictionary:
@@ -2889,6 +2905,8 @@ func market_quote(good: String, side: String, quantity: int, hidden := false) ->
 		reason = "В трюме недостаточно товара"
 	elif quantity > capacity - stock:
 		reason = "Не хватает места на складе"
+	elif not hidden and Catalog.is_dos_site(docked) and good in Economy.LOCAL_GOODS and cost > supply_network.available_cash(docked):
+		reason = "Порт не может оплатить всю партию"
 	elif credits < -cost:
 		reason = "Недостаточно кредитов для утилизации"
 	var balance_change := -cost if side == "buy" else cost
@@ -3730,6 +3748,8 @@ func market_trade(good: String, side: String, quantity: int, hidden := false) ->
 		credits += int(quote.cost)
 		if not hidden and good == InterstateIndustry.ORE and docked in InterstateProcurement.SOURCES:
 			_wake_industry_carrier_for_stock()
+	if not hidden:
+		supply_network.pilot_payment(docked, good, int(quote.cost) if side == "buy" else -int(quote.cost), quantity)
 	if not hidden and good == IndustrialExports.GOOD and docked in [IndustrialExports.SOURCE, IndustrialExports.DESTINATION]:
 		_wake_industrial_exports()
 	if not hidden and good == IndustrialPowerSupply.GOOD and docked in [IndustrialPowerSupply.SOURCE, IndustrialPowerSupply.DESTINATION]:
@@ -6530,16 +6550,21 @@ func _advance_background_clock(delta: float) -> void:
 
 
 func _advance_market_clock(previous: float) -> void:
-	if freight.has_planetary_routes() or freight.frontier_active(Catalog.LUNAR_OUTPOST_SYSTEM):
+	var regional := supply_network.active() or Catalog.has_dos_system(system_id)
+	if regional or freight.has_planetary_routes() or freight.frontier_active(Catalog.LUNAR_OUTPOST_SYSTEM):
 		# Run departures and deliveries before each supply tick at the same epoch.
 		var tick := (floorf(previous / Economy.SUPPLY_INTERVAL) + 1.0) * Economy.SUPPLY_INTERVAL
 		while tick < orbit_time:
 			freight.advance(market, previous, tick)
 			market.advance(previous, tick, self)
+			if regional:
+				supply_network.advance(self, tick)
 			previous = tick
 			tick += Economy.SUPPLY_INTERVAL
 	freight.advance(market, previous, orbit_time)
 	market.advance(previous, orbit_time, self)
+	if regional and floori(orbit_time / Economy.SUPPLY_INTERVAL) > floori(previous / Economy.SUPPLY_INTERVAL):
+		supply_network.advance(self, floorf(orbit_time / Economy.SUPPLY_INTERVAL) * Economy.SUPPLY_INTERVAL)
 
 
 func _advance_mission_deadlines() -> void:
@@ -7584,7 +7609,7 @@ func snapshot() -> Dictionary:
 		"gear_extension": gear_extension, "gear_deployed": gear_deployed,
 		"ship": ship.snapshot(), "ship_hangar": _ship_hangar.snapshot(), "military_drive": ship.military_snapshot(),
 		"player_transport": _player_transport.snapshot(),
-		"market": market.snapshot(), "freight": freight.snapshot(),
+		"market": market.snapshot(), "freight": freight.snapshot(), "supply_network": supply_network.snapshot(),
 		"market_contacts": market.hidden_snapshot(),
 		"system_id": system_id, "jump_target": jump_target, "jump_route": _jump_route.duplicate(),
 		"jump_transit": transit,
@@ -8280,6 +8305,9 @@ func restore(state: Dictionary) -> bool:
 	if not pre_economy and not restored_market.restore(state.get("market"), pre_traffic, pre_expansion, pre_dual_fuel,
 			pre_ground_ports, pre_assortment, state.get("market_contacts"), allowed_streamed_port):
 		return false
+	var restored_network := SupplyNetwork.new()
+	if schema >= 90 and not restored_network.restore(state.get("supply_network"), restored_epoch, available_port):
+		return false
 	if pre_freight:
 		restored_freight.reset(restored_epoch)
 	elif not restored_freight.restore(state.get("freight"), restored_epoch, pre_frontier_freight,
@@ -8829,6 +8857,7 @@ func restore(state: Dictionary) -> bool:
 	_ship_hangar = restored_hangar
 	_player_transport = restored_transport
 	market = restored_market
+	supply_network = restored_network
 	_development = restored_development
 	_state_finance = restored_finance
 	_interstate_industry = restored_industry
