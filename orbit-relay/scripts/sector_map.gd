@@ -13,6 +13,7 @@ signal dismissed()
 const Sector := preload("res://scripts/sector_catalog.gd")
 const Solar := preload("res://scripts/solar_system.gd")
 const Ground := preload("res://scripts/ground_port.gd")
+const Thargoids := preload("res://scripts/thargoid_civilization.gd")
 const Havens := preload("res://scripts/pirate_ports.gd")
 const Atmosphere := preload("res://scripts/atmosphere.gd")
 const Economy := preload("res://scripts/port_economy.gd")
@@ -25,6 +26,7 @@ const TEXT := Color("e8f4fa")
 const MUTED := Color("a5bac7")
 const MINT := Color("9debd7")
 const INTERCEPT := Color("ffb18e")
+const THARGOID := Color("b8ed84")
 const TRAJECTORY := Color("dec1ff")
 const RENDEZVOUS := Color("9bd9ff")
 const BORDER := Color("365561")
@@ -379,6 +381,8 @@ func _match_rank(id: int, key: String) -> int:
 	# Role queries must not change partial matches for actual names.
 	if rank == 3 and id == _chart.haven_site and key in ["пират", "пираты", "пиратскийпорт", "скупщик"]:
 		return 0
+	if rank == 3 and _chart.thargoid_ports.has(id) and key in ["таргоид", "таргоиды", "thargoid", "thargoids"]:
+		return 0
 	return rank
 
 
@@ -620,6 +624,12 @@ func open(sim: RefCounted) -> void:
 	_here.tooltip_text = _here.text
 	var targets: Array = sim.local_targets()
 	_chart.haven_site = Havens.port_for(system_id)
+	# Only commissioned flight targets get an icon. The colony catalogue
+	# also holds future sites which must not appear in navigation.
+	_chart.thargoid_ports.clear()
+	for id: int in targets:
+		if Sector.is_thargoid_port(id):
+			_chart.thargoid_ports[id] = sim.thargoid_level(id)
 	var stellar_ids := Sector.stars_for(system_id)
 	var multiple_stars := stellar_ids.size() > 1
 	_refresh_target_buttons(system_id, targets, stellar_ids)
@@ -716,7 +726,7 @@ func _refresh_target_buttons(system_id: int, targets: Array, stellar_ids: Array)
 			if child != _solar_empty:
 				container.remove_child(child)
 				child.queue_free()
-	var searchable := system_id == Sector.SOLAR_SYSTEM or Sector.has_dos_system(system_id)
+	var searchable := system_id == Sector.SOLAR_SYSTEM or Sector.has_dos_system(system_id) or not _chart.thargoid_ports.is_empty()
 	_site_list.visible = not searchable
 	_solar_targets.visible = searchable
 	if searchable:
@@ -772,6 +782,9 @@ func _add_catalog_site(id: int) -> void:
 	if id == _chart.haven_site:
 		caption = "Пираты · №%d · %s" % [number, name]
 		tooltip = "Пиратский порт · " + tooltip
+	elif _chart.thargoid_ports.has(id):
+		caption = "Таргоиды · " + name
+		tooltip = "Таргоиды · " + tooltip
 	_add_site(_solar_site_list, id, caption)
 	var button := _site_buttons[id]
 	button.tooltip_text = tooltip
@@ -779,6 +792,10 @@ func _add_catalog_site(id: int) -> void:
 		button.add_theme_color_override("font_color", INTERCEPT)
 		button.add_theme_color_override("font_pressed_color", INTERCEPT)
 		button.add_theme_stylebox_override("pressed", _panel_style(Color("462c25"), INTERCEPT, 8, 9))
+	elif _chart.thargoid_ports.has(id):
+		button.add_theme_color_override("font_color", THARGOID)
+		button.add_theme_color_override("font_pressed_color", THARGOID)
+		button.add_theme_stylebox_override("pressed", _panel_style(Color("233f34"), THARGOID, 8, 9))
 	# The 344 px sidebar leaves 288 px after padding and the scrollbar.
 	var width := button.get_theme_font("font").get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	button.add_theme_font_size_override("font_size", 15 if width > 288 else 16)
@@ -836,6 +853,11 @@ func _add_site(parent: Container, id: int, short_name := "") -> void:
 	_site_buttons[id] = button
 
 
+func _thargoid_caption(id: int) -> String:
+	var level: int = _chart.thargoid_ports[id]
+	return "Таргоиды · %s · %d/%d" % [Thargoids.LEVELS[level], level, Thargoids.MAX_LEVEL]
+
+
 func _select_site(id: int) -> void:
 	if _flight == null or not _chart.centers.has(id):
 		return
@@ -881,7 +903,7 @@ func _select_site(id: int) -> void:
 			category = "%s на «%s»" % [berth, parent_name]
 		else:
 			category = "%s · %s" % [berth, parent_name]
-	elif Sector.is_port(id) and Sector.is_dos_site(id) and int(entry.get("orbit_parent", -1)) >= 0:
+	elif Sector.is_port(id) and (Sector.is_dos_site(id) or _chart.thargoid_ports.has(id)) and int(entry.get("orbit_parent", -1)) >= 0:
 		category = "Орбита · %s" % Sector.site(entry.orbit_parent).name
 	elif entry.get("rings", false) and Sector.is_streamed_gas_giant(id):
 		category = "Газовый гигант с кольцами"
@@ -889,6 +911,8 @@ func _select_site(id: int) -> void:
 		category = "Ледяная луна"
 	var here := id == _current_site()
 	_detail.text = "%s · текущая стоянка" % category if here else "%s · %s (3D)" % [category, distance]
+	if _chart.thargoid_ports.has(id):
+		_detail.text = _thargoid_caption(id) + "\n" + _detail.text
 	if entry.kind == "port":
 		var procedural := Sector.is_procedural_port(id)
 		if not procedural:
@@ -973,6 +997,8 @@ func _show_interstellar_freight(route: Dictionary, peer: int, incoming: bool) ->
 func _apply() -> void:
 	if _flight != null and _chart.centers.has(_candidate) and _candidate != _current_site():
 		if Sector.is_flyby(_candidate) and int(_flight.local_flyby()) != _candidate:
+			return
+		if _chart.thargoid_ports.has(_candidate) and not _flight.station_operational(_candidate):
 			return
 		destination_selected.emit(_candidate)
 
@@ -1072,7 +1098,10 @@ func refresh_survey() -> void:
 	_survey_identity.visible = not identity.is_empty() or number > 0
 	_survey_identity.text = ""
 	_survey_identity.tooltip_text = ""
-	if not identity.is_empty():
+	if _chart.thargoid_ports.has(_candidate):
+		_survey_identity.show()
+		_survey_identity.text = _thargoid_caption(_candidate)
+	elif not identity.is_empty():
 		var designations := " · ".join(identity.designations)
 		_survey_identity.text = str(identity.official_name)
 		if not designations.is_empty():
@@ -1681,6 +1710,7 @@ class SectorChart extends Control:
 	var active_site := -1
 	var selected_site := -1
 	var haven_site := -1
+	var thargoid_ports: Dictionary[int, int] = {}
 	var orbit := PackedVector3Array()
 	var orbit_caption := ""
 	var orbit_focus := -1
@@ -1922,6 +1952,10 @@ class SectorChart extends Control:
 					marker + Vector2(13, 10), marker + Vector2(-13, 10)]), INTERCEPT)
 				draw_line(marker - Vector2(0, 5), marker + Vector2(0, 2), CHART_BACKGROUND, 2.5, true)
 				draw_circle(marker + Vector2(0, 6), 1.5, CHART_BACKGROUND, true, -1.0, true)
+			elif thargoid_ports.has(id):
+				draw_circle(marker, 10.0, CHART_BACKGROUND, true, -1.0, true)
+				draw_arc(marker, 11.0, PI / 8.0, TAU + PI / 8.0, 9, THARGOID, 2.0, true)
+				draw_circle(marker, 4.0, THARGOID, true, -1.0, true)
 			elif Ground.is_port(id):
 				var deck := Rect2(marker - Vector2(7, 6), Vector2(14, 12))
 				var enclosed := Ground.is_hangar(id)

@@ -524,7 +524,7 @@ func advance(previous_epoch: float, next_epoch: float, sim: RefCounted) -> void:
 		var local := _default_profile(port)
 		# Preserve the original storage baseline for existing saves. A commissioned
 		# workshop changes replenishment and prices, not the contents on reload.
-		var live: Dictionary = sim.market_profile(port) if Catalog.is_strategy_port(port) else local
+		var live: Dictionary = sim.market_profile(port) if Catalog.is_strategy_port(port) or Catalog.is_thargoid_port(port) else local
 		var changes := _streamed_stocks[key]
 		for good: String in changes.keys():
 			if Catalog.is_dos_site(port) and good in LOCAL_GOODS:

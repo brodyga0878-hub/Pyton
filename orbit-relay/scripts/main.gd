@@ -1,6 +1,7 @@
 extends Node
 
 const Flight = preload("res://scripts/flight_sim.gd")
+const ThargoidVoyage := preload("res://scripts/thargoid_voyage.gd")
 const LaveVoyage := preload("res://scripts/lave_voyage.gd")
 const DeepExpedition := preload("res://scripts/deep_expedition.gd")
 const FlightView = preload("res://scripts/flight_view.gd")
@@ -175,6 +176,7 @@ func _ready() -> void:
 	_frontier.supply_route_requested.connect(_project_action.bind(true))
 	_frontier.lunar_requested.connect(_lunar_action)
 	_frontier.strategy_route_requested.connect(_faction_strategy_route)
+	_frontier.thargoid_requested.connect(_thargoid_action)
 	_frontier.convoy_requested.connect(_convoy_action)
 	_frontier.search_requested.connect(_search_action)
 	_frontier.dismissed.connect(_close_frontier)
@@ -954,7 +956,7 @@ func _deliver_notice() -> void:
 		"war_declared", "war_round", "war_captured", "war_repulsed", "war_convoy_delivered", "war_convoy_intercepted",
 		"convoy_order_accepted", "convoy_order_escorted", "convoy_order_failed", "convoy_order_paid",
 		"convoy_order_fire", "convoy_order_enemy_hit",
-		"pirate_guard", "pirate_paid", "pirate_trade",
+		"thargoid_trade", "thargoid_signal", "pirate_guard", "pirate_paid", "pirate_trade",
 		"ambient_engaged", "ambient_fire", "ambient_enemy_hit", "ambient_victory",
 		"career_dispatch_accepted", "career_dispatch_paid", "career_dispatch_expired", "career_dispatch_course",
 		"career_order_accepted", "career_order_proved", "career_order_course", "career_order_paid", "career_order_expired", "career_order_removed",
@@ -1025,6 +1027,12 @@ func _voyage_action(action: String, slot_id: String, slot_name: String) -> void:
 					_voyages.notify("Автосохранение недоступно.")
 		"new":
 			_replace_voyage(Flight.new(), "Начат новый рейс.")
+		"new_thargoid":
+			var candidate := ThargoidVoyage.create()
+			if candidate == null:
+				_voyages.notify("Экспедиция в Quwaack недоступна.")
+				return
+			_replace_voyage(candidate, "Quwaack · «Галактика → Радиоскан». Кристаллы для Miackce ищите на спутнике I-а.")
 		"new_lave":
 			var candidate := LaveVoyage.create()
 			if candidate == null:
@@ -1995,6 +2003,19 @@ func _lunar_action(action: String) -> void:
 		_close_frontier()
 	_update_display(0.0)
 	_frontier.refresh()
+
+
+func _thargoid_action(action: String, port: int) -> void:
+	if not _frontier.is_open():
+		return
+	var done := flight.thargoid_action(action, port)
+	var message := flight.status_message if done or flight.status_event == "thargoid_range" else "Действие недоступно. Проверьте груз и стыковку."
+	if done and action == "route" and flight.status_event != "thargoid_signal":
+		_close_frontier()
+	else:
+		_frontier.refresh(message)
+	_deliver_notice()
+	_update_display(0.0)
 
 
 func _faction_strategy_route(faction: int) -> void:

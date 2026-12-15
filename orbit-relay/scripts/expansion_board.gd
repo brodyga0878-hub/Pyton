@@ -6,6 +6,7 @@ signal convoy_requested(system: int, id: String)
 signal search_requested(action: String)
 signal lunar_requested(action: String)
 signal strategy_route_requested(faction: int)
+signal thargoid_requested(action: String, port: int)
 signal dismissed()
 
 const Sector = preload("res://scripts/sector_catalog.gd")
@@ -25,7 +26,30 @@ enum Section { EXPEDITION, CONVOY, SEARCH, LUNAR }
 
 var _sim: RefCounted
 var _insets: MarginContainer
+var _heading: Label
+var _frontier_body: HBoxContainer
 var _location: Label
+var _thargoid_tab: Button
+var _thargoid_page: VBoxContainer
+var _thargoid_report: ScrollContainer
+var _thargoid_name: Label
+var _thargoid_focus: Label
+var _thargoid_next: Label
+var _thargoid_budget: Label
+var _thargoid_metrics: Dictionary[String, Label] = {}
+var _thargoid_history: Label
+var _thargoid_scroll: ScrollContainer
+var _thargoid_list: VBoxContainer
+var _thargoid_rows: Array[Dictionary] = []
+var _thargoid_message: Label
+var _thargoid_bar: HBoxContainer
+var _thargoid_confirm: Button
+var _thargoid_cancel: Button
+var _thargoid_pending: Dictionary = {}
+var _thargoid_finger := -1
+var _thargoid_drag_area: ScrollContainer
+var _thargoid_origin := Vector2.ZERO
+var _thargoid_offset := 0
 var _project_panel: VBoxContainer
 var _project_card: PanelContainer
 var _project_tab: Button
@@ -100,19 +124,28 @@ func build() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 18)
 	page.add_child(header)
-	_label(header, "Освоение рубежей", 33, INK).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_heading = _label(header, "Освоение рубежей", 33, INK)
+	_heading.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_location = _label(header, "", 19, MINT)
 	_location.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_location.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_thargoid_tab = _button(header, "Таргоиды")
+	_thargoid_tab.custom_minimum_size.x = 143
+	_thargoid_tab.pressed.connect(_toggle_thargoids)
+	_touch_buttons.append(_thargoid_tab)
 	_close_button = _button(header, "Закрыть")
 	_close_button.custom_minimum_size.x = 128.0
 	_close_button.pressed.connect(func() -> void: dismissed.emit())
 	_touch_buttons.append(_close_button)
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 16)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	page.add_child(body)
-	_build_project(body)
-	_build_fronts(body)
+	_frontier_body = HBoxContainer.new()
+	_frontier_body.add_theme_constant_override("separation", 16)
+	_frontier_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(_frontier_body)
+	_build_project(_frontier_body)
+	_build_fronts(_frontier_body)
+	_build_thargoids(page)
 	get_viewport().size_changed.connect(_update_insets)
 	_update_insets()
 	hide()
@@ -123,6 +156,8 @@ func open(sim: RefCounted) -> void:
 		return
 	build()
 	_sim = sim
+	_thargoid_tab.visible = sim.has_method("thargoid_status")
+	_set_thargoids(false)
 	_touches.clear()
 	_news_finger = -1
 	_strategy_finger = -1
@@ -132,11 +167,15 @@ func open(sim: RefCounted) -> void:
 	refresh()
 
 
-func refresh() -> void:
+func refresh(notice := "") -> void:
 	if not is_open():
 		return
-	var status: Dictionary = _sim.frontier_status()
 	_location.text = "Система «%s»" % Sector.system(_sim.system_id).name
+	_location.tooltip_text = _location.text
+	if _thargoid_page.visible:
+		_refresh_thargoids(_sim.thargoid_status(), notice)
+		return
+	var status: Dictionary = _sim.frontier_status()
 	_refresh_project(status)
 	_refresh_convoy_orders()
 	_refresh_search()
@@ -149,6 +188,8 @@ func refresh() -> void:
 
 func close() -> void:
 	_touches.clear()
+	_thargoid_finger = -1
+	_thargoid_pending = {}
 	_news_finger = -1
 	_strategy_finger = -1
 	_sim = null
@@ -157,6 +198,242 @@ func close() -> void:
 
 func is_open() -> bool:
 	return _sim != null and visible
+
+
+func _build_thargoids(page: VBoxContainer) -> void:
+	_thargoid_page = _column(page, 8)
+	_thargoid_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_thargoid_page.hide()
+	# Keep approval away from the order buttons in the right-hand scroll.
+	_thargoid_bar = HBoxContainer.new()
+	_thargoid_bar.add_theme_constant_override("separation", 10)
+	_thargoid_page.add_child(_thargoid_bar)
+	_thargoid_confirm = _button(_thargoid_bar, "Передать 1 ед.")
+	_thargoid_confirm.pressed.connect(_confirm_thargoid_delivery)
+	_thargoid_cancel = _button(_thargoid_bar, "Отмена")
+	_thargoid_cancel.pressed.connect(_clear_thargoid_prompt)
+	_touch_buttons.append_array([_thargoid_confirm, _thargoid_cancel])
+	_thargoid_message = _label(_thargoid_bar, "", 17, AMBER)
+	_thargoid_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 12)
+	sides.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_thargoid_page.add_child(sides)
+	_thargoid_report = _thargoid_pane(sides)
+	var report := _card(_thargoid_report, 0)
+	report.add_theme_constant_override("separation", 7)
+	_thargoid_name = _label(report, "", 23, INK)
+	_thargoid_focus = _label(report, "", 17, MINT)
+	_thargoid_next = _label(report, "", 16, MUTED)
+	report.add_child(HSeparator.new())
+	_thargoid_pair(report, "population", "Население", "fleet", "Корабли")
+	_thargoid_pair(report, "stations", "Станции", "trust", "Доверие")
+	report.add_child(HSeparator.new())
+	_label(report, "Запасы", 20, INK)
+	_thargoid_pair(report, "ore", Economy.good_name("ore"), "alloys", Economy.good_name("alloys"))
+	_thargoid_pair(report, "ice", Economy.good_name("ice"), "crystal", Economy.good_name("crystal"))
+	_thargoid_budget = _label(report, "", 16, MINT)
+	report.add_child(HSeparator.new())
+	_label(report, "Журнал событий", 20, INK)
+	_thargoid_history = _label(report, "", 16, MUTED)
+	_thargoid_scroll = _thargoid_pane(sides)
+	_thargoid_scroll.size_flags_stretch_ratio = 1.28
+	_thargoid_list = _column(_thargoid_scroll, 10)
+	_thargoid_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+static func _thargoid_pane(parent: Control) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(scroll)
+	return scroll
+
+
+func _thargoid_pair(parent: Control, a: String, caption_a: String, b: String, caption_b: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	parent.add_child(row)
+	for id: String in [a, b]:
+		var cell := HBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(cell)
+		_label(cell, caption_a if id == a else caption_b, 16, MUTED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var amount := _label(cell, "", 17, INK)
+		amount.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_thargoid_metrics[id] = amount
+
+
+func _add_thargoid_colony() -> void:
+	var card := _card(_thargoid_list, 0)
+	card.add_theme_constant_override("separation", 5)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	card.add_child(head)
+	var title := _label(head, "", 21, INK)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var level := _label(head, "", 16, MINT)
+	level.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var site := _label(card, "", 16, MUTED)
+	var stage := _label(card, "", 17, INK)
+	var progress := ProgressBar.new()
+	progress.custom_minimum_size.y = 7
+	progress.show_percentage = false
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress.add_theme_stylebox_override("background", _style(Color("233d47"), Color("233d47"), 3, 0))
+	progress.add_theme_stylebox_override("fill", _style(Color("70cfb3"), Color("70cfb3"), 3, 0))
+	card.add_child(progress)
+	var demand := _label(card, "", 16, AMBER)
+	var reason := _label(card, "", 16, MUTED)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	card.add_child(actions)
+	var route := _button(actions, "Курс")
+	var deliver := _button(actions, "Передать груз")
+	for button: Button in [route, deliver]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 46
+		button.add_theme_font_size_override("font_size", 16)
+		_touch_buttons.append(button)
+	route.pressed.connect(_request_thargoid.bind(_thargoid_rows.size(), "route"))
+	deliver.pressed.connect(_request_thargoid.bind(_thargoid_rows.size(), "deliver"))
+	_thargoid_rows.append({"panel": card.get_parent(), "title": title, "level": level, "site": site,
+		"stage": stage, "progress": progress, "demand": demand, "reason": reason, "actions": actions, "route": route,
+		"deliver": deliver, "offer": {}})
+
+
+func _toggle_thargoids() -> void:
+	if not is_open() or not _thargoid_tab.visible:
+		return
+	_set_thargoids(not _thargoid_page.visible)
+	refresh()
+
+
+func _set_thargoids(active: bool) -> void:
+	_clear_thargoid_prompt()
+	_news_finger = -1
+	_strategy_finger = -1
+	_thargoid_scroll.scroll_vertical = 0
+	_thargoid_report.scroll_vertical = 0
+	_frontier_body.visible = not active
+	_thargoid_page.visible = active
+	_heading.text = "Развитие колоний" if active else "Освоение рубежей"
+	_thargoid_tab.text = "К рубежам" if active else "Таргоиды"
+	if not active:
+		_fit_strategy_height.call_deferred()
+
+
+func _refresh_thargoids(status: Dictionary, notice: String) -> void:
+	_thargoid_name.text = status.name
+	_thargoid_focus.text = "Цель · %s" % status.focus
+	_thargoid_next.text = "Следующая смена через %s" % _remaining(status.next_in)
+	_thargoid_budget.visible = status.has("budget")
+	_thargoid_budget.text = "Бюджет закупок · %d кр." % status.get("budget", 0)
+	for key: String in _thargoid_metrics:
+		_thargoid_metrics[key].text = str(status[key])
+	_thargoid_metrics.stations.text = "%d / %d" % [status.stations, status.capacity]
+	_thargoid_metrics.trust.text = "%d / 100" % status.trust
+	_thargoid_history.text = "Пока нет событий." if status.history.is_empty() else "\n".join(status.history)
+	var colonies: Array = status.colonies
+	while _thargoid_rows.size() < colonies.size():
+		_add_thargoid_colony()
+	for index in range(_thargoid_rows.size()):
+		var row := _thargoid_rows[index]
+		row.panel.visible = index < colonies.size()
+		if not row.panel.visible:
+			row.offer = {}
+			continue
+		var colony: Dictionary = colonies[index]
+		var offer := _thargoid_offer(colony)
+		if row.offer != offer:
+			_touches.clear()
+		row.offer = offer
+		var built: bool = colony.level > 0
+		var rank: String = ["Нет станции", "Форпост", "Верфь", "Город-улей"][colony.level]
+		row.title.text = colony.name if built else colony.system_name
+		row.level.text = "%s · %d/3" % [rank, colony.level] if built else rank
+		row.level.modulate = Color.WHITE if built else MUTED
+		row.site.visible = built
+		row.site.text = "Население · %d" % colony.population
+		if built and not colony.system_name in colony.name:
+			row.site.text = "%s · %s" % [colony.system_name, row.site.text]
+		# A commissioned outpost waiting for its next project has no
+		# construction in progress, even though its progress field is zero.
+		row.stage.visible = colony.stage != rank
+		row.progress.visible = row.stage.visible and (colony.progress > 0 or colony.stage.begins_with("Строится"))
+		row.stage.text = "%s · %d %%" % [colony.stage, colony.progress] if row.progress.visible else colony.stage
+		row.progress.value = colony.progress
+		row.demand.visible = built and not offer.good.is_empty()
+		if row.demand.visible:
+			row.demand.text = "%s · %d кр. за ед. · В трюме %d" % [
+				Economy.good_name(offer.good), offer.reward, _sim.mining.cargo_amount(offer.good)]
+		row.reason.text = colony.reason
+		row.reason.visible = built and not row.reason.text.is_empty()
+		row.actions.visible = built or offer.can_route or offer.can_deliver
+		row.route.text = colony.route_label if not colony.route_label.is_empty() else "Курс"
+		row.route.disabled = not offer.can_route
+		row.deliver.disabled = not offer.can_deliver
+	if not notice.is_empty():
+		_clear_thargoid_prompt(notice)
+	elif not _thargoid_pending.is_empty() and not _thargoid_valid(_thargoid_pending, status):
+		_clear_thargoid_prompt("Условия поставки изменились. Проверьте груз и оплату.")
+
+
+func _thargoid_offer(colony: Dictionary) -> Dictionary:
+	return {"port": colony.port, "docked": _sim.docked, "good": colony.good, "reward": colony.reward,
+		"can_route": colony.can_route, "route_label": colony.route_label,
+		"can_deliver": colony.can_deliver and _sim.docked == colony.port and _sim.station_services_available()
+			and not colony.good.is_empty() and _sim.mining.cargo_amount(colony.good) > 0}
+
+
+func _thargoid_valid(offer: Dictionary, status: Dictionary) -> bool:
+	for colony: Dictionary in status.colonies:
+		if colony.port == offer.port:
+			return _thargoid_offer(colony) == offer
+	return false
+
+
+func _request_thargoid(index: int, action: String) -> void:
+	if not is_open() or not _thargoid_page.visible or not _thargoid_pending.is_empty():
+		return
+	var row := _thargoid_rows[index]
+	if not row.panel.visible or row[action].disabled:
+		return
+	_touches.clear()
+	var offer: Dictionary = row.offer
+	var status: Dictionary = _sim.thargoid_status()
+	if not _thargoid_valid(offer, status):
+		_refresh_thargoids(status, "Данные колонии обновились. Проверьте выбранное действие.")
+		return
+	if action == "route":
+		thargoid_requested.emit(action, offer.port)
+		return
+	_thargoid_pending = offer
+	_thargoid_message.text = "%s · «%s» за %d кр.?" % [row.title.text, Economy.good_name(offer.good), offer.reward]
+	_thargoid_confirm.show()
+	_thargoid_cancel.show()
+	_thargoid_bar.show()
+
+
+func _confirm_thargoid_delivery() -> void:
+	if not is_open() or not _thargoid_page.visible or _thargoid_pending.is_empty():
+		return
+	var offer := _thargoid_pending
+	_clear_thargoid_prompt()
+	if not _thargoid_valid(offer, _sim.thargoid_status()):
+		refresh("Условия поставки изменились. Проверьте груз и оплату.")
+		return
+	thargoid_requested.emit("deliver", offer.port)
+
+
+func _clear_thargoid_prompt(notice := "") -> void:
+	_touches.clear()
+	_thargoid_finger = -1
+	_thargoid_pending = {}
+	_thargoid_bar.visible = not notice.is_empty()
+	_thargoid_confirm.hide()
+	_thargoid_cancel.hide()
+	_thargoid_message.text = notice
 
 
 func _build_project(body: HBoxContainer) -> void:
@@ -798,8 +1075,22 @@ func _input(event: InputEvent) -> void:
 			_news_finger = -1
 		if event.index == _strategy_finger:
 			_strategy_finger = -1
+		if event.index == _thargoid_finger:
+			_thargoid_finger = -1
 		if not event.canceled:
 			if event.pressed:
+				if _thargoid_page.visible:
+					if _thargoid_finger >= 0:
+						get_viewport().set_input_as_handled()
+						return
+					_thargoid_finger = event.index
+					_thargoid_origin = event.position
+					_thargoid_drag_area = null
+					for pane: ScrollContainer in [_thargoid_report, _thargoid_scroll]:
+						if pane.get_global_rect().has_point(event.position):
+							_thargoid_drag_area = pane
+							_thargoid_offset = pane.scroll_vertical
+							break
 				var hit := _button_at(event.position)
 				if hit != null and hit not in _touches.values():
 					_touches[event.index] = hit
@@ -811,7 +1102,12 @@ func _input(event: InputEvent) -> void:
 				button.pressed.emit()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		if event.index == _news_finger:
+		if event.index == _thargoid_finger:
+			if _thargoid_origin.distance_to(event.position) >= 8.0:
+				_touches.erase(event.index)
+				if _thargoid_drag_area != null:
+					_thargoid_drag_area.scroll_vertical = _thargoid_offset + roundi(_thargoid_origin.y - event.position.y)
+		elif event.index == _news_finger:
 			_news_scroll.scroll_vertical -= roundi(event.relative.y)
 		elif event.index == _strategy_finger:
 			_strategy_scroll.scroll_vertical -= roundi(event.relative.y)
@@ -825,6 +1121,7 @@ func _input(event: InputEvent) -> void:
 func _button_at(point: Vector2) -> Button:
 	for button: Button in _touch_buttons:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point) \
+				and (not _thargoid_scroll.is_ancestor_of(button) or _thargoid_scroll.get_global_rect().has_point(point)) \
 				and (not _strategy_scroll.is_ancestor_of(button) or _strategy_scroll.get_global_rect().has_point(point)):
 			return button
 	return null
@@ -833,6 +1130,8 @@ func _button_at(point: Vector2) -> Button:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_touches.clear()
+		if is_instance_valid(_thargoid_bar):
+			_clear_thargoid_prompt()
 		_news_finger = -1
 		_strategy_finger = -1
 
@@ -854,6 +1153,8 @@ func _update_insets() -> void:
 	_insets.add_theme_constant_override("margin_right", ceili(insets.z))
 	_insets.add_theme_constant_override("margin_bottom", ceili(insets.w))
 	var compact := viewport_width - insets.x - insets.z < 960.0
+	_heading.add_theme_font_size_override("font_size", 24 if compact else 33)
+	_location.add_theme_font_size_override("font_size", 16 if compact else 19)
 	_project_card.custom_minimum_size.x = 416.0 if compact else 458.0
 	_fronts_card.custom_minimum_size.x = 326.0 if compact else 414.0
 	_convoy_tab.text = "Конвои" if compact else "Заказы конвоев"

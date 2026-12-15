@@ -2,6 +2,8 @@ extends RefCounted
 ## Distant conflicts progress on the simulation clock and leave commissioned ports usable.
 
 const Catalog = preload("res://scripts/sector_catalog.gd")
+# Separate from the human authorities used for customs, taxes and military contracts.
+const THARGOIDS := 2
 const FACTIONS := ["Содружество Маяков", "Веларская лига"]
 const CORE_OWNERS := [0, 1, 0]
 const FRONTIER_SYSTEMS := [Catalog.HEATHER_SYSTEM, Catalog.LIMIT_SYSTEM, Catalog.LUNAR_OUTPOST_SYSTEM]
@@ -22,9 +24,12 @@ const SHIPMENTS := ["Запасные узлы", "Энергоячейки"]
 var _frontiers: Array[Dictionary] = [_new_frontier(), _new_frontier()]
 var _news: Array[String] = []
 var _strategy: RefCounted
+var civilization: RefCounted
 
 
 static func faction_name(id: int) -> String:
+	if id == THARGOIDS:
+		return "Таргоиды"
 	return FACTIONS[id] if id >= 0 and id < FACTIONS.size() else "Без фракции"
 
 
@@ -32,6 +37,13 @@ func bind_strategy(strategy: RefCounted) -> void:
 	_strategy = strategy
 
 
+func controller(system: int) -> int:
+	if civilization != null and civilization.controls(system):
+		return THARGOIDS
+	return owner(system)
+
+
+# Human jurisdiction. Non-human governments cannot issue human contracts.
 func owner(system: int) -> int:
 	if system >= 0 and system < CORE_OWNERS.size():
 		return CORE_OWNERS[system]
@@ -44,7 +56,7 @@ func owner(system: int) -> int:
 func system_state(system: int) -> Dictionary:
 	var index := _frontier_index(system)
 	if index < 0:
-		var authority := owner(system)
+		var authority := controller(system)
 		var stage := "neutral"
 		if authority >= 0:
 			stage = "core" if system < CORE_OWNERS.size() else "peace"

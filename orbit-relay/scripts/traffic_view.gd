@@ -48,7 +48,7 @@ func sync(contacts: Array, beams: Array) -> void:
 		active[id] = true
 		var actor: Node3D = _ships.get(id)
 		if actor == null:
-			actor = _acquire_ship(role, str(contact.get("fleet_id", "")))
+			actor = _acquire_ship(role, str(contact.get("fleet_id", "")), int(contact.get("hive_slot", -1)))
 			_ships[id] = actor
 		actor.position = contact.position
 		if role == "relay":
@@ -68,8 +68,10 @@ func sync(contacts: Array, beams: Array) -> void:
 	_sync_beams(beams)
 
 
-func _acquire_ship(role: String, fleet_id: String) -> Node3D:
+func _acquire_ship(role: String, fleet_id: String, hive_slot := -1) -> Node3D:
 	var key := role if fleet_id.is_empty() else "special-" + fleet_id
+	if hive_slot >= 0:
+		key = "hive-%d" % hive_slot
 	if not _pool.has(key):
 		_pool[key] = []
 	var pool := _pool[key]
@@ -79,7 +81,7 @@ func _acquire_ship(role: String, fleet_id: String) -> Node3D:
 		reused.show()
 		return reused
 	if not _hulls.has(key):
-		_hulls[key] = _build_hull(role, SpecialFleet.profile(fleet_id))
+		_hulls[key] = _build_hull(role, SpecialFleet.profile(fleet_id), hive_slot)
 	var actor := Node3D.new()
 	actor.set_meta("role", role)
 	actor.set_meta("hull_key", key)
@@ -139,14 +141,16 @@ func _make_beam() -> Node3D:
 	return beam
 
 
-func _build_hull(role: String, vessel: Dictionary = {}) -> Array:
+func _build_hull(role: String, vessel: Dictionary = {}, hive_slot := -1) -> Array:
 	var shell := SurfaceTool.new()
 	var lamps := SurfaceTool.new()
 	var trim := SurfaceTool.new()
 	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lamps.begin(Mesh.PRIMITIVE_TRIANGLES)
 	trim.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if vessel.is_empty():
+	if hive_slot >= 0:
+		_hive_hull(shell, lamps, trim, hive_slot)
+	elif vessel.is_empty():
 		match role:
 			"trader": _trader(shell, lamps)
 			"patrol": _patrol(shell, lamps)
@@ -157,6 +161,38 @@ func _build_hull(role: String, vessel: Dictionary = {}) -> Array:
 	else:
 		_service_hull(shell, lamps, trim, vessel)
 	return [shell.commit(), lamps.commit(), trim.commit()]
+
+
+# Eight keeled petals surround the luminous eye on both faces. The freighter
+# has a deep centre, the guard a broad fluted rim, and the drone four long fins.
+func _hive_hull(shell: SurfaceTool, lamps: SurfaceTool, trim: SurfaceTool, slot: int) -> void:
+	var radius: float = [6.8, 8.6, 3.2][slot]
+	var height: float = [2.4, 1.55, 0.86][slot]
+	var accent: Color = [Color("94ffb6"), Color("d3fa67"), Color("65ffeb")][slot]
+	for i in range(8):
+		var direction := Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 8.0)
+		var left := direction.rotated(Vector3.UP, -PI / 8.0)
+		var right := direction.rotated(Vector3.UP, PI / 8.0)
+		var rim: float = radius * [0.92, 0.74, 0.64][slot]
+		var tip := direction * radius * (0.72 if slot == 2 and i % 2 else 1.0)
+		var chitin := Color("255f59") if i % 2 else Color("407857")
+		for side: float in [-1.0, 1.0]:
+			var up := Vector3.UP * side
+			var crown := up * height * 0.95
+			var a := left * radius * 0.32 + crown
+			var b := right * radius * 0.32 + crown
+			var c := right * rim
+			var d := left * rim
+			var keel := direction * radius * 0.63 + up * height * 0.79
+			_face(lamps, a, b, up * height * 1.19, up, accent)
+			_face(shell, a, b, keel, up, chitin.lightened(0.13))
+			_face(shell, b, c, keel, up, chitin)
+			_face(shell, a, d, keel, up, chitin.darkened(0.24))
+			_face(shell, c, tip, keel, up, chitin.darkened(0.35))
+			_face(shell, d, tip, keel, up, chitin)
+			var ridge := keel + up * height * 0.08
+			_face(trim, ridge, keel.lerp(a, 0.39), keel.lerp(b, 0.39), up, Color("9fb75a"))
+			_face(lamps, ridge, keel.lerp(tip, 0.84), keel.lerp(c, 0.19), up, accent)
 
 
 func _service_hull(shell: SurfaceTool, lamps: SurfaceTool, trim: SurfaceTool, vessel: Dictionary) -> void:

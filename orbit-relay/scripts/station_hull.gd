@@ -4,10 +4,16 @@ extends RefCounted
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const DockAccess := preload("res://scripts/dock_access.gd")
 const Ships := preload("res://scripts/ship_systems.gd")
-enum Form { PODS, PANELS, RING }
+enum Form { PODS, PANELS, RING, THARGOID }
 const RING_PORTS := [3, 10]
 const RIM_OUTER_RADIUS := 5.9
 const MAX_HULL_REACH := 6.0
+const LOBES := 8
+const LOBE_ROOT := 6.4
+const LOBE_TIP := 23.8
+const INNER_TIP := 18.5
+const NECK_ROOT := 2.0
+const NECK_RIM := 8.0 + DockAccess.HATCH_AXIS_OFFSET
 # Half sizes along the model's right, up and aft axes. The original six
 # hand-built meshes in FlightView predate the parametric fleet profiles.
 const BUILT_IN_EXTENTS := {
@@ -96,6 +102,8 @@ static func hatch_blocked(start: Vector3, end: Vector3, axes: Basis, size: Vecto
 # The DOS station classes select existing campaign silhouettes. Keep the
 # visible hull and solid regions on exactly the same variant.
 static func form_for(port: int) -> Form:
+	if Catalog.is_thargoid_port(port):
+		return Form.THARGOID
 	if Catalog.is_dos_site(port):
 		match int(Catalog.site(port).get("dos_type", 0)):
 			33: return Form.PANELS
@@ -107,13 +115,22 @@ static func form_for(port: int) -> Form:
 
 static func contains(port: int, point: Vector3) -> bool:
 	var radial := Vector2(point.x, point.y).length()
-	if radial > 25.0 or point.z < -9.0 or point.z > 2.65:
+	if radial > 25.0 or point.z < -9.0 or point.z > NECK_RIM:
 		return false
+	if point.z > 2.65:
+		if not Catalog.is_thargoid_port(port) or radial < 4.75 or radial > 7.3:
+			return false
+		var profile := neck_section(inverse_lerp(NECK_ROOT, NECK_RIM, point.z))
+		var step := TAU / LOBES
+		var local := Vector2(point.x, point.y).rotated(-step * roundf(atan2(point.y, point.x) / step))
+		return local.distance_squared_to(Vector2(profile.x, profile.y)) <= (profile.z + 0.02) * (profile.z + 0.02)
 	if point.z >= -8.55 and point.z <= 1.33 and radial < lerpf(9.2, 7.0, inverse_lerp(-8.55, 1.33, point.z)):
 		return true
 	if point.z > 1.3 and radial >= 4.4 and radial <= 7.0:
 		return true
 	var form := form_for(port)
+	if form == Form.THARGOID:
+		return _lobe_contains(point, false) or _lobe_contains(point, true)
 	if form == Form.RING:
 		if point.z > -2.1 or point.z < -7.1:
 			return false
@@ -145,3 +162,35 @@ static func _arms(point: Vector3, count: int, base: float, start: float, end: fl
 		if local.x >= start and local.x <= end and absf(local.y) < width:
 			return true
 	return false
+
+
+# The living station and its collision hull share two staggered whorls.
+# Each section in a radial plane is (centre Y, centre Z, half width, half depth).
+static func lobe_section(t: float, inner: bool) -> Vector4:
+	var curve := maxf(sin(PI * t), 0.0)
+	var swell := pow(curve, 0.62)
+	var bend := sin(TAU * t)
+	if inner:
+		return Vector4(1.7 * t * t - curve, -5.8 + 1.65 * curve - bend,
+			3.15 * swell, 1.72 * swell)
+	return Vector4(1.14 * curve - 2.85 * t * t * t, -3.1 + 2.55 * curve - bend - 0.9 * t * t * t,
+		(4.65 - 1.58 * t) * swell, 2.12 * swell)
+
+
+static func _lobe_contains(point: Vector3, inner: bool) -> bool:
+	var ray := Vector2(point.x, point.y)
+	var step := TAU / LOBES
+	var origin := step * 0.5 if inner else 0.0
+	var local := ray.rotated(-origin - step * roundf((ray.angle() - origin) / step))
+	var t := inverse_lerp(LOBE_ROOT, INNER_TIP if inner else LOBE_TIP, local.x)
+	if t < -0.00001 or t > 1.00001:
+		return false
+	var profile := lobe_section(clampf(t, 0.0, 1.0), inner)
+	var cross_section := Vector2(local.y - profile.x, point.z - profile.y)
+	return (cross_section / Vector2(profile.z + 0.12, profile.w + 0.12)).length_squared() <= 1.0
+
+
+# The eight hollow ribs run outside the 4.4 m docking aperture.
+static func neck_section(t: float) -> Vector3:
+	var bow := sin(PI * t)
+	return Vector3(6.08 - t * 0.70 + 0.56 * bow, 0.92 * bow, 0.22 + 0.33 * (1.0 - bow))

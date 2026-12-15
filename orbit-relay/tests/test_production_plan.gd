@@ -31,7 +31,7 @@ func _real_quotations() -> void:
 	var market := Economy.new()
 	var seen := {}
 	var active := {}
-	for port in range(Catalog.FIRST_DOS_SITE, Catalog.SITE_ID_LIMIT):
+	for port in range(Catalog.FIRST_DOS_SITE, Catalog.FIRST_THARGOID_SITE):
 		if not Catalog.is_procedural_port(port):
 			continue
 		var profile := Economy.profile(port, -1, 1, 0, false)

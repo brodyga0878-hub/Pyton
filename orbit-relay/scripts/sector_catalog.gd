@@ -92,7 +92,12 @@ const STRATEGY_COLONIES := [
 const STRATEGY_SYSTEM_INDEX := {7: 0, 8: 1, 10: 2, 5: 3, 9: 4}
 const DosFlight := preload("res://scripts/dos_flight.gd")
 const FIRST_DOS_SITE := FIRST_STRATEGY_SITE + len(STRATEGY_COLONIES)
-const SITE_ID_LIMIT := FIRST_DOS_SITE + DosFlight.Index.COUNT
+const FIRST_THARGOID_SITE := FIRST_DOS_SITE + DosFlight.Index.COUNT
+# Existing sector addresses. Only the six orbital objects are new. No DOS
+# dossier, settlement, procedural site or previous save address is renumbered.
+const THARGOID_SYSTEMS := [419885686, 419885695, 419885691, 414463183, 414383184, 410729973]
+const THARGOID_SPECIALTIES := ["research", "mining", "industry", "research", "transit", "recycling"]
+const SITE_ID_LIMIT := FIRST_THARGOID_SITE + len(THARGOID_SYSTEMS)
 const LAVE_SYSTEM := 949734
 const GATEWAY_SYSTEM := 921404
 const DeepLinks := preload("res://scripts/deep_space_links.gd")
@@ -263,7 +268,57 @@ static var _dos_systems: Dictionary[int, Dictionary] = {}
 
 
 static func is_dos_site(id: int) -> bool:
-	return id >= FIRST_DOS_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_DOS_SITE and id < FIRST_THARGOID_SITE
+
+
+static func is_thargoid_port(id: int) -> bool:
+	return id >= FIRST_THARGOID_SITE and id < SITE_ID_LIMIT
+
+
+static func thargoid_colonies() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for i in range(THARGOID_SYSTEMS.size()):
+		var system_id: int = THARGOID_SYSTEMS[i]
+		var port := FIRST_THARGOID_SITE + i
+		list.append({"system": system_id, "port": port, "name": site(port).name, "specialty": THARGOID_SPECIALTIES[i]})
+	return list
+
+
+static func _add_thargoid_orbit(entry: Dictionary, id: int, index: int) -> void:
+	var system_data: Dictionary = entry.system.duplicate(true)
+	var locations: Array = entry.sites.duplicate(true)
+	var port := FIRST_THARGOID_SITE + index
+	var label: String = sector_reference(id).name
+	var previous: String = system_data.name
+	system_data.name = label
+	for item: Dictionary in locations:
+		item.name = str(item.name).replace(previous, label)
+		item.make_read_only()
+	locations.make_read_only()
+	if index < 0:
+		system_data.description = str(system_data.description).replace(previous, label)
+		system_data.make_read_only()
+		entry.system = system_data
+		entry.sites = locations
+		return
+	system_data.description = "Система «%s». Каменистая планета и астероид. Состояние внешней орбиты уточняется по сигналам." % label
+	for field: String in ["ports", "targets"]:
+		system_data[field] = system_data[field] + [port]
+		system_data[field].make_read_only()
+	# Arrival is always at the original star. The site may not yet be built.
+	system_data["thargoid_port"] = port
+	system_data.make_read_only()
+	var ray := Vector3.BACK.rotated(Vector3.UP, 0.49 + index * 1.15).rotated(Vector3.RIGHT, 0.23 + index * 0.045)
+	var station := {"name": "Улей · " + label, "kind": "port",
+		"center": Vector3(locations[0].center) + ray * (3100.0 + index * 110.0),
+		"orbit_parent": system_data.star, "orbital_elements": Vector3(0.0, 0.0, 18.0 + index * 3.0),
+		"radius": 32.0, "pad_offset": 8.0, "gate_offset": 70.0,
+		"spin": 0.11 + index * 0.012, "angle": 0.4 + index * 0.82,
+		"accent": Color("#75efbf"), "specialty": THARGOID_SPECIALTIES[index], "thargoid": true}
+	station.make_read_only()
+	entry["thargoid_station"] = station
+	entry.system = system_data
+	entry.sites = locations
 
 
 static func has_dos_system(id: int) -> bool:
@@ -291,6 +346,8 @@ static func site(id: int) -> Dictionary:
 static func _base_site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if is_thargoid_port(id):
+		return _streamed_for(system_of_site(id)).thargoid_station
 	if is_strategy_port(id):
 		return _strategy_site(id)
 	if is_settlement_port(id):
@@ -492,7 +549,7 @@ static func is_procedural_surface_port(id: int) -> bool:
 static func is_procedural_port(id: int) -> bool:
 	if is_dos_site(id):
 		return site(id).kind == "port"
-	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id) or is_settlement_port(id) or is_strategy_port(id)
+	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id) or is_settlement_port(id) or is_strategy_port(id) or is_thargoid_port(id)
 
 
 static func is_flyby(id: int) -> bool:
@@ -628,6 +685,8 @@ static func _streamed_for(id: int) -> Dictionary:
 				sites.make_read_only()
 				entry.system = systems[0]
 				entry.sites = sites
+		if id in THARGOID_SYSTEMS or id == 419885690: # Quwaack, the neighbouring departure star
+			_add_thargoid_orbit(entry, id, THARGOID_SYSTEMS.find(id))
 	_streamed[id] = entry
 	return entry
 
@@ -817,6 +876,8 @@ static func system_of_site(id: int) -> int:
 		return _dos_owners[id]
 	if not is_site_id(id):
 		return -1
+	if is_thargoid_port(id):
+		return THARGOID_SYSTEMS[id - FIRST_THARGOID_SITE]
 	if is_strategy_port(id):
 		return int(STRATEGY_COLONIES[id - FIRST_STRATEGY_SITE].system)
 	if is_settlement_port(id):

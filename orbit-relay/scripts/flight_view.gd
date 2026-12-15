@@ -7,6 +7,7 @@ const StarView = preload("res://scripts/star_view.gd")
 const TrafficView = preload("res://scripts/traffic_view.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const StationHull = preload("res://scripts/station_hull.gd")
+const ThargoidStation := preload("res://scripts/thargoid_station.gd")
 const DockAccess = preload("res://scripts/dock_access.gd")
 const Ground = preload("res://scripts/ground_port.gd")
 const ShipSystems = preload("res://scripts/ship_systems.gd")
@@ -247,6 +248,7 @@ var _navigation_corridor: MeshInstance3D
 var _surface_views: Dictionary[int, Node3D] = {}
 var _flyby_id := -1
 var _stations: Dictionary[int, Node3D] = {}
+var _thargoid_shells: Dictionary[int, ThargoidStation] = {}
 # Reuse identical unpainted port parts within this system. Materials, lights,
 # shutters and orbital transforms remain independent per port.
 var _cylinders: Dictionary[Vector4, CylinderMesh] = {}
@@ -336,6 +338,7 @@ func _load_sector(id: int) -> void:
 		remove_child(_sector)
 		_sector.queue_free()
 	_stations.clear()
+	_thargoid_shells.clear()
 	_cylinders.clear()
 	_rings.clear()
 	_dock_hatches.clear()
@@ -408,6 +411,13 @@ func _load_sector(id: int) -> void:
 			_build_ground_port(station, enclosed, site.accent)
 			if enclosed:
 				_dock_hatches[site_id] = _build_dock_hatch(station, true)
+		elif StationHull.form_for(site_id) == StationHull.Form.THARGOID:
+			station.name = "Hive_%d" % site_id
+			var shell := ThargoidStation.new()
+			station.add_child(shell)
+			_thargoid_shells[site_id] = shell
+			_sector_finishes.append(shell.paint)
+			_dock_hatches[site_id] = _build_dock_hatch(station, false, true)
 		else:
 			station.name = "OrbitalPort_%d" % site_id
 			_build_station(station, site_id, site.accent)
@@ -772,6 +782,10 @@ func sync(sim: RefCounted, delta: float, eva: Dictionary = {}, outpost: Dictiona
 	var guidance: Dictionary = sim.docking_guidance()
 	for site_id: int in _stations:
 		var operational: bool = sim.station_operational(site_id)
+		if _thargoid_shells.has(site_id):
+			var level: int = sim.thargoid_level(site_id)
+			operational = operational and level > 0
+			_thargoid_shells[site_id].sync(level, epoch)
 		var ground := Ground.is_port(site_id)
 		var axis: Vector3 = sim.station_axis(site_id)
 		var up_axis := Vector3.RIGHT if absf(axis.dot(Vector3.UP)) > 0.95 else Vector3.UP
@@ -1897,14 +1911,16 @@ func _ground_hangar_shell(roof_z: float) -> ArrayMesh:
 	return geometry.commit()
 
 
-func _build_dock_hatch(station: Node3D, ground := false) -> DockHatch:
+func _build_dock_hatch(station: Node3D, ground := false, hive := false) -> DockHatch:
 	var hatch := DockHatch.new()
 	hatch.name = "DockHatch"
 	hatch.signal_paint = _light(Color("#f1876e"))
 	station.add_child(hatch)
-	var steel := _surface(Color("#526878"), 0.46, 0.49)
-	var dark := _surface(Color("#23323f"), 0.51, 0.60)
-	var stripe := _light(Color("#efb881"))
+	var steel := _surface(Color("#27776e" if hive else "#526878"), 0.46, 0.49)
+	var dark := _surface(Color("#141b32" if hive else "#23323f"), 0.51, 0.60)
+	var stripe := _light(Color("#86e4b7" if hive else "#efb881"))
+	if hive:
+		_ring(hatch, hatch.signal_paint, Vector3(0, 0, 0.54), 4.65, 0.15, 56)
 	_ring(hatch, dark, Vector3(0, 0, -0.10), 5.30, 1.20, 56)
 	_ring(hatch, steel, Vector3(0, 0, 0.32), 5.00, 0.64, 56)
 	var supports: Array = []
@@ -1912,7 +1928,7 @@ func _build_dock_hatch(station: Node3D, ground := false) -> DockHatch:
 	for quarter in range(4):
 		var angle := PI * 0.25 + float(quarter) * PI * 0.5
 		var radial := Vector3(cos(angle), sin(angle), 0)
-		if not ground:
+		if not ground and not hive:
 			supports.append([radial * 5.6 + Vector3(0, 0, -6.0), Vector3(0.54, 0.48, 12.0), angle])
 		signals.append([radial * 5.42 + Vector3(0, 0, 0.68), Vector3(0.20, 0.78 if quarter == 0 else 0.51, 0.10), angle])
 		var holder := Node3D.new()

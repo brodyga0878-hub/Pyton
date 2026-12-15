@@ -35,7 +35,7 @@ func run() -> void:
 func _test_catalog() -> void:
 	var first := Catalog.FIRST_SETTLEMENT_SITE
 	expect(first == 1764890068 and Catalog.FIRST_STRATEGY_PORT_SITE == 1764890071
-		and Catalog.FIRST_DOS_SITE == 1764890076 and Catalog.SITE_ID_LIMIT == 1764891752 and Catalog.GALAXY_SYSTEM_COUNT == 513937857,
+		and Catalog.FIRST_DOS_SITE == 1764890076 and Catalog.FIRST_THARGOID_SITE == 1764891752 and Catalog.SITE_ID_LIMIT == 1764891758 and Catalog.GALAXY_SYSTEM_COUNT == 513937857,
 		"Two settlement architectures retain their exact three-site bank before the new strategy stations")
 	expect(not Catalog.is_settlement_port(first - 1) and not Catalog.is_settlement_port(first + 3)
 		and not Catalog.is_recursive_surface_port(first), "The old lunar bank and new settlement bank stay disjoint")

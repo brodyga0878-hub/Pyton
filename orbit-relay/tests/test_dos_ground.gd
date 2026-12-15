@@ -16,7 +16,7 @@ func _initialize() -> void:
 	var ports: Array[int] = []
 	var hosts := {}
 	var solar: Array[int] = []
-	for id in range(Catalog.FIRST_DOS_SITE, Catalog.SITE_ID_LIMIT):
+	for id in range(Catalog.FIRST_DOS_SITE, Catalog.FIRST_THARGOID_SITE):
 		if not Ground.is_port(id):
 			continue
 		ports.append(id)

@@ -10,6 +10,7 @@ const Navigation = preload("res://scripts/orbital_navigation.gd")
 const Rendezvous = preload("res://scripts/rendezvous_navigation.gd")
 const Atmosphere = preload("res://scripts/atmosphere.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
+const Thargoids := preload("res://scripts/thargoid_civilization.gd")
 const Piracy := preload("res://scripts/piracy.gd")
 const SupplyNetwork := preload("res://scripts/supply_network.gd")
 const Economy = preload("res://scripts/port_economy.gd")
@@ -70,7 +71,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 91
+const SAVE_SCHEMA := 92
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -250,6 +251,7 @@ var ship := ShipSystems.new()
 var _ship_hangar := ShipHangar.new()
 var _player_transport := PlayerTransport.new()
 var market := Economy.new()
+var thargoids := Thargoids.new()
 var piracy := Piracy.new()
 var supply_network := SupplyNetwork.new()
 var _interstate_industry := InterstateIndustry.new()
@@ -372,6 +374,8 @@ func _init() -> void:
 	_faction_strategy.configure(Catalog.strategy_colonies(), orbit_time)
 	factions.bind_strategy(_faction_strategy)
 	expedition.bind_strategy(_faction_strategy)
+	factions.civilization = thargoids
+	expedition.civilization = thargoids
 
 
 func start_solar_voyage() -> void:
@@ -653,7 +657,7 @@ func known_systems() -> Array[int]:
 
 
 func system_faction_name(index: int) -> String:
-	return FactionFronts.faction_name(factions.owner(index))
+	return FactionFronts.faction_name(factions.controller(index))
 
 
 func station_operational(index: int) -> bool:
@@ -819,7 +823,7 @@ func local_ports() -> Array:
 
 func _site_available(index: int, progress: RefCounted, atlas: RefCounted = null) -> bool:
 	var system := Catalog.system_of_site(index)
-	if (index == Catalog.LUNAR_OUTPOST_PORT or Catalog.is_strategy_port(index)) and not progress.commissioned(system):
+	if (index == Catalog.LUNAR_OUTPOST_PORT or Catalog.is_strategy_port(index) or Catalog.is_thargoid_port(index)) and not progress.commissioned(system):
 		return false
 	if system >= 0 and system < Catalog.CORE_SYSTEM_COUNT:
 		return true
@@ -2445,7 +2449,7 @@ func market_profile(port: int) -> Dictionary:
 		if station_operational(local_port):
 			settlements += 1
 	var profile := Economy.profile(port, int(control.owner), settlements, int(control.pressure), control.stage == "war")
-	if Catalog.is_strategy_port(port) and _development.upgraded(port):
+	if (Catalog.is_strategy_port(port) and _development.upgraded(port)) or thargoids.level(port) >= 2:
 		profile["upgraded"] = true
 	return profile
 
@@ -3823,7 +3827,8 @@ func repair_unit_price() -> int:
 	var base := Economy.repair_price(docked)
 	if base <= 0:
 		return base
-	return maxi(1, base - int(crew.active_role("engineer")) - int(_operations.port_terms(docked).repair_discount))
+	var discount := 1 if Catalog.is_thargoid_port(docked) and thargoids.trust >= 5 else 0
+	return maxi(1, base - discount - int(crew.active_role("engineer")) - int(_operations.port_terms(docked).repair_discount))
 
 
 func traffic_contacts() -> Array[Dictionary]:
@@ -3927,6 +3932,35 @@ func patrol_status() -> Dictionary:
 
 func frontier_status() -> Dictionary:
 	return expedition.status(self)
+
+
+func thargoid_level(port: int) -> int:
+	return thargoids.level(port)
+
+
+func thargoid_status() -> Dictionary:
+	return thargoids.status(self)
+
+
+func thargoid_action(action: String, port: int) -> bool:
+	if not Catalog.is_thargoid_port(port) or thargoids.level(port) == 0:
+		return false
+	if action == "deliver":
+		return thargoids.deliver(self, port)
+	if action != "route" or _departure_requested or _escape.active or jump_seconds_left > 0.0 or docked == port:
+		return false
+	var region := Catalog.system_of_site(port)
+	if not system_known(region):
+		if not cartography.mark_discovered(region, orbit_time):
+			return false
+		_announce("thargoid_signal", "Сигнал «%s» нанесён на карту. Для перелёта проложите курс." % target_name(port))
+		return true
+	if not _route_to_expedition_sponsor(port):
+		_announce("thargoid_range", "Нет пути по известным звёздам. Используйте дальний поиск и радиоскан.")
+		return false
+	if region == system_id:
+		_announce("expedition_course", "Курс к станции «%s»." % target_name(port))
+	return true
 
 
 func faction_strategy_status() -> Array[Dictionary]:
@@ -6559,6 +6593,8 @@ func _advance_fast_wait(real_delta: float) -> void:
 func _advance_background_clock(delta: float) -> void:
 	var previous := orbit_time
 	orbit_time += delta
+	if floori(previous / Thargoids.SHIFT) != floori(orbit_time / Thargoids.SHIFT):
+		thargoids.advance(self, orbit_time)
 	if _state_finance.deposit_matured(previous, orbit_time):
 		_announce("bank_matured", "Срок вклада истёк. Заберите сумму с процентами в банке.")
 	if _processor.advance(orbit_time):
@@ -7642,7 +7678,7 @@ func snapshot() -> Dictionary:
 		"ship": ship.snapshot(), "ship_hangar": _ship_hangar.snapshot(), "military_drive": ship.military_snapshot(),
 		"player_transport": _player_transport.snapshot(),
 		"market": market.snapshot(), "freight": freight.snapshot(), "supply_network": supply_network.snapshot(),
-		"piracy": piracy.snapshot(),
+		"piracy": piracy.snapshot(), "thargoids": thargoids.snapshot(),
 		"market_contacts": market.hidden_snapshot(),
 		"system_id": system_id, "jump_target": jump_target, "jump_route": _jump_route.duplicate(),
 		"jump_transit": transit,
@@ -8006,6 +8042,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_STRATEGY_PORT_SITE
 		elif pre_dos_sites:
 			site_limit = Catalog.FIRST_DOS_SITE
+		elif schema < 92:
+			site_limit = Catalog.FIRST_THARGOID_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -8028,6 +8066,13 @@ func restore(state: Dictionary) -> bool:
 		return false
 	if not restored_development.valid_commissions(restored_strategy):
 		return false
+	var restored_thargoids := Thargoids.new()
+	if schema < 92:
+		restored_thargoids.begin(restored_epoch)
+	elif not restored_thargoids.restore(state.get("thargoids"), restored_epoch):
+		return false
+	restored_expedition.civilization = restored_thargoids
+	restored_factions.civilization = restored_thargoids
 	restored_expedition.bind_strategy(restored_strategy)
 	restored_factions.bind_strategy(restored_strategy)
 	var restored_convoy_order := ConvoyOrders.new()
@@ -8416,8 +8461,13 @@ func restore(state: Dictionary) -> bool:
 			return false
 		if Catalog.is_flyby(restored_mining.site_id) and restored_epoch < Catalog.flyby_open_time(restored_mining.site_id):
 			return false
+		if not restored_thargoids.reserves_valid(restored_mining):
+			return false
 		for address: String in state.mining.get("sector_reserves", {}):
 			var site := int(address)
+			# Autonomous extraction need not reveal the system to this pilot.
+			if restored_thargoids.mined.has(address) and int(restored_mining.reserve_at(site)) + int(restored_thargoids.mined[address]) == int(Catalog.site(site).reserve):
+				continue
 			if site >= site_limit or not _site_available(site, restored_expedition, restored_cartography):
 				return false
 			if Catalog.is_flyby(site) and restored_epoch < Catalog.flyby_open_time(site):
@@ -8895,6 +8945,7 @@ func restore(state: Dictionary) -> bool:
 	market = restored_market
 	supply_network = restored_network
 	piracy = restored_piracy
+	thargoids = restored_thargoids
 	_development = restored_development
 	_state_finance = restored_finance
 	_interstate_industry = restored_industry

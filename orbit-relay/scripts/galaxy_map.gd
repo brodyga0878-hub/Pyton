@@ -13,6 +13,7 @@ signal briefing_exported(text: String, clipboard_copied: bool)
 signal dismissed()
 
 const Sector := preload("res://scripts/sector_catalog.gd")
+const Thargoids := preload("res://scripts/thargoid_civilization.gd")
 const Havens := preload("res://scripts/pirate_ports.gd")
 const GalaxyChart := preload("res://scripts/galaxy_chart.gd")
 const StellarWaypoint := preload("res://scripts/stellar_waypoint.gd")
@@ -591,6 +592,11 @@ func refresh() -> void:
 			Expedition.BUILD:
 				_affiliation.text += " · Строится станция"
 	_description.text = str(selected.description)
+	if known and selected.has("thargoid_port"):
+		var stage := _thargoid_stage(selected.thargoid_port)
+		if not stage.is_empty():
+			_affiliation.text += " · " + stage
+			_description.text = "Орбитальная станция «%s». Откройте «Освоение» → «Таргоиды», чтобы узнать о поставках." % Sector.site(selected.thargoid_port).name
 	_distance.text = "%s св. л." % _decimal(float(preview.distance)) if available else "—"
 	var jump_fuel: float = drive.reserve
 	_fuel.text = "%s / %d ед." % [_decimal(jump_fuel), roundi(_chart.jump_capacity)]
@@ -639,6 +645,13 @@ func refresh() -> void:
 	_status.add_theme_color_override("font_color", MINT if not _jump_button.disabled else MUTED if is_current else AMBER)
 	if _dossier_scroll.visible:
 		_refresh_dossier()
+
+
+func _thargoid_stage(port: int) -> String:
+	if not Sector.is_thargoid_port(port):
+		return ""
+	var level: int = _flight.thargoid_level(port)
+	return "%s · уровень %d/%d" % [Thargoids.LEVELS[level], level, Thargoids.MAX_LEVEL] if level > 0 else ""
 
 
 func _refresh_haven_warning(next_system: int) -> void:
@@ -745,6 +758,14 @@ static func _name_key(value: String) -> String:
 
 
 func _campaign_matches(query: String) -> Array[int]:
+	# Check only known, operational colonies. Do not retain a stale list
+	# after the first station is completed in an already surveyed system.
+	if query in ["таргоид", "таргоиды", "thargoid", "thargoids"]:
+		var active: Array[int] = []
+		for system: int in Sector.THARGOID_SYSTEMS:
+			if _known_lookup.has(system) and _flight.thargoid_level(Sector.system(system).thargoid_port) > 0:
+				active.append(system)
+		return active
 	# Index only discovered IDs and only on first search. Constructing whole
 	# procedural systems here would generate thousands of unnecessary planets.
 	if _campaign_names.is_empty():
@@ -799,6 +820,9 @@ func _listed_systems() -> Array[int]:
 	for id: int in NamedSystems.IDS:
 		if _known_lookup.has(id):
 			systems.append(id)
+	for id: int in Sector.THARGOID_SYSTEMS:
+		if _known_lookup.has(id):
+			systems.append(id)
 	systems.sort()
 	return systems
 
@@ -835,7 +859,7 @@ func _refresh_catalog(current: int, goal: int, planned: int) -> void:
 		var title := str(Sector.system(id).name)
 		if not query.is_empty():
 			var alias := str(Sector.sector_reference(id, _legacy).get("name", ""))
-			if _name_key(alias).contains(query):
+			if alias != title and _name_key(alias).contains(query):
 				title = alias + " · " + title
 		button.text = title + suffix
 		var danger := Havens.port_for(id) >= 0
@@ -1523,6 +1547,12 @@ func _refresh_dossier() -> void:
 	_dossier_population.text = SystemDossier.civic_description(system)
 	var ports := PackedStringArray()
 	for port: int in system.ports:
+		var stage := _thargoid_stage(port)
+		if not stage.is_empty():
+			# The general dossier assumes human staffing and authorities.
+			_dossier_population.text = "Принадлежность · %s\n%s\nЭкономика · %s" % [system.faction, stage, system.economy]
+			if not system.briefing.settlement.base.is_empty():
+				_dossier_population.text += "\n" + str(system.briefing.settlement.base)
 		ports.append(str(Sector.site(port).name))
 	_dossier_ports.text = " · ".join(ports) if not ports.is_empty() else "Действующих портов нет."
 

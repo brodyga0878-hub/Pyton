@@ -47,7 +47,7 @@ func _run() -> void:
 
 func _check_ports() -> void:
 	var classes := [0, 0, 0]
-	for id in range(Catalog.FIRST_DOS_SITE, Catalog.SITE_ID_LIMIT):
+	for id in range(Catalog.FIRST_DOS_SITE, Catalog.FIRST_THARGOID_SITE):
 		if not Catalog.is_port(id) or Ground.is_port(id):
 			continue
 		var form := Hull.form_for(id)

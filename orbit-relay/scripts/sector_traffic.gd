@@ -7,6 +7,8 @@ const Freight = preload("res://scripts/npc_freight.gd")
 const ProceduralLane := preload("res://scripts/procedural_freight_lane.gd")
 const SpecialFleet := preload("res://scripts/special_fleet.gd")
 const Text := preload("res://scripts/flight_text.gd")
+const Thargoids := preload("res://scripts/thargoid_civilization.gd")
+const HIVE_SHIPS := ["Thargoid Transporter", "Thargoid Warship", "Thargon"]
 const CONVOY_NAMES := ["Конвой Маяков", "Конвой Лиги"]
 const TRADE_PERIOD := 106.0
 const PATROL_PERIOD := 54.0
@@ -22,6 +24,8 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 	if ports.is_empty():
 		return result
 	var first: int = ports[0]
+	if Catalog.is_thargoid_port(first):
+		return _hive_contacts(sim, first)
 	var departure: Vector3 = sim.target_gate(first) + Vector3(0.0, 106.0, 26.0)
 	var departure_velocity: Vector3 = sim.target_velocity(first)
 	var services: Array = sim.freight.services(int(sim.system_id), float(sim.orbit_time))
@@ -72,6 +76,49 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 	var shift := SpecialFleet.shift(sim)
 	if not shift.is_empty():
 		result.append(_special_contact(sim, shift))
+	return result
+
+
+# Only the ships based here are local contacts. The three expedition ships
+# and the economy's actual extraction remain under the civilisation planner.
+static func _hive_contacts(sim: RefCounted, port: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var epoch := float(sim.orbit_time)
+	var origin: Vector3 = sim.target_position(port)
+	var drift: Vector3 = sim.target_velocity(port)
+	for slot in range(sim.thargoid_level(port)):
+		var at: Vector3
+		var velocity: Vector3
+		var mine := -1
+		if slot == 0:
+			# One round trip per shift. The side arc has the same tangent
+			# as the next trip at home even when its destination changes.
+			var mines := Catalog.mines_for(sim.system_id)
+			mine = mines[floori(epoch / Thargoids.SHIFT) % mines.size()]
+			var start := origin + Vector3(68, 51, 42)
+			var height := float(Catalog.site(mine).radius) * Terrain.MAX_RADIUS_FACTOR + 44.0
+			var finish: Vector3 = sim.target_position(mine) + Vector3.UP * height
+			var rate := TAU / Thargoids.SHIFT
+			var angle := fposmod(epoch, Thargoids.SHIFT) * rate
+			var progress := 0.5 - 0.5 * cos(angle)
+			var arc := Vector3(85, 154, 0)
+			at = start.lerp(finish, progress) + arc * sin(angle)
+			velocity = drift.lerp(sim.target_velocity(mine), progress) + rate * (
+				(finish - start) * (0.5 * sin(angle)) + arc * cos(angle))
+		else:
+			var period := 68.0 if slot == 1 else 34.0
+			var rate := TAU / period
+			var angle := fposmod(epoch, period) * rate
+			var across := Vector3(256, 96, 0) if slot == 1 else Vector3(-126, 0, 0)
+			var along := Vector3(0, 0, 224) if slot == 1 else Vector3(0, 76, 84)
+			at = origin + across * cos(angle) + along * sin(angle)
+			velocity = drift + rate * (along * cos(angle) - across * sin(angle))
+		var sample := clear_hulls(sim, at, velocity)
+		var heading: Vector3 = sample.velocity - drift
+		result.append({"id": "hive-%d-%d" % [port, slot], "name": HIVE_SHIPS[slot],
+			"role": "trader" if slot == 0 else "patrol", "thargoid": true,
+			"hive_slot": slot, "home_port": port, "mine": mine, "hull": 100.0,
+			"position": sample.position, "velocity": sample.velocity, "forward": heading.normalized()})
 	return result
 
 
