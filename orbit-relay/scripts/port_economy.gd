@@ -519,7 +519,7 @@ func advance(previous_epoch: float, next_epoch: float, sim: RefCounted) -> void:
 			inventory[good] = clampi(int(inventory[good]) + intervals * supply_flow(good, local), 0, MAX_STOCK)
 	for key: String in _streamed_stocks.keys():
 		var port := int(key)
-		if not sim.station_operational(port):
+		if not sim.station_operational(port) and not (port == Catalog.FIRST_THARGOID_SITE and sim.thargoid_level(port) >= 2):
 			continue
 		var local := _default_profile(port)
 		# Preserve the original storage baseline for existing saves. A commissioned

@@ -7,8 +7,10 @@ signal search_requested(action: String)
 signal lunar_requested(action: String)
 signal strategy_route_requested(faction: int)
 signal thargoid_requested(action: String, port: int)
+signal diplomacy_requested(action: String, faction: int)
 signal dismissed()
 
+const DiplomacyPanel := preload("res://scripts/diplomacy_panel.gd")
 const Sector = preload("res://scripts/sector_catalog.gd")
 const Economy = preload("res://scripts/port_economy.gd")
 const Factions = preload("res://scripts/faction_fronts.gd")
@@ -29,6 +31,8 @@ var _insets: MarginContainer
 var _heading: Label
 var _frontier_body: HBoxContainer
 var _location: Label
+var _diplomacy_tab: Button
+var _diplomacy: DiplomacyPanel
 var _thargoid_tab: Button
 var _thargoid_page: VBoxContainer
 var _thargoid_report: ScrollContainer
@@ -131,6 +135,9 @@ func build() -> void:
 	_location.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_diplomacy_tab = _button(header, "Дипломатия")
+	_diplomacy_tab.pressed.connect(_toggle_diplomacy)
+	_touch_buttons.append(_diplomacy_tab)
 	_thargoid_tab = _button(header, "Таргоиды")
 	_thargoid_tab.custom_minimum_size.x = 143
 	_thargoid_tab.pressed.connect(_toggle_thargoids)
@@ -146,6 +153,11 @@ func build() -> void:
 	_build_project(_frontier_body)
 	_build_fronts(_frontier_body)
 	_build_thargoids(page)
+	_diplomacy = DiplomacyPanel.new()
+	page.add_child(_diplomacy)
+	_diplomacy.build(get_script())
+	_diplomacy.requested.connect(diplomacy_requested.emit)
+	_touch_buttons.append_array(_diplomacy.buttons)
 	get_viewport().size_changed.connect(_update_insets)
 	_update_insets()
 	hide()
@@ -172,6 +184,9 @@ func refresh(notice := "") -> void:
 		return
 	_location.text = "Система «%s»" % Sector.system(_sim.system_id).name
 	_location.tooltip_text = _location.text
+	if _diplomacy.visible:
+		_diplomacy.refresh(_sim, notice)
+		return
 	if _thargoid_page.visible:
 		_refresh_thargoids(_sim.thargoid_status(), notice)
 		return
@@ -192,6 +207,8 @@ func close() -> void:
 	_thargoid_pending = {}
 	_news_finger = -1
 	_strategy_finger = -1
+	if is_instance_valid(_diplomacy):
+		_diplomacy.reset()
 	_sim = null
 	hide()
 
@@ -305,8 +322,25 @@ func _add_thargoid_colony() -> void:
 func _toggle_thargoids() -> void:
 	if not is_open() or not _thargoid_tab.visible:
 		return
-	_set_thargoids(not _thargoid_page.visible)
+	_set_thargoids(_frontier_body.visible)
 	refresh()
+
+
+func _toggle_diplomacy() -> void:
+	if not is_open() or not _diplomacy_tab.visible:
+		return
+	_clear_thargoid_prompt()
+	_show_diplomacy(not _diplomacy.visible)
+	refresh()
+
+
+func _show_diplomacy(active: bool) -> void:
+	_diplomacy.reset()
+	_diplomacy.visible = active
+	_thargoid_page.visible = not active and not _frontier_body.visible
+	_diplomacy_tab.visible = not _frontier_body.visible and _sim.has_method("diplomacy_status")
+	_diplomacy_tab.text = "Колонии" if active else "Дипломатия"
+	_heading.text = "Дипломатия" if active else ("Развитие колоний" if _thargoid_page.visible else "Освоение рубежей")
 
 
 func _set_thargoids(active: bool) -> void:
@@ -316,8 +350,7 @@ func _set_thargoids(active: bool) -> void:
 	_thargoid_scroll.scroll_vertical = 0
 	_thargoid_report.scroll_vertical = 0
 	_frontier_body.visible = not active
-	_thargoid_page.visible = active
-	_heading.text = "Развитие колоний" if active else "Освоение рубежей"
+	_show_diplomacy(false)
 	_thargoid_tab.text = "К рубежам" if active else "Таргоиды"
 	if not active:
 		_fit_strategy_height.call_deferred()
@@ -1079,14 +1112,15 @@ func _input(event: InputEvent) -> void:
 			_thargoid_finger = -1
 		if not event.canceled:
 			if event.pressed:
-				if _thargoid_page.visible:
+				if _thargoid_page.visible or _diplomacy.visible:
 					if _thargoid_finger >= 0:
 						get_viewport().set_input_as_handled()
 						return
 					_thargoid_finger = event.index
 					_thargoid_origin = event.position
 					_thargoid_drag_area = null
-					for pane: ScrollContainer in [_thargoid_report, _thargoid_scroll]:
+					var panes: Array = _diplomacy.panes if _diplomacy.visible else [_thargoid_report, _thargoid_scroll]
+					for pane: ScrollContainer in panes:
 						if pane.get_global_rect().has_point(event.position):
 							_thargoid_drag_area = pane
 							_thargoid_offset = pane.scroll_vertical
@@ -1122,7 +1156,8 @@ func _button_at(point: Vector2) -> Button:
 	for button: Button in _touch_buttons:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point) \
 				and (not _thargoid_scroll.is_ancestor_of(button) or _thargoid_scroll.get_global_rect().has_point(point)) \
-				and (not _strategy_scroll.is_ancestor_of(button) or _strategy_scroll.get_global_rect().has_point(point)):
+				and (not _strategy_scroll.is_ancestor_of(button) or _strategy_scroll.get_global_rect().has_point(point)) \
+				and (not _diplomacy.visible or _diplomacy.contains_button_at(button, point)):
 			return button
 	return null
 
@@ -1132,6 +1167,8 @@ func _notification(what: int) -> void:
 		_touches.clear()
 		if is_instance_valid(_thargoid_bar):
 			_clear_thargoid_prompt()
+		if is_instance_valid(_diplomacy):
+			_diplomacy.clear_prompt()
 		_news_finger = -1
 		_strategy_finger = -1
 

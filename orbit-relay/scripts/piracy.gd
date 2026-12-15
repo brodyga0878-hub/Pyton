@@ -49,6 +49,13 @@ func _store(port: int, good: String, units: int) -> void:
 			loot.erase(key)
 
 
+func store_treaty_loot(system: int, good: String, amount: int) -> void:
+	var port := Havens.port_for(system)
+	if port >= 0 and good in Economy.GOODS and amount > 0:
+		_store(port, good, amount)
+		_note("Караван улья · %s · %s ×%d" % [Catalog.site(port).name, Economy.good_name(good), amount])
+
+
 func _prize(sim: RefCounted) -> String:
 	var port := Havens.port_for(sim.system_id)
 	var highest := 0

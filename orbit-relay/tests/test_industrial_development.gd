@@ -57,6 +57,8 @@ func _month() -> void:
 	var base := sim.interstate_industry_status()
 	_check(int(base.produced) == 64 and base.npc.phase == "waiting_stock", "Reproduce the previous production plateau")
 	var previous := sim.snapshot()
+	var direct := Flight.new()
+	_check(direct.restore(previous), "Start the uninterrupted run with identical commercial treaties")
 	previous.schema = 87
 	previous.erase("industrial_development")
 	var old := Flight.new()
@@ -103,8 +105,23 @@ func _month() -> void:
 			return
 		sim = cold
 		if end == 86400:
+			direct._advance_world_calendar(end - direct.orbit_time)
+			_check(direct.market.snapshot() == sim.market.snapshot() and direct.diplomacy.snapshot() == sim.diplomacy.snapshot(),
+				"All markets and in-flight shipments agree after a direct skip and serial reloads")
 			old._advance_world_calendar(end - old.orbit_time)
-			_check(old.market.snapshot() == sim.market.snapshot() and old.industrial_development_status() == development
+			# Schema 87 has no alien stations. Its first trade starts eight
+			# shifts after migration, so only the barter goods can differ.
+			var old_stock := old.market.snapshot()
+			var live_stock := sim.market.snapshot()
+			for stock in [old_stock, live_stock]:
+				for index in 2:
+					for port in [Flight.Diplomacy.HUMAN[index], Flight.Diplomacy.HUB]:
+						for good in [Flight.Diplomacy.EXPORT[index], Flight.Diplomacy.RETURN[index]]:
+							if stock.has(str(port)):
+								stock[str(port)].erase(good)
+								if stock[str(port)].is_empty():
+									stock.erase(str(port))
+			_check(old_stock == live_stock and old.industrial_development_status() == development
 				and old.industrial_ledger_status() == ledger and old.state_finance_status().treasuries == accounts,
 				"A one-day skip, stepwise advances, migration and serial reloads agree")
 	var final := sim.industrial_development_status()

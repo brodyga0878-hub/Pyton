@@ -10,6 +10,8 @@ const Navigation = preload("res://scripts/orbital_navigation.gd")
 const Rendezvous = preload("res://scripts/rendezvous_navigation.gd")
 const Atmosphere = preload("res://scripts/atmosphere.gd")
 const Terrain = preload("res://scripts/surface_terrain.gd")
+const Diplomacy := preload("res://scripts/thargoid_diplomacy.gd")
+const FirstContact := preload("res://scripts/first_contact.gd")
 const Thargoids := preload("res://scripts/thargoid_civilization.gd")
 const Piracy := preload("res://scripts/piracy.gd")
 const SupplyNetwork := preload("res://scripts/supply_network.gd")
@@ -71,7 +73,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 92
+const SAVE_SCHEMA := 93
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -252,6 +254,8 @@ var _ship_hangar := ShipHangar.new()
 var _player_transport := PlayerTransport.new()
 var market := Economy.new()
 var thargoids := Thargoids.new()
+var diplomacy := Diplomacy.new()
+var first_contact := FirstContact.new()
 var piracy := Piracy.new()
 var supply_network := SupplyNetwork.new()
 var _interstate_industry := InterstateIndustry.new()
@@ -2448,7 +2452,12 @@ func market_profile(port: int) -> Dictionary:
 	for local_port: int in Catalog.ports_for(region):
 		if station_operational(local_port):
 			settlements += 1
-	var profile := Economy.profile(port, int(control.owner), settlements, int(control.pressure), control.stage == "war")
+	var disputed := diplomacy.contested(port)
+	var profile := Economy.profile(port, int(control.owner), settlements, int(control.pressure), control.stage == "war" or disputed)
+	if disputed:
+		# Civilian access remains safe even when the supply lane is contested.
+		profile["blockaded"] = true
+		return profile
 	if (Catalog.is_strategy_port(port) and _development.upgraded(port)) or thargoids.level(port) >= 2:
 		profile["upgraded"] = true
 	return profile
@@ -3820,6 +3829,8 @@ func _sell_market_cargo(good: String, quantity: int, hidden := false) -> bool:
 
 func refuel_unit_price() -> int:
 	var base := Catalog.refuel_price(docked)
+	if Catalog.is_thargoid_port(docked) and first_contact.completed():
+		base = maxi(1, base - 1)
 	return maxi(1, base - int(_operations.port_terms(docked).fuel_discount)) if base > 0 else base
 
 
@@ -3932,6 +3943,18 @@ func patrol_status() -> Dictionary:
 
 func frontier_status() -> Dictionary:
 	return expedition.status(self)
+
+
+func diplomacy_status() -> Dictionary:
+	var state := diplomacy.status(self)
+	state["contact"] = first_contact.status(self)
+	return state
+
+
+func diplomacy_action(action: String, faction: int) -> bool:
+	if action == "contact":
+		return faction == -1 and first_contact.act(self)
+	return diplomacy.act(self, action, faction)
 
 
 func thargoid_level(port: int) -> int:
@@ -6591,6 +6614,15 @@ func _advance_fast_wait(real_delta: float) -> void:
 
 
 func _advance_background_clock(delta: float) -> void:
+	# A shipment draws real stock after the local supply step. Separate all
+	# boundaries, even during one large wait, to keep arrival rolls identical.
+	var end := orbit_time + delta
+	while orbit_time < end:
+		var next := (floorf(orbit_time / Thargoids.SHIFT) + 1.0) * Thargoids.SHIFT
+		_background_interval(minf(end, next) - orbit_time)
+
+
+func _background_interval(delta: float) -> void:
 	var previous := orbit_time
 	orbit_time += delta
 	if floori(previous / Thargoids.SHIFT) != floori(orbit_time / Thargoids.SHIFT):
@@ -6615,6 +6647,8 @@ func _advance_background_clock(delta: float) -> void:
 	for unit: RefCounted in _rig_fleet.units:
 		unit.advance(mining, orbit_time)
 	_advance_market_clock(previous)
+	if floori(previous / Thargoids.SHIFT) != floori(orbit_time / Thargoids.SHIFT):
+		diplomacy.advance(self, orbit_time)
 
 
 func _advance_market_clock(previous: float) -> void:
@@ -7679,6 +7713,7 @@ func snapshot() -> Dictionary:
 		"player_transport": _player_transport.snapshot(),
 		"market": market.snapshot(), "freight": freight.snapshot(), "supply_network": supply_network.snapshot(),
 		"piracy": piracy.snapshot(), "thargoids": thargoids.snapshot(),
+		"diplomacy": diplomacy.snapshot(), "first_contact": first_contact.snapshot(),
 		"market_contacts": market.hidden_snapshot(),
 		"system_id": system_id, "jump_target": jump_target, "jump_route": _jump_route.duplicate(),
 		"jump_transit": transit,
@@ -8379,7 +8414,18 @@ func restore(state: Dictionary) -> bool:
 						or restored_jump != Catalog.system_of_site(destination) or restored_jump == restored_system:
 					return false
 				restored_route.clear()
-	var allowed_streamed_port := func(id: int) -> bool: return not pre_streamed_ports and available_port.call(id)
+	var restored_diplomacy := Diplomacy.new()
+	var restored_contact := FirstContact.new()
+	if schema < 93:
+		restored_diplomacy.begin(restored_epoch, restored_thargoids)
+	elif not restored_diplomacy.restore(state.get("diplomacy"), restored_epoch, restored_thargoids) \
+			or not restored_contact.restore(state.get("first_contact"), restored_thargoids, restored_diplomacy, restored_cartography):
+		return false
+	var allowed_streamed_port := func(id: int) -> bool:
+		# NPC trade can change Miackce before the pilot discovers it.
+		if schema >= 93 and id == Diplomacy.HUB and restored_thargoids.level(id) >= 2:
+			return true
+		return not pre_streamed_ports and available_port.call(id)
 	if not pre_economy and not restored_market.restore(state.get("market"), pre_traffic, pre_expansion, pre_dual_fuel,
 			pre_ground_ports, pre_assortment, state.get("market_contacts"), allowed_streamed_port):
 		return false
@@ -8941,6 +8987,8 @@ func restore(state: Dictionary) -> bool:
 	supply_network = restored_network
 	piracy = restored_piracy
 	thargoids = restored_thargoids
+	diplomacy = restored_diplomacy
+	first_contact = restored_contact
 	_development = restored_development
 	_state_finance = restored_finance
 	_interstate_industry = restored_industry

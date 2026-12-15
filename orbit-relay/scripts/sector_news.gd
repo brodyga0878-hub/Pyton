@@ -18,6 +18,10 @@ const MAX_FREIGHT_REPORTS := 16
 const TOPIC_LIMITS := {SURVEY_KIND: MAX_SURVEY_REPORTS, FREIGHT_KIND: MAX_FREIGHT_REPORTS}
 const FIELDS := ["id", "kind", "system", "at", "published_at", "text", "related", "action"]
 const HEADLINES := {
+	"hive_trade": "Улей открыл торговый маршрут",
+	"hive_conflict": "Началась война за орбиты улья",
+	"hive_blockade": "Снабжение улья ограничено",
+	"hive_armistice": "Таргоиды и люди заключили перемирие",
 	"expedition_accepted": "Открыта программа разведки",
 	"expedition_report": "Разведчики передали данные о системе",
 	"expedition_complete": "Открытие станции",

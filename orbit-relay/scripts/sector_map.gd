@@ -627,9 +627,12 @@ func open(sim: RefCounted) -> void:
 	# Only commissioned flight targets get an icon. The colony catalogue
 	# also holds future sites which must not appear in navigation.
 	_chart.thargoid_ports.clear()
+	_chart.border_alerts.clear()
 	for id: int in targets:
 		if Sector.is_thargoid_port(id):
 			_chart.thargoid_ports[id] = sim.thargoid_level(id)
+			if sim.diplomacy.contested(id):
+				_chart.border_alerts[id] = sim.diplomacy.border_notice(id)
 	var stellar_ids := Sector.stars_for(system_id)
 	var multiple_stars := stellar_ids.size() > 1
 	_refresh_target_buttons(system_id, targets, stellar_ids)
@@ -855,7 +858,10 @@ func _add_site(parent: Container, id: int, short_name := "") -> void:
 
 func _thargoid_caption(id: int) -> String:
 	var level: int = _chart.thargoid_ports[id]
-	return "Таргоиды · %s · %d/%d" % [Thargoids.LEVELS[level], level, Thargoids.MAX_LEVEL]
+	var header := "Таргоиды · %s · %d/%d" % [Thargoids.LEVELS[level], level, Thargoids.MAX_LEVEL]
+	if _chart.border_alerts.has(id):
+		header += " · " + _chart.border_alerts[id]
+	return header
 
 
 func _select_site(id: int) -> void:
@@ -1711,6 +1717,7 @@ class SectorChart extends Control:
 	var selected_site := -1
 	var haven_site := -1
 	var thargoid_ports: Dictionary[int, int] = {}
+	var border_alerts: Dictionary[int, String] = {}
 	var orbit := PackedVector3Array()
 	var orbit_caption := ""
 	var orbit_focus := -1
@@ -1954,7 +1961,10 @@ class SectorChart extends Control:
 				draw_circle(marker + Vector2(0, 6), 1.5, CHART_BACKGROUND, true, -1.0, true)
 			elif thargoid_ports.has(id):
 				draw_circle(marker, 10.0, CHART_BACKGROUND, true, -1.0, true)
-				draw_arc(marker, 11.0, PI / 8.0, TAU + PI / 8.0, 9, THARGOID, 2.0, true)
+				var ring := INTERCEPT if border_alerts.has(id) else THARGOID
+				draw_arc(marker, 11.0, PI / 8.0, TAU + PI / 8.0, 9, ring, 2.0, true)
+				if border_alerts.has(id):
+					draw_line(marker + Vector2(0, -19), marker + Vector2(0, -14), INTERCEPT, 3.0, true)
 				draw_circle(marker, 4.0, THARGOID, true, -1.0, true)
 			elif Ground.is_port(id):
 				var deck := Rect2(marker - Vector2(7, 6), Vector2(14, 12))

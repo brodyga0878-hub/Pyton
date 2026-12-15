@@ -597,6 +597,9 @@ func refresh() -> void:
 		if not stage.is_empty():
 			_affiliation.text += " · " + stage
 			_description.text = "Орбитальная станция «%s». Откройте «Освоение» → «Таргоиды», чтобы узнать о поставках." % Sector.site(selected.thargoid_port).name
+			var alert: String = _flight.diplomacy.border_notice(selected.thargoid_port)
+			if not alert.is_empty():
+				_description.text = "%s · %s. Снабжение ограничено. Стыковка открыта." % [Sector.site(selected.thargoid_port).name, alert]
 	_distance.text = "%s св. л." % _decimal(float(preview.distance)) if available else "—"
 	var jump_fuel: float = drive.reserve
 	_fuel.text = "%s / %d ед." % [_decimal(jump_fuel), roundi(_chart.jump_capacity)]

@@ -177,6 +177,7 @@ func _ready() -> void:
 	_frontier.lunar_requested.connect(_lunar_action)
 	_frontier.strategy_route_requested.connect(_faction_strategy_route)
 	_frontier.thargoid_requested.connect(_thargoid_action)
+	_frontier.diplomacy_requested.connect(_diplomacy_action)
 	_frontier.convoy_requested.connect(_convoy_action)
 	_frontier.search_requested.connect(_search_action)
 	_frontier.dismissed.connect(_close_frontier)
@@ -956,6 +957,7 @@ func _deliver_notice() -> void:
 		"war_declared", "war_round", "war_captured", "war_repulsed", "war_convoy_delivered", "war_convoy_intercepted",
 		"convoy_order_accepted", "convoy_order_escorted", "convoy_order_failed", "convoy_order_paid",
 		"convoy_order_fire", "convoy_order_enemy_hit",
+		"first_contact", "hive_talk", "hive_guard",
 		"thargoid_trade", "thargoid_signal", "pirate_guard", "pirate_paid", "pirate_trade",
 		"ambient_engaged", "ambient_fire", "ambient_enemy_hit", "ambient_victory",
 		"career_dispatch_accepted", "career_dispatch_paid", "career_dispatch_expired", "career_dispatch_course",
@@ -2003,6 +2005,15 @@ func _lunar_action(action: String) -> void:
 		_close_frontier()
 	_update_display(0.0)
 	_frontier.refresh()
+
+
+func _diplomacy_action(action: String, faction: int) -> void:
+	if not _frontier.is_open():
+		return
+	var done := flight.diplomacy_action(action, faction)
+	_frontier.refresh(flight.status_message if done else "Условия изменились. Проверьте задание и доступные ресурсы.")
+	_deliver_notice()
+	_update_display(0.0)
 
 
 func _thargoid_action(action: String, port: int) -> void:

@@ -79,8 +79,8 @@ static func contacts(sim: RefCounted) -> Array[Dictionary]:
 	return result
 
 
-# Only the ships based here are local contacts. The three expedition ships
-# and the economy's actual extraction remain under the civilisation planner.
+# Resident ships come first. Visiting human craft do not count towards
+# the colony fleet and exist only for their current diplomatic assignment.
 static func _hive_contacts(sim: RefCounted, port: int) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var epoch := float(sim.orbit_time)
@@ -119,7 +119,55 @@ static func _hive_contacts(sim: RefCounted, port: int) -> Array[Dictionary]:
 			"role": "trader" if slot == 0 else "patrol", "thargoid": true,
 			"hive_slot": slot, "home_port": port, "mine": mine, "hull": 100.0,
 			"position": sample.position, "velocity": sample.velocity, "forward": heading.normalized()})
+	var visitors: Array[Dictionary] = sim.diplomacy.local_traffic(port)
+	if not visitors.is_empty():
+		_visiting_craft(sim, visitors, origin, drift, epoch)
+		result.append_array(visitors)
 	return result
+
+
+static func _visiting_craft(sim: RefCounted, visitors: Array[Dictionary], origin: Vector3,
+		drift: Vector3, epoch: float) -> void:
+	# The outer side of the hive is clear of the inner mines, docking gate
+	# and resident patrols. Differentiate its rotating local frame as well
+	# as each lane so that sensor velocity matches motion around the star.
+	var star := Catalog.star_for(sim.system_id)
+	var arm: Vector3 = origin - sim.target_position(star)
+	var outward := arm.normalized()
+	var relative: Vector3 = drift - sim.target_velocity(star)
+	var outward_rate := (relative - outward * relative.dot(outward)) / arm.length()
+	var axis := Vector3.UP.cross(outward)
+	var across := axis.normalized()
+	var spin := Vector3.UP.cross(outward_rate)
+	var across_rate := (spin - across * spin.dot(across)) / axis.length()
+	var normal := outward.cross(across)
+	var normal_rate := outward_rate.cross(across) + outward.cross(across_rate)
+	var frame := Basis(outward, across, normal)
+	var frame_rate := Basis(outward_rate, across_rate, normal_rate)
+	var turn := fposmod(epoch, Thargoids.SHIFT) / Thargoids.SHIFT
+	for craft: Dictionary in visitors:
+		var offset: Vector3
+		var speed: Vector3
+		if craft.motion == "patrol":
+			var angle := fposmod(epoch, PATROL_PERIOD) * TAU / PATROL_PERIOD
+			offset = Vector3(354.0, 98.0 * cos(angle), 74.0 * sin(angle))
+			speed = Vector3(0, -98.0 * sin(angle), 74.0 * cos(angle)) * TAU / PATROL_PERIOD
+		else:
+			# One circuit per shift. The radii and tangents coincide at
+			# arrival, while waiting for stock space, and at departure.
+			var side := 1.0 if craft.faction == 0 else -1.0
+			var angle := turn * TAU
+			var sign_out := 0.0 if craft.motion == "hold" else (1.0 if craft.motion == "departure" else -1.0)
+			var progress := 1.0 - turn if sign_out < 0.0 else (turn if sign_out > 0.0 else 0.0)
+			offset = Vector3(354.0 + 726.0 * smoothstep(0.0, 1.0, progress),
+				220.0 * side + 44.0 * sin(angle), 128.0 * side + 44.0 * cos(angle))
+			speed = Vector3(726.0 * sign_out * 6.0 * progress * (1.0 - progress),
+				44.0 * TAU * cos(angle), -44.0 * TAU * sin(angle)) / Thargoids.SHIFT
+		var lane := frame * speed + frame_rate * offset
+		craft["position"] = origin + frame * offset
+		craft["velocity"] = drift + lane
+		craft["forward"] = lane.normalized()
+		craft["hull"] = 100.0
 
 
 static func _special_contact(sim: RefCounted, shift: Dictionary) -> Dictionary:

@@ -30,7 +30,7 @@ func _run() -> void:
 		if level in levels:
 			continue
 		levels.append(level)
-		var ships := pilot.traffic_contacts()
+		var ships := _residents(pilot.traffic_contacts())
 		_check(ships.size() == level, "Local count follows build level")
 		view.sync(ships, [])
 		for index in range(ships.size()):
@@ -46,13 +46,13 @@ func _run() -> void:
 			return c.name in NAMES and not c.attackable), "Scanner lists friendly traffic")
 		var cold := Flight.new()
 		_check(cold.restore(JSON.parse_string(JSON.stringify(pilot.snapshot())))
-			and cold.traffic_contacts() == ships, "JSON restores exact contacts at level %d" % level)
+			and cold.traffic_contacts() == pilot.traffic_contacts(), "JSON restores exact contacts at level %d" % level)
 	_check(levels == [1, 2, 3], "All phases observed")
 	var fleet := 3
 	var first := pilot.traffic_contacts()
 	for colony: Dictionary in colonies:
 		_enter(pilot, colony.system)
-		var ships := pilot.traffic_contacts()
+		var ships := _residents(pilot.traffic_contacts())
 		fleet += ships.size()
 		_check(ships.size() == 3 and ships[0].home_port == colony.port, "Local assignment")
 		_check_motion(pilot, colony.port)
@@ -68,6 +68,10 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
+func _residents(contacts: Array[Dictionary]) -> Array[Dictionary]:
+	return contacts.filter(func(c): return c.get("thargoid", false))
+
+
 func _enter(pilot: Flight, system: int) -> void:
 	pilot.system_id = system
 	pilot.cartography.mark_discovered(system, pilot.orbit_time)
@@ -81,7 +85,7 @@ func _check_motion(pilot: Flight, port: int) -> void:
 	var start := pilot.orbit_time
 	for phase in [0.0, 27.5, 150.0, 289.0]:
 		pilot.orbit_time = start + phase
-		var now := Traffic.contacts(pilot)
+		var now := _residents(Traffic.contacts(pilot))
 		if phase == 0.0:
 			_check(now[0].position.distance_to(pilot.target_position(port)) < 110, "Transport reaches home")
 		if phase == 150.0:
@@ -89,9 +93,9 @@ func _check_motion(pilot: Flight, port: int) -> void:
 			_check(site in Catalog.mines_for(pilot.system_id)
 				and now[0].position.distance_to(pilot.target_position(site)) < float(Catalog.site(site).radius) * 1.5 + 65, "Mine pass")
 		pilot.orbit_time -= 0.05
-		var before := Traffic.contacts(pilot)
+		var before := _residents(Traffic.contacts(pilot))
 		pilot.orbit_time += 0.10
-		var after := Traffic.contacts(pilot)
+		var after := _residents(Traffic.contacts(pilot))
 		for index in range(now.size()):
 			var actual: Vector3 = (after[index].position - before[index].position) / 0.10
 			_check(actual.distance_to(now[index].velocity) < 0.20 and now[index].forward.is_normalized(),

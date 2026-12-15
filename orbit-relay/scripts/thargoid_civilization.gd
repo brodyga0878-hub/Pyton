@@ -210,6 +210,14 @@ func advance(sim: RefCounted, epoch: float) -> void:
 	_settle(due)
 
 
+func supplied_at(port: int) -> bool:
+	if C.is_thargoid_port(port):
+		for entry: Array in _journal:
+			if int(entry[1]) == port:
+				return true
+	return false
+
+
 func _aid(index: int) -> void:
 	var good: String = REQUEST[index]
 	stock[good] += 1
