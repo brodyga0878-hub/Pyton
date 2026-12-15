@@ -167,7 +167,7 @@ func progress() -> float:
 	return clampf(phase_seconds / duration, 0.0, 1.0) if duration > 0.0 else 0.0
 
 
-func snapshot() -> Dictionary:
+func snapshot(faction_draws: Dictionary = {}) -> Dictionary:
 	var state := {
 		"site_id": _site_id,
 		"phase": phase,
@@ -177,13 +177,22 @@ func snapshot() -> Dictionary:
 		"pending_ore": pending_ore,
 	}
 	if not _sector_reserves.is_empty():
-		state["sector_reserves"] = _sector_reserves.duplicate()
+		# The rig owns the pilot's discoveries. A remote faction need not
+		# expose a new mine to that pilot. Its own journal records its work.
+		var visited := _sector_reserves.duplicate()
+		for key: String in faction_draws:
+			if visited.has(key):
+				visited[key] += int(faction_draws[key])
+				if visited[key] == int(Catalog.site(int(key)).reserve):
+					visited.erase(key)
+		if not visited.is_empty():
+			state["sector_reserves"] = visited
 	return state
 
 
 func restore(value: Variant, legacy := false, reserve_slots := Catalog.DESTINATION_COUNT,
 		capacity := CAPACITY, market_cargo := false, pre_hydrogen := false, pre_assortment := false,
-		allow_extended := false) -> bool:
+		allow_extended := false, faction_draws: Dictionary = {}) -> bool:
 	if legacy and value is Dictionary and value.size() == LEGACY_SAVE_FIELDS.size() and value.has_all(LEGACY_SAVE_FIELDS):
 		value = _upgrade_legacy(value)
 	if not value is Dictionary or not value.has_all(SAVE_FIELDS):
@@ -252,6 +261,17 @@ func restore(value: Variant, legacy := false, reserve_slots := Catalog.DESTINATI
 			if not _integer_in_range(remaining, 0, int(deposit.reserve) - 1):
 				return false
 			sector_reserves[key] = int(remaining)
+	# Rejoin the two accounts before computing the pending drill batch.
+	# Each side can have mined the same body, never more than its deposit.
+	for key: String in faction_draws:
+		var id := int(key)
+		if not allow_extended or not Catalog.is_mine_site(id):
+			return false
+		var units := int(faction_draws[key])
+		var available := int(sector_reserves.get(key, Catalog.site(id).reserve))
+		if units < 1 or units > available:
+			return false
+		sector_reserves[key] = available - units
 	var restored_cargo := _empty_cargo()
 	for good: String in cargo_fields:
 		var limit := capacity if market_cargo else mini(capacity, int(extracted[good]))

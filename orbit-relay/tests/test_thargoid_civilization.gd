@@ -68,10 +68,18 @@ func _stages() -> void:
 	p._advance_world_calendar(30.0 * SHIFT)
 	_check(p.market_profile(PORT).get("upgraded", false) and p.thargoid_level(PORT) == 3,
 		"Established shipyard replenishes specialist goods faster")
+	var mine: int = C.mines_for(HOME)[0]
+	var before_visit := p.snapshot()
+	_check(not before_visit.mining.has("sector_reserves") and p.mining.reserve_at(mine) < int(C.site(mine).reserve),
+		"Faction work never creates a pilot mining record")
+	var remaining := p.mining.reserve_at(mine)
+	_check(p.mining.extract_remote(mine, 2) == 2, "Pilot takes a second share of the same seam")
 	var snapshot := p.snapshot()
 	var loaded := F.new()
 	if not _check(loaded.restore(JSON.parse_string(Session._state_bytes(snapshot).get_string_from_utf8()))
-			and loaded.thargoid_status() == p.thargoid_status(), "Replay the development journal from real save bytes"):
+			and loaded.thargoid_status() == p.thargoid_status() and loaded.mining.reserve_at(mine) == remaining - 2
+			and int(snapshot.mining.sector_reserves[str(mine)]) == int(C.site(mine).reserve) - 2,
+			"Replay both journals and charge the same seam exactly once for each"):
 		return
 	for test: String in ["early", "foreign", "negative", "oversize", "depleted", "missing", "fractional", "future", "unbuilt"]:
 		var bad: Dictionary = snapshot.duplicate(true)
@@ -80,7 +88,7 @@ func _stages() -> void:
 			"foreign": bad.thargoids.journal[0] = [1, 2, 1]
 			"negative": bad.thargoids.journal[0][2] = -1
 			"oversize": bad.thargoids.journal[0][2] = 20
-			"depleted": bad.mining.erase("sector_reserves")
+			"depleted": bad.mining["sector_reserves"] = {str(C.mines_for(HOME)[0]): 0}
 			"missing": bad.erase("thargoids")
 			"fractional": bad.thargoids.clock = 1.5
 			"future": bad.thargoids.clock += 10

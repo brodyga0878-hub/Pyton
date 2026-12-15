@@ -7670,7 +7670,7 @@ func snapshot() -> Dictionary:
 		"contract_issuer": _contract_issuer,
 		"contract_destination": contract_destination,
 		"contract_route_id": contract_route_id, "contract_leg": contract_leg,
-		"landed_site": landed_site, "planned_target": planned_target, "flyby_site": _flyby_site, "mining": mining.snapshot(),
+		"landed_site": landed_site, "planned_target": planned_target, "flyby_site": _flyby_site, "mining": mining.snapshot(thargoids.mined),
 		"landing_direction": [landing_direction.x, landing_direction.y, landing_direction.z],
 		"surface_eva": _eva.snapshot(),
 		"surface_outpost": _outpost.snapshot(),
@@ -8453,7 +8453,7 @@ func restore(state: Dictionary) -> bool:
 			return false
 	var mining_count := Catalog.SITE_COUNT if pre_galaxy else site_count
 	if schema >= 2 and not restored_mining.restore(state.get("mining"), schema == 2, mining_count,
-			restored_ship.cargo_capacity(), not pre_economy, pre_dual_fuel, pre_assortment, not pre_extended):
+			restored_ship.cargo_capacity(), not pre_economy, pre_dual_fuel, pre_assortment, not pre_extended, restored_thargoids.mined):
 		return false
 	if not pre_extended:
 		if restored_mining.site_id >= site_limit or (restored_mining.site_id >= Catalog.DESTINATION_COUNT
@@ -8461,13 +8461,8 @@ func restore(state: Dictionary) -> bool:
 			return false
 		if Catalog.is_flyby(restored_mining.site_id) and restored_epoch < Catalog.flyby_open_time(restored_mining.site_id):
 			return false
-		if not restored_thargoids.reserves_valid(restored_mining):
-			return false
 		for address: String in state.mining.get("sector_reserves", {}):
 			var site := int(address)
-			# Autonomous extraction need not reveal the system to this pilot.
-			if restored_thargoids.mined.has(address) and int(restored_mining.reserve_at(site)) + int(restored_thargoids.mined[address]) == int(Catalog.site(site).reserve):
-				continue
 			if site >= site_limit or not _site_available(site, restored_expedition, restored_cartography):
 				return false
 			if Catalog.is_flyby(site) and restored_epoch < Catalog.flyby_open_time(site):

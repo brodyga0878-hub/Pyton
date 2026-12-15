@@ -316,11 +316,3 @@ func restore(data: Variant, epoch: float) -> bool:
 		_clock = tick
 	_settle(int(data.clock))
 	return true
-
-
-func reserves_valid(rig: RefCounted) -> bool:
-	for key: String in mined:
-		var site := int(key)
-		if int(rig.reserve_at(site)) + int(mined[key]) > int(C.site(site).reserve):
-			return false
-	return true
