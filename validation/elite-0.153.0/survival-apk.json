@@ -1,0 +1,42 @@
+[
+	{
+		"archive": true,
+		"cargo": 2,
+		"credits": 34,
+		"docked": -1,
+		"hull": 100.0,
+		"loot": 0,
+		"stage": "demand",
+		"time": 5.4
+	},
+	{
+		"archive": true,
+		"cargo": 1,
+		"credits": 34,
+		"docked": -1,
+		"hull": 94.0,
+		"loot": 1,
+		"stage": "breach",
+		"time": 13.4
+	},
+	{
+		"archive": true,
+		"cargo": 0,
+		"credits": 34,
+		"docked": -1,
+		"hull": 0.0,
+		"loot": 1,
+		"stage": "capsule",
+		"time": 33.0
+	},
+	{
+		"archive": true,
+		"cargo": 0,
+		"credits": 0,
+		"docked": 1764891308,
+		"hull": 100.0,
+		"loot": 1,
+		"stage": "rescued",
+		"time": 45.0
+	}
+]

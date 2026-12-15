@@ -1,0 +1,73 @@
+{
+	"cases_per_scenario": 10000,
+	"outcomes": {
+		"hire_at_origin": {
+			"lost": 93,
+			"robbed": 305,
+			"safe": 9602
+		},
+		"unprotected": {
+			"lost": 380,
+			"robbed": 1227,
+			"safe": 8393
+		},
+		"victory_at_destination": {
+			"lost": 11,
+			"robbed": 32,
+			"safe": 9957
+		}
+	},
+	"ports": [
+		{
+			"name": "Ла Сёр дю Дан Ам",
+			"port": 1764891308,
+			"system": "Riedquat",
+			"system_id": 949736
+		},
+		{
+			"name": "Bakerport",
+			"port": 1764891364,
+			"system": "Orrere",
+			"system_id": 949792
+		},
+		{
+			"name": "Fortress de Gaul",
+			"port": 1764891316,
+			"system": "Orerve",
+			"system_id": 949738
+		},
+		{
+			"name": "Lomas Orbiter",
+			"port": 1764890562,
+			"system": "Wolf 359",
+			"system_id": 906896
+		},
+		{
+			"name": "York Starport",
+			"port": 1764890600,
+			"system": "Tau Ceti",
+			"system_id": 906900
+		},
+		{
+			"name": "Honda Depot",
+			"port": 1764891285,
+			"system": "Altair",
+			"system_id": 935622
+		}
+	],
+	"route": {
+		"cost": 49,
+		"destination": 1764891308,
+		"good": "medical",
+		"profit": 277,
+		"purchase": 376,
+		"quantity": 8,
+		"sale": 702,
+		"ship": 1,
+		"source": 1764891304,
+		"turns": 2
+	},
+	"scope": "Counterfactual arrival shifts 3..10002 with the same booked cargo. Fixed protection at arrival. No intervening economic ticks.",
+	"version": "0.153.0",
+	"worse_with_protection": 0
+}
