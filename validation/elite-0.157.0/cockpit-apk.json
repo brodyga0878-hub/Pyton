@@ -1,0 +1,468 @@
+{
+  "version": "0.157.0",
+  "apk_sha256": "1b427a0b85abb9cb22ac6c59e705d248c1ebe8d064f9cca9a7b3ed1a95d9d104",
+  "video": {
+    "codec_name": "h264",
+    "width": 1280,
+    "height": 720,
+    "r_frame_rate": "20/1",
+    "duration": "19.750000",
+    "nb_read_frames": "395",
+    "sha256": "c025f50ed9f6e792d229400c1efba145487c209577205d844724c08d59108587",
+    "scope": "Desktop fixed-step cockpit demonstration, not device performance. Flight position held for menu tour. Docking simulation at 60 Hz."
+  },
+  "screens": {
+    "1280x720": {
+      "checks": 117,
+      "failures": 0,
+      "captures": {
+        "Elite-0.157.0-1280-earth.png": "1108adfec31418c1fca89aa39a0d7295293cc96808288f7727f29f7e655fdf3a",
+        "Elite-0.157.0-1280-press.png": "f738995e1cfdee18851dc7133920501a295e977db8df5c876ec11babbf68bada",
+        "Elite-0.157.0-1280-hold.png": "43f851a279ecab828173b0798970592b73f78bede3e54aee73de3c0531599eef",
+        "Elite-0.157.0-1280-cockpit.png": "2371de14fd6f93788b515e8d837756dd6fd863c6b566d3a2b60942f30074262b",
+        "Elite-0.157.0-1280-f1.png": "baf0aff611fd5411b7f58d57ec98dbbb11dbfe68ea4543f32531dfedb386ae93",
+        "Elite-0.157.0-1280-f2.png": "6014b9991c07576ab1c1252346ebef69e0549862dc037767724091a3da17cf20",
+        "Elite-0.157.0-1280-f3.png": "d1f99221d5ff092fdf7d727e550a7315a41a2a1c074185e820ec08de3aa386d0",
+        "Elite-0.157.0-1280-f4.png": "4d7355702c9c27f913c8dd8b58d2eea57da3d2d3c2d079e4631082a2a6a0edc0",
+        "Elite-0.157.0-1280-menu.png": "ad2511a8eca9adddb727182b043c94867d2f07e0e5fbea14ba02b8735cfbd225",
+        "Elite-0.157.0-1280-settings.png": "68c4ae2a519b1bc5716f126077c192a3158d3408a1aa143eec2a111e3c1f62f8",
+        "Elite-0.157.0-1280-dos.png": "43a54d1da76e2ef3c10bae66755bdd9259864268dac1bdf5ec943170fda1c416",
+        "Elite-0.157.0-1280-left.png": "16692cba74f6b0faf5c42eb1a59d430be9d3c592a8278345c343a1de980136b9",
+        "Elite-0.157.0-1280-clearance.png": "62014a9a09559ef4e6381ccb26d8ff38e73b6708c81268d560c09560621096fe",
+        "Elite-0.157.0-1280-docking.png": "473717b1439ec91c5e09bf197693312736c7886ce64a2a2aa71bf647de59bbdc",
+        "Elite-0.157.0-1280-hive.png": "5fb67fdb33187683b86c3d6082890b41920f73dccd766680b2ee255f42ad90d1"
+      },
+      "lights": [
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 59,
+          "pixels": 84
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 68,
+          "pixels": 84
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 59,
+          "pixels": 84
+        },
+        {
+          "key": "camera_cockpit",
+          "color": "cyan",
+          "lit": 84,
+          "pixels": 84
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 63,
+          "pixels": 84
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 64,
+          "pixels": 84
+        }
+      ],
+      "docking": {
+        "target": "Авраам Линкольн",
+        "hull": 100.0,
+        "seconds": 10.05
+      },
+      "hive": {
+        "target": "Улей · Miackce",
+        "hull": 100.0,
+        "seconds": 36.6167
+      },
+      "radar": {
+        "earth": {
+          "left_red": 6395,
+          "right_red": 7251,
+          "pixels": 29328
+        },
+        "cockpit": {
+          "left_red": 6921,
+          "right_red": 6701,
+          "pixels": 29328
+        },
+        "left": {
+          "left_red": 7236,
+          "right_red": 6454,
+          "pixels": 29328
+        }
+      },
+      "legacy_plate": {
+        "reference": "Elite-0.156.0-1280-earth.png",
+        "reference_sha256": "4ae6a764540a1f01db3a746bd50418be116d7211a003217bda17a847f93656d2",
+        "matching_rgb_pixels": 193280,
+        "rows": [
+          569,
+          719
+        ]
+      }
+    },
+    "1544x720": {
+      "checks": 117,
+      "failures": 0,
+      "captures": {
+        "Elite-0.157.0-1544-earth.png": "93a2307650bcda984258792700f5082a37804f6d270dcba40d5377887aee6116",
+        "Elite-0.157.0-1544-press.png": "de723a030e99b8d2dac3cd80561a7d36ca93a3835e9c73bf76b6309e82855eba",
+        "Elite-0.157.0-1544-hold.png": "871db3c8adb436b62f9ee639c175aa3b7c0365b7e097143a40c5e191645f374f",
+        "Elite-0.157.0-1544-cockpit.png": "fda8d5bf726daa2e78dfc887201e3501d800145ca920d40c85133ae73cd929a3",
+        "Elite-0.157.0-1544-f1.png": "0b3532521b59a463b526a4cffbeb35ba6c1d561e4a4aaaf65622af9acce835f6",
+        "Elite-0.157.0-1544-f2.png": "e2926b9842483282b77a1592a3ab19d68ccf3bd9386b167ab05be42b678db5e7",
+        "Elite-0.157.0-1544-f3.png": "0411baf1acf0caafa6aa7292ac3678502dcaed73ab42daed40ffeb92e590db49",
+        "Elite-0.157.0-1544-f4.png": "9188257c77e3467c10870b77fe6055133415e3bd1901c0d0674148f21bee5f55",
+        "Elite-0.157.0-1544-menu.png": "bf9a091b66396da86d9523543937de360a640f1eb59bd60c93b4f61cf320b365",
+        "Elite-0.157.0-1544-settings.png": "a052c2fca5938e7565e6f48c47a107250ebb819cf61f408beccc8214631934f0",
+        "Elite-0.157.0-1544-dos.png": "e460c4c3ca442b09c16045f176570c0e9b7a9bee7318ad12f3dad8a64b403c3f",
+        "Elite-0.157.0-1544-left.png": "99e19283a586f89f3d7353496c93cbaaf6c61cda2329de243ccc0a6933e4bd08",
+        "Elite-0.157.0-1544-clearance.png": "2a2b3c79443c742b4f194096354749d23463f1ed0781894e64653173707cd52a",
+        "Elite-0.157.0-1544-docking.png": "4177362dae2e2ab694002460798f8ee8795ff3b4a50b97e5d8f9af029d4cdddb",
+        "Elite-0.157.0-1544-hive.png": "d549b24316ee9687b71135cf618f531f7ced60a8b2a438fc4e25511d2c064750"
+      },
+      "lights": [
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 74,
+          "pixels": 104
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 85,
+          "pixels": 104
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 74,
+          "pixels": 104
+        },
+        {
+          "key": "camera_cockpit",
+          "color": "cyan",
+          "lit": 103,
+          "pixels": 104
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 82,
+          "pixels": 104
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 78,
+          "pixels": 104
+        }
+      ],
+      "docking": {
+        "target": "Авраам Линкольн",
+        "hull": 100.0,
+        "seconds": 10.05
+      },
+      "hive": {
+        "target": "Улей · Miackce",
+        "hull": 100.0,
+        "seconds": 36.6167
+      },
+      "radar": {
+        "earth": {
+          "left_red": 7727,
+          "right_red": 8776,
+          "pixels": 35412
+        },
+        "cockpit": {
+          "left_red": 8360,
+          "right_red": 8117,
+          "pixels": 35412
+        },
+        "left": {
+          "left_red": 8759,
+          "right_red": 7787,
+          "pixels": 35412
+        }
+      },
+      "legacy_plate": {
+        "reference": "Elite-0.156.0-1544-earth.png",
+        "reference_sha256": "dbda2a8dbb82c858e97f48fe4ffe9464a5abdcce9f5bdb1f87908a8065976ba3",
+        "matching_rgb_pixels": 233144,
+        "rows": [
+          569,
+          719
+        ]
+      }
+    },
+    "1920x900": {
+      "checks": 117,
+      "failures": 0,
+      "captures": {
+        "Elite-0.157.0-1920-earth.png": "97aed7af5b461d6ca84c2a95c5c26170c1202b8a60223f5f7b293f97849e9c03",
+        "Elite-0.157.0-1920-press.png": "7736076135d50bad99513b90e21f6c732654840afc0416b5133652e8c828d8b7",
+        "Elite-0.157.0-1920-hold.png": "05ffe011f52f413337689f580edd78992d9fdd3b323a469c64bb823e819f5c0b",
+        "Elite-0.157.0-1920-cockpit.png": "22862fdf1e8b59c9a098ee4aacb1a22591b6dd24057e8f3594c15d853fd512ac",
+        "Elite-0.157.0-1920-f1.png": "704338923bf564d652b25efc5f3f6065dd7b06371eef812629182ddc5b89e7b0",
+        "Elite-0.157.0-1920-f2.png": "7ee30ffbbbb2635c819baaa3925fe14a3e081cc613f8c40b0bf4d72451a2e713",
+        "Elite-0.157.0-1920-f3.png": "f613473879d77e2c9ce6b48ac099308ff624760926a6574d8f71f464a80deff6",
+        "Elite-0.157.0-1920-f4.png": "7f4280142f089be39b7c9848e84567b4655cf429ece051d49ea4c6c2890cee0b",
+        "Elite-0.157.0-1920-menu.png": "ff2cffbd184ad5626761c4d813f45fd23b9eabad1d009bddb07a04921f4e528c",
+        "Elite-0.157.0-1920-settings.png": "043766391bc8330856b829418587f5db8a7ffbbcc71e1003f46f793d5ab72f70",
+        "Elite-0.157.0-1920-dos.png": "51f4ac172954e70a6e7d54026dc65468caa72a9b0de4d580ee00920314cb439f",
+        "Elite-0.157.0-1920-left.png": "7697fcc3295d94bf848ee499e997da55093ac956385f9bb760022f1fa76b5f1f",
+        "Elite-0.157.0-1920-clearance.png": "90a63be160cb1b9f81dbc0ad70e93bd7db3dcddb391f30f33da14d471762cdf6",
+        "Elite-0.157.0-1920-docking.png": "832799fd4b43d271a776bab6bad785cc0c2a00f18d05040caff2f776730d4c9c",
+        "Elite-0.157.0-1920-hive.png": "f6cecf14c9e53de50c97de12c8bff4ca1ca2a7f570ad50c5065db511d4f983fa"
+      },
+      "lights": [
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 115,
+          "pixels": 160
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 117,
+          "pixels": 160
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 115,
+          "pixels": 160
+        },
+        {
+          "key": "camera_cockpit",
+          "color": "cyan",
+          "lit": 128,
+          "pixels": 160
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 125,
+          "pixels": 160
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 109,
+          "pixels": 160
+        }
+      ],
+      "docking": {
+        "target": "Авраам Линкольн",
+        "hull": 100.0,
+        "seconds": 10.05
+      },
+      "hive": {
+        "target": "Улей · Miackce",
+        "hull": 100.0,
+        "seconds": 36.6167
+      },
+      "radar": {
+        "earth": {
+          "left_red": 11721,
+          "right_red": 13451,
+          "pixels": 54611
+        },
+        "cockpit": {
+          "left_red": 12724,
+          "right_red": 12428,
+          "pixels": 54611
+        },
+        "left": {
+          "left_red": 13330,
+          "right_red": 11940,
+          "pixels": 54611
+        }
+      }
+    },
+    "2316x1080": {
+      "checks": 117,
+      "failures": 0,
+      "captures": {
+        "Elite-0.157.0-2316-earth.png": "5bdf979d432b7edac96512ad5a42615156ff2d80698b85e7c7412d46eab54104",
+        "Elite-0.157.0-2316-press.png": "237540015859ac778b2f8f17c89707c1461ef0600368425ce8a40f8583a1daf5",
+        "Elite-0.157.0-2316-hold.png": "eaed147af911daa481b6fd168911859ebf83c97f9f919df43ab15c065bbe4896",
+        "Elite-0.157.0-2316-cockpit.png": "3cd2ef3ad2585d075574aca412c88694f5bed977955c4ceef560f8bf7b958ce6",
+        "Elite-0.157.0-2316-f1.png": "c50424507264ccaa10bde83dd2f72a7ffe6c33cb84b8827d83b2e7cadb6491e6",
+        "Elite-0.157.0-2316-f2.png": "119329bae0138e41e4ac3e201c3bd6dbe6eeba96da7d12a38d9d8e63dd98c86a",
+        "Elite-0.157.0-2316-f3.png": "6487ff7615db7834beaf3a6752f8ebd1f89d3fb51da229e8e7217fcb230bb4a4",
+        "Elite-0.157.0-2316-f4.png": "f65799360a0c3f378564f7abb282e915d38e641f6624d9427c58704657e959a1",
+        "Elite-0.157.0-2316-menu.png": "4b005bb7982b68ad1244dfe432a1dcb7ce40a306e8b0b26376d265dbccf10e09",
+        "Elite-0.157.0-2316-settings.png": "dd66f6e525227a2ddba5f2e168985bbe663791612c1d9cea423938844e6c997f",
+        "Elite-0.157.0-2316-dos.png": "5e82aacf7a102921f548318efb3306b3ef651c4793526b3285dc9fe70ea160d5",
+        "Elite-0.157.0-2316-left.png": "0fdb1a3f3a05b6a902e50f3a5015c8b71aa9df39d67b46234c8bfabbf1ffb42c",
+        "Elite-0.157.0-2316-clearance.png": "9c0752d72091b2d7e895e92540adbc170460045ffa0ea4736368114d85f5edbe",
+        "Elite-0.157.0-2316-docking.png": "bfa16249c671baca7449991e8a44fa16891497cfc0dd42f5cc166ca1fbe71d59",
+        "Elite-0.157.0-2316-hive.png": "04b59eb6534e97242df07138a28cad9f6b2da9ef10be4a7e93685541b3944083"
+      },
+      "lights": [
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 168,
+          "pixels": 234
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 191,
+          "pixels": 234
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 168,
+          "pixels": 234
+        },
+        {
+          "key": "camera_cockpit",
+          "color": "cyan",
+          "lit": 195,
+          "pixels": 234
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 180,
+          "pixels": 234
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 182,
+          "pixels": 234
+        }
+      ],
+      "docking": {
+        "target": "Авраам Линкольн",
+        "hull": 100.0,
+        "seconds": 10.05
+      },
+      "hive": {
+        "target": "Улей · Miackce",
+        "hull": 100.0,
+        "seconds": 36.6167
+      },
+      "radar": {
+        "earth": {
+          "left_red": 16854,
+          "right_red": 19282,
+          "pixels": 79677
+        },
+        "cockpit": {
+          "left_red": 18335,
+          "right_red": 17830,
+          "pixels": 79677
+        },
+        "left": {
+          "left_red": 19202,
+          "right_red": 17044,
+          "pixels": 79677
+        }
+      }
+    },
+    "3088x1440": {
+      "checks": 117,
+      "failures": 0,
+      "captures": {
+        "Elite-0.157.0-3088-earth.png": "9e6be0d6a18504038886ae199457a1f3f86265577ba2c66ff08e41edd5c9b65f",
+        "Elite-0.157.0-3088-press.png": "d84c225ed29f2c0f8c92ab07a08168f24a5d68191e5e090a9f5335f9fb272a76",
+        "Elite-0.157.0-3088-hold.png": "2b428654431ee65f6124eafaeea7bfaa2ad247f8540fe3604fe0df7a89b507df",
+        "Elite-0.157.0-3088-cockpit.png": "683deddf2c9f2a337036ecc912ea029f0531059cce8fcdee891b2069c230b86a",
+        "Elite-0.157.0-3088-f1.png": "8af9580661d30d9d0ced3c416ba2d27cfc8c92a1bdb514c2afe4831476a2f9c2",
+        "Elite-0.157.0-3088-f2.png": "12a7486c3453f341102f8d7e3d6e1b3aa7029354e5f63a32994ace59276e95b6",
+        "Elite-0.157.0-3088-f3.png": "574eee2047310541663c3abdeaccf8bc16de04977cfff16f66593935f29611a2",
+        "Elite-0.157.0-3088-f4.png": "94d6526c16dfa1a0d47222dbe03fd742a9d87d7b73258954d9a1023093e56dd7",
+        "Elite-0.157.0-3088-menu.png": "e593eb86ca965dbcf5e3c7f745acc43f5dccee0a6933d10ce06d23e6e0523c9a",
+        "Elite-0.157.0-3088-settings.png": "2b7fe0726604a062bb8082ca314fb22a9173306b372c57180542dbae1f9461bf",
+        "Elite-0.157.0-3088-dos.png": "f133446acd2e7e3f8d170a68c406ab963749c33a8d806b2f21327b62d5a00df8",
+        "Elite-0.157.0-3088-left.png": "3bb2b2c81364f9ebccb54e32d6ab64670e5dd4866d377f1abae4fdeddcb2ecc3",
+        "Elite-0.157.0-3088-clearance.png": "47018d09a2994fcab1651cd14ba94f333b5897bd1d39b5293d2139e4d160b647",
+        "Elite-0.157.0-3088-docking.png": "3ae813926e190e5ca803107ecab79353511812f8e6d0b6f3ac19116fb08eb971",
+        "Elite-0.157.0-3088-hive.png": "ec0c9ad3ae385cc2f43cf397146cdad48882d22c32b1a4b1b9ee3156982878e3"
+      },
+      "lights": [
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 303,
+          "pixels": 416
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 340,
+          "pixels": 416
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 303,
+          "pixels": 416
+        },
+        {
+          "key": "camera_cockpit",
+          "color": "cyan",
+          "lit": 378,
+          "pixels": 416
+        },
+        {
+          "key": "tab0",
+          "color": "amber",
+          "lit": 319,
+          "pixels": 416
+        },
+        {
+          "key": "camera_exterior",
+          "color": "cyan",
+          "lit": 326,
+          "pixels": 416
+        }
+      ],
+      "docking": {
+        "target": "Авраам Линкольн",
+        "hull": 100.0,
+        "seconds": 10.05
+      },
+      "hive": {
+        "target": "Улей · Miackce",
+        "hull": 100.0,
+        "seconds": 36.6167
+      },
+      "radar": {
+        "earth": {
+          "left_red": 29711,
+          "right_red": 33977,
+          "pixels": 141648
+        },
+        "cockpit": {
+          "left_red": 32348,
+          "right_red": 31170,
+          "pixels": 141648
+        },
+        "left": {
+          "left_red": 33824,
+          "right_red": 29853,
+          "pixels": 141648
+        }
+      }
+    }
+  },
+  "checks": 585,
+  "frames": 75,
+  "failures": 0,
+  "source": "Godot 4.6.3, APK assets, X11, Linux/Mesa llvmpipe."
+}
