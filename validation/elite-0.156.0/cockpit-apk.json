@@ -1,0 +1,50 @@
+{
+  "version": "0.156.0",
+  "apk_sha256": "790b4d6a9da9efc5a89d57bd39a82fdba73349ffe431c01e9188686623343829",
+  "runtime": "Godot 4.6.3, Linux X11, Mesa llvmpipe, APK assets",
+  "dos_executable_sha256": "d919566140abfc298bc9929bc9141d92526586821f017be1336253a04bca1e72",
+  "art_sha256": "047f7c9c85908425e4f49aa78429b729ae41533f75efb01076aeaf243440d51b",
+  "earth_sample_sha256": "5007391dc637db15cd36e1d61476507ba443e9e2b5e6f0786800bb8e907aa79d",
+  "same_flight_as_0_155_0": true,
+  "flight_json_sha256": "a2cdae5d4d3cd4ade746103e46e527adf91d85053141a605d78b0367df97e673",
+  "art_check": {
+    "textures": 171,
+    "rgba_pixels": 112648,
+    "transparent_padding": 52978,
+    "button_records": 82,
+    "rendered_dos_button_banks": 4,
+    "render_scale": 4,
+    "matching_pixels": 860160,
+    "scope": "DOS background and button banks before live instruments and touch controls"
+  },
+  "screens": {
+    "1280x720": {
+      "checks": 40,
+      "failures": 0,
+      "docking": {
+        "seconds": 10.05,
+        "hull": 100.0,
+        "target": "Авраам Линкольн"
+      },
+      "hive": {
+        "seconds": 36.6167,
+        "hull": 100.0,
+        "target": "Улей · Miackce"
+      }
+    },
+    "1544x720": {
+      "checks": 37,
+      "failures": 0,
+      "docking": {
+        "seconds": 10.05,
+        "hull": 100.0,
+        "target": "Авраам Линкольн"
+      },
+      "hive": {
+        "seconds": 36.6167,
+        "hull": 100.0,
+        "target": "Улей · Miackce"
+      }
+    }
+  }
+}

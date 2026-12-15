@@ -1,0 +1,125 @@
+{
+  "arrival": {
+    "credits": 0,
+    "epoch": 25238.04999999997,
+    "fuel": 100.0,
+    "hull": 100.0,
+    "hydrogen": 8,
+    "jump_fuel": 61.0,
+    "landed": -1,
+    "ore": 0,
+    "system": "Pleione",
+    "target": "Pleione"
+  },
+  "checks": 24,
+  "docked": {
+    "credits": 0,
+    "epoch": 25477.166666663798,
+    "fuel": 36.25107688581653,
+    "hull": 100.0,
+    "hydrogen": 4,
+    "jump_fuel": 20.0,
+    "landed": -1,
+    "ore": 12,
+    "system": "Vehoeth",
+    "target": "Улей · Vehoeth"
+  },
+  "extraction": {
+    "credits": 0,
+    "epoch": 25384.983333331165,
+    "fuel": 40.372825533763084,
+    "hull": 100.0,
+    "hydrogen": 6,
+    "jump_fuel": 61.0,
+    "landed": 1764891677,
+    "ore": 12,
+    "system": "Pleione",
+    "target": "Pleione 3c"
+  },
+  "failures": [],
+  "fare": 39,
+  "landing": {
+    "credits": 0,
+    "epoch": 25367.966666664746,
+    "fuel": 40.372825533763084,
+    "hull": 100.0,
+    "hydrogen": 6,
+    "jump_fuel": 61.0,
+    "landed": 1764891677,
+    "ore": 0,
+    "system": "Pleione",
+    "target": "Pleione 3c"
+  },
+  "liftoff": {
+    "credits": 0,
+    "epoch": 25384.983333331165,
+    "fuel": 40.372825533763084,
+    "hull": 100.0,
+    "hydrogen": 6,
+    "jump_fuel": 61.0,
+    "landed": -1,
+    "ore": 12,
+    "system": "Pleione",
+    "target": "Pleione"
+  },
+  "light_years": 4.486525058746338,
+  "next_report_in": 1800.0,
+  "next_system": "Electra",
+  "offer": {
+    "available": true,
+    "deposits": {
+      "crystal": {
+        "name": "Pleione 4b",
+        "site": 1764891681,
+        "units": 287
+      },
+      "ice": {
+        "name": "Pleione 4d",
+        "site": 1764891683,
+        "units": 293
+      },
+      "ore": {
+        "name": "Pleione 3c",
+        "site": 1764891677,
+        "units": 299
+      }
+    },
+    "known": false,
+    "local": false,
+    "missing": [],
+    "name": "Pleione",
+    "sector": "(32, 31)",
+    "site": 1764891677,
+    "system": 410811145
+  },
+  "return_fare": 41,
+  "sample_sha256": "81e699238967b77666ea4af71e996185d9d8d58a909d190366680c96bdbf4d9e",
+  "schema": 93,
+  "scope": "Desktop Godot. Vehoeth arrival fixture on shift 84 with eco drive, automatic pump and eight hydrogen canisters, imported demo ZIP, live chart, paid jump, autopilot landing, extraction, liftoff, return, docking and ore sale at 60 physics steps/s.",
+  "screenshot_sha256": "27fcfa35a16541f48adf38ff0ede79de7a552cac668897cc7d49c58c3f159ab5",
+  "sold": {
+    "credits": 352,
+    "epoch": 25477.166666663798,
+    "fuel": 36.25107688581653,
+    "hull": 100.0,
+    "hydrogen": 4,
+    "jump_fuel": 20.0,
+    "landed": -1,
+    "ore": 0,
+    "system": "Vehoeth",
+    "target": "Улей · Vehoeth"
+  },
+  "start": {
+    "credits": 0,
+    "epoch": 25200.0,
+    "fuel": 100.0,
+    "hull": 100.0,
+    "hydrogen": 8,
+    "jump_fuel": 100.0,
+    "landed": -1,
+    "ore": 0,
+    "system": "Vehoeth",
+    "target": "Vehoeth"
+  },
+  "version": "0.156.0"
+}
