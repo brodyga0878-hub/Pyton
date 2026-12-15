@@ -12,6 +12,14 @@ var _hud: CanvasLayer
 var _console: Control
 
 
+func _mode() -> int:
+	return Settings.DOS_HUD
+
+
+func _other_mode() -> int:
+	return Settings.HD_HUD if _mode() == Settings.DOS_HUD else Settings.DOS_HUD
+
+
 func _run() -> void:
 	_test_art()
 	_view.size = Vector2i(1024, 600)
@@ -34,6 +42,8 @@ func _run() -> void:
 	await _test_insets()
 	await _test_camera()
 	await _test_systems()
+	await _test_shortcuts()
+	await _test_conditional_keys()
 	await _test_context_input()
 	await _test_docking()
 	await _test_landing()
@@ -41,7 +51,7 @@ func _run() -> void:
 	_view.queue_free()
 	await process_frame
 	await create_timer(AudioServer.get_time_to_next_mix() + 0.04).timeout
-	print("DOS flight console: %d checks, %d failures" % [_checks, _failures.size()])
+	print("%s flight console: %d checks, %d failures" % ["DOS" if _mode() == Settings.DOS_HUD else "HD", _checks, _failures.size()])
 	for failure in _failures:
 		printerr(failure)
 	quit(0 if _failures.is_empty() else 1)
@@ -66,9 +76,11 @@ func _test_preferences() -> void:
 	_tap(_view, _game._settings._tabs[2], "Open interface settings")
 	await process_frame
 	var choices: Array = _game._settings._choice_buttons.hud_mode
-	_expect(choices.size() == 3 and Settings.DOS_HUD == 1, "Saved Android slot 1 selects DOS alongside both existing layouts")
+	_expect(choices.size() == 4 and Settings.HD_HUD == 1 and Settings.DOS_HUD == 3
+		and Settings.COMPACT_HUD == 2 and Settings.DETAILED_HUD == 0,
+		"The saved mobile slot selects HD and all three previous layouts remain selectable")
 	var saved := Settings.new()
-	for mode in [Settings.COMPACT_HUD, Settings.DETAILED_HUD, Settings.DOS_HUD]:
+	for mode in [Settings.COMPACT_HUD, Settings.DETAILED_HUD, _other_mode(), _mode()]:
 		var button: Button = choices[mode]
 		_expect(_view.get_visible_rect().encloses(button.get_global_rect()) and button.size.y >= 40,
 			"Mode %d remains accessible at 1024 by 600" % mode)
@@ -79,7 +91,7 @@ func _test_preferences() -> void:
 	_game.queue_free()
 	await process_frame
 	await _open_scene()
-	_expect(_game.presentation.hud_mode == Settings.DOS_HUD, "A new scene restores DOS through the normal startup path")
+	_expect(_game.presentation.hud_mode == _mode(), "A new scene restores the selected cockpit through the normal startup path")
 
 
 func _test_art() -> void:
@@ -105,9 +117,9 @@ func _refresh() -> void:
 func _check_banks(mirrored: bool) -> void:
 	var half := _view.size.x * 0.5
 	var panel := _console.get_global_rect()
-	if not _expect(_console.is_visible_in_tree() and panel.size.x >= _view.size.x - 1
+	if not _expect(_console.is_visible_in_tree() and _console.hd == (_mode() == Settings.HD_HUD) and panel.size.x >= _view.size.x - 1
 			and panel.size.y <= _view.size.y * 0.25 and absf(panel.end.y - _view.size.y) < 1,
-			"The console spans the lower quarter of the viewport"):
+			"The chosen cockpit spans the lower quarter of the viewport"):
 		return
 	_expect(not _hud._bottom_controls.is_visible_in_tree() and not _hud._actions.throttle_up.is_visible_in_tree(),
 		"The old button strip does not compete with the same flight actions")
@@ -120,11 +132,20 @@ func _check_banks(mirrored: bool) -> void:
 		await _refresh()
 		_expect(_console.page == page, "The touched tab selects bank %d" % page)
 		var areas := {"helm": _hud._steer.get_global_rect(), "roll": _hud._bank.get_global_rect()}
-		for action: String in _console.keys:
+		for action: String in _console.keys.keys():
 			var rect: Rect2 = _console.key_rect(action)
 			_expect(_view.get_visible_rect().grow(0.5).encloses(rect) and rect.size.x >= 40 and rect.size.y >= 40
 				and _console.key_at(rect.get_center()) == action,
 				"%s has a full touch area at width %d in bank %d" % [action, _view.size.x, page])
+			# Querying key_at alone would miss duplicate handlers and controls
+			# overlapping the arc. Exercise the real viewport with a canceled tap.
+			if action not in _hud.HOLD_ACTIONS:
+				_touch(9, rect.get_center(), true)
+				var captured: bool = _console.pressed.get(9) == action
+				_touch(9, rect.get_center(), false, true)
+				_expect(captured and not _console.pressed.has(9) and not _hud._touch_owner.has(9)
+					and _console.page == page and not _game._overlay_open(),
+					"%s captures and cancels in bank %d, width %d, mirrored %s" % [action, page, _view.size.x, mirrored])
 			for previous: String in areas:
 				if rect.grow(-0.5).intersects(areas[previous]):
 					_expect(false, "%s and %s overlap in bank %d at width %d" % [action, previous, page, _view.size.x])
@@ -259,26 +280,96 @@ func _test_systems() -> void:
 	_touch(1, held, false)
 	_expect(_console.page == 2 and _game._camera_mode == Camera.Mode.EXTERIOR and not _game._overlay_open(),
 		"Switching banks cancels a held shortcut before keys are reassigned")
-	_press("map")
-	_expect(_game._map.is_open() and not _hud._input_enabled, "System chart receives exclusive input")
-	_back()
-	await _refresh()
-	if _console.page != 2:
-		_press("tab2")
-		await _refresh()
-	_press("galaxy")
-	_expect(_game._galaxy.is_open() and not _hud._input_enabled, "Galaxy chart receives exclusive input")
-	_back()
-	await _refresh()
+	_press("navigation_corridor")
+	_press("object_labels")
+	_press("ship_markers")
+	_expect(_hud.navigation_corridor_enabled() and _hud._marks.labels_enabled() and _hud.ship_markers_enabled(),
+		"Map shortcuts enable the approach corridor, object names and nearby ships")
+	_press("navigation_corridor")
+	_press("object_labels")
+	_press("ship_markers")
+	_expect(not _hud.navigation_corridor_enabled() and not _hud._marks.labels_enabled() and not _hud.ship_markers_enabled(),
+		"The same controls restore a clear view")
+	var frame: int = flight.frame.choice
+	_press("frame")
+	_expect(flight.frame.choice != frame, "Reference-frame control changes the active flight origin")
+	_press("speed_hold")
+	var setpoint := flight.speed_hold.setpoint
+	_press("throttle_up")
+	_expect(flight.speed_hold.enabled and flight.speed_hold.setpoint > setpoint and is_zero_approx(flight.throttle),
+		"Speed hold repurposes the throttle keys for the setpoint")
+	_press("speed_hold")
+	_expect(not flight.speed_hold.enabled, "Disengaging speed hold restores manual thrust")
 	_press("tab0")
 	await _refresh()
 	_press("flight_menu")
 	await _refresh()
+	var menu: Rect2 = _hud._quick_menu.get_parent().get_global_rect()
+	_expect(menu.end.y <= _console.get_global_rect().position.y, "Quick menu clears the cockpit controls")
+	for button: Button in _hud._shortcuts.get_children():
+		_expect(menu.encloses(button.get_global_rect()) and (button.icon != null) == (_mode() == Settings.HD_HUD),
+			"Menu shortcut %s fits and uses the selected presentation" % button.text)
 	_tap(_view, _hud._actions.report, "Reach the existing diagnostic command through the menu")
 	_expect(_game._report.visible and not _hud._input_enabled, "A report remains accessible from the new console")
 	_back()
 	await _refresh()
 	_expect(_console.is_visible_in_tree() and _hud._input_enabled, "Closing the report restores the pilot's controls")
+
+
+func _test_shortcuts() -> void:
+	# Check the actual panels, not just emitted action names. Resolve each
+	# screen by identity so an accidental binding to another panel fails.
+	var panels := [
+		{"combat_computer": _game._combat_computer},
+		{"fuel": _game._services, "settings": _game._settings, "report": _game._report,
+			"journal": _game._journal, "frontier": _game._frontier, "recon": _game._recon},
+		{"map": _game._map, "galaxy": _game._galaxy},
+		{"comms": _game._comms, "voyages": _game._voyages},
+	]
+	for page in panels.size():
+		for action in panels[page]:
+			if _console.page != page:
+				_press("tab%d" % page)
+				await _refresh()
+			_press(action)
+			await _refresh()
+			_expect(panels[page][action].visible and _game._overlay_open() and not _hud._input_enabled,
+				"Bank %d transfers control to %s" % [page, action])
+			_back()
+			await _refresh()
+			_expect(not _game._overlay_open() and _hud._input_enabled and _console.visible,
+				"Closing %s returns to the cockpit" % action)
+	_press("tab0")
+	await _refresh()
+
+
+func _test_conditional_keys() -> void:
+	var flight: Flight = _game.flight
+	flight.select_target(Catalog.STAR_ID)
+	await _refresh()
+	var assist := flight.flight_assist
+	_press("flight_assist")
+	_expect(flight.flight_assist != assist, "The free-flight key toggles stabilization away from the dock")
+	_press("flight_assist")
+	_expect(flight.flight_assist == assist, "Stabilization can be restored without changing pages")
+	# The dynamic view selector must follow the actual fittings, not a
+	# remembered position in a different ship's button row.
+	for camera in ["camera_turret_top", "camera_turret_bottom"]:
+		_press(camera)
+		_game._update_display(Camera.TRANSITION_SECONDS)
+		await _refresh()
+		var mode := Camera.Mode.TURRET_TOP if camera == "camera_turret_top" else Camera.Mode.TURRET_BOTTOM
+		_expect(_game._camera_mode == mode and not _hud._steer.visible, "The %s key selects its fitted camera" % camera)
+	_expect(flight._activate_yard_hull("outline"), "Switch to a hull with no turret fittings")
+	_game._update_display(Camera.TRANSITION_SECONDS)
+	await _refresh()
+	_expect(not _console.key_rect("camera_turret_top").has_area() and not _console.key_rect("camera_turret_bottom").has_area(),
+		"Missing mount controls leave no invisible touch targets")
+	_press("camera_observer")
+	_game._update_display(Camera.TRANSITION_SECONDS)
+	_expect(_game._camera_mode == Camera.Mode.OBSERVER, "The fallback observer icon changes the live camera")
+	_press("camera_exterior")
+	await _refresh()
 
 
 func _test_context_input() -> void:
@@ -347,6 +438,7 @@ func _test_docking() -> void:
 		await _refresh()
 		_expect(flight.docked == PORT and not _console.visible and _hud._actions.services.is_visible_in_tree(),
 			"Touch docking restores station controls and removes the flight console")
+		_expect(_hud._actions.report.icon == null and _hud._actions.map.icon == null, "Docked buttons recover their regular sizing")
 
 
 func _test_landing() -> void:
@@ -372,7 +464,7 @@ func _test_landing() -> void:
 func _test_modes() -> void:
 	_game.flight = Flight.new()
 	Fixture.launch(_game.flight)
-	_game.flight.position = Vector3(0, 80, 320)
+	_game.flight.position = Vector3(0, 3000, 320)
 	await _refresh()
 	_view.size = Vector2i(854, 480)
 	await _refresh()
@@ -380,7 +472,24 @@ func _test_modes() -> void:
 		"A narrow viewport falls back to compact controls without changing the saved mode")
 	_view.size = Vector2i(1280, 720)
 	await _refresh()
-	_expect(_console.visible and _game.presentation.hud_mode == Settings.DOS_HUD, "Rotating back restores the console")
+	_expect(_console.visible and _game.presentation.hud_mode == _mode(), "Rotating back restores the chosen console")
+	# Both graphical styles use one live console node. Changing its style
+	# must invalidate the previous layout, even when it stays visible.
+	for next in [_other_mode(), _mode()]:
+		var before: Dictionary = _game.flight.snapshot()
+		var old_target := _point("target")
+		_touch(1, old_target, true)
+		_touch(2, _point("boost"), true)
+		_game.presentation.hud_mode = next
+		_game._apply_presentation()
+		await _refresh()
+		_expect(_console.visible and _console.hd == (next == Settings.HD_HUD)
+			and _console.pressed.is_empty() and not _hud.boost_held() and _hud._touch_owner.is_empty(),
+			"Switching the cockpit in flight invalidates the old keys and held throttle")
+		_touch(1, old_target, false)
+		_touch(2, _point("boost"), false)
+		_expect(_game.flight.snapshot() == before, "A late release after a theme change cannot alter the flight")
+		_test_helm()
 	var boost := _point("boost")
 	_touch(6, boost, true)
 	_game.presentation.hud_mode = Settings.COMPACT_HUD

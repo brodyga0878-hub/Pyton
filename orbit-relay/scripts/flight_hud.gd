@@ -741,9 +741,40 @@ func _move_shortcut(action: String, parent: Container, index := -1) -> void:
 	if index >= 0 and button.get_index() != index:
 		parent.move_child(button, index)
 
-func set_compact_mode(enabled: bool, dos := false) -> void:
+func set_compact_mode(enabled: bool, dos := false, hd := false) -> void:
+	if _console.hd != hd:
+		_switch_console(false)
+		_console.apply_finish(hd)
 	_compact_requested = enabled
 	_dos_requested = enabled and dos
+
+
+func _style_hd_shortcuts(enabled: bool) -> void:
+	# The same ten buttons return to the dock and to the flat HUD. Release
+	# their extra minimum width and icon colours when leaving the HD cockpit.
+	var panel := _quick_menu.get_parent() as PanelContainer
+	panel.position.y = 16 if enabled else 84
+	_shortcuts.columns = 2 if enabled else 3
+	_shortcuts.add_theme_constant_override("v_separation", 4 if enabled else int(HUD_GAP))
+	var symbols := FlightConsole.Finish.Symbols.new()
+	for action: String in ["journal", "settings", "frontier", "report", "navigation_toggle",
+			"recon", "comms", "map", "galaxy", "fuel"]:
+		var button: Button = _actions[action]
+		if enabled:
+			button.icon = symbols.texture(action)
+			button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			button.add_theme_constant_override("icon_max_width", 23)
+			button.add_theme_constant_override("h_separation", 9)
+			button.add_theme_color_override("icon_normal_color",
+				FlightConsole.Finish.BRASS if action == "report" else FlightConsole.Finish.CYAN)
+		else:
+			button.icon = null
+			button.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
+			button.remove_theme_constant_override("icon_max_width")
+			button.remove_theme_constant_override("h_separation")
+			button.remove_theme_color_override("icon_normal_color")
+	if not _compact_flight:
+		_place_shortcuts()
 
 
 func _switch_console(enabled: bool) -> void:
@@ -754,8 +785,15 @@ func _switch_console(enabled: bool) -> void:
 	close_navigation()
 	_steer.classic = enabled
 	_bank.classic = enabled
+	for pad: SteeringPad in [_steer, _bank]:
+		pad.hd = enabled and _console.hd
+		pad.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if pad.hd else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+		pad.queue_redraw()
+	_marks.hd = enabled and _console.hd
 	_marks.classic = enabled
 	_marks.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if enabled else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	if _console.hd:
+		_style_hd_shortcuts(enabled)
 	_console.style_overlays([_quick_menu.get_parent(), _instruments, _navigation_drawer, _translation_controls], enabled)
 	if enabled:
 		_console.show()
@@ -2969,6 +3007,7 @@ func _button(parent: Container, action: String, caption: String) -> void:
 
 class SteeringPad extends Control:
 	var classic := false
+	var hd := false
 	var caption := ""
 	var horizontal := false
 	var axis := Vector2.ZERO
@@ -2989,6 +3028,9 @@ class SteeringPad extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		if hd:
+			FlightConsole.Finish.draw_pad(self, axis, horizontal)
+			return
 		if classic:
 			_draw_console_stick()
 			return
@@ -3069,6 +3111,7 @@ class FlightMarks extends Control:
 	var ship_markers := true
 	var compact := false
 	var classic := false
+	var hd := false
 	var sight: Texture2D
 	var compact_labels := false
 	var compact_ships := false
@@ -3127,7 +3170,9 @@ class FlightMarks extends Control:
 		if not flight or inspection:
 			return
 		var center := size * 0.5
-		if forward_aim and classic and sight:
+		if forward_aim and hd:
+			_draw_optics(center)
+		elif forward_aim and classic and sight:
 			# The original sight is centred on the camera's optical axis.
 			draw_texture_rect(sight, Rect2(center - Vector2(40, 40), Vector2(80, 80)), false)
 		elif forward_aim:
@@ -3146,14 +3191,28 @@ class FlightMarks extends Control:
 			var direction := (target_position - center).normalized()
 			var side := direction.orthogonal()
 			var arrow := PackedVector2Array([target + direction * 13.0, target - direction * 8.0 + side * 7.0, target - direction * 8.0 - side * 7.0])
-			draw_colored_polygon(arrow, Color("60ff58") if classic else AMBER)
+			draw_colored_polygon(arrow, FlightConsole.Finish.MINT if hd else Color("60ff58") if classic else AMBER)
 			arrow.append(arrow[0])
 			draw_polyline(arrow, SIGHT_EDGE, 1.8, true)
 			return
 		var distance := 10.0
 		var vertices := PackedVector2Array([target + Vector2(0, -distance), target + Vector2(distance, 0), target + Vector2(0, distance), target + Vector2(-distance, 0), target + Vector2(0, -distance)])
 		draw_polyline(vertices, SIGHT_EDGE, 4.5, true)
-		draw_polyline(vertices, Color("60ff58") if classic else AMBER, 2.0, true)
+		draw_polyline(vertices, FlightConsole.Finish.MINT if hd else Color("60ff58") if classic else AMBER, 2.0, true)
+
+	func _draw_optics(center: Vector2) -> void:
+		const OPTIC := Color("bcf3ffdc")
+		for i in 4:
+			var angle := i * TAU / 4.0
+			var axis := Vector2.from_angle(angle)
+			for outline in [true, false]:
+				var tint := SIGHT_EDGE if outline else OPTIC
+				var thickness := 3.5 if outline else 1.35
+				draw_arc(center, 26, angle + 0.31, angle + PI / 2.0 - 0.31, 12, tint, thickness, true)
+				draw_line(center + axis * 15, center + axis * 31, tint, thickness, true)
+			draw_circle(center + axis * 35, 1.35, OPTIC, true, -1, true)
+		draw_circle(center, 2.35, SIGHT_EDGE, true, -1, true)
+		draw_circle(center, 1.4, OPTIC, true, -1, true)
 
 	func _draw_combat_lock() -> void:
 		if combat_lock.is_empty():

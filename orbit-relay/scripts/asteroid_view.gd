@@ -29,6 +29,7 @@ var _built := false
 var _visual_profile := 1
 
 static var _rock_shader: Shader
+static var _temperate_shader: Shader
 
 
 func build(site: Dictionary, site_id: int, stream_surface := false) -> void:
@@ -45,8 +46,10 @@ func build(site: Dictionary, site_id: int, stream_surface := false) -> void:
 	_accent = site.accent
 	_seed = site.seed
 	var face := Vector3(0, 0, _face_z)
-	_surface_paint = _rock_paint()
-	if _kind == "planet" and site.get("dos_type", 0) == 10:
+	var temperate := _kind == "planet" and int(site.get("dos_type", 0)) == 10
+	_surface_paint = _rock_paint(temperate)
+	if temperate:
+		_surface_paint.set_shader_parameter("weather_detail", preload("res://assets/materials/cloud_bands.png"))
 		_surface_paint.set_shader_parameter("temperate_radius", _radius)
 	if stream_surface and _kind in ["planet", "moon"]:
 		_distance_mesh = SphereMesh.new()
@@ -141,10 +144,66 @@ func _emit_vertex(geometry: SurfaceTool, row: PackedVector3Array, index: int) ->
 	geometry.add_vertex(row[index * 2])
 
 
-func _rock_paint() -> ShaderMaterial:
-	if _rock_shader == null:
-		_rock_shader = Shader.new()
-		_rock_shader.code = """
+# Only the temperate shader adds a weather sampler. Airless rocks, ice and
+# other planets retain their shared one-texture material.
+const WEATHER := """
+uniform float temperate_radius = 0.0;
+uniform sampler2D weather_detail : filter_linear_mipmap, repeat_enable;
+// Project each weather layer in its own orthonormal frame. Weighting the
+// *unrotated* axes pinches the front-facing clouds into meridian stripes.
+vec3 cloud_field(vec3 direction, float scale, vec3 offset) {
+	vec3 w = direction * direction;
+	w *= w;
+	w /= max(w.x + w.y + w.z, 0.00001);
+	vec3 t = direction * scale + offset;
+	return texture(weather_detail, t.zy).rgb * w.x
+		+ texture(weather_detail, t.xz).rgb * w.y
+		+ texture(weather_detail, t.xy).rgb * w.z;
+}
+"""
+const CLIMATE := """
+	// Orbital climate on temperate worlds. The geography is illustrative.
+	// Approach fades into the sampled landing terrain and its own material.
+	if (profile > 0) {
+		float distant = smoothstep(0.35, 1.25, length(VERTEX) / temperate_radius);
+		vec3 weights = radial * radial;
+		vec3 relief_map = triplanar_data(radial * 0.36 + detail_offset, weights);
+		float elevation = relief_map.g * 0.66 + relief_map.r * 0.34 + provinces * 0.09;
+		float coast = clamp(fwidth(elevation) * 0.56, 0.015, 0.065);
+		float land = smoothstep(0.525 - coast, 0.525 + coast, elevation);
+		float peaks = smoothstep(0.56, 0.76, elevation);
+		float polar = smoothstep(0.82, 0.96, abs(radial.y) + (relief_map.r - 0.50) * 0.22);
+		vec3 ocean = mix(vec3(0.018, 0.12, 0.34), vec3(0.035, 0.37, 0.56), smoothstep(0.40, 0.56, elevation));
+		vec3 ground = mix(vec3(0.12, 0.265, 0.15), vec3(0.52, 0.41, 0.27), peaks);
+		vec3 world = mix(mix(ocean, ground, land), vec3(0.73, 0.88, 0.95), polar);
+		vec3 circulation = vec3(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * radial.xy, radial.z);
+		vec3 front = cloud_field(circulation, 0.84, detail_offset.zxy);
+		float mist = dot(front, vec3(0.40, 0.32, 0.28)) + provinces * 0.048;
+		mist += (relief_map.r - 0.5) * 0.20;
+		if (profile == 2) {
+			vec3 fine = cloud_field(radial.zxy, 2.45, detail_offset.zyx + front * 0.11);
+			mist += (fine.b - 0.5) * 0.42;
+		}
+		float haze = clamp(fwidth(mist) * 0.35, 0.0, 0.10);
+		float clouds = smoothstep(0.43 - haze, 0.67 + haze, mist);
+		world = mix(world, vec3(0.93, 0.97, 1.0), clouds);
+		vec3 globe_normal = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(radial, 0.0)).xyz);
+		NORMAL = normalize(mix(NORMAL, globe_normal, distant * 0.95));
+		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		world = mix(world, vec3(0.25, 0.57, 0.93), rim * rim * 0.90);
+		world += vec3(0.025, 0.09, 0.18) * (0.45 + rim * rim);
+		stone = mix(stone, world, distant);
+		roughness = mix(roughness, mix(0.56, 0.89, max(clouds, land)), distant);
+	}
+"""
+
+
+func _terrain_shader(temperate: bool) -> Shader:
+	var shader := _temperate_shader if temperate else _rock_shader
+	if shader != null:
+		return shader
+	shader = Shader.new()
+	shader.code = """
 shader_type spatial;
 // The huge body already casts no near-field shadow. Sampling the ship-sized
 // directional cascade here produces moving acne at orbital/approach scales.
@@ -153,7 +212,6 @@ render_mode diffuse_burley, shadows_disabled;
 uniform vec4 rock_color : source_color = vec4(0.48, 0.45, 0.42, 1.0);
 uniform vec4 seam_color : source_color = vec4(0.62, 0.48, 0.36, 1.0);
 uniform float bands_strength = 1.0;
-uniform float temperate_radius = 0.0;
 uniform float terrain_regions = 0.0;
 uniform float ice_fraction = 0.0;
 uniform int profile = 1;
@@ -163,6 +221,7 @@ uniform vec3 detail_offset = vec3(0.0);
 uniform float detail_near = 20.0;
 uniform float detail_far = 160.0;
 uniform float micro_normal_limit = 0.12;
+""" + (WEATHER if temperate else "") + """
 varying vec3 rock;
 varying vec3 rock_normal;
 void vertex() {
@@ -252,31 +311,7 @@ void fragment() {
 		roughness += (1.0 - normal_visibility) * detail_visibility * 0.055;
 		NORMAL = relief_normal(VERTEX, normalize(NORMAL), relief * normal_visibility);
 	}
-	// Orbital climate detail on temperate worlds. This is illustrative,
-	// independent of landing heights and of any real geographic coastline.
-	if (temperate_radius > 0.0 && profile > 0) {
-		float distant = smoothstep(0.35, 1.25, length(VERTEX) / temperate_radius);
-		vec3 weights = radial * radial;
-		vec3 relief_map = triplanar_data(radial * 0.36 + detail_offset, weights);
-		float elevation = relief_map.g * 0.66 + relief_map.r * 0.34 + provinces * 0.09;
-		float land = smoothstep(0.51, 0.54, elevation);
-		float peaks = smoothstep(0.58, 0.81, elevation);
-		float polar = smoothstep(0.76, 0.91, abs(radial.y) + (relief_map.r - 0.50) * 0.40);
-		vec3 ocean = mix(vec3(0.009, 0.058, 0.16), vec3(0.038, 0.29, 0.36), smoothstep(0.37, 0.54, elevation));
-		vec3 ground = mix(vec3(0.048, 0.125, 0.074), vec3(0.45, 0.30, 0.17), peaks);
-		vec3 world = mix(mix(ocean, ground, land), vec3(0.73, 0.88, 0.95), polar);
-		vec3 circulation = vec3(radial.y, -radial.x, radial.z) * 0.82;
-		circulation.x += 0.07 * sin(radial.x * 6.0 + radial.y * 12.0) + 0.04 * relief_map.g;
-		float mist = triplanar_data(circulation + detail_offset.zxy, weights).g + provinces * 0.06;
-		float clouds = smoothstep(0.49, 0.72, mist);
-		world = mix(world, vec3(0.83, 0.92, 0.99), clouds);
-		vec3 globe_normal = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(radial, 0.0)).xyz);
-		NORMAL = normalize(mix(NORMAL, globe_normal, distant * 0.91));
-		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		world = mix(world, vec3(0.16, 0.46, 0.81), rim * rim * 0.84);
-		stone = mix(stone, world, distant);
-		roughness = mix(roughness, mix(0.56, 0.89, max(clouds, land)), distant);
-	}
+""" + (CLIMATE if temperate else "") + """
 	ALBEDO = stone;
 	METALLIC = 0.0;
 	SPECULAR = sheen;
@@ -284,8 +319,16 @@ void fragment() {
 	AO = occlusion;
 }
 """
+	if temperate:
+		_temperate_shader = shader
+	else:
+		_rock_shader = shader
+	return shader
+
+
+func _rock_paint(temperate: bool) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = _rock_shader
+	material.shader = _terrain_shader(temperate)
 	material.set_shader_parameter("rock_color", _surface_color)
 	material.set_shader_parameter("seam_color", _surface_color.lerp(_accent, 0.40 if _kind != "moon" else 0.28))
 	material.set_shader_parameter("bands_strength", 0.42 if _kind == "moon" else 1.0)

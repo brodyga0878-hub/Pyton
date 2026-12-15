@@ -45,13 +45,19 @@ func setup(system_id: int) -> void:
 		var mesh := SphereMesh.new()
 		# The thin visible scattering layer is denser than the full flight atmosphere.
 		var scattering_height := float(profile.height) * (0.52 if Catalog.is_gas_giant(site_id) else 0.80)
+		var density := float(profile.density)
+		# Only the optical layer is thin. At game distances the whole entry
+		# corridor rendered as dense air makes the limb a solid blue disk.
+		if planet.kind == "planet" and int(planet.get("dos_type", 0)) == 10:
+			scattering_height = minf(scattering_height, float(planet.radius) * 0.1)
+			density *= 0.32
 		mesh.radius = float(planet.radius) + scattering_height
 		mesh.height = mesh.radius * 2.0
 		var paint := ShaderMaterial.new()
 		paint.shader = _atmosphere_shader()
 		paint.set_shader_parameter("body_radius", float(planet.radius))
 		paint.set_shader_parameter("air_height", scattering_height)
-		paint.set_shader_parameter("air_density", float(profile.density))
+		paint.set_shader_parameter("air_density", density)
 		paint.set_shader_parameter("air_color", profile.color)
 		var shell := MeshInstance3D.new()
 		shell.name = "Atmosphere_%d" % site_id

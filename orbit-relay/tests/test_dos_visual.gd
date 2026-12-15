@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Atmosphere := preload("res://scripts/atmosphere.gd")
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Flight := preload("res://scripts/flight_sim.gd")
 const Ground := preload("res://scripts/ground_port.gd")
@@ -105,6 +106,27 @@ func _check_solar(view: View) -> void:
 	var earth: Node3D = view._surface_views[Catalog.SOLAR_EARTH]
 	_expect(is_equal_approx(float(earth._surface_paint.get_shader_parameter("temperate_radius")), earth._radius),
 		"Earth uses the temperate world shader at its configured radius")
+	var weather: Texture2D = earth._surface_paint.get_shader_parameter("weather_detail")
+	_expect(weather == preload("res://assets/materials/cloud_bands.png")
+		and weather != earth._surface_paint.get_shader_parameter("surface_detail")
+		and earth._surface_paint.shader != moon._surface_paint.shader,
+		"Temperate clouds have their own triplanar texture without burdening the rocky moon material")
+	var air := Atmosphere.profile(Catalog.SOLAR_EARTH)
+	var shell: SphereMesh = view._atmosphere._shell_meshes[Catalog.SOLAR_EARTH]
+	var optical: ShaderMaterial = view._atmosphere._shell_paints[Catalog.SOLAR_EARTH]
+	var height := float(optical.get_shader_parameter("air_height"))
+	_expect(height > 0.0 and height < air.height and is_equal_approx(shell.radius, earth._radius + height)
+		and float(optical.get_shader_parameter("air_density")) < air.density,
+		"The optical layer covers its mesh without extending the dense blue limb to the whole entry corridor")
+	var target_mesh: Mesh = earth._planet_mesh.mesh
+	var saved := sim.snapshot()
+	for quality: int in [0, 2, 1]:
+		view.set_visual_profile(quality)
+		_expect(earth._planet_mesh.mesh == target_mesh and earth._surface_paint.get_shader_parameter("profile") == quality
+			and earth._surface_paint.get_shader_parameter("weather_detail") == weather,
+			"Switching planetary quality retains the surveyed Earth terrain and weather texture")
+	_expect(saved == sim.snapshot() and air == Atmosphere.profile(Catalog.SOLAR_EARTH),
+		"Planetary quality changes leave flight and heat profiles intact")
 	_expect(moon._planet_mesh.mesh == moon._distance_mesh and moon._debris == null, "Leaving releases the remote moon detail")
 	_check_geometry(view, sim)
 

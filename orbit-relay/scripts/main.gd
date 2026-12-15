@@ -1889,9 +1889,10 @@ func _apply_presentation() -> void:
 	if DisplayServer.get_name() != "headless":
 		Engine.max_fps = presentation.fps_limit()
 	_view.set_visual_profile(presentation.quality)
-	_view.classic_console = presentation.hud_mode == DisplaySettings.DOS_HUD
+	var is_hd := presentation.hud_mode == DisplaySettings.HD_HUD
+	_view.classic_console = is_hd or presentation.hud_mode == DisplaySettings.DOS_HUD
 	_hud.set_touch_preferences(presentation.sensitivity, presentation.layout == 1)
-	_hud.set_compact_mode(presentation.hud_mode != DisplaySettings.DETAILED_HUD, presentation.hud_mode == DisplaySettings.DOS_HUD)
+	_hud.set_compact_mode(presentation.hud_mode != DisplaySettings.DETAILED_HUD, _view.classic_console, is_hd)
 	_audio.set_level(presentation.notification_volume)
 	_audio.set_effect_level(presentation.effects_volume)
 	_audio.music.configure(presentation.music_volume, presentation.music_mode)

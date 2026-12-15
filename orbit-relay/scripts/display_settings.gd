@@ -10,9 +10,10 @@ const PRE_INVERSION_FIELDS := ["quality", "sensitivity", "layout", FlightAudio.V
 const PRE_AUDIO_MIX_FIELDS := ["quality", "sensitivity", "layout", FlightAudio.VOLUME_KEY, "invert_yaw", "invert_pitch"]
 const AXIS_CHOICES := ["Обычная", "Инверсия"]
 const DETAILED_HUD := 0
-# Slot 1 was the Android compact default through 0.155.0.
-const DOS_HUD := 1
+# Slot 1 follows the main mobile cockpit. Old compact and pixel styles stay selectable.
+const HD_HUD := 1
 const COMPACT_HUD := 2
+const DOS_HUD := 3
 const OPTIONS := {
 	"quality": ["Экономичный", "Сбалансированный", "Детальный"],
 	"sensitivity": ["Точно", "Обычно", "Быстро"],
@@ -24,7 +25,7 @@ const OPTIONS := {
 	Music.VOLUME_KEY: FlightAudio.LEVEL_LABELS,
 	Music.MODE_KEY: Music.MODE_LABELS,
 	"language": ["Русский", "English"],
-	"hud_mode": ["Подробный", "Кабина DOS", "Компактный"],
+	"hud_mode": ["Подробный", "Кабина HD", "Компактный", "Кабина DOS"],
 }
 const AUDIO_FIELDS := [FlightAudio.VOLUME_KEY, FlightAudio.EFFECT_VOLUME_KEY, Music.VOLUME_KEY, Music.MODE_KEY]
 
@@ -42,7 +43,7 @@ var hud_mode := _default_hud_mode()
 
 
 static func _default_hud_mode() -> int:
-	return DOS_HUD if OS.has_feature("mobile") else DETAILED_HUD
+	return HD_HUD if OS.has_feature("mobile") else DETAILED_HUD
 
 
 func snapshot() -> Dictionary:

@@ -4,6 +4,7 @@ extends Control
 ## Actual command availability and touch ownership stay with FlightHUD.
 
 const Art := preload("res://scripts/console_art.gd")
+const Finish := preload("res://scripts/console_finish.gd")
 const Camera := preload("res://scripts/flight_camera.gd")
 const MIN_WIDTH := 1024.0
 const STICK := Rect2(0, 0, 40, 42)
@@ -41,6 +42,10 @@ const WARM := Color("ffda83")
 const GREEN := Color("8cfc90")
 const RED := Color("ff7468")
 
+var hd := false
+var _finish: Finish
+var _roll := 0.0
+var _scan_phase := 0.0
 var page := 0
 var keys := {}
 var pressed: Dictionary[int, String] = {}
@@ -81,6 +86,15 @@ func _init() -> void:
 	hide()
 
 
+func apply_finish(use_hd: bool) -> void:
+	hd = use_hd
+	if hd and not _finish:
+		_finish = Finish.new()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if hd else CanvasItem.TEXTURE_FILTER_NEAREST
+	_signature.clear()
+	queue_redraw()
+
+
 func read_contacts(status: Dictionary) -> void:
 	contacts = status.contacts
 	_range = maxf(1.0, status.range)
@@ -89,7 +103,7 @@ func read_contacts(status: Dictionary) -> void:
 
 
 func sight() -> Texture2D:
-	return _art.texture(97)
+	return null if hd else _art.texture(97)
 
 
 func style_overlays(containers: Array, active: bool) -> void:
@@ -103,11 +117,11 @@ func style_overlays(containers: Array, active: bool) -> void:
 		return
 	for panel: Control in containers:
 		if panel is PanelContainer:
-			_skin(panel, "panel", Color("121216ec"))
+			_skin(panel, "panel", Color("07141bf2") if hd else Color("121216ec"))
 		for button: Button in panel.find_children("*", "Button", true, false):
-			_skin(button, "normal", Color("43434a"))
-			_skin(button, "hover", Color("585961"))
-			_skin(button, "pressed", Color("222429"))
+			_skin(button, "normal", Color("172e3e") if hd else Color("43434a"))
+			_skin(button, "hover", Color("25475d") if hd else Color("585961"))
+			_skin(button, "pressed", Color("0d222f") if hd else Color("222429"))
 
 
 func _skin(node: Control, state: String, color: Color) -> void:
@@ -121,8 +135,8 @@ func _skin(node: Control, state: String, color: Color) -> void:
 	_skins[node][state] = current
 	var box: StyleBoxFlat = current.duplicate()
 	box.bg_color = color
-	box.set_corner_radius_all(0)
-	box.border_color = Color("9a9ba0") if state != "pressed" else WARM
+	box.set_corner_radius_all(6 if hd else 0)
+	box.border_color = WARM if state == "pressed" else Color("54798f") if hd else Color("9a9ba0")
 	box.shadow_color = Color.BLACK
 	box.shadow_size = 1
 	box.shadow_offset = Vector2(1, 1)
@@ -214,18 +228,21 @@ func _layout() -> void:
 			_row[3] = "camera_turret_bottom"
 		if _actions.dock.visible and not _extra.has("dock"):
 			_row[7] = "dock"
-	for i in 15:
-		var action: String = "tab%d" % i if i < 4 else _row[i - 4]
-		var y := 16 if i >= 11 else 7 if i >= 8 else 1
-		var bottom := 30 if i < 2 or i in [8, 9, 10] else 22 if i < 8 else 42
-		keys[action] = _cell(Rect2(X[i], y, X[i + 1] - X[i], bottom - y))
-	keys["time"] = _cell(Rect2(40, 0, 18, 28))
-	keys["time_pause"] = _cell(Rect2(40, 28, 15, 14))
-	keys["scope"] = _cell(Rect2(100, 22, 94, 20))
-	keys["flight_menu"] = _cell(Rect2(195, 30, 21, 12))
-	keys["target"] = _cell(Rect2(216, 30, 21, 12))
-	for i in 4:
-		keys[METAL[i]] = _cell(Rect2(254 + 16.5 * i, 0, 16.5, 16))
+	if hd:
+		Finish.layout(self, _row)
+	else:
+		for i in 15:
+			var action: String = "tab%d" % i if i < 4 else _row[i - 4]
+			var y := 16 if i >= 11 else 7 if i >= 8 else 1
+			var bottom := 30 if i < 2 or i in [8, 9, 10] else 22 if i < 8 else 42
+			keys[action] = _cell(Rect2(X[i], y, X[i + 1] - X[i], bottom - y))
+		keys["time"] = _cell(Rect2(40, 0, 18, 28))
+		keys["time_pause"] = _cell(Rect2(40, 28, 15, 14))
+		keys["scope"] = _cell(Rect2(100, 22, 94, 20))
+		keys["flight_menu"] = _cell(Rect2(195, 30, 21, 12))
+		keys["target"] = _cell(Rect2(216, 30, 21, 12))
+		for i in 4:
+			keys[METAL[i]] = _cell(Rect2(254 + 16.5 * i, 0, 16.5, 16))
 	var n := _extra.size()
 	var per_row := maxi(1, floori((size.x - 12) / 109.0))
 	for i in n:
@@ -238,7 +255,7 @@ func _layout() -> void:
 
 
 func sync(hud: CanvasLayer, sim: RefCounted, delta: float) -> void:
-	if not _art:
+	if not hd and not _art:
 		_art = Art.new()
 	_actions = hud._actions
 	_reverse = hud._touch_mirrored
@@ -261,7 +278,8 @@ func sync(hud: CanvasLayer, sim: RefCounted, delta: float) -> void:
 		_layout()
 		var base := Vector2(0, -height)
 		for pad: Control in [hud._steer, hud._bank]:
-			var box := _cell(STICK if pad == hud._steer else ROLL)
+			var roll := Rect2(57, 29, 43, 13) if hd else ROLL
+			var box := _cell(STICK if pad == hud._steer else roll)
 			hud._pin(pad, hud._safe, Vector2(0, 1), Rect2(base + box.position, box.size))
 	_paused = sim.time_paused
 	_scale = sim.time_scale
@@ -291,6 +309,8 @@ func sync(hud: CanvasLayer, sim: RefCounted, delta: float) -> void:
 		_warning += " · " + _mode
 	_hint_time -= delta
 	if not _paused:
+		_roll = sim.roll
+		_scan_phase = fposmod(_scan_phase + maxf(delta, 0) * TAU / 5.0, TAU)
 		_sweep = posmod(floori(sim.roll * 8.0 / TAU), 8)
 	queue_redraw()
 
@@ -311,9 +331,15 @@ func _light(action: String) -> bool:
 
 
 func _draw() -> void:
-	if not _art or keys.is_empty():
+	if keys.is_empty():
 		return
 	var down := pressed.values()
+	if hd:
+		_finish.paint(self, down)
+		_readouts(down)
+		return
+	if not _art:
+		return
 	# Nearest sampling preserves the palette and sharp key boundaries. Labels
 	# are drawn separately in screen pixels and stay readable when mirrored.
 	draw_set_transform(Vector2(size.x if _reverse else 0.0, 0.0), 0.0, Vector2(-_unit.x if _reverse else _unit.x, _unit.y))
@@ -405,9 +431,15 @@ func _readouts(down: Array) -> void:
 		_text(Vector2(10, -position.y + 26), "Щит %d%%" % roundi(_shield * 100), 200, WHITE)
 	if _hull < 1.0:
 		_text(Vector2(10, -position.y + 52), "Корпус %d%%" % roundi(_hull * 100), 200, RED if _hull < 0.4 else WHITE)
-	_text(Vector2(10, -9), _speed, half * 0.65)
-	_text(Vector2(half * 0.65, -9), _route, half * 0.7, WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(Vector2(half * 1.35, -9), time, half * 0.65 - 10, WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 17)
+	if hd:
+		var font := ThemeDB.fallback_font
+		draw_string(font, Vector2(21, -9), _speed, HORIZONTAL_ALIGNMENT_LEFT, half * 0.65 - 28, 17, Finish.CYAN)
+		draw_string(font, Vector2(half * 0.65 + 6, -9), _route, HORIZONTAL_ALIGNMENT_CENTER, half * 0.7 - 12, 17, Finish.IVORY)
+		draw_string(font, Vector2(half * 1.35 + 7, -9), time, HORIZONTAL_ALIGNMENT_RIGHT, half * 0.65 - 28, 16, Finish.BLUE)
+	else:
+		_text(Vector2(10, -9), _speed, half * 0.65)
+		_text(Vector2(half * 0.65, -9), _route, half * 0.7, WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(half * 1.35, -9), time, half * 0.65 - 10, WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 17)
 	var hint := _hint if _hint_time > 0 else ""
 	if not down.is_empty():
 		var action: String = down.back()
