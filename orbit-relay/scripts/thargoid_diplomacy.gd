@@ -342,6 +342,23 @@ func status(sim: RefCounted) -> Dictionary:
 		"next_in": Economy.SUPPLY_INTERVAL - fposmod(sim.orbit_time, Economy.SUPPLY_INTERVAL)}
 
 
+func valid_exchange(changes: Dictionary) -> bool:
+	# Each good moves in one direction. Transactions of the same kind
+	# are eight or more shifts apart, enough to clear the last offset.
+	for good: Variant in changes:
+		var inbound: bool = good in EXPORT
+		if not inbound and good not in RETURN:
+			return false
+		var id := EXPORT.find(good) if inbound else RETURN.find(good)
+		var row: Dictionary = _rows[id]
+		if (inbound and not row.delivered) or (not inbound and row.sent < 2):
+			return false
+		var base := Economy._initial_count(HUB, good)
+		if not _int(changes[good], base + 1 if inbound else base - LOAD, base + LOAD if inbound else base - 1):
+			return false
+	return true
+
+
 func snapshot() -> Dictionary:
 	return {"origin": _origin, "clock": _clock, "established": _established, "seen": _seen, "first": first_partner,
 		"rows": _rows.duplicate(true), "history": _history.duplicate()}

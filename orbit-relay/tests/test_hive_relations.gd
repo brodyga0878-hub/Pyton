@@ -59,12 +59,23 @@ func _markets() -> void:
 		"Destination receives the first real cargo exactly once")
 	_check(sim.market.stock(D.HUB, "cultures") == E._initial_count(D.HUB, "cultures") - D.LOAD,
 		"Return cargo loaded on the other side")
+	var recorded := sim.snapshot()
+	_check(not recorded.market.has(str(D.HUB)) and recorded.hive_exchange.size() == 2, "Uncharted depot is not a pilot market")
+	var invalid := recorded.duplicate(true)
+	invalid.hive_exchange["ore"] = 48
+	_check(not Flight.new().restore(invalid), "Only goods from the treaty can change an undiscovered inventory")
+	invalid = recorded.duplicate(true)
+	invalid.market[str(D.HUB)] = invalid.hive_exchange
+	_check(not Flight.new().restore(invalid), "Duplicate inventories rejected")
+	invalid.hive_exchange = {}
+	_check(not Flight.new().restore(invalid), "An unknown hive cannot inject a pilot market")
 	var cold := _copy(sim)
 	_check(cold.market.snapshot() == sim.market.snapshot() and not cold.system_known(HOME), "Unknown working hive can be restored")
 	# Saturate the receiving dock during the crossing, then wait. No
 	# second draw for piracy and no silent partial credit when room returns.
 	var crowded := Flight.new()
 	crowded._advance_world_calendar(11 * SHIFT)
+	crowded.cartography.mark_discovered(HOME, crowded.orbit_time)
 	crowded.market.change_stock(D.HUB, "protein", E.MAX_STOCK)
 	crowded._advance_world_calendar(SHIFT)
 	_check(crowded.diplomacy.snapshot().rows[0].due == -1 and crowded.diplomacy_status().rows[0].cargo == 3
@@ -105,7 +116,7 @@ func _replay() -> void:
 	old.erase("diplomacy")
 	old.erase("first_contact")
 	# Real old saves cannot contain a remote change at an undiscovered hive.
-	old.market.erase(str(D.HUB))
+	old.erase("hive_exchange")
 	var migrated := Flight.new()
 	_check(migrated.restore(old) and migrated.diplomacy_status().history.is_empty(), "No retroactive deliveries on upgrade")
 	migrated = _copy(migrated)

@@ -7689,6 +7689,14 @@ func snapshot() -> Dictionary:
 			"fare": _jump_paid_fare, "pricing": _jump_paid_pricing}
 		if _jump_requested >= 0:
 			transit["requested"] = _jump_requested
+	# Pilot markets contain only discovered stations. Until first contact
+	# the automated exchange owns the remote warehouse delta separately.
+	var ports := market.snapshot()
+	var exchange := {}
+	var hive_key := str(Diplomacy.HUB)
+	if ports.has(hive_key) and not cartography.discovered(Catalog.THARGOID_SYSTEMS[0]):
+		exchange = ports[hive_key]
+		ports.erase(hive_key)
 	var state := {
 		"schema": SAVE_SCHEMA,
 		"position": [position.x, position.y, position.z],
@@ -7711,7 +7719,7 @@ func snapshot() -> Dictionary:
 		"gear_extension": gear_extension, "gear_deployed": gear_deployed,
 		"ship": ship.snapshot(), "ship_hangar": _ship_hangar.snapshot(), "military_drive": ship.military_snapshot(),
 		"player_transport": _player_transport.snapshot(),
-		"market": market.snapshot(), "freight": freight.snapshot(), "supply_network": supply_network.snapshot(),
+		"market": ports, "hive_exchange": exchange, "freight": freight.snapshot(), "supply_network": supply_network.snapshot(),
 		"piracy": piracy.snapshot(), "thargoids": thargoids.snapshot(),
 		"diplomacy": diplomacy.snapshot(), "first_contact": first_contact.snapshot(),
 		"market_contacts": market.hidden_snapshot(),
@@ -8421,12 +8429,22 @@ func restore(state: Dictionary) -> bool:
 	elif not restored_diplomacy.restore(state.get("diplomacy"), restored_epoch, restored_thargoids) \
 			or not restored_contact.restore(state.get("first_contact"), restored_thargoids, restored_diplomacy, restored_cartography):
 		return false
+	var restored_goods: Variant = state.get("market")
+	var exchange: Variant = state.get("hive_exchange") if schema >= 93 else {}
+	if not exchange is Dictionary:
+		return false
+	if not exchange.is_empty():
+		var hive_key := str(Diplomacy.HUB)
+		if not restored_goods is Dictionary or restored_goods.has(hive_key) or restored_thargoids.level(Diplomacy.HUB) < 2 \
+				or restored_cartography.discovered(Catalog.THARGOID_SYSTEMS[0]) or not restored_diplomacy.valid_exchange(exchange):
+			return false
+		restored_goods = restored_goods.duplicate()
+		restored_goods[hive_key] = exchange
 	var allowed_streamed_port := func(id: int) -> bool:
-		# NPC trade can change Miackce before the pilot discovers it.
-		if schema >= 93 and id == Diplomacy.HUB and restored_thargoids.level(id) >= 2:
+		if id == Diplomacy.HUB and not exchange.is_empty():
 			return true
 		return not pre_streamed_ports and available_port.call(id)
-	if not pre_economy and not restored_market.restore(state.get("market"), pre_traffic, pre_expansion, pre_dual_fuel,
+	if not pre_economy and not restored_market.restore(restored_goods, pre_traffic, pre_expansion, pre_dual_fuel,
 			pre_ground_ports, pre_assortment, state.get("market_contacts"), allowed_streamed_port):
 		return false
 	var restored_network := SupplyNetwork.new()
