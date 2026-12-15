@@ -1,0 +1,755 @@
+{
+  "name": "Elite",
+  "version": "0.151.0",
+  "status": "release_candidate",
+  "source_commit": "0a48ad23c4c238ef307f67c0ee4ea1513f10589a",
+  "runtime_export_commit": "0a48ad23c4c238ef307f67c0ee4ea1513f10589a",
+  "source_archive_files": 421,
+  "source_archive_regular_files": 407,
+  "source_only_changes_after_export": [],
+  "content": {
+    "save_schema": 89,
+    "previous_save_schema": 88,
+    "hyg_stellar_entries": 4380,
+    "factory_circuit_export": {
+      "origin": "Створ",
+      "destination": "Перевал",
+      "units_per_lot": 6
+    },
+    "factory_power_supply": {
+      "origin": "Маяк-7",
+      "destination": "Створ",
+      "units_per_lot": 4
+    },
+    "trade_customs_percent": 5,
+    "player_power_tender": {
+      "origin": "Маяк-7",
+      "destination": "Створ",
+      "units": 4,
+      "gross": 340,
+      "duty": 17
+    },
+    "industrial_trade_ledger": true,
+    "requires_internet": false,
+    "passenger_advances_percent": [
+      0,
+      25,
+      50,
+      100
+    ],
+    "bank_deposit": {
+      "amounts": [
+        100,
+        500
+      ],
+      "rate_percent": 4,
+      "duration_seconds": 1200
+    },
+    "concurrent_drilling": true,
+    "max_drills": 3,
+    "dos_commander_date": true,
+    "economic_shift_seconds": 3600,
+    "mined_units_per_shift": 8,
+    "automated_colony_upgrades": 5,
+    "colony_investment_credits": 500,
+    "hull_clearance_models": 45,
+    "gravity_hill_regions": true,
+    "scoop_speed_relative_mps": {
+      "star": [
+        6,
+        38
+      ],
+      "gas_giant": [
+        6,
+        36
+      ],
+      "assisted": 8
+    },
+    "report_session_performance": {
+      "thermal_min_api": 29,
+      "thermal_interval_seconds": 15,
+      "long_frame_threshold_ms": 50,
+      "sample_interval_clock": "active gameplay"
+    },
+    "galaxy_index": {
+      "bytes": 4521848,
+      "sha256": "76c46a20cfddd76b56f1d4e96708a4f7b7aa1c6bcb7d404d2235427091233e24"
+    },
+    "close_legacy_sectors_checked": 1681,
+    "close_legacy_addresses_checked": 28221,
+    "old_outer_flight_layout": 1,
+    "new_flight_layout": 2,
+    "campaign_systems": 513933476,
+    "campaign_and_astronomy_systems": 513937857,
+    "sector_grid": [
+      8192,
+      8192
+    ],
+    "empty_campaign_sectors": 24033868,
+    "sectors_equal_to_reference_by_count": 67105530,
+    "adjusted_campaign_sectors": 3334,
+    "preserved_local_streamed_addresses": 23534,
+    "max_campaign_sector_count": 62,
+    "native_checked_positions": 4243,
+    "native_checked_names": 4231,
+    "fixed_reference_names": 117,
+    "galaxy_report": true,
+    "campaign_core_sector": [
+      -1816,
+      -1317
+    ],
+    "settlement_support": true,
+    "ordinary_scan_reference_0_149_0": {
+      "radio_geometry_ly": 10.5,
+      "campaign_in_starting_radio_component": 513345483,
+      "campaign_outside_starting_radio_component": 587993
+    },
+    "galaxy_links": {
+      "bytes": 2701912,
+      "sha256": "61e51953733777c81133b843ddfbe53e83867d15805ebdd4df419c76a90bd091"
+    },
+    "galaxy_link_pairs": 168869,
+    "packaged_system_data": {
+      "data/ffe_systems/ffe_galaxy.json": {
+        "bytes": 38814,
+        "sha256": "bfe18506451502bd5eb336845c9e7a890af06e0953f9a5247a66a8b3258e4d57"
+      },
+      "data/ffe_systems/ffe_handcrafted_records.json": {
+        "bytes": 35246,
+        "sha256": "f0aff6be8bc15580d698f2fa3fe6b886474d107a2dc09394c07c84cf6f3489da"
+      },
+      "data/ffe_systems/ffe_math.json": {
+        "bytes": 12555,
+        "sha256": "4166407ada817e8abfbd6e501ad12bac1a75977ee4d0c66fe727adb3aea8cce5"
+      },
+      "data/ffe_systems/ffe_planet_names.json": {
+        "bytes": 19220,
+        "sha256": "717746d559f2079766bf68555ba8dbb73482bfe6b2a44c74b5bf4456d302d5d6"
+      },
+      "data/ffe_systems/ffe_settlement_rules.json": {
+        "bytes": 1849,
+        "sha256": "88f909b5af25406b839e6da6b76651aa0f24ea94117274da28aec2f9a39173ab"
+      },
+      "data/ffe_systems/ffe_stellar_factory.json": {
+        "bytes": 1217,
+        "sha256": "0f8899757618392aeb5a40ec8a559e21625bc5701e0dcc545bd88942971a77cb"
+      },
+      "data/ffe_systems/ffe_system_metadata.json": {
+        "bytes": 77454,
+        "sha256": "9c742c68bcd678b05687b1af9072150a709c903b23723eeffda8220587a63588"
+      },
+      "data/ffe_systems/world_names_ru.json": {
+        "bytes": 4861,
+        "sha256": "cf3c02277698c0744e4012cc04edd4e480c3a2b247a7d3ced434a1e02e7d0b51"
+      }
+    },
+    "galaxy_connectivity": {
+      "scope": "Campaign sector centers and ordinary 10.5 ly radio components. Geometric connectivity only. Excludes HYG.",
+      "ordinary_components": 168870,
+      "linked_components": 1,
+      "links": 168869,
+      "directed_records": 337738,
+      "reachable_before": 513345483,
+      "reachable_after": 513933476,
+      "additional_systems": 587993,
+      "distance_min_ly": 11.313708498984761,
+      "distance_max_ly": 1536.0833310728947
+    },
+    "dos_system_catalogue": {
+      "sample_systems": 119,
+      "archive_records": 1860,
+      "archive_ports": 330,
+      "flight_targets": 2157,
+      "active_ports": 372,
+      "scope": "119 FFE addresses in the campaign. Barycentres remain archive-only. Orbits and geography adapted.",
+      "previous_flight_targets": 481,
+      "previous_active_ports": 42,
+      "updated_system_names": 118,
+      "selectable_archive_records": 1829,
+      "archive_only_barycentres": 31,
+      "new_targets": 1676,
+      "retained_campaign_targets": 328,
+      "mapped_previous_ids": 153,
+      "orbital_ports_added": 117,
+      "surface_ports_added": 213,
+      "surface_hosts": 149,
+      "courier_origins": 307,
+      "systems_with_ports": 75
+    },
+    "solar_targets": 60,
+    "solar_active_ports": 18,
+    "extended_validation": {
+      "runtime": "Godot 4.6.3 on Linux with APK resources",
+      "new_orbital_approaches": 117,
+      "new_ground_approaches": 213,
+      "earth_start_to_orbital": 8,
+      "earth_start_to_surface": 10,
+      "older_diagnostic_zip_imports": 68,
+      "arrival_positions": 3352,
+      "map_snapshots": 2,
+      "staged_flight_views": 3
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 176,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.150.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 143
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 200,
+      "failures": 0,
+      "assertions_reported": 147803
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 333,
+      "assertions": 43772,
+      "failures": 0,
+      "suite_count": 43,
+      "suites": {
+        "test_expanded_galaxy": 20984,
+        "test_report": 92,
+        "test_sector_voyage": 129,
+        "test_settlement_support": 355,
+        "test_physical_dossier": 141,
+        "test_port_accounts": 28,
+        "test_port_bank_ui": 28,
+        "test_reach_catalog": 743,
+        "test_rendezvous": 35,
+        "test_save_backup": 46,
+        "test_save_phases": 72,
+        "test_settlement_architectures": 48,
+        "test_solar_identity": 105,
+        "test_solar_object_map": 16,
+        "test_solar_voyage": 16,
+        "test_strategy_colony_catalog": 189,
+        "test_system_dossier": 277,
+        "test_trade_diagnostics": 28,
+        "test_voyage_import": 81,
+        "test_voyage_library": 34,
+        "test_voyage_upgrade": 29,
+        "test_astronomical_ephemeris": 544,
+        "test_binary_orbits": 55,
+        "test_deep_expedition": 45,
+        "test_deep_links": 53,
+        "test_departure": 32,
+        "test_dock_access": 41,
+        "test_docking": 196,
+        "test_dos_dossier": 51,
+        "test_dos_flight": 9553,
+        "test_dos_ground": 1869,
+        "test_dos_map": 2114,
+        "test_dos_save": 187,
+        "test_dos_system_profile": 4296,
+        "test_dos_visual": 557,
+        "test_economy": 191,
+        "test_fuel_modules": 37,
+        "test_ground_ports": 86,
+        "test_lave_voyage": 65,
+        "test_local_gravity": 12,
+        "test_market_industry": 65,
+        "test_navigation": 49,
+        "test_npc_freight": 198
+      },
+      "startup_passed": true
+    },
+    "runtime_upgrade": {
+      "source_apk_sha256": "a882016fc0987da10a8d02d3b6134ff81a34357cee2367e090a39249dedf41b0",
+      "old_checks": 169,
+      "new_checks": 2964,
+      "verified_old_files": 22,
+      "cases": [
+        "home_route",
+        "near_id_coordinate_fingerprint",
+        "explicit_legacy_and_indexed_layouts",
+        "eight_atlas_layout_controls_at_positive_x_and_negative_y_20_and_21",
+        "ordinary_radio_scan_and_stellar_observation",
+        "preplanned_eight_ly_route",
+        "old_named_library_slot",
+        "restoration_from_old_and_new_diagnostic_archives",
+        "paid_jump_from_json_and_zip",
+        "arrival_without_double_charge",
+        "five_existing_ports",
+        "no_retroactive_payments",
+        "one_hour_economy_after_migration",
+        "sol_earth_identity",
+        "individual_voyage_modes",
+        "historical_addresses_119",
+        "local_targets_481",
+        "cold_sol_lave_gateway_and_quena_json_zip",
+        "unchanged_old_target_positions",
+        "paid_deep_bridge_json_zip",
+        "bridge_arrival_without_double_charge"
+      ],
+      "original": {
+        "bridge": {
+          "charge": 84,
+          "origin": 460788339,
+          "reserve": 16.0,
+          "target": 460737213,
+          "time": 58.0
+        },
+        "current": {
+          "layout": 2,
+          "paid": {
+            "duration": 44.0,
+            "fare": 61,
+            "fuel": 39.0
+          },
+          "route": {
+            "distance": 8.0,
+            "fuel": 61,
+            "goal": {
+              "id": 403610983,
+              "name": "Келонир 180E9968",
+              "position": [
+                -468.0,
+                -436.0,
+                0.0
+              ],
+              "sector": [
+                -59,
+                -55
+              ],
+              "star": 1210833074
+            },
+            "here": {
+              "id": 403610975,
+              "name": "Вэреваль 180E9960",
+              "position": [
+                -476.0,
+                -436.0,
+                0.0
+              ],
+              "sector": [
+                -60,
+                -55
+              ],
+              "star": 1210833050
+            },
+            "known": 47,
+            "path": [
+              403610975,
+              403610983
+            ],
+            "there": {
+              "id": 403610983,
+              "name": "Келонир 180E9968",
+              "position": [
+                -468.0,
+                -436.0,
+                0.0
+              ],
+              "sector": [
+                -59,
+                -55
+              ],
+              "star": 1210833074
+            },
+            "time": 44.0
+          }
+        },
+        "edges": [
+          {
+            "id": 644870,
+            "legacy": true,
+            "sector": [
+              20,
+              0
+            ]
+          },
+          {
+            "id": 632942,
+            "legacy": true,
+            "sector": [
+              21,
+              0
+            ]
+          },
+          {
+            "id": 905830,
+            "legacy": true,
+            "sector": [
+              0,
+              -20
+            ]
+          },
+          {
+            "id": 905774,
+            "legacy": true,
+            "sector": [
+              0,
+              -21
+            ]
+          },
+          {
+            "id": 644870,
+            "legacy": false,
+            "sector": [
+              20,
+              0
+            ]
+          },
+          {
+            "id": 408264844,
+            "legacy": false,
+            "sector": [
+              21,
+              0
+            ]
+          },
+          {
+            "id": 905830,
+            "legacy": false,
+            "sector": [
+              0,
+              -20
+            ]
+          },
+          {
+            "id": 406508783,
+            "legacy": false,
+            "sector": [
+              0,
+              -21
+            ]
+          }
+        ],
+        "examples": {
+          "core": {
+            "id": 1024,
+            "position": [
+              1830.1942138671875,
+              197.71273803710938,
+              -1192.183349609375
+            ],
+            "target": 3198,
+            "velocity": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "gateway": {
+            "id": 921404,
+            "position": [
+              1788.23681640625,
+              307.46490478515625,
+              -1261.4677734375
+            ],
+            "target": 2764338,
+            "velocity": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "lave": {
+            "id": 949734,
+            "position": [
+              1899.8758544921875,
+              226.6702117919922,
+              -1142.16552734375
+            ],
+            "target": 2849328,
+            "velocity": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "home": {
+          "distance": 9.78632402420044,
+          "fuel": 70,
+          "goal": {
+            "id": 892736,
+            "name": "Делалис D9B41",
+            "position": [
+              9.070487976074219,
+              -3.206178903579712,
+              0.23750348389148712
+            ],
+            "sector": [
+              1,
+              -1
+            ],
+            "star": 2678333
+          },
+          "here": {
+            "id": 0,
+            "name": "Гелион",
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "sector": [
+              0,
+              0
+            ],
+            "star": 9
+          },
+          "known": 100,
+          "path": [
+            0,
+            1,
+            892736
+          ],
+          "there": {
+            "id": 1,
+            "name": "Велар",
+            "position": [
+              3.5999999046325684,
+              -2.200000047683716,
+              0.0
+            ],
+            "sector": [
+              0,
+              -1
+            ],
+            "star": 14
+          },
+          "time": 64.0
+        },
+        "legacy": {
+          "layout": 1,
+          "paid": {
+            "duration": 44.0,
+            "fare": 61,
+            "fuel": 39.0
+          },
+          "route": {
+            "distance": 8.0,
+            "fuel": 61,
+            "goal": {
+              "id": 478456696,
+              "name": "Айлэсса 1C84A779",
+              "position": [
+                32012.0,
+                25604.0,
+                0.0
+              ],
+              "sector": [
+                4001,
+                3200
+              ],
+              "star": 1435370213
+            },
+            "here": {
+              "id": 478301796,
+              "name": "Морнювар 1C824A65",
+              "position": [
+                32004.0,
+                25604.0,
+                0.0
+              ],
+              "sector": [
+                4000,
+                3200
+              ],
+              "star": 1434905513
+            },
+            "known": 32,
+            "path": [
+              478301796,
+              478456696
+            ],
+            "there": {
+              "id": 478456696,
+              "name": "Айлэсса 1C84A779",
+              "position": [
+                32012.0,
+                25604.0,
+                0.0
+              ],
+              "sector": [
+                4001,
+                3200
+              ],
+              "star": 1435370213
+            },
+            "time": 44.0
+          }
+        },
+        "near": {
+          "sectors": 1681,
+          "sha256": "df2c53d7f5361066f0368035ad8d5dedef56b0c1db0293db39f455c5efd41db5",
+          "systems": 28221
+        },
+        "ports": [
+          {
+            "id": 1764890071,
+            "opened": 1038.0,
+            "owner": 0,
+            "system": 7
+          },
+          {
+            "id": 1764890072,
+            "opened": 7050.0,
+            "owner": 0,
+            "system": 8
+          },
+          {
+            "id": 1764890073,
+            "opened": 4020.0,
+            "owner": 1,
+            "system": 10
+          },
+          {
+            "id": 1764890074,
+            "opened": 13620.0,
+            "owner": 1,
+            "system": 5
+          },
+          {
+            "id": 1764890075,
+            "opened": 12420.0,
+            "owner": 0,
+            "system": 9
+          }
+        ],
+        "solar": {
+          "id": 513933476,
+          "name": "Sol / Солнечная система",
+          "position": [
+            0.0,
+            -5.0,
+            0.0
+          ],
+          "sector": [
+            0,
+            -1
+          ],
+          "star": 1541800553
+        }
+      },
+      "continued": {
+        "epoch": 18000.0,
+        "ports": [
+          {
+            "id": 1764890071,
+            "opened": 1038.0,
+            "owner": 0,
+            "system": 7
+          },
+          {
+            "id": 1764890072,
+            "opened": 7050.0,
+            "owner": 0,
+            "system": 8
+          },
+          {
+            "id": 1764890073,
+            "opened": 4020.0,
+            "owner": 1,
+            "system": 10
+          },
+          {
+            "id": 1764890074,
+            "opened": 13620.0,
+            "owner": 1,
+            "system": 5
+          },
+          {
+            "id": 1764890075,
+            "opened": 12420.0,
+            "owner": 0,
+            "system": 9
+          }
+        ]
+      },
+      "historical": {
+        "examples": {
+          "33558528": {
+            "active_ports": 0,
+            "id": 1024,
+            "name": "Quena",
+            "old_name": "Сердцевина",
+            "prior_targets": 3,
+            "targets": 4
+          },
+          "44291861": {
+            "active_ports": 1,
+            "id": 949734,
+            "name": "Lave",
+            "old_name": "Морнавен E79E7",
+            "prior_targets": 3,
+            "targets": 4
+          },
+          "44341016": {
+            "active_ports": 18,
+            "id": 513933476,
+            "name": "Sol / Солнечная система",
+            "old_name": "Sol / Солнечная система",
+            "prior_targets": 40,
+            "targets": 60
+          },
+          "447026967": {
+            "active_ports": 12,
+            "id": 921404,
+            "name": "Gateway",
+            "old_name": "Айлювар E0B3D",
+            "prior_targets": 4,
+            "targets": 30
+          }
+        },
+        "ports": 372,
+        "prior_targets": 481,
+        "systems": 119,
+        "targets": 2157,
+        "updated_names": 118
+      },
+      "from_version": "0.150.0"
+    }
+  },
+  "files": {
+    "Elite-0.151.0-arm64.apk": {
+      "bytes": 41368213,
+      "sha256": "ab46106a5772c354628e75f05ca832ec87383c7a5c1dacf4ae1194bd61a9ad7b"
+    },
+    "Elite-0.151.0-source.zip": {
+      "bytes": 19067048,
+      "sha256": "d9c4aeb89e77fda4596cdc8ca6b7a1b353bcf3d426e6355f2344cdf25a1fbdfb"
+    },
+    "Elite-0.151.0-catalog.xlsx": {
+      "bytes": 480025,
+      "sha256": "fd554c0674a508290a3feadb585657eed851a58ef0a55c3be4d538f8c5f77c45"
+    },
+    "Elite-0.151.0-earth.png": {
+      "bytes": 494846,
+      "sha256": "8c241d411fa7fbcc9e191e5535ae0a0bc4e0cc6be75d5d652275062e7c3ce252"
+    },
+    "Elite-0.151.0-gateway.png": {
+      "bytes": 116454,
+      "sha256": "0f20e8211251c3d6b55669a63c78b5703c7295e5f9c08b110bba11fd4a62585a"
+    },
+    "Elite-0.151.0-guide.pdf": {
+      "bytes": 1592062,
+      "sha256": "1d6be49fc1cc3ba06545839fca077fdb8990e5986158c7afb06a43cbe8d2b8ee"
+    },
+    "Elite-0.151.0-lave.png": {
+      "bytes": 831597,
+      "sha256": "8f230b46641a423a0051644a53e57e754cb33b20ebfc1e55ec0ec68c9ae2e445"
+    },
+    "Elite-0.151.0-quena.png": {
+      "bytes": 352069,
+      "sha256": "0826723827f1659f4701ae8a594b64a1532c9e31f9d0d465f17be1f6ef65cda0"
+    },
+    "Elite-0.151.0-sol.png": {
+      "bytes": 124926,
+      "sha256": "1044ddbec5af92de7864150b3a8a6629aa89ceb25e5bb8a2dac684a96f6c50d1"
+    }
+  }
+}

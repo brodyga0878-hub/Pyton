@@ -1,0 +1,1064 @@
+{
+  "ports": [
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890146,
+      "name": "Darkesport",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 851118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890149,
+      "name": "Schmidt Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 9,
+      "system": 851118
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764890153,
+      "name": "Charles Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.6000000000003,
+      "row": 13,
+      "system": 851118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890156,
+      "name": "Matthews Base",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 16,
+      "system": 851118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890189,
+      "name": "Fort Schmidt",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 10,
+      "system": 865006
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890200,
+      "name": "Sinclair Relay",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 878614
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890203,
+      "name": "Nobleport",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 878614
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890217,
+      "name": "Campbell Terminal",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 9,
+      "system": 878671
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890239,
+      "name": "Fort Wagner",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 5,
+      "system": 878672
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890282,
+      "name": "Jones Station",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 878726
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890285,
+      "name": "Nakasone Terminal",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 9,
+      "system": 878726
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890293,
+      "name": "Werner Base",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 878727
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890305,
+      "name": "Lopez Station",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 878728
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890329,
+      "name": "Fort Gonzalez",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 17,
+      "system": 878950
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890333,
+      "name": "Fort Gomez",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 21,
+      "system": 878950
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890337,
+      "name": "Ousey City",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 25,
+      "system": 878950
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890341,
+      "name": "Werner Orbiter",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 29,
+      "system": 878950
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890344,
+      "name": "Lee Relay",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 32,
+      "system": 878950
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890367,
+      "name": "Baker Terminal",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 11,
+      "system": 892502
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890371,
+      "name": "Bell Terminal",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 15,
+      "system": 892502
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890377,
+      "name": "Macmillan Terminal",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 21,
+      "system": 892502
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890383,
+      "name": "Fort Donalds",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 27,
+      "system": 892502
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890402,
+      "name": "Fort Schmidt",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 892614
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890446,
+      "name": "Fortress Cousens",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 892727
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890449,
+      "name": "Davies Station",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 892727
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890452,
+      "name": "Darkes High",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 10,
+      "system": 892727
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890512,
+      "name": "Edmondson High",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 906783
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890520,
+      "name": "Stevenson Base",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 14,
+      "system": 906783
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890527,
+      "name": "Mackenzie High",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 21,
+      "system": 906783
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890558,
+      "name": "Eden Station",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 10,
+      "system": 906895
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890562,
+      "name": "Lomas Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 906896
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890565,
+      "name": "Powell High",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 906896
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890576,
+      "name": "O'Rourke Depot",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 906897
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890597,
+      "name": "Graham Terminal",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 5,
+      "system": 906900
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890603,
+      "name": "Gilmour Orbiter",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 11,
+      "system": 906900
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890627,
+      "name": "Brennan High",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 906903
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890630,
+      "name": "Brett High",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 9,
+      "system": 906903
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890641,
+      "name": "Denver High",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 906904
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890650,
+      "name": "Gilmour Relay",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 906950
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890672,
+      "name": "Matthews City",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 16,
+      "system": 906951
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890676,
+      "name": "Ford City",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 20,
+      "system": 906951
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890691,
+      "name": "Fortress Oliver",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 35,
+      "system": 906951
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890697,
+      "name": "O'Connor City",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 906952
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890725,
+      "name": "Fortress Irvin",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 907006
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890728,
+      "name": "Denver Depot",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 907006
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890731,
+      "name": "Fortress Diamond",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 10,
+      "system": 907006
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890747,
+      "name": "Morgue's Mortuary",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 5,
+      "system": 907007
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890754,
+      "name": "J.F.Kennedy",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 12,
+      "system": 907007
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890759,
+      "name": "Angus Manwaring",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 17,
+      "system": 907007
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890770,
+      "name": "Irkutsk",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 9,
+      "system": 907118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890773,
+      "name": "Melbourne Park",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 12,
+      "system": 907118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890780,
+      "name": "Casablanca Town",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 19,
+      "system": 907118
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764890784,
+      "name": "Gotham Park",
+      "ore_cost": 36,
+      "released_at": 16.6000000000003,
+      "row": 23,
+      "system": 907118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890789,
+      "name": "Aachen Town",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 28,
+      "system": 907118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890806,
+      "name": "Hooper Relay",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 921062
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890811,
+      "name": "Schneider Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 11,
+      "system": 921062
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890825,
+      "name": "Robins High",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 921063
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890838,
+      "name": "Irvin Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 921064
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890858,
+      "name": "Mansfield Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 921118
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764890864,
+      "name": "Perry Depot",
+      "ore_cost": 36,
+      "released_at": 16.6000000000003,
+      "row": 10,
+      "system": 921118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890868,
+      "name": "Schneider Relay",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 14,
+      "system": 921118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890872,
+      "name": "London Relay",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 18,
+      "system": 921118
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890892,
+      "name": "Perry Station",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 8,
+      "system": 921120
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890895,
+      "name": "Fortress Jameson",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 11,
+      "system": 921120
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890907,
+      "name": "Jackson Terminal",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 921121
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890934,
+      "name": "Miller Depot",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 921174
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890937,
+      "name": "Boston Base",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 921174
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890953,
+      "name": "Biggs High",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 921176
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764890967,
+      "name": "Gupta City",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 921177
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891000,
+      "name": "Dobson Terminal",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 9,
+      "system": 921180
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891004,
+      "name": "Dickensport",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 13,
+      "system": 921180
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891009,
+      "name": "Fort Lee",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 18,
+      "system": 921180
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891012,
+      "name": "Wagnerport",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 21,
+      "system": 921180
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891015,
+      "name": "Cooke Station",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 24,
+      "system": 921180
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891049,
+      "name": "Stuartport",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 921232
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764891069,
+      "name": "Powell Terminal",
+      "ore_cost": 47,
+      "released_at": 16.6000000000003,
+      "row": 14,
+      "system": 921286
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891093,
+      "name": "Wilson Relay",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 4,
+      "system": 921287
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891096,
+      "name": "Stevenson Relay",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 921287
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891140,
+      "name": "Dublin Citadel",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 12,
+      "system": 921404
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891149,
+      "name": "New Chernobyl",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 21,
+      "system": 921404
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764891152,
+      "name": "Wicca Town",
+      "ore_cost": 36,
+      "released_at": 16.6000000000003,
+      "row": 24,
+      "system": 921404
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764891157,
+      "name": "Ridley Scott",
+      "ore_cost": 36,
+      "released_at": 16.6000000000003,
+      "row": 3,
+      "system": 935230
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891163,
+      "name": "Fort Peterson",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 935231
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764891176,
+      "name": "Thompson High",
+      "ore_cost": 36,
+      "released_at": 16.6000000000003,
+      "row": 7,
+      "system": 935510
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891211,
+      "name": "Mayflower High",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 8,
+      "system": 935513
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891219,
+      "name": "O'Connor Depot",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 8,
+      "system": 935566
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891222,
+      "name": "Gupta Terminal",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 11,
+      "system": 935566
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891251,
+      "name": "Fort Harrison",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 935568
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891257,
+      "name": "Brennan Depot",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 13,
+      "system": 935568
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764891261,
+      "name": "Hooperport",
+      "ore_cost": 47,
+      "released_at": 16.6000000000003,
+      "row": 17,
+      "system": 935568
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891265,
+      "name": "Alison City",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 21,
+      "system": 935568
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764891269,
+      "name": "Singh Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.6000000000003,
+      "row": 25,
+      "system": 935568
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891280,
+      "name": "Solo Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 6,
+      "system": 935622
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891286,
+      "name": "Bushport",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 12,
+      "system": 935622
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891289,
+      "name": "Harrison Relay",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 15,
+      "system": 935622
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891304,
+      "name": "Lave Station",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 3,
+      "system": 949734
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891306,
+      "name": "Shifnalport",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 3,
+      "system": 949735
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891308,
+      "name": "La Soeur du Dan Ham",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 3,
+      "system": 949736
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891310,
+      "name": "George Lucas",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 3,
+      "system": 949737
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891316,
+      "name": "Fortress de Gaul",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 7,
+      "system": 949738
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891394,
+      "name": "Taylor City",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 5,
+      "system": 950182
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891400,
+      "name": "Fort Dixon",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 11,
+      "system": 950182
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891436,
+      "name": "Watson Relay",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 12,
+      "system": 965246
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891439,
+      "name": "Maxwell City",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 15,
+      "system": 965246
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891444,
+      "name": "Camus Orbiter",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 20,
+      "system": 965246
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891448,
+      "name": "Watson Relay",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 24,
+      "system": 965246
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891451,
+      "name": "Maxwell City",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 27,
+      "system": 965246
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891458,
+      "name": "Matthewson High",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 34,
+      "system": 965246
+    },
+    {
+      "docked_at": 8.18333333333332,
+      "id": 1764891696,
+      "name": "????",
+      "ore_cost": 36,
+      "released_at": 16.6000000000003,
+      "row": 13,
+      "system": 414383178
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891732,
+      "name": "Daedalus",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 3,
+      "system": 513933476
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891740,
+      "name": "Abraham Lincoln",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 13,
+      "system": 513933476
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891741,
+      "name": "M.Gorbachev",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 14,
+      "system": 513933476
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891742,
+      "name": "Li Qing Jao",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 15,
+      "system": 513933476
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891744,
+      "name": "Galileo",
+      "ore_cost": 36,
+      "released_at": 16.616666666667,
+      "row": 18,
+      "system": 513933476
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891747,
+      "name": "Mars High",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 22,
+      "system": 513933476
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891749,
+      "name": "Columbus",
+      "ore_cost": 47,
+      "released_at": 16.616666666667,
+      "row": 29,
+      "system": 513933476
+    },
+    {
+      "docked_at": 8.19999999999999,
+      "id": 1764891750,
+      "name": "Titan City",
+      "ore_cost": 27,
+      "released_at": 16.616666666667,
+      "row": 40,
+      "system": 513933476
+    }
+  ],
+  "summary": {
+    "expected": 117,
+    "failures": 0,
+    "scope": "Each fresh pilot starts at the approach gate with 100 credits. Autopilot docking, ore purchase, save, restore and exit through the launch slot.",
+    "version": "0.151.0",
+    "visits": 117
+  }
+}

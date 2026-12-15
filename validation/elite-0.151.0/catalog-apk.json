@@ -1,0 +1,44 @@
+{
+  "version": "0.151.0",
+  "prior_workbook_sha256": "5ed60a3fbc6fa7b9258728fe65d3a3ebbe5fb91676bfbc8027ac71e7fdce0363",
+  "systems": 119,
+  "systems_with_ports": 75,
+  "dos": {
+    "star": 202,
+    "planet": 815,
+    "orbital_port": 117,
+    "surface_port": 213,
+    "moon": 482,
+    "barycenter": 31
+  },
+  "campaign": {
+    "star": 202,
+    "planet": 642,
+    "moon": 529,
+    "gas": 288,
+    "dwarf": 5,
+    "comet": 1,
+    "port": 372,
+    "asteroid": 118
+  },
+  "services": {
+    "orbit": 138,
+    "pad": 224,
+    "hangar": 10
+  },
+  "mapping": {
+    "Прежний ID": 153,
+    "Кампания": 328,
+    "Новая цель": 1676,
+    "Справочно": 31
+  },
+  "parent_checks": {
+    "root": 92,
+    "direct": 1642,
+    "primary_frame": 95
+  },
+  "scope": "Disposable pilots, actual target selection and service queries. No flights, purchases or docking.",
+  "export_sha256": "e3b420184de84515ee36176f77244edecf5dbf1b22752ae74b86a0b0ed0d0fe6",
+  "internal_links": 13598,
+  "workbook_sha256": "fd554c0674a508290a3feadb585657eed851a58ef0a55c3be4d538f8c5f77c45"
+}

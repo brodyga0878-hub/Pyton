@@ -1,0 +1,60 @@
+{
+  "reserve_ticks": 0,
+  "route": [
+    {
+      "balance": 0,
+      "credits": 0,
+      "elapsed": 12.2500000000002,
+      "fuel_on_arrival": 94.4165325373342,
+      "fuel_on_departure": 94.4165325373342,
+      "hull": 100.0,
+      "name": "London",
+      "row": 6
+    },
+    {
+      "balance": 234,
+      "credits": 0,
+      "elapsed": 28.983333333333,
+      "fuel_on_arrival": 87.4060248182448,
+      "fuel_on_departure": 87.4060248182448,
+      "hull": 100.0,
+      "name": "Li Qing Jao",
+      "reward": 234,
+      "row": 15
+    },
+    {
+      "balance": 473,
+      "credits": 234,
+      "elapsed": 55.2499999999981,
+      "fuel_on_arrival": 79.2740207304334,
+      "fuel_on_departure": 100.0,
+      "hull": 100.0,
+      "name": "Tokyo",
+      "refuel_cost": 42,
+      "reward": 281,
+      "row": 8
+    },
+    {
+      "balance": 236,
+      "credits": 473,
+      "elapsed": 148.533333333344,
+      "fuel_on_arrival": 21.5838560633964,
+      "fuel_on_departure": 100.0,
+      "hull": 100.0,
+      "name": "Columbus",
+      "refuel_cost": 237,
+      "row": 29
+    },
+    {
+      "balance": 236,
+      "credits": 236,
+      "elapsed": 246.683333333422,
+      "fuel_on_arrival": 26.5168942708742,
+      "fuel_on_departure": 26.5168942708742,
+      "hull": 100.0,
+      "name": "Titan City",
+      "row": 40
+    }
+  ],
+  "version": "0.151.0"
+}

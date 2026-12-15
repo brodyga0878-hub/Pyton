@@ -1,0 +1,43 @@
+{
+  "previous_apk_sha256": "a882016fc0987da10a8d02d3b6134ff81a34357cee2367e090a39249dedf41b0",
+  "current_apk_sha256": null,
+  "scope": "Desktop Godot, 0.150.0 compiled APK resources to 0.151.0 project. Controlled starting coordinates. No Android device or continuous trip simulation.",
+  "archives_unchanged": 68,
+  "cases": {
+    "cruise": 20,
+    "surface": 10,
+    "freight": 38
+  },
+  "freight_systems": [
+    865006,
+    878614,
+    878671,
+    878728,
+    878950,
+    892726,
+    892783,
+    906895,
+    906952,
+    906953,
+    907006,
+    921064,
+    921118,
+    921175,
+    921232,
+    921286,
+    935512,
+    935566,
+    950182
+  ],
+  "clearance": {
+    "epochs": [
+      0.0,
+      1234567.89
+    ],
+    "failures": 0,
+    "maximum_replacement_speed": 7.04197072982788,
+    "positions": 3352,
+    "sites": 1676
+  },
+  "failures": 0
+}
