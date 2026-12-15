@@ -1,0 +1,1088 @@
+{
+  "by_system": {
+    "414383178": {
+      "empty": {
+        "circuits": 1,
+        "hydrogen": 1,
+        "ice": 1,
+        "machinery": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 585,
+      "met": 175,
+      "missing": 113,
+      "name": "Polaris",
+      "ports": 1,
+      "shipments": 0
+    },
+    "513933476": {
+      "empty": {
+        "crystal": 1,
+        "hydrogen": 2,
+        "rations": 5
+      },
+      "first_shortage_minute": 770,
+      "met": 5341,
+      "missing": 155,
+      "name": "Sol / Солнечная система",
+      "ports": 18,
+      "shipments": 1179
+    },
+    "823230": {
+      "empty": {
+        "circuits": 1,
+        "grain": 1,
+        "hydrogen": 3,
+        "ice": 3,
+        "power_cells": 1,
+        "rations": 3
+      },
+      "first_shortage_minute": 525,
+      "met": 659,
+      "missing": 253,
+      "name": "Canopus",
+      "ports": 3,
+      "shipments": 43
+    },
+    "837287": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "ore": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 355,
+      "met": 197,
+      "missing": 163,
+      "name": "Pollux",
+      "ports": 1,
+      "shipments": 0
+    },
+    "851118": {
+      "empty": {
+        "hydrogen": 2,
+        "rations": 3
+      },
+      "first_shortage_minute": 695,
+      "met": 2321,
+      "missing": 103,
+      "name": "Capella",
+      "ports": 8,
+      "shipments": 491
+    },
+    "865006": {
+      "empty": {
+        "hydrogen": 3,
+        "rations": 1
+      },
+      "first_shortage_minute": 485,
+      "met": 750,
+      "missing": 186,
+      "name": "Merak",
+      "ports": 3,
+      "shipments": 118
+    },
+    "878614": {
+      "empty": {
+        "circuits": 2,
+        "hydrogen": 4,
+        "machinery": 1,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 465,
+      "met": 956,
+      "missing": 244,
+      "name": "Luyten 674-15",
+      "ports": 4,
+      "shipments": 128
+    },
+    "878671": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 3,
+        "ice": 3,
+        "machinery": 1,
+        "medical": 2,
+        "power_cells": 2,
+        "rations": 3
+      },
+      "first_shortage_minute": 595,
+      "met": 663,
+      "missing": 201,
+      "name": "Omicron Eridani",
+      "ports": 3,
+      "shipments": 41
+    },
+    "878672": {
+      "empty": {
+        "circuits": 2,
+        "hydrogen": 3,
+        "ice": 3,
+        "machinery": 1,
+        "power_cells": 2,
+        "rations": 3
+      },
+      "first_shortage_minute": 520,
+      "met": 592,
+      "missing": 320,
+      "name": "YZ Canis Minoris",
+      "ports": 3,
+      "shipments": 61
+    },
+    "878675": {
+      "empty": {
+        "circuits": 1,
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 645,
+      "met": 190,
+      "missing": 98,
+      "name": "LP 658-2",
+      "ports": 1,
+      "shipments": 0
+    },
+    "878726": {
+      "empty": {
+        "circuits": 3,
+        "hydrogen": 2,
+        "machinery": 1,
+        "power_cells": 2,
+        "rations": 1
+      },
+      "first_shortage_minute": 500,
+      "met": 1710,
+      "missing": 114,
+      "name": "Ross 986",
+      "ports": 6,
+      "shipments": 398
+    },
+    "878727": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "medical": 1,
+        "ore": 1
+      },
+      "first_shortage_minute": 585,
+      "met": 486,
+      "missing": 162,
+      "name": "Ross 47",
+      "ports": 2,
+      "shipments": 38
+    },
+    "878728": {
+      "empty": {
+        "hydrogen": 2,
+        "ice": 2,
+        "machinery": 2,
+        "power_cells": 1,
+        "rations": 2
+      },
+      "first_shortage_minute": 460,
+      "met": 352,
+      "missing": 224,
+      "name": "Wolf 294",
+      "ports": 2,
+      "shipments": 3
+    },
+    "878950": {
+      "empty": {
+        "hydrogen": 6,
+        "ice": 9,
+        "rations": 10
+      },
+      "first_shortage_minute": 485,
+      "met": 3848,
+      "missing": 544,
+      "name": "Phekda",
+      "ports": 14,
+      "shipments": 850
+    },
+    "892502": {
+      "empty": {
+        "hydrogen": 2,
+        "machinery": 1,
+        "rations": 4
+      },
+      "first_shortage_minute": 805,
+      "met": 4507,
+      "missing": 101,
+      "name": "Achenar",
+      "ports": 15,
+      "shipments": 1052
+    },
+    "892614": {
+      "empty": {
+        "circuits": 1,
+        "crystal": 1,
+        "grain": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "power_cells": 1,
+        "rations": 2
+      },
+      "first_shortage_minute": 490,
+      "met": 470,
+      "missing": 154,
+      "name": "Luyten 97-12",
+      "ports": 2,
+      "shipments": 36
+    },
+    "892671": {
+      "empty": {
+        "circuits": 1,
+        "hydrogen": 1,
+        "ice": 1
+      },
+      "first_shortage_minute": 535,
+      "met": 214,
+      "missing": 74,
+      "name": "82 Eridani",
+      "ports": 1,
+      "shipments": 0
+    },
+    "892726": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1
+      },
+      "first_shortage_minute": 605,
+      "met": 220,
+      "missing": 68,
+      "name": "Sirius",
+      "ports": 1,
+      "shipments": 0
+    },
+    "892727": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 6,
+        "ice": 6,
+        "machinery": 1,
+        "medical": 3,
+        "rations": 6
+      },
+      "first_shortage_minute": 505,
+      "met": 1321,
+      "missing": 479,
+      "name": "Epsilon Eridani",
+      "ports": 6,
+      "shipments": 157
+    },
+    "892783": {
+      "empty": {
+        "circuits": 1,
+        "hydrogen": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 410,
+      "met": 184,
+      "missing": 104,
+      "name": "Luyten 1159-16",
+      "ports": 1,
+      "shipments": 0
+    },
+    "906783": {
+      "empty": {
+        "hydrogen": 7,
+        "ice": 12,
+        "rations": 1
+      },
+      "first_shortage_minute": 550,
+      "met": 4137,
+      "missing": 207,
+      "name": "Beta Hydri",
+      "ports": 14,
+      "shipments": 869
+    },
+    "906895": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 485,
+      "met": 186,
+      "missing": 102,
+      "name": "Alpha Centauri",
+      "ports": 1,
+      "shipments": 0
+    },
+    "906896": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 4,
+        "ice": 4,
+        "medical": 2,
+        "rations": 4
+      },
+      "first_shortage_minute": 535,
+      "met": 926,
+      "missing": 298,
+      "name": "Wolf 359",
+      "ports": 4,
+      "shipments": 107
+    },
+    "906897": {
+      "empty": {
+        "hydrogen": 2,
+        "ice": 2,
+        "machinery": 1,
+        "rations": 2
+      },
+      "first_shortage_minute": 395,
+      "met": 347,
+      "missing": 229,
+      "name": "Lalande 21185",
+      "ports": 2,
+      "shipments": 4
+    },
+    "906899": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "ore": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 435,
+      "met": 204,
+      "missing": 156,
+      "name": "Ross 128",
+      "ports": 1,
+      "shipments": 0
+    },
+    "906900": {
+      "empty": {
+        "crystal": 1,
+        "hydrogen": 7,
+        "ice": 7,
+        "ore": 1,
+        "rations": 7
+      },
+      "first_shortage_minute": 295,
+      "met": 1465,
+      "missing": 743,
+      "name": "Tau Ceti",
+      "ports": 7,
+      "shipments": 302
+    },
+    "906903": {
+      "empty": {
+        "medical": 1,
+        "rations": 2
+      },
+      "first_shortage_minute": 860,
+      "met": 1755,
+      "missing": 45,
+      "name": "CD-37^15492",
+      "ports": 6,
+      "shipments": 442
+    },
+    "906904": {
+      "empty": {
+        "circuits": 2,
+        "crystal": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "power_cells": 2,
+        "rations": 2
+      },
+      "first_shortage_minute": 540,
+      "met": 423,
+      "missing": 201,
+      "name": "Lalande 25372",
+      "ports": 2,
+      "shipments": 37
+    },
+    "906950": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "ore": 1
+      },
+      "first_shortage_minute": 510,
+      "met": 475,
+      "missing": 173,
+      "name": "Ross 248",
+      "ports": 2,
+      "shipments": 31
+    },
+    "906951": {
+      "empty": {
+        "crystal": 1,
+        "hydrogen": 6,
+        "ice": 5,
+        "machinery": 1,
+        "power_cells": 1,
+        "rations": 6
+      },
+      "first_shortage_minute": 305,
+      "met": 1227,
+      "missing": 621,
+      "name": "Groombridge 34",
+      "ports": 6,
+      "shipments": 142
+    },
+    "906952": {
+      "empty": {
+        "circuits": 1,
+        "crystal": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "power_cells": 2,
+        "rations": 2
+      },
+      "first_shortage_minute": 620,
+      "met": 399,
+      "missing": 225,
+      "name": "van Maanens Star",
+      "ports": 2,
+      "shipments": 33
+    },
+    "906953": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "ore": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 425,
+      "met": 204,
+      "missing": 156,
+      "name": "Giclas 158-27",
+      "ports": 1,
+      "shipments": 0
+    },
+    "907006": {
+      "empty": {
+        "circuits": 1,
+        "crystal": 3,
+        "hydrogen": 6,
+        "ice": 5,
+        "rations": 6
+      },
+      "first_shortage_minute": 375,
+      "met": 1344,
+      "missing": 552,
+      "name": "AC+79^3888",
+      "ports": 6,
+      "shipments": 204
+    },
+    "907007": {
+      "empty": {
+        "hydrogen": 9,
+        "ice": 9,
+        "rations": 2
+      },
+      "first_shortage_minute": 485,
+      "met": 2950,
+      "missing": 218,
+      "name": "Eta Cassiopeia",
+      "ports": 10,
+      "shipments": 627
+    },
+    "907118": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 18,
+        "ice": 16,
+        "rations": 4
+      },
+      "first_shortage_minute": 505,
+      "met": 5012,
+      "missing": 604,
+      "name": "Alioth",
+      "ports": 18,
+      "shipments": 1177
+    },
+    "921062": {
+      "empty": {
+        "crystal": 1,
+        "hydrogen": 8,
+        "rations": 2
+      },
+      "first_shortage_minute": 390,
+      "met": 2025,
+      "missing": 399,
+      "name": "Delta Pavonis",
+      "ports": 8,
+      "shipments": 408
+    },
+    "921063": {
+      "empty": {
+        "hydrogen": 3,
+        "ice": 3,
+        "medical": 2,
+        "ore": 1,
+        "rations": 3
+      },
+      "first_shortage_minute": 235,
+      "met": 627,
+      "missing": 309,
+      "name": "Luyten 205-128",
+      "ports": 3,
+      "shipments": 71
+    },
+    "921064": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 3,
+        "ice": 3,
+        "machinery": 1,
+        "medical": 2,
+        "power_cells": 2,
+        "rations": 3
+      },
+      "first_shortage_minute": 585,
+      "met": 655,
+      "missing": 209,
+      "name": "-40^9712",
+      "ports": 3,
+      "shipments": 34
+    },
+    "921118": {
+      "empty": {
+        "crystal": 2,
+        "hydrogen": 4,
+        "machinery": 1,
+        "power_cells": 1,
+        "rations": 5
+      },
+      "first_shortage_minute": 500,
+      "met": 3258,
+      "missing": 438,
+      "name": "Epsilon Indi",
+      "ports": 12,
+      "shipments": 601
+    },
+    "921120": {
+      "empty": {
+        "circuits": 2,
+        "hydrogen": 1,
+        "machinery": 2,
+        "power_cells": 3,
+        "rations": 1
+      },
+      "first_shortage_minute": 550,
+      "met": 1710,
+      "missing": 66,
+      "name": "CD-46^11540",
+      "ports": 6,
+      "shipments": 298
+    },
+    "921121": {
+      "empty": {
+        "circuits": 1,
+        "crystal": 1,
+        "grain": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "power_cells": 1
+      },
+      "first_shortage_minute": 490,
+      "met": 470,
+      "missing": 154,
+      "name": "CD-49^13515",
+      "ports": 2,
+      "shipments": 33
+    },
+    "921122": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "machinery": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 385,
+      "met": 182,
+      "missing": 106,
+      "name": "CD-44^11909",
+      "ports": 1,
+      "shipments": 0
+    },
+    "921123": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 585,
+      "met": 190,
+      "missing": 98,
+      "name": "-11^3759",
+      "ports": 1,
+      "shipments": 0
+    },
+    "921174": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 4,
+        "ice": 4,
+        "medical": 1,
+        "ore": 1,
+        "rations": 4
+      },
+      "first_shortage_minute": 550,
+      "met": 963,
+      "missing": 261,
+      "name": "Barnards Star",
+      "ports": 4,
+      "shipments": 120
+    },
+    "921175": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 620,
+      "met": 180,
+      "missing": 108,
+      "name": "Ross 154",
+      "ports": 1,
+      "shipments": 0
+    },
+    "921176": {
+      "empty": {
+        "hydrogen": 2,
+        "ice": 1,
+        "ore": 1,
+        "rations": 2
+      },
+      "first_shortage_minute": 375,
+      "met": 398,
+      "missing": 250,
+      "name": "Luyten 789-6",
+      "ports": 2,
+      "shipments": 29
+    },
+    "921177": {
+      "empty": {
+        "hydrogen": 3,
+        "ice": 2,
+        "medical": 1,
+        "ore": 1,
+        "rations": 3
+      },
+      "first_shortage_minute": 350,
+      "met": 645,
+      "missing": 291,
+      "name": "Lacaille 9352",
+      "ports": 3,
+      "shipments": 71
+    },
+    "921180": {
+      "empty": {
+        "hydrogen": 12,
+        "ice": 10,
+        "rations": 4
+      },
+      "first_shortage_minute": 560,
+      "met": 3753,
+      "missing": 375,
+      "name": "Fomalhaut",
+      "ports": 13,
+      "shipments": 986
+    },
+    "921230": {
+      "empty": {
+        "circuits": 1,
+        "hydrogen": 1,
+        "ice": 1
+      },
+      "first_shortage_minute": 535,
+      "met": 214,
+      "missing": 74,
+      "name": "61 Cygni",
+      "ports": 1,
+      "shipments": 0
+    },
+    "921232": {
+      "empty": {
+        "circuits": 2,
+        "crystal": 1,
+        "grain": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 585,
+      "met": 463,
+      "missing": 161,
+      "name": "1^4774",
+      "ports": 2,
+      "shipments": 32
+    },
+    "921286": {
+      "empty": {
+        "hydrogen": 2,
+        "ice": 2,
+        "ore": 1,
+        "rations": 2
+      },
+      "first_shortage_minute": 320,
+      "met": 391,
+      "missing": 257,
+      "name": "Kr[ger 60",
+      "ports": 2,
+      "shipments": 25
+    },
+    "921287": {
+      "empty": {
+        "crystal": 2,
+        "hydrogen": 4,
+        "ice": 4,
+        "rations": 4
+      },
+      "first_shortage_minute": 320,
+      "met": 891,
+      "missing": 381,
+      "name": "BD 946",
+      "ports": 4,
+      "shipments": 136
+    },
+    "921288": {
+      "empty": {
+        "circuits": 1,
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 660,
+      "met": 190,
+      "missing": 98,
+      "name": "BD+43^4305",
+      "ports": 1,
+      "shipments": 0
+    },
+    "921289": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1
+      },
+      "first_shortage_minute": 510,
+      "met": 215,
+      "missing": 73,
+      "name": "Sigma Draconis",
+      "ports": 1,
+      "shipments": 0
+    },
+    "921404": {
+      "empty": {
+        "crystal": 1,
+        "hydrogen": 12,
+        "machinery": 2,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 380,
+      "met": 3038,
+      "missing": 586,
+      "name": "Gateway",
+      "ports": 12,
+      "shipments": 620
+    },
+    "935230": {
+      "empty": {
+        "circuits": 1,
+        "crystal": 1,
+        "hydrogen": 1,
+        "ice": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 505,
+      "met": 194,
+      "missing": 142,
+      "name": "Zaonce",
+      "ports": 1,
+      "shipments": 0
+    },
+    "935231": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 3,
+        "ice": 3,
+        "machinery": 2,
+        "medical": 1,
+        "rations": 3
+      },
+      "first_shortage_minute": 640,
+      "met": 642,
+      "missing": 222,
+      "name": "Tionisla",
+      "ports": 3,
+      "shipments": 30
+    },
+    "935510": {
+      "empty": {
+        "hydrogen": 2,
+        "ice": 2,
+        "machinery": 1,
+        "medical": 2,
+        "rations": 2
+      },
+      "first_shortage_minute": 520,
+      "met": 369,
+      "missing": 207,
+      "name": "36 Ophiuchi",
+      "ports": 2,
+      "shipments": 10
+    },
+    "935512": {
+      "empty": {
+        "circuits": 1,
+        "crystal": 1,
+        "hydrogen": 1,
+        "ice": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 485,
+      "met": 189,
+      "missing": 147,
+      "name": "Luyten 347-14",
+      "ports": 1,
+      "shipments": 0
+    },
+    "935513": {
+      "empty": {
+        "circuits": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "machinery": 2,
+        "medical": 1,
+        "rations": 2
+      },
+      "first_shortage_minute": 460,
+      "met": 349,
+      "missing": 227,
+      "name": "Wolf 630",
+      "ports": 2,
+      "shipments": 4
+    },
+    "935566": {
+      "empty": {
+        "grain": 1,
+        "hydrogen": 4,
+        "ice": 4,
+        "medical": 2,
+        "rations": 4
+      },
+      "first_shortage_minute": 525,
+      "met": 941,
+      "missing": 283,
+      "name": "70 Ophiuchi",
+      "ports": 4,
+      "shipments": 133
+    },
+    "935568": {
+      "empty": {
+        "hydrogen": 12,
+        "ice": 8,
+        "rations": 2
+      },
+      "first_shortage_minute": 485,
+      "met": 3887,
+      "missing": 433,
+      "name": "Arcturus",
+      "ports": 14,
+      "shipments": 850
+    },
+    "935622": {
+      "empty": {
+        "grain": 2,
+        "hydrogen": 8,
+        "ice": 8,
+        "medical": 3,
+        "rations": 8
+      },
+      "first_shortage_minute": 520,
+      "met": 1848,
+      "missing": 600,
+      "name": "Altair",
+      "ports": 8,
+      "shipments": 309
+    },
+    "949734": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "machinery": 1
+      },
+      "first_shortage_minute": 495,
+      "met": 212,
+      "missing": 76,
+      "name": "Lave",
+      "ports": 1,
+      "shipments": 0
+    },
+    "949735": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 330,
+      "met": 181,
+      "missing": 107,
+      "name": "Diso",
+      "ports": 1,
+      "shipments": 0
+    },
+    "949736": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 620,
+      "met": 180,
+      "missing": 108,
+      "name": "Riedquat",
+      "ports": 1,
+      "shipments": 0
+    },
+    "949737": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1
+      },
+      "first_shortage_minute": 585,
+      "met": 218,
+      "missing": 70,
+      "name": "Leesti",
+      "ports": 1,
+      "shipments": 0
+    },
+    "949738": {
+      "empty": {
+        "circuits": 1,
+        "crystal": 1,
+        "hydrogen": 3,
+        "ice": 2,
+        "power_cells": 3,
+        "rations": 3
+      },
+      "first_shortage_minute": 390,
+      "met": 648,
+      "missing": 264,
+      "name": "Orerve",
+      "ports": 3,
+      "shipments": 54
+    },
+    "949790": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1,
+        "power_cells": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 565,
+      "met": 194,
+      "missing": 94,
+      "name": "Reorte",
+      "ports": 1,
+      "shipments": 0
+    },
+    "949791": {
+      "empty": {
+        "crystal": 1,
+        "hydrogen": 2,
+        "ice": 2,
+        "ore": 1,
+        "rations": 2
+      },
+      "first_shortage_minute": 560,
+      "met": 415,
+      "missing": 281,
+      "name": "Uszaa",
+      "ports": 2,
+      "shipments": 27
+    },
+    "949792": {
+      "empty": {
+        "hydrogen": 1,
+        "ice": 1,
+        "medical": 1,
+        "rations": 1
+      },
+      "first_shortage_minute": 295,
+      "met": 178,
+      "missing": 110,
+      "name": "Orrere",
+      "ports": 1,
+      "shipments": 0
+    },
+    "950182": {
+      "empty": {
+        "hydrogen": 3,
+        "medical": 2
+      },
+      "first_shortage_minute": 520,
+      "met": 2058,
+      "missing": 102,
+      "name": "Vega",
+      "ports": 7,
+      "shipments": 421
+    },
+    "965246": {
+      "empty": {
+        "hydrogen": 3,
+        "machinery": 3,
+        "power_cells": 1,
+        "rations": 8
+      },
+      "first_shortage_minute": 530,
+      "met": 5170,
+      "missing": 374,
+      "name": "Alkaid",
+      "ports": 18,
+      "shipments": 1229
+    }
+  },
+  "day_snapshot_sha256": "f7394a6ba4547228203224780afa21b2327fd329cfaa432f1bb449d7bf8b0ae1",
+  "empty_shelves": {
+    "alloys": 0,
+    "circuits": 28,
+    "crystal": 21,
+    "grain": 16,
+    "hydrogen": 234,
+    "ice": 182,
+    "machinery": 27,
+    "medical": 35,
+    "ore": 12,
+    "power_cells": 35,
+    "rations": 168,
+    "scrap": 0
+  },
+  "multiple_DOS_ports": {
+    "met": 80050,
+    "missing": 14486
+  },
+  "rounds": 288,
+  "scope": "One market day without a pilot. Counts of empty shelves are end-of-day observations, not causes.",
+  "single_DOS_port": {
+    "met": 4491,
+    "missing": 2445
+  },
+  "version": "0.152.0"
+}

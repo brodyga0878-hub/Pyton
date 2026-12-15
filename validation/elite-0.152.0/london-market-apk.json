@@ -1,0 +1,389 @@
+{
+  "cases": {
+    "shortage": [
+      {
+        "activity": "Первая смена ещё не началась",
+        "bid": 45,
+        "ice": 0,
+        "incoming": 0,
+        "shift": 0,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 45,
+        "ice": 0,
+        "incoming": 5,
+        "shift": 1,
+        "shipments": [
+          {
+            "cost": 7,
+            "from": "Новая Москва",
+            "profit": 100,
+            "purchase": 108,
+            "remaining_shifts": 1,
+            "sale": 215
+          }
+        ]
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 41,
+        "ice": 5,
+        "incoming": 0,
+        "shift": 2,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 41,
+        "ice": 5,
+        "incoming": 6,
+        "shift": 3,
+        "shipments": [
+          {
+            "cost": 7,
+            "from": "Новая Москва",
+            "profit": 113,
+            "purchase": 116,
+            "remaining_shifts": 1,
+            "sale": 236
+          }
+        ]
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 37,
+        "ice": 11,
+        "incoming": 6,
+        "shift": 4,
+        "shipments": [
+          {
+            "cost": 7,
+            "from": "Париж",
+            "profit": 23,
+            "purchase": 182,
+            "remaining_shifts": 1,
+            "sale": 212
+          }
+        ]
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 34,
+        "ice": 17,
+        "incoming": 6,
+        "shift": 5,
+        "shipments": [
+          {
+            "cost": 7,
+            "from": "Новая Москва",
+            "profit": 76,
+            "purchase": 120,
+            "remaining_shifts": 1,
+            "sale": 203
+          }
+        ]
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 22,
+        "incoming": 0,
+        "shift": 6,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 22,
+        "incoming": 0,
+        "shift": 7,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 22,
+        "incoming": 0,
+        "shift": 8,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 22,
+        "incoming": 0,
+        "shift": 9,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 22,
+        "incoming": 6,
+        "shift": 10,
+        "shipments": [
+          {
+            "cost": 8,
+            "from": "Марс-Хай",
+            "profit": 56,
+            "purchase": 124,
+            "remaining_shifts": 1,
+            "sale": 188
+          }
+        ]
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 29,
+        "ice": 28,
+        "incoming": 0,
+        "shift": 11,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 29,
+        "ice": 28,
+        "incoming": 0,
+        "shift": 12,
+        "shipments": []
+      }
+    ],
+    "surplus": [
+      {
+        "activity": "Первая смена ещё не началась",
+        "bid": 11,
+        "ice": 96,
+        "incoming": 0,
+        "shift": 0,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 11,
+        "ice": 95,
+        "incoming": 0,
+        "shift": 1,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 11,
+        "ice": 89,
+        "incoming": 0,
+        "shift": 2,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 11,
+        "ice": 83,
+        "incoming": 0,
+        "shift": 3,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 11,
+        "ice": 79,
+        "incoming": 0,
+        "shift": 4,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 11,
+        "ice": 75,
+        "incoming": 0,
+        "shift": 5,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 11,
+        "ice": 68,
+        "incoming": 0,
+        "shift": 6,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 12,
+        "ice": 63,
+        "incoming": 0,
+        "shift": 7,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 12,
+        "ice": 63,
+        "incoming": 0,
+        "shift": 8,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 12,
+        "ice": 63,
+        "incoming": 0,
+        "shift": 9,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 12,
+        "ice": 63,
+        "incoming": 0,
+        "shift": 10,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 12,
+        "ice": 62,
+        "incoming": 0,
+        "shift": 11,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 12,
+        "ice": 60,
+        "incoming": 0,
+        "shift": 12,
+        "shipments": []
+      }
+    ],
+    "unchanged": [
+      {
+        "activity": "Первая смена ещё не началась",
+        "bid": 34,
+        "ice": 19,
+        "incoming": 0,
+        "shift": 0,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 34,
+        "ice": 18,
+        "incoming": 0,
+        "shift": 1,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 34,
+        "ice": 18,
+        "incoming": 6,
+        "shift": 2,
+        "shipments": [
+          {
+            "cost": 7,
+            "from": "Новая Москва",
+            "profit": 79,
+            "purchase": 116,
+            "remaining_shifts": 1,
+            "sale": 202
+          }
+        ]
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 31,
+        "ice": 24,
+        "incoming": 0,
+        "shift": 3,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 31,
+        "ice": 24,
+        "incoming": 0,
+        "shift": 4,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 31,
+        "ice": 24,
+        "incoming": 0,
+        "shift": 5,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 23,
+        "incoming": 0,
+        "shift": 6,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 23,
+        "incoming": 0,
+        "shift": 7,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 23,
+        "incoming": 0,
+        "shift": 8,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 33,
+        "ice": 23,
+        "incoming": 6,
+        "shift": 9,
+        "shipments": [
+          {
+            "cost": 8,
+            "from": "Марс-Хай",
+            "profit": 56,
+            "purchase": 120,
+            "remaining_shifts": 1,
+            "sale": 184
+          }
+        ]
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 29,
+        "ice": 29,
+        "incoming": 0,
+        "shift": 10,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 29,
+        "ice": 29,
+        "incoming": 0,
+        "shift": 11,
+        "shipments": []
+      },
+      {
+        "activity": "Рационы · запас на складе достаточен",
+        "bid": 29,
+        "ice": 29,
+        "incoming": 0,
+        "shift": 12,
+        "shipments": []
+      }
+    ]
+  },
+  "port": 1764891733,
+  "scope": "Simultaneous independent Sol scenarios at 300s intervals. Only initial London ice stocks are altered.",
+  "valid": true,
+  "version": "0.152.0"
+}

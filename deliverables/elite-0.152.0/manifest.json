@@ -1,0 +1,1010 @@
+{
+  "name": "Elite",
+  "version": "0.152.0",
+  "status": "release_candidate",
+  "source_commit": "954a14147efd9e79513834099f53f564a3665bc4",
+  "runtime_export_commit": "954a14147efd9e79513834099f53f564a3665bc4",
+  "source_archive_files": 428,
+  "source_archive_regular_files": 414,
+  "source_only_changes_after_export": [],
+  "content": {
+    "save_schema": 90,
+    "previous_save_schema": 89,
+    "hyg_stellar_entries": 4380,
+    "factory_circuit_export": {
+      "origin": "Створ",
+      "destination": "Перевал",
+      "units_per_lot": 6
+    },
+    "factory_power_supply": {
+      "origin": "Маяк-7",
+      "destination": "Створ",
+      "units_per_lot": 4
+    },
+    "trade_customs_percent": 5,
+    "player_power_tender": {
+      "origin": "Маяк-7",
+      "destination": "Створ",
+      "units": 4,
+      "gross": 340,
+      "duty": 17
+    },
+    "industrial_trade_ledger": true,
+    "requires_internet": false,
+    "passenger_advances_percent": [
+      0,
+      25,
+      50,
+      100
+    ],
+    "bank_deposit": {
+      "amounts": [
+        100,
+        500
+      ],
+      "rate_percent": 4,
+      "duration_seconds": 1200
+    },
+    "concurrent_drilling": true,
+    "max_drills": 3,
+    "dos_commander_date": true,
+    "economic_shift_seconds": 3600,
+    "mined_units_per_shift": 8,
+    "automated_colony_upgrades": 5,
+    "colony_investment_credits": 500,
+    "hull_clearance_models": 45,
+    "gravity_hill_regions": true,
+    "scoop_speed_relative_mps": {
+      "star": [
+        6,
+        38
+      ],
+      "gas_giant": [
+        6,
+        36
+      ],
+      "assisted": 8
+    },
+    "report_session_performance": {
+      "thermal_min_api": 29,
+      "thermal_interval_seconds": 15,
+      "long_frame_threshold_ms": 50,
+      "sample_interval_clock": "active gameplay"
+    },
+    "galaxy_index": {
+      "bytes": 4521848,
+      "sha256": "76c46a20cfddd76b56f1d4e96708a4f7b7aa1c6bcb7d404d2235427091233e24"
+    },
+    "close_legacy_sectors_checked": 1681,
+    "close_legacy_addresses_checked": 28221,
+    "old_outer_flight_layout": 1,
+    "new_flight_layout": 2,
+    "campaign_systems": 513933476,
+    "campaign_and_astronomy_systems": 513937857,
+    "sector_grid": [
+      8192,
+      8192
+    ],
+    "empty_campaign_sectors": 24033868,
+    "sectors_equal_to_reference_by_count": 67105530,
+    "adjusted_campaign_sectors": 3334,
+    "preserved_local_streamed_addresses": 23534,
+    "max_campaign_sector_count": 62,
+    "native_checked_positions": 4243,
+    "native_checked_names": 4231,
+    "fixed_reference_names": 117,
+    "galaxy_report": true,
+    "campaign_core_sector": [
+      -1816,
+      -1317
+    ],
+    "settlement_support": true,
+    "ordinary_scan_reference_0_149_0": {
+      "radio_geometry_ly": 10.5,
+      "campaign_in_starting_radio_component": 513345483,
+      "campaign_outside_starting_radio_component": 587993
+    },
+    "galaxy_links": {
+      "bytes": 2701912,
+      "sha256": "61e51953733777c81133b843ddfbe53e83867d15805ebdd4df419c76a90bd091"
+    },
+    "galaxy_link_pairs": 168869,
+    "packaged_system_data": {
+      "data/ffe_systems/ffe_galaxy.json": {
+        "bytes": 38814,
+        "sha256": "bfe18506451502bd5eb336845c9e7a890af06e0953f9a5247a66a8b3258e4d57"
+      },
+      "data/ffe_systems/ffe_handcrafted_records.json": {
+        "bytes": 35246,
+        "sha256": "f0aff6be8bc15580d698f2fa3fe6b886474d107a2dc09394c07c84cf6f3489da"
+      },
+      "data/ffe_systems/ffe_math.json": {
+        "bytes": 12555,
+        "sha256": "4166407ada817e8abfbd6e501ad12bac1a75977ee4d0c66fe727adb3aea8cce5"
+      },
+      "data/ffe_systems/ffe_planet_names.json": {
+        "bytes": 19220,
+        "sha256": "717746d559f2079766bf68555ba8dbb73482bfe6b2a44c74b5bf4456d302d5d6"
+      },
+      "data/ffe_systems/ffe_settlement_rules.json": {
+        "bytes": 1849,
+        "sha256": "88f909b5af25406b839e6da6b76651aa0f24ea94117274da28aec2f9a39173ab"
+      },
+      "data/ffe_systems/ffe_stellar_factory.json": {
+        "bytes": 1217,
+        "sha256": "0f8899757618392aeb5a40ec8a559e21625bc5701e0dcc545bd88942971a77cb"
+      },
+      "data/ffe_systems/ffe_system_metadata.json": {
+        "bytes": 77454,
+        "sha256": "9c742c68bcd678b05687b1af9072150a709c903b23723eeffda8220587a63588"
+      },
+      "data/ffe_systems/world_names_ru.json": {
+        "bytes": 4861,
+        "sha256": "cf3c02277698c0744e4012cc04edd4e480c3a2b247a7d3ced434a1e02e7d0b51"
+      }
+    },
+    "galaxy_connectivity": {
+      "scope": "Campaign sector centers and ordinary 10.5 ly radio components. Geometric connectivity only. Excludes HYG.",
+      "ordinary_components": 168870,
+      "linked_components": 1,
+      "links": 168869,
+      "directed_records": 337738,
+      "reachable_before": 513345483,
+      "reachable_after": 513933476,
+      "additional_systems": 587993,
+      "distance_min_ly": 11.313708498984761,
+      "distance_max_ly": 1536.0833310728947
+    },
+    "dos_system_catalogue": {
+      "sample_systems": 119,
+      "archive_records": 1860,
+      "archive_ports": 330,
+      "flight_targets": 2157,
+      "active_ports": 372,
+      "scope": "119 FFE addresses in the campaign. Barycentres remain archive-only. Orbits and geography adapted.",
+      "previous_flight_targets": 2157,
+      "previous_active_ports": 372,
+      "selectable_archive_records": 1829,
+      "archive_only_barycentres": 31,
+      "surface_hosts": 149,
+      "courier_origins": 307,
+      "systems_with_ports": 75,
+      "added_in_0_151_0": {
+        "new_targets": 1676,
+        "retained_campaign_targets": 328,
+        "mapped_previous_ids": 153,
+        "orbital_ports_added": 117,
+        "surface_ports_added": 213,
+        "updated_system_names": 118
+      },
+      "updated_system_names": 0
+    },
+    "solar_targets": 60,
+    "solar_active_ports": 18,
+    "supply_migration": {
+      "available_at_lave": true,
+      "cargo": 2,
+      "credits": 34,
+      "elapsed": 14400.0,
+      "extreme_stock_counts": {
+        "0": 1812,
+        "96": 1815
+      },
+      "goods": 33,
+      "interval": 300.0,
+      "overrides": 10890,
+      "ports": 330,
+      "rounds_after_reopen": 1,
+      "rounds_after_tick": 1,
+      "rounds_before_tick": 0,
+      "rounds_on_import": 0,
+      "systems": 73.0,
+      "scope": "Synthetic nondefault inventories created by prior engine at all 330 DOS ports. Stock and credits verified on import. The first resumed supply period is checked separately."
+    },
+    "supply_network": {
+      "scope": "Historical terminals inside visited systems. Controlled survey activates all 73 together, excluding older campaign-only ports.",
+      "port_count": 330,
+      "systems": 73,
+      "linked_within_system": 50,
+      "single_terminal_systems": 23,
+      "managed_goods": 12,
+      "legacy_goods": 21,
+      "recipes": 12,
+      "shift_seconds": 300,
+      "freight_max_lot": 6,
+      "freight_max_shifts_in_transit": 3,
+      "initial_carrier_cash": 2400,
+      "initial_port_cash": 6000,
+      "household_funds_per_port": 3200,
+      "player_reserve_per_mine": 3,
+      "day_survey": {
+        "rounds": 288,
+        "checks": {
+          "deposits_used": 267,
+          "physical_extraction": 15463,
+          "ports": 330,
+          "regional_balances_checked": 21024,
+          "stock_counts_checked": 10890,
+          "systems": 73,
+          "systems_with_shipments": 50
+        },
+        "totals": {
+          "consumed": 84541,
+          "made": 39405,
+          "mined": 15463,
+          "profit": 242115,
+          "shipments": 15101,
+          "unmet": 16931
+        },
+        "restored": true,
+        "next_step_exact": true
+      }
+    }
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 177,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "certificate_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "test_signature_matches": "0.151.0",
+    "tested_on_device": false,
+    "zip_alignment_16k_verified": true,
+    "native_elf_load_alignment_bytes": {
+      "lib/arm64-v8a/libc++_shared.so": 16384,
+      "lib/arm64-v8a/libgodot_android.so": 16384
+    },
+    "compiled_scripts": 146
+  },
+  "checks": {
+    "source_zip_headless": {
+      "suites": 204,
+      "failures": 0,
+      "assertions_reported": 148033
+    },
+    "apk_resources_godot_desktop": {
+      "assets_verified": 339,
+      "assertions": 46397,
+      "failures": 0,
+      "suite_count": 59,
+      "suites": {
+        "test_expanded_galaxy": 20984,
+        "test_report": 92,
+        "test_sector_voyage": 129,
+        "test_settlement_support": 355,
+        "test_physical_dossier": 141,
+        "test_pilot_trade_voyage": 33,
+        "test_port_accounts": 28,
+        "test_port_bank_ui": 28,
+        "test_power_reinvestment": 1831,
+        "test_production_plan": 54,
+        "test_reach_catalog": 743,
+        "test_rendezvous": 35,
+        "test_save_backup": 46,
+        "test_save_phases": 72,
+        "test_settlement_architectures": 48,
+        "test_solar_identity": 105,
+        "test_solar_object_map": 16,
+        "test_solar_voyage": 16,
+        "test_state_finance": 85,
+        "test_strategy_colony_catalog": 189,
+        "test_supply_network": 48,
+        "test_supply_ui": 65,
+        "test_system_dossier": 277,
+        "test_trade_diagnostics": 28,
+        "test_trade_ledger": 28,
+        "test_voyage_import": 81,
+        "test_voyage_library": 34,
+        "test_voyage_upgrade": 29,
+        "test_astronomical_ephemeris": 544,
+        "test_bank_deposits": 159,
+        "test_binary_orbits": 55,
+        "test_customs": 29,
+        "test_deep_expedition": 45,
+        "test_deep_links": 53,
+        "test_departure": 32,
+        "test_dock_access": 41,
+        "test_docking": 196,
+        "test_dos_dossier": 51,
+        "test_dos_flight": 9553,
+        "test_dos_ground": 1869,
+        "test_dos_map": 2114,
+        "test_dos_save": 187,
+        "test_dos_system_profile": 4296,
+        "test_dos_visual": 557,
+        "test_economy": 191,
+        "test_fuel_modules": 37,
+        "test_ground_ports": 86,
+        "test_industrial_development": 106,
+        "test_industrial_exports": 39,
+        "test_industrial_power_supply": 21,
+        "test_industrial_trade_world": 28,
+        "test_interstate_industry": 17,
+        "test_interstate_procurement": 19,
+        "test_lave_voyage": 65,
+        "test_local_gravity": 12,
+        "test_market_industry": 65,
+        "test_merchant_plan": 63,
+        "test_navigation": 49,
+        "test_npc_freight": 198
+      },
+      "startup_passed": true
+    },
+    "runtime_upgrade": {
+      "source_apk_sha256": "ab46106a5772c354628e75f05ca832ec87383c7a5c1dacf4ae1194bd61a9ad7b",
+      "old_checks": 515,
+      "new_checks": 5087,
+      "verified_old_files": 32,
+      "cases": [
+        "home_route",
+        "near_id_coordinate_fingerprint",
+        "explicit_legacy_and_indexed_layouts",
+        "eight_atlas_layout_controls_at_positive_x_and_negative_y_20_and_21",
+        "ordinary_radio_scan_and_stellar_observation",
+        "preplanned_eight_ly_route",
+        "old_named_library_slot",
+        "restoration_from_old_and_new_diagnostic_archives",
+        "paid_jump_from_json_and_zip",
+        "arrival_without_double_charge",
+        "five_existing_ports",
+        "no_retroactive_payments",
+        "one_hour_economy_after_migration",
+        "sol_earth_identity",
+        "individual_voyage_modes",
+        "historical_addresses_119",
+        "local_targets_2157",
+        "cold_sol_lave_gateway_and_quena_json_zip",
+        "unchanged_old_target_positions",
+        "paid_deep_bridge_json_zip",
+        "bridge_arrival_without_double_charge",
+        "lave_rations_purchase_and_planned_jump",
+        "lave_departure_clearance",
+        "diso_arrival_and_sale",
+        "london_surface_courier",
+        "delivery_in_progress",
+        "payment_and_reload_after_migration",
+        "old_dos_33_goods_by_330_ports",
+        "four_hour_supply_migration_without_backfill",
+        "supply_checkpoint_reloaded"
+      ],
+      "original": {
+        "bridge": {
+          "charge": 84,
+          "origin": 460788339,
+          "reserve": 16.0,
+          "target": 460737213,
+          "time": 58.0
+        },
+        "current": {
+          "layout": 2,
+          "paid": {
+            "duration": 44.0,
+            "fare": 61,
+            "fuel": 39.0
+          },
+          "route": {
+            "distance": 8.0,
+            "fuel": 61,
+            "goal": {
+              "id": 403610983,
+              "name": "Келонир 180E9968",
+              "position": [
+                -468.0,
+                -436.0,
+                0.0
+              ],
+              "sector": [
+                -59,
+                -55
+              ],
+              "star": 1210833074
+            },
+            "here": {
+              "id": 403610975,
+              "name": "Вэреваль 180E9960",
+              "position": [
+                -476.0,
+                -436.0,
+                0.0
+              ],
+              "sector": [
+                -60,
+                -55
+              ],
+              "star": 1210833050
+            },
+            "known": 47,
+            "path": [
+              403610975,
+              403610983
+            ],
+            "there": {
+              "id": 403610983,
+              "name": "Келонир 180E9968",
+              "position": [
+                -468.0,
+                -436.0,
+                0.0
+              ],
+              "sector": [
+                -59,
+                -55
+              ],
+              "star": 1210833074
+            },
+            "time": 44.0
+          }
+        },
+        "edges": [
+          {
+            "id": 644870,
+            "legacy": true,
+            "sector": [
+              20,
+              0
+            ]
+          },
+          {
+            "id": 632942,
+            "legacy": true,
+            "sector": [
+              21,
+              0
+            ]
+          },
+          {
+            "id": 905830,
+            "legacy": true,
+            "sector": [
+              0,
+              -20
+            ]
+          },
+          {
+            "id": 905774,
+            "legacy": true,
+            "sector": [
+              0,
+              -21
+            ]
+          },
+          {
+            "id": 644870,
+            "legacy": false,
+            "sector": [
+              20,
+              0
+            ]
+          },
+          {
+            "id": 408264844,
+            "legacy": false,
+            "sector": [
+              21,
+              0
+            ]
+          },
+          {
+            "id": 905830,
+            "legacy": false,
+            "sector": [
+              0,
+              -20
+            ]
+          },
+          {
+            "id": 406508783,
+            "legacy": false,
+            "sector": [
+              0,
+              -21
+            ]
+          }
+        ],
+        "examples": {
+          "core": {
+            "id": 1024,
+            "position": [
+              1830.1942138671875,
+              197.71273803710938,
+              -1192.183349609375
+            ],
+            "target": 3198,
+            "velocity": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "gateway": {
+            "id": 921404,
+            "position": [
+              1788.23681640625,
+              307.46490478515625,
+              -1261.4677734375
+            ],
+            "target": 2764338,
+            "velocity": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "lave": {
+            "id": 949734,
+            "position": [
+              1899.8758544921875,
+              226.6702117919922,
+              -1142.16552734375
+            ],
+            "target": 2849328,
+            "velocity": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "home": {
+          "distance": 9.78632402420044,
+          "fuel": 70,
+          "goal": {
+            "id": 892736,
+            "name": "Делалис D9B41",
+            "position": [
+              9.070487976074219,
+              -3.206178903579712,
+              0.23750348389148712
+            ],
+            "sector": [
+              1,
+              -1
+            ],
+            "star": 2678333
+          },
+          "here": {
+            "id": 0,
+            "name": "Гелион",
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "sector": [
+              0,
+              0
+            ],
+            "star": 9
+          },
+          "known": 100,
+          "path": [
+            0,
+            1,
+            892736
+          ],
+          "there": {
+            "id": 1,
+            "name": "Велар",
+            "position": [
+              3.5999999046325684,
+              -2.200000047683716,
+              0.0
+            ],
+            "sector": [
+              0,
+              -1
+            ],
+            "star": 14
+          },
+          "time": 64.0
+        },
+        "legacy": {
+          "layout": 1,
+          "paid": {
+            "duration": 44.0,
+            "fare": 61,
+            "fuel": 39.0
+          },
+          "route": {
+            "distance": 8.0,
+            "fuel": 61,
+            "goal": {
+              "id": 478456696,
+              "name": "Айлэсса 1C84A779",
+              "position": [
+                32012.0,
+                25604.0,
+                0.0
+              ],
+              "sector": [
+                4001,
+                3200
+              ],
+              "star": 1435370213
+            },
+            "here": {
+              "id": 478301796,
+              "name": "Морнювар 1C824A65",
+              "position": [
+                32004.0,
+                25604.0,
+                0.0
+              ],
+              "sector": [
+                4000,
+                3200
+              ],
+              "star": 1434905513
+            },
+            "known": 32,
+            "path": [
+              478301796,
+              478456696
+            ],
+            "there": {
+              "id": 478456696,
+              "name": "Айлэсса 1C84A779",
+              "position": [
+                32012.0,
+                25604.0,
+                0.0
+              ],
+              "sector": [
+                4001,
+                3200
+              ],
+              "star": 1435370213
+            },
+            "time": 44.0
+          }
+        },
+        "near": {
+          "sectors": 1681,
+          "sha256": "df2c53d7f5361066f0368035ad8d5dedef56b0c1db0293db39f455c5efd41db5",
+          "systems": 28221
+        },
+        "ports": [
+          {
+            "id": 1764890071,
+            "opened": 1038.0,
+            "owner": 0,
+            "system": 7
+          },
+          {
+            "id": 1764890072,
+            "opened": 7050.0,
+            "owner": 0,
+            "system": 8
+          },
+          {
+            "id": 1764890073,
+            "opened": 4020.0,
+            "owner": 1,
+            "system": 10
+          },
+          {
+            "id": 1764890074,
+            "opened": 13620.0,
+            "owner": 1,
+            "system": 5
+          },
+          {
+            "id": 1764890075,
+            "opened": 12420.0,
+            "owner": 0,
+            "system": 9
+          }
+        ],
+        "solar": {
+          "id": 513933476,
+          "name": "Sol / Солнечная система",
+          "position": [
+            0.0,
+            -5.0,
+            0.0
+          ],
+          "sector": [
+            0,
+            -1
+          ],
+          "star": 1541800553
+        },
+        "voyages": {
+          "courier": {
+            "autopilot": true,
+            "cargo": 0,
+            "contract": "planetary_delivery_1764891733",
+            "contract_destination": 1764891742,
+            "contract_payment": 234,
+            "credits": 0,
+            "deliveries": 0,
+            "departing": false,
+            "destination": -1,
+            "docked": -1,
+            "fuel": 93.19774112929075,
+            "hull": 100.0,
+            "jump_fuel": 100.0,
+            "position": [
+              -347.2200927734375,
+              123.0121841430664,
+              -1855.92138671875
+            ],
+            "rations_stock_lave": 40,
+            "system": 513933476,
+            "target": 1764891742,
+            "time": 14.750000000000313,
+            "velocity": [
+              17.71712875366211,
+              22.02138328552246,
+              2.152146100997925
+            ]
+          },
+          "gate": {
+            "autopilot": false,
+            "cargo": 2,
+            "contract": "",
+            "contract_destination": -1,
+            "contract_payment": 0,
+            "credits": 34,
+            "deliveries": 0,
+            "departing": true,
+            "destination": 949735,
+            "docked": 1764891304,
+            "fuel": 90.0,
+            "hull": 100.0,
+            "jump_fuel": 90.0,
+            "position": [
+              994.5043334960938,
+              325.9467468261719,
+              -1347.9925537109375
+            ],
+            "rations_stock_lave": 38,
+            "system": 949734,
+            "target": 1764891304,
+            "time": 0.0,
+            "velocity": [
+              -1.7535672187805176,
+              -0.45851969718933105,
+              -2.669896125793457
+            ]
+          },
+          "london": {
+            "autopilot": false,
+            "cargo": 0,
+            "contract": "planetary_delivery_1764891733",
+            "contract_destination": 1764891742,
+            "contract_payment": 234,
+            "credits": 0,
+            "deliveries": 0,
+            "departing": false,
+            "destination": -1,
+            "docked": 1764891733,
+            "fuel": 94.41653253733416,
+            "hull": 100.0,
+            "jump_fuel": 100.0,
+            "position": [
+              -354.8642272949219,
+              72.64312744140625,
+              -1886.8876953125
+            ],
+            "rations_stock_lave": 40,
+            "system": 513933476,
+            "target": 1764891742,
+            "time": 12.250000000000188,
+            "velocity": [
+              1.2323495149612427,
+              0.1693655550479889,
+              -0.24532172083854675
+            ]
+          },
+          "trade": {
+            "autopilot": false,
+            "cargo": 2,
+            "contract": "",
+            "contract_destination": -1,
+            "contract_payment": 0,
+            "credits": 34,
+            "deliveries": 0,
+            "departing": false,
+            "destination": 949735,
+            "docked": 1764891304,
+            "fuel": 90.0,
+            "hull": 100.0,
+            "jump_fuel": 90.0,
+            "position": [
+              994.5043334960938,
+              325.9467468261719,
+              -1347.9925537109375
+            ],
+            "rations_stock_lave": 38,
+            "system": 949734,
+            "target": 1764891304,
+            "time": 0.0,
+            "velocity": [
+              -1.7535672187805176,
+              -0.45851969718933105,
+              -2.669896125793457
+            ]
+          }
+        },
+        "warehouses": {
+          "credits": 34,
+          "elapsed": 14400.0,
+          "goods": [
+            "ore",
+            "crystal",
+            "ice",
+            "circuits",
+            "medical",
+            "hydrogen",
+            "grain",
+            "protein",
+            "rations",
+            "cultures",
+            "textiles",
+            "sterile_kits",
+            "alloys",
+            "ceramics",
+            "polymers",
+            "power_cells",
+            "machinery",
+            "robotics",
+            "optics",
+            "computers",
+            "instruments",
+            "ecology",
+            "luxuries",
+            "spices",
+            "filters",
+            "fertilizer",
+            "coolant",
+            "weapon_parts",
+            "biosamples",
+            "reactor_fuel",
+            "scrap",
+            "reactor_waste",
+            "sludge"
+          ],
+          "overrides": 10890,
+          "ports": 330,
+          "systems": 73
+        }
+      },
+      "continued": {
+        "epoch": 18000.0,
+        "ports": [
+          {
+            "id": 1764890071,
+            "opened": 1038.0,
+            "owner": 0,
+            "system": 7
+          },
+          {
+            "id": 1764890072,
+            "opened": 7050.0,
+            "owner": 0,
+            "system": 8
+          },
+          {
+            "id": 1764890073,
+            "opened": 4020.0,
+            "owner": 1,
+            "system": 10
+          },
+          {
+            "id": 1764890074,
+            "opened": 13620.0,
+            "owner": 1,
+            "system": 5
+          },
+          {
+            "id": 1764890075,
+            "opened": 12420.0,
+            "owner": 0,
+            "system": 9
+          }
+        ]
+      },
+      "historical": {
+        "examples": {
+          "33558528": {
+            "active_ports": 0,
+            "id": 1024,
+            "name": "Quena",
+            "old_name": "Quena",
+            "prior_targets": 4,
+            "targets": 4
+          },
+          "44291861": {
+            "active_ports": 1,
+            "id": 949734,
+            "name": "Lave",
+            "old_name": "Lave",
+            "prior_targets": 4,
+            "targets": 4
+          },
+          "44341016": {
+            "active_ports": 18,
+            "id": 513933476,
+            "name": "Sol / Солнечная система",
+            "old_name": "Sol / Солнечная система",
+            "prior_targets": 60,
+            "targets": 60
+          },
+          "447026967": {
+            "active_ports": 12,
+            "id": 921404,
+            "name": "Gateway",
+            "old_name": "Gateway",
+            "prior_targets": 30,
+            "targets": 30
+          }
+        },
+        "ports": 372,
+        "prior_targets": 2157,
+        "systems": 119,
+        "targets": 2157,
+        "updated_names": 0
+      },
+      "voyages": {
+        "diso": {
+          "credits": 132,
+          "fare": 14,
+          "hull": 100.0,
+          "port": "Shifnalport",
+          "sale": 98
+        },
+        "london_delivery": {
+          "credits": 234,
+          "deliveries": 1,
+          "hull": 100.0,
+          "port": "Li Qing Jao",
+          "reward": 234
+        }
+      },
+      "supply": {
+        "available_at_lave": true,
+        "cargo": 2,
+        "credits": 34,
+        "elapsed": 14400.0,
+        "extreme_stock_counts": {
+          "0": 1812,
+          "96": 1815
+        },
+        "goods": 33,
+        "interval": 300.0,
+        "overrides": 10890,
+        "ports": 330,
+        "rounds_after_reopen": 1,
+        "rounds_after_tick": 1,
+        "rounds_before_tick": 0,
+        "rounds_on_import": 0,
+        "systems": 73.0
+      },
+      "from_version": "0.151.0"
+    }
+  },
+  "files": {
+    "Elite-0.152.0-arm64.apk": {
+      "bytes": 41401470,
+      "sha256": "63ff985d923073d6c291da61952710e2c7ea310956d909de08fcf7529b7d33f0"
+    },
+    "Elite-0.152.0-source.zip": {
+      "bytes": 19095755,
+      "sha256": "3cfcf9de44a474bba74874e0156c5dacfea88454aa8c05db2d2231b6075cad65"
+    },
+    "Elite-0.152.0-economy.png": {
+      "bytes": 179730,
+      "sha256": "ef9e48a2b7e565c5d5f6dc88d974156e61079713566a287ec5968bc1fa50abc4"
+    },
+    "Elite-0.152.0-economy.xlsx": {
+      "bytes": 124167,
+      "sha256": "f714299562c3df6a11e3d4b2e6fcb57b98d266cdebaefab89434198e35e6f1c6"
+    },
+    "Elite-0.152.0-guide.pdf": {
+      "bytes": 171961,
+      "sha256": "b0a810819b398f2f7b7d3f06dc8054997df21f28d32a4b8c8d12def6918a29ac"
+    }
+  }
+}
