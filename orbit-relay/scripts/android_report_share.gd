@@ -133,8 +133,8 @@ class AndroidPlatform:
 		var result: Variant = _call(resolver, "delete", [uri, "", PackedStringArray()], "delete_failed")
 		return result != null and int(result) >= 0
 
-	func location(uri: Variant, filename: String) -> Dictionary:
-		var fallback := {"path": DOWNLOAD_DIRECTORY, "file": filename, "path_verified": false}
+	func location(uri: Variant, _filename: String) -> Dictionary:
+		var fallback := {"path": DOWNLOAD_DIRECTORY, "file": "", "path_verified": false}
 		var cursor: Variant = _call(resolver, "query", [uri, PackedStringArray(["_display_name"]), "", PackedStringArray(), ""], "query_failed")
 		if cursor == null:
 			return fallback
@@ -180,7 +180,8 @@ class AndroidPlatform:
 		var intent: Variant = _call(intent_type, "Intent", [], "intent_constructor_failed")
 		if intent == null:
 			return false
-		for call: Array in [["setAction", ["android.intent.action.SEND"]], ["setType", [MIME]], ["putExtra", ["android.intent.extra.STREAM", uri]], ["putExtra", ["android.intent.extra.SUBJECT", "Отчёт об ошибке: " + filename]], ["addFlags", [1]]]:
+		var subject := "Отчёт об ошибке Elite" if filename.is_empty() else "Отчёт об ошибке · " + filename
+		for call: Array in [["setAction", ["android.intent.action.SEND"]], ["setType", [MIME]], ["putExtra", ["android.intent.extra.STREAM", uri]], ["putExtra", ["android.intent.extra.SUBJECT", subject]], ["addFlags", [1]]]:
 			_call(intent, call[0], call[1], "share_intent_failed")
 			if not last_error.is_empty():
 				return false

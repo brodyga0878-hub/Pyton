@@ -97,6 +97,13 @@ func _test_archive() -> void:
 	var restored := Flight.new()
 	_expect(archived_state == _json(snapshot) and restored.restore(archived_state) and restored.credits == 714,
 		"The archived flight is the current resumable game state")
+	var copied := log._report_text().split("\n", false)
+	var summary := _dictionary(copied[0])
+	_expect(copied.size() == SessionIO.CLIPBOARD_EVENTS + 1 and summary.event_count == SessionIO.CLIPBOARD_EVENTS
+		and not summary.includes_flight_state and summary.flight_state_source == "none"
+		and _dictionary(copied[1]).get("event") == "step_%d" % (SessionIO.MAX_EVENTS + EXTRA + 2 - SessionIO.CLIPBOARD_EVENTS)
+		and _dictionary(copied[-1]).get("event") == "invalid_fields",
+		"Clipboard summary counts only the newest 16 events and omits the archive's saved flight")
 	var lines: PackedStringArray = str(contents.get("events.jsonl", "")).split("\n", false)
 	if not _expect(lines.size() == SessionIO.MAX_EVENTS and str(contents["events.jsonl"]).ends_with("\n"),
 		"The journal is valid bounded JSON Lines ending after the newest event"):
@@ -146,7 +153,7 @@ func _test_invalid_state_and_destination() -> void:
 			"A failed final rename preserves the destination directory and removes its temporary ZIP")
 		DirAccess.remove_absolute(occupied)
 	var clipboard := DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
-	_expect(log.copy_report_text(unsafe_state) == clipboard,
+	_expect(log.copy_report_text() == clipboard,
 		"The text fallback reports native clipboard availability accurately")
 	if clipboard:
 		var lines := DisplayServer.clipboard_get().split("\n", false)
@@ -294,6 +301,11 @@ func _test_overlay() -> void:
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 		_expect("недоступен" in game._report_text.text and FileAccess.file_exists(assigned_path),
 			"The headless clipboard error leaves the diagnostic ZIP intact")
+	else:
+		var copied := DisplayServer.clipboard_get()
+		_expect("overlay_probe" in copied and "credits" not in copied
+			and not _dictionary(copied.get_slice("\n", 0)).get("includes_flight_state", true),
+			"An explicit copy tap sends only diagnostics to the clipboard")
 	_tap(viewport, game._report_buttons.back(), "Close the report via touch")
 	await process_frame
 	game._physics_process(0.25)

@@ -3,10 +3,14 @@ extends Node3D
 const AsteroidView = preload("res://scripts/asteroid_view.gd")
 const MiningRig = preload("res://scripts/mining_rig.gd")
 const MiningRigView = preload("res://scripts/mining_rig_view.gd")
+const StellarBackdrop := preload("res://scripts/stellar_backdrop.gd")
+const DriveFinish := preload("res://scripts/drive_finish.gd")
 const StarView = preload("res://scripts/star_view.gd")
 const TrafficView = preload("res://scripts/traffic_view.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const StationHull = preload("res://scripts/station_hull.gd")
+const StationDetail := preload("res://scripts/station_detail.gd")
+const HullDetail := preload("res://scripts/hull_detail.gd")
 const ThargoidStation := preload("res://scripts/thargoid_station.gd")
 const DockAccess = preload("res://scripts/dock_access.gd")
 const Ground = preload("res://scripts/ground_port.gd")
@@ -199,7 +203,7 @@ var _gear_feet: Array[Vector3] = []
 var _gear_pads: MultiMesh
 var _gear_progress := -1.0
 var _jets: Array[MeshInstance3D] = []
-var _jet_material: ShaderMaterial
+var _drive := DriveFinish.new()
 var _lighting: Environment
 var _sunlight: DirectionalLight3D
 var _fill: DirectionalLight3D
@@ -262,7 +266,6 @@ var _last_berth := -1
 var _last_landed_basis := Basis.IDENTITY
 var _departure_view_port := -1
 var _camera_up := Vector3.UP
-var _flight_time := 0.0
 var _visual_profile := 1
 var _ship_fittings: Array[Node3D] = []
 var _sector_fittings: Array[Node3D] = []
@@ -423,6 +426,7 @@ func _load_sector(id: int) -> void:
 			station.name = "OrbitalPort_%d" % site_id
 			_build_station(station, site_id, site.accent)
 			_dock_hatches[site_id] = _build_dock_hatch(station)
+			StationDetail.install(station, _dock_hatches[site_id], StationHull.form_for(site_id), _sector_fittings)
 		var approach := Node3D.new()
 		_sector.add_child(approach)
 		_approaches[site_id] = approach
@@ -455,6 +459,7 @@ func _sync_flyby(site_id: int) -> void:
 
 func set_visual_profile(profile: int) -> void:
 	_visual_profile = clampi(profile, 0, 2)
+	_drive.plume.set_shader_parameter("detail", _visual_profile > 0)
 	if is_instance_valid(_sunlight):
 		_sunlight.shadow_enabled = _visual_profile == 2
 	for fittings in [_ship_fittings, _sector_fittings]:
@@ -639,13 +644,12 @@ func sync(sim: RefCounted, delta: float, eva: Dictionary = {}, outpost: Dictiona
 			field_direction = remote_rig.direction
 		body.sync(position_now, site_id == int(sim.target), not settled, field_direction)
 	var thrust := clampf(float(sim.throttle), 0.0, 1.0)
-	_flight_time += delta
-	var show_jet := transit or (not settled and not in_escape and thrust > 0.01)
+	var show_jet := _drive.sync(delta, not settled and not in_escape, transit, thrust, sim.boost)
 	var plume_length := 1.35 if transit else (0.45 + thrust * 0.85) * (1.45 if sim.boost else 1.0)
 	for jet: MeshInstance3D in _jets:
 		jet.visible = show_jet
-		jet.scale = Vector3(1.0, plume_length, 1.0)
-	_jet_material.set_shader_parameter("pulse", 0.69 if transit else 0.59 + sin(_flight_time * 31.0) * 0.08)
+		var rest: Vector3 = jet.get_meta("rest_scale")
+		jet.scale = rest * Vector3(1.0, plume_length, 1.0)
 
 	var camera_offset := BERTH_CAMERA_OFFSET if docked else Vector3(0.0, 3.4, 10.5)
 	var focal_offset := BERTH_CAMERA_FOCUS if docked else Vector3(0.0, 2.0, -30.0)
@@ -1397,6 +1401,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 uniform vec4 paint : source_color;
 uniform float metal = 0.3;
+uniform vec3 galactic_north;
 uniform float rough = 0.6;
 uniform float base_specular = 0.43;
 uniform vec2 seams = vec2(2.0, 3.0);
@@ -1515,6 +1520,17 @@ void fragment() {
 			}
 		}
 	}
+	// Approximate the sky reflected in the metal. The bright band stays
+	// aligned with the celestial sphere as the ship and observer rotate.
+	if (finish_quality > 0) {
+		vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+		float latitude = abs(dot(ray, galactic_north));
+		float reflection = 1.0 - smoothstep(0.025, 0.22 + 0.48 * micro_roughness, latitude);
+		float edge = 1.0 - clamp(dot(VIEW, NORMAL), 0.0, 1.0);
+		float fresnel = edge * edge;
+		EMISSION = vec3(0.28, 0.56, 0.92) * occlusion * surface_metal
+				* (0.28 * fresnel + reflection * (0.09 + 0.32 * fresnel));
+	}
 	ALBEDO = surface;
 	METALLIC = surface_metal;
 	ROUGHNESS = clamp(micro_roughness, 0.21, 0.96);
@@ -1526,6 +1542,7 @@ void fragment() {
 	finish.shader = _panel_shader
 	finish.set_shader_parameter("paint", color)
 	finish.set_shader_parameter("metal", metallic)
+	finish.set_shader_parameter("galactic_north", StellarBackdrop.NORTH.normalized())
 	finish.set_shader_parameter("rough", roughness)
 	finish.set_shader_parameter("base_specular", specular)
 	finish.set_shader_parameter("seams", seams)
@@ -2080,7 +2097,9 @@ func _sectioned_shell(parent: Node3D, paint: Material, sections: Array[Vector3],
 		var uv1 := outline[next] * 0.5 + Vector2(0.5, 0.5)
 		_facet(tool, Vector3(0, 0, first), rows[0][edge], rows[0][next], Vector2(0.5, 0.5), uv0, uv1)
 		_facet(tool, Vector3(0, 0, sections[-1].x), rows[-1][next], rows[-1][edge], Vector2(0.5, 0.5), uv1, uv0)
-	return _mesh(parent, tool.commit(), paint, at)
+	var part := _mesh(parent, tool.commit(), paint, at)
+	part.set_meta("shell_sections", sections)
+	return part
 
 
 func _facet(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, uv0: Vector2, uv1: Vector2, uv2: Vector2) -> void:
@@ -2144,6 +2163,9 @@ func _build_ship_model(hull_id: String) -> void:
 		_build_ship()
 	_build_hull_service_details(profile)
 	_build_turret_fittings(profile)
+	HullDetail.build(_ship, profile, _fitting(_ship, 1), _fitting(_ship, 2))
+	for jet: MeshInstance3D in _jets:
+		jet.set_meta("rest_scale", jet.scale)
 
 
 func _build_turret_fittings(profile: Dictionary) -> void:
@@ -2280,7 +2302,7 @@ func _build_fleet_hull(profile: Dictionary) -> void:
 			Vector3(span + 0.24, maxf(0.12, size.y * 0.34), 0.65), side * 0.13])
 		var nozzle := Vector3(center.x, center.y, engine.z)
 		_cylinder(hull, trim, nozzle, pod.x * 0.66, pod.x * 0.76, 0.22, 14)
-		_cylinder(hull, lamps, nozzle + Vector3(0, 0, 0.15), pod.x * 0.42, pod.x * 0.48, 0.08, 14)
+		_nozzle(hull, nozzle + Vector3(0, 0, 0.15), pod.x * 0.42, pod.x * 0.48, 0.08, 14)
 		color_strips.append([center + Vector3(0, pod.y * 0.90, -0.07), Vector3(pod.x * 1.21, 0.048, 0.68)])
 	_box_batch(hull, frame, pylons)
 	_box_batch(hull, trim, color_strips)
@@ -2409,7 +2431,7 @@ func _build_specialist_hull(profile: Dictionary) -> void:
 			Vector3(span + 0.4, 0.15 + pod.y * 0.21, 0.72), side * 0.13])
 		var nozzle := Vector3(center.x, center.y, engine.z)
 		_cylinder(_ship, trim, nozzle, pod.x * 0.59, pod.x * 0.72, 0.19, 16)
-		_cylinder(_ship, glow, nozzle + Vector3(0, 0, 0.14), pod.x * 0.43, pod.x * 0.46, 0.08, 16)
+		_nozzle(_ship, nozzle + Vector3(0, 0, 0.14), pod.x * 0.43, pod.x * 0.46, 0.08, 16)
 		lights.append([center + Vector3(0, pod.y * 0.78, -0.34), Vector3(0.11, 0.032, 0.49)])
 	_box_batch(_ship, frame, spars)
 	_box_batch(_ship, glow, lights)
@@ -2446,9 +2468,9 @@ func _build_ship() -> void:
 	], Vector3(0, 0.40, 0))
 	_cylinder(_ship, graphite, Vector3(0, 0.02, 1.48), 0.48, 0.59, 0.51, 16)
 	_cylinder(_ship, _surface(Color("#131e27"), 0.22, 0.80), Vector3(0, 0.02, 1.69), 0.35, 0.35, 0.08, 20)
-	_cylinder(_ship, ice, Vector3(0, 0.02, 1.74), 0.25, 0.27, 0.072, 20)
+	_nozzle(_ship, Vector3(0, 0.02, 1.74), 0.25, 0.27, 0.072, 20)
 	_ring(_ship, bare_metal, Vector3(0, 0.02, 1.75), 0.41, 0.12, 28)
-	_ring(_ship, ice, Vector3(0, 0.02, 1.79), 0.30, 0.045, 28)
+	_ring(_ship, graphite, Vector3(0, 0.02, 1.79), 0.30, 0.045, 28)
 	var trim := _fitting(_ship, 1)
 	var detail := _fitting(_ship, 2)
 	var plates: Array = []
@@ -2464,7 +2486,7 @@ func _build_ship() -> void:
 			Vector3(-0.59, 0.19, 0.16), Vector3(-0.41, 0.33, 0.24), Vector3(1.12, 0.34, 0.28), Vector3(1.42, 0.26, 0.22),
 		], Vector3(side * 1.16, -0.11, 0))
 		_cylinder(_ship, graphite, Vector3(side * 1.16, -0.11, 1.43), 0.21, 0.27, 0.18, 14)
-		_cylinder(_ship, ice, Vector3(side * 1.16, -0.11, 1.54), 0.126, 0.14, 0.054, 14)
+		_nozzle(_ship, Vector3(side * 1.16, -0.11, 1.54), 0.126, 0.14, 0.054, 14)
 		plates.append([Vector3(side * 0.61, 0.29, 0.70), Vector3(0.33, 0.16, 0.95), side * -0.25])
 		plates.append([Vector3(side * 1.64, -0.06, 0.93), Vector3(0.18, 0.14, 0.53), side * 0.10])
 		lights.append([Vector3(side * 1.64, 0.025, 0.91), Vector3(0.12, 0.033, 0.43)])
@@ -2490,7 +2512,6 @@ func _build_freighter() -> void:
 	var ochre := _panel_finish(Color("#b7854d"), 0.29, 0.56, Vector2(6, 3), true)
 	var cream := _panel_finish(Color("#c4ad82"), 0.29, 0.58, Vector2(6, 3), true)
 	var steel := _panel_finish(Color("#81949b"), 0.62, 0.34, Vector2(5, 2), true)
-	var exhaust := _light(Color("#9af7ed"))
 	var caution := _light(Color("#ffd182"))
 	var glass := _canopy_glass(Color("#244d65"))
 	_sectioned_shell(_ship, frame, [
@@ -2507,9 +2528,9 @@ func _build_freighter() -> void:
 	], Vector3(0, 0.66, 0))
 	_cylinder(_ship, frame, Vector3(0, -0.18, 2.10), 0.63, 0.64, 0.41, 20)
 	_cylinder(_ship, _surface(Color("#18262d"), 0.28, 0.72), Vector3(0, -0.18, 2.33), 0.51, 0.51, 0.10, 20)
-	_cylinder(_ship, exhaust, Vector3(0, -0.18, 2.39), 0.34, 0.34, 0.08, 20)
+	_nozzle(_ship, Vector3(0, -0.18, 2.39), 0.34, 0.34, 0.08, 20)
 	_ring(_ship, steel, Vector3(0, -0.18, 2.42), 0.53, 0.13, 28)
-	_ring(_ship, exhaust, Vector3(0, -0.18, 2.44), 0.40, 0.05, 24)
+	_ring(_ship, frame, Vector3(0, -0.18, 2.44), 0.40, 0.05, 24)
 
 	var pylons: Array = []
 	var braces: Array = []
@@ -2530,7 +2551,7 @@ func _build_freighter() -> void:
 			Vector3(1.89, 0.35, 0.34), Vector3(2.12, 0.28, 0.28),
 		], Vector3(engine_x, -0.49, 0))
 		_cylinder(_ship, steel, Vector3(engine_x, -0.49, 2.21), 0.31, 0.35, 0.17, 14)
-		_cylinder(_ship, exhaust, Vector3(engine_x, -0.49, 2.34), 0.21, 0.21, 0.07, 16)
+		_nozzle(_ship, Vector3(engine_x, -0.49, 2.34), 0.21, 0.21, 0.07, 16)
 		pylons.append([Vector3(side * 1.60, -0.46, 0.28), Vector3(1.80, 0.29, 2.70)])
 		pylons.append([Vector3(side * 0.87, -0.47, 1.58), Vector3(1.12, 0.23, 0.78)])
 		for end: float in [-1.18, 1.28]:
@@ -2570,7 +2591,7 @@ func _build_interceptor() -> void:
 		_sectioned_shell(_ship, frame, wings, Vector3(side * 1.1, -0.12, 0))
 		_sectioned_shell(_ship, ceramic, pods, Vector3(side * 0.59, -0.15, 0))
 		_ring(_ship, frame, Vector3(side * 0.59, -0.15, 1.86), 0.23, 0.10, 14)
-		_cylinder(_ship, engine, Vector3(side * 0.59, -0.15, 1.91), 0.14, 0.14, 0.07, 12)
+		_nozzle(_ship, Vector3(side * 0.59, -0.15, 1.91), 0.14, 0.14, 0.07, 12)
 		trims.append([Vector3(side * 1.67, 0.34, 1.12), Vector3(0.18, 0.94, 0.76), -side * 0.23])
 		trims.append([Vector3(side * 1.69, -0.04, 0.74), Vector3(0.16, 0.09, 0.57)])
 	_box_batch(_ship, tips, trims)
@@ -2606,7 +2627,7 @@ func _build_hauler() -> void:
 			lamps.append([Vector3(beam + side * 0.39, 0.12, at), Vector3(0.17, 0.06, 0.09)])
 		_cylinder(_ship, frame, Vector3(beam, -0.30, 2.77), 0.43, 0.50, 0.45, 16)
 		_ring(_ship, girders, Vector3(beam, -0.30, 3.01), 0.42, 0.12, 20)
-		_cylinder(_ship, engine, Vector3(beam, -0.30, 3.04), 0.26, 0.26, 0.10, 16)
+		_nozzle(_ship, Vector3(beam, -0.30, 3.04), 0.26, 0.26, 0.10, 16)
 	_box_batch(_ship, girders, braces)
 	_box_batch(_fitting(_ship, 1), engine, lamps)
 	_build_ship_gear(ceramic, frame)
@@ -2633,45 +2654,35 @@ func _build_ship_gear(shell: Material, graphite: Material) -> void:
 	_gear_pads = _box_batch(_landing_gear, graphite, legs)
 
 
+func _nozzle(parent: Node3D, at: Vector3, front: float, back: float, depth: float, count: int) -> void:
+	var face := _cylinder(parent, _drive.face, at, front, back, depth, count)
+	face.name = "Nozzle"
+	# One small, depth-tested glow plane per engine, facing aft. Parent the
+	# halo to the cap so survey and utility hull scaling also applies to it.
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * (front * 6.0)
+	var halo := _mesh(face, quad, _drive.halo, Vector3.UP * (depth * 0.5 + 0.024))
+	halo.rotation.x = -PI * 0.5
+	halo.set_meta("minimum_profile", 1)
+	_ship_fittings.append(halo)
+
+
 func _build_ship_jet(at: Vector3, radius := 0.35, mirrored := false) -> void:
-	if _jet_material == null:
-		var flow := Shader.new()
-		flow.code = """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
-uniform float pulse = 0.6;
-varying float along_flow;
-void vertex() {
-	// Anchor the plume at the nozzle when local Y is scaled with throttle.
-	VERTEX.y += 0.8;
-	along_flow = clamp(VERTEX.y / 1.6, 0.0, 1.0);
-}
-void fragment() {
-	float falloff = exp(-along_flow * 3.4) * (1.0 - smoothstep(0.72, 1.0, along_flow));
-	float limb = smoothstep(0.02, 0.82, abs(dot(normalize(NORMAL), normalize(VIEW))));
-	float ignition = smoothstep(0.0, 0.045, along_flow);
-	float core = exp(-along_flow * 7.0);
-	ALBEDO = mix(vec3(0.10, 0.44, 0.94), vec3(0.72, 0.96, 1.0), core);
-	ALPHA = pulse * falloff * ignition * mix(0.12 * core, 1.0, limb) * 0.62;
-}
-"""
-		_jet_material = ShaderMaterial.new()
-		_jet_material.shader = flow
 	var flare := CylinderMesh.new()
 	flare.top_radius = radius * 0.15
 	flare.bottom_radius = radius
 	flare.height = 1.6
 	flare.radial_segments = 24
-	flare.rings = 1
+	flare.rings = 20
 	flare.cap_bottom = false
 	flare.cap_top = false
 	var placements: Array[Vector3] = [at]
 	if mirrored:
 		placements.append(Vector3(-at.x, at.y, at.z))
 	for position_at: Vector3 in placements:
-		var jet := _mesh(_ship, flare, _jet_material, position_at)
+		var jet := _mesh(_ship, flare, _drive.plume, position_at)
 		jet.rotation.x = PI * 0.5
-		jet.extra_cull_margin = 0.8
+		jet.extra_cull_margin = 0.85
 		_jets.append(jet)
 
 
@@ -2688,11 +2699,11 @@ func _build_stars(cool: bool, fringe: bool) -> void:
 		var direction := Vector3(cos(longitude) * equator, vertical, sin(longitude) * equator)
 		var horizontal := direction.cross(Vector3.UP).normalized()
 		var upright := direction.cross(horizontal).normalized()
-		var size := generator.randf_range(1.95, 4.9)
+		var size := generator.randf_range(3.5, 7.6)
 		var amount := generator.randf_range(0.25, 0.72)
 		if index % 43 == 0:
-			size *= 1.75
-			amount = 0.93
+			size *= 2.05
+			amount = 0.96
 		var tint := Color(amount * 0.82, amount * 0.90, amount)
 		if index % 7 == 0:
 			tint = Color(amount, amount * 0.83, amount * 0.71)
@@ -2706,28 +2717,14 @@ func _build_stars(cool: bool, fringe: bool) -> void:
 			mesh.set_uv(coords[corner])
 			mesh.add_vertex(vertices[corner])
 	var shader := Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never;
-void vertex() {
-	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	// Render the starfield behind physical bodies at any world distance.
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	POSITION.z = -0.999999 * POSITION.w;
-#else
-	POSITION.z = 0.0000005 * POSITION.w;
-#endif
-}
-void fragment() {
-	float radius = length((UV - 0.5) * 2.0);
-	ALBEDO = COLOR.rgb;
-	ALPHA = exp(-radius * radius * 4.0) * (1.0 - smoothstep(0.30, 0.69, radius));
-}
-"""
+	shader.code = StellarBackdrop.POINTS + StellarBackdrop.FAR_PLANE
 	var paint := ShaderMaterial.new()
 	paint.shader = shader
 	paint.render_priority = -100
 	_stars = _mesh(_sector, mesh.commit(), paint, Vector3.ZERO)
+	var band := StellarBackdrop.band(STAR_DISTANCE)
+	_stars.add_child(band)
+	_sector_fittings.append(band)
 
 
 func _set_backdrop(giant: Dictionary) -> void:

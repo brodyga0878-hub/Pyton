@@ -1506,8 +1506,7 @@ func _open_report() -> void:
 	var stats := _io.performance.caption()
 	if not stats.is_empty():
 		_report_text.text += "\n" + stats
-	if OS.has_feature("android"):
-		_report_text.text += "\nСохраните ZIP или выберите «Поделиться ZIP»."
+	_report_text.text += "\n«Копировать текст» — диагностика без сохранения рейса."
 	_report.show()
 
 
@@ -2203,14 +2202,10 @@ func _export_report() -> void:
 	if not result.ok:
 		_report_text.text = "Не удалось записать ZIP. Повторите сохранение или скопируйте текст отчёта."
 		return
-	if result.get("public_downloads", false):
-		_report_text.text = "ZIP в «Загрузки → OrbitalRelay». Прикрепите файл к сообщению.\n%s" % result.file
-	elif OS.has_feature("android"):
-		_report_text.text = "ZIP сохранён в папке игры. Для отправки откройте «Поделиться ZIP»."
-		_report_text.text += " Текст отчёта скопирован." if result.get("clipboard_copied", false) else " Можно скопировать текст."
+	if OS.has_feature("android"):
+		_report_text.text = _android_report_status(result, false)
 	else:
-		_report_text.text = "ZIP сохранён.\n%s" % result.path
-	_show_report_scope(result)
+		_report_text.text = "ZIP сохранён.\n%s\n%s" % [result.path, _report_scope(result.flight_state_source)]
 
 
 func _share_report() -> void:
@@ -2222,27 +2217,30 @@ func _share_report() -> void:
 		return
 	_report_sharing = true
 	var result := _io.share_report(_report_snapshot())
-	if result.get("shared", false):
-		_report_text.text = "Открыто меню Android. Выберите приложение для передачи ZIP."
-		_report_text.text += "\nДля прикрепления файла к сообщению можно вернуться и нажать «Сохранить ZIP»."
-		_show_report_scope(result)
-		return
-	_report_sharing = false
+	_report_sharing = result.get("shared", false)
 	if not result.ok:
 		_report_text.text = "Не удалось подготовить ZIP. Попробуйте «Сохранить ZIP» или скопируйте текст отчёта."
-	elif result.get("public_downloads", false):
-		_report_text.text = "Меню отправки недоступно. Прикрепите файл из «Загрузки → OrbitalRelay».\n%s" % result.file
 	else:
-		_report_text.text = "Меню отправки недоступно. ZIP сохранён в папке игры. Попробуйте «Сохранить ZIP» или скопируйте текст."
-	if result.ok:
-		_show_report_scope(result)
+		_report_text.text = _android_report_status(result, true)
 
 
-func _show_report_scope(result: Dictionary) -> void:
-	_report_text.text += "\n" + _report_scope(str(result.flight_state_source))
+static func _android_report_status(result: Dictionary, share: bool) -> String:
+	var lines: PackedStringArray = []
+	if share:
+		lines.append("Открыто меню отправки Android." if result.shared else "Меню отправки недоступно.")
+	if result.public_downloads:
+		lines.append("ZIP сохранён в «Загрузки → OrbitalRelay».")
+		lines.append(result.file if result.path_verified else "Android не сообщил имя файла.")
+	elif not result.shared:
+		lines.append("ZIP сохранён в папке игры.")
+		if result.get("cleanup_failed", false):
+			lines.append("Android не подтвердил удаление неполной копии.")
+		lines.append("Попробуйте «Сохранить ZIP»." if share else "Для отправки нажмите «Поделиться ZIP».")
+	lines.append(_report_scope(result.flight_state_source))
+	return "\n".join(lines)
 
 
 func _copy_report() -> void:
 	_report_touches.clear()
-	_report_text.text = "Текст отчёта скопирован. Для отправки файла нажмите «Сохранить ZIP»." \
-		if _io.copy_report_text(_report_snapshot()) else "Буфер обмена сейчас недоступен."
+	_report_text.text = "Диагностика скопирована. Данные сохранения в буфер не попали." \
+		if _io.copy_report_text() else "Буфер обмена сейчас недоступен."

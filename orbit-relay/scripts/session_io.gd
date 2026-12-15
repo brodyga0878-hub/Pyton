@@ -12,6 +12,7 @@ const DOWNLOAD_SUBDIR = "OrbitalRelay"
 const MAX_STATE_BYTES = 4 * 1024 * 1024
 const MAX_EVENT_BYTES = 768
 const MAX_EVENTS = 48
+const CLIPBOARD_EVENTS = 16
 const MAX_JOURNAL_BYTES = MAX_EVENTS * (MAX_EVENT_BYTES + 1)
 const EVENT_WRITE_INTERVAL_MS = 2000
 const MAX_DEPTH = 12
@@ -117,7 +118,12 @@ static func report_flight_source(state: Dictionary) -> String:
 
 
 func export_report(state: Dictionary, path: String = "") -> Dictionary:
-	var android_download := path.is_empty() and OS.has_feature("android")
+	if path.is_empty() and OS.has_feature("android"):
+		return _android_report(state, false)
+	return _save_report(state, path)
+
+
+func _save_report(state: Dictionary, path: String) -> Dictionary:
 	var fallback_path := ""
 	if path.is_empty():
 		fallback_path = _next_report_path()
@@ -132,25 +138,16 @@ func export_report(state: Dictionary, path: String = "") -> Dictionary:
 	if result != OK:
 		return _report_error(result)
 
-	var response := {
+	return {
 		"ok": true,
+		"shared": false,
 		"path": destination,
 		"file": destination.get_file(),
+		"path_verified": true,
 		"public_downloads": false,
-		"clipboard_copied": false,
 		"includes_flight_state": capture.source != "none",
 		"flight_state_source": capture.source,
 	}
-	if android_download:
-		var published := AndroidReportShare.publish(destination)
-		if published.ok:
-			response["path"] = published.path
-			response["file"] = published.file
-			response["public_downloads"] = true
-			DirAccess.remove_absolute(destination)
-		else:
-			response["clipboard_copied"] = _copy_report_to_clipboard(capture)
-	return response
 
 
 func share_report(state: Dictionary) -> Dictionary:
@@ -159,23 +156,28 @@ func share_report(state: Dictionary) -> Dictionary:
 			"ok": false, "shared": false, "path": "", "file": "", "public_downloads": false,
 			"reason": "Системное меню «Поделиться» доступно на Android.",
 		}
-	var destination := ProjectSettings.globalize_path(_next_report_path())
-	var capture := _report_flight(state, true)
-	var result := _write_report_archive(destination, capture)
-	if result != OK:
-		return _report_error(result)
-	var handoff := AndroidReportShare.share(destination)
-	var available_path := str(handoff.get("path", ""))
-	return {
-		"ok": true,
-		"shared": handoff.ok,
-		"path": destination if available_path.is_empty() else available_path,
-		"file": handoff.get("file", destination.get_file()),
-		"public_downloads": handoff.get("public_downloads", false),
-		"reason": handoff.get("reason", ""),
-		"includes_flight_state": capture.source != "none",
-		"flight_state_source": capture.source,
-	}
+	return _android_report(state, true)
+
+
+func _android_report(state: Dictionary, share: bool, platform: Variant = null) -> Dictionary:
+	var result := _save_report(state, _next_report_path())
+	if not result.ok:
+		return result
+	var destination: String = result.path
+	var handoff := AndroidReportShare.share(destination, platform) if share \
+		else AndroidReportShare.publish(destination, platform)
+	# A private archive, a published copy and an open chooser are independent outcomes.
+	result.shared = handoff.get("chooser_opened", false)
+	result["reason"] = handoff.get("reason", "")
+	result["cleanup_failed"] = handoff.get("cleanup_failed", false)
+	if handoff.get("public_downloads", false):
+		result.public_downloads = true
+		result.path = handoff.path
+		result.path_verified = handoff.get("path_verified", false)
+		result.file = handoff.file if result.path_verified else ""
+		if not share and result.path_verified:
+			DirAccess.remove_absolute(destination)
+	return result
 
 
 static func _next_report_path() -> String:
@@ -226,22 +228,21 @@ func _write_report_archive(destination: String, capture: Dictionary) -> Error:
 	return result
 
 
-func copy_report_text(state: Dictionary) -> bool:
-	return _copy_report_to_clipboard(_report_flight(state))
-
-
-func _copy_report_to_clipboard(capture: Dictionary) -> bool:
+func copy_report_text() -> bool:
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 		return false
-	var state_bytes: PackedByteArray = capture.bytes
-	var text := JSON.stringify(_report_summary(capture.source))
-	if not state_bytes.is_empty():
-		text += "\n" + state_bytes.get_string_from_utf8()
-	# Keep the recent journal tail for the clipboard fallback.
-	for index in range(maxi(0, _events.size() - 16), _events.size()):
-		text += "\n" + _events[index]
-	DisplayServer.clipboard_set(text)
+	DisplayServer.clipboard_set(_report_text())
 	return true
+
+
+func _report_text() -> String:
+	# Large saves stay in ZIP files. Only copy diagnostics and a bounded journal tail.
+	var summary := _report_summary("none")
+	summary.event_count = mini(_events.size(), CLIPBOARD_EVENTS)
+	var text := JSON.stringify(summary)
+	for index in range(_events.size() - summary.event_count, _events.size()):
+		text += "\n" + _events[index]
+	return text
 
 
 func _report_summary(flight_state_source: String) -> Dictionary:
