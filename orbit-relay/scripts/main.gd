@@ -370,7 +370,8 @@ func _update_display(delta: float) -> void:
 	_hud.set_combat_lock(str(combat_lock.get("id", "")), lock_caption, active_mark)
 	var markers: Array[Dictionary] = []
 	var contacts: Array[Dictionary] = []
-	if instruments_visible and (_hud.ship_markers_enabled() or _hud.scanner_is_open()):
+	var sweep := instruments_visible and _hud.radar_due(delta)
+	if instruments_visible and (_hud.ship_markers_enabled() or _hud.scanner_is_open() or sweep):
 		contacts = flight.traffic_contacts()
 	if instruments_visible and _hud.ship_markers_enabled():
 		for contact: Dictionary in contacts:
@@ -381,8 +382,8 @@ func _update_display(delta: float) -> void:
 			markers.append({"screen": _view.camera.unproject_position(contact.position), "role": contact.role,
 				"name": contact.name, "distance": distance, "id": contact.id, "lockable": lockable})
 	_hud.set_traffic_markers(markers)
-	if _hud.scanner_is_open():
-		_hud.set_scanner_status(flight.scanner_status(contacts))
+	if _hud.scanner_is_open() or sweep:
+		_hud.update_radar(flight.scanner_status(contacts))
 	var sites := flight.local_targets()
 	_hud.set_navigation_targets(sites, flight.target, flight.navigation_computer_fitted, not flight.missile_camera_record().is_empty())
 	var navigation_markers: Array[Dictionary] = []
@@ -640,6 +641,10 @@ func _handle_action(action: String) -> void:
 			flight.set_flight_assist(not flight.flight_assist)
 		"frame":
 			flight.cycle_reference_frame()
+		"camera_cockpit", "camera_exterior":
+			if _cockpit_available():
+				_regular_camera_mode = FlightCamera.Mode.COCKPIT if action == "camera_cockpit" else FlightCamera.Mode.EXTERIOR
+				_select_camera_view(_regular_camera_mode)
 		"camera":
 			if flight.docked >= 0 or flight.landed:
 				return
@@ -1884,8 +1889,9 @@ func _apply_presentation() -> void:
 	if DisplayServer.get_name() != "headless":
 		Engine.max_fps = presentation.fps_limit()
 	_view.set_visual_profile(presentation.quality)
+	_view.classic_console = presentation.hud_mode == DisplaySettings.DOS_HUD
 	_hud.set_touch_preferences(presentation.sensitivity, presentation.layout == 1)
-	_hud.set_compact_mode(presentation.hud_mode == DisplaySettings.COMPACT_HUD)
+	_hud.set_compact_mode(presentation.hud_mode != DisplaySettings.DETAILED_HUD, presentation.hud_mode == DisplaySettings.DOS_HUD)
 	_audio.set_level(presentation.notification_volume)
 	_audio.set_effect_level(presentation.effects_volume)
 	_audio.music.configure(presentation.music_volume, presentation.music_mode)

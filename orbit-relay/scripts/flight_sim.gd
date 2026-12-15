@@ -13,6 +13,7 @@ const Terrain = preload("res://scripts/surface_terrain.gd")
 const Diplomacy := preload("res://scripts/thargoid_diplomacy.gd")
 const FirstContact := preload("res://scripts/first_contact.gd")
 const Thargoids := preload("res://scripts/thargoid_civilization.gd")
+const ThargoidSurvey := preload("res://scripts/thargoid_survey.gd")
 const Piracy := preload("res://scripts/piracy.gd")
 const SupplyNetwork := preload("res://scripts/supply_network.gd")
 const Economy = preload("res://scripts/port_economy.gd")
@@ -3965,7 +3966,13 @@ func thargoid_status() -> Dictionary:
 	return thargoids.status(self)
 
 
+func thargoid_survey_status() -> Dictionary:
+	return ThargoidSurvey.status(self)
+
+
 func thargoid_action(action: String, port: int) -> bool:
+	if action in ["survey_signal", "survey_route"]:
+		return ThargoidSurvey.act(self, action, port)
 	if not Catalog.is_thargoid_port(port) or thargoids.level(port) == 0:
 		return false
 	if action == "deliver":
@@ -8605,8 +8612,17 @@ func restore(state: Dictionary) -> bool:
 				return false
 			restored_position = contact
 			restored_velocity = ground_velocity
-		elif not restored_position.is_equal_approx(contact) or not restored_velocity.is_equal_approx(ground_velocity):
+		elif not restored_position.is_equal_approx(contact):
 			return false
+		elif not restored_velocity.is_equal_approx(ground_velocity):
+			# _hold_landed_pose computes spin from the stored world position.
+			# At distant planets, adding the orbital position and subtracting it
+			# again can round the local offset. Check that exact second convention.
+			if Terrain.spin_rate(restored_landing) <= 0.0:
+				return false
+			var world_velocity: Vector3 = orbit.velocity + Terrain.spin_velocity(restored_landing, contact - orbit.position)
+			if not restored_velocity.is_equal_approx(world_velocity):
+				return false
 	elif restored_mining.phase != MiningRig.STOWED or restored_direction != Vector3.ZERO:
 		return false
 	var restored_departure := false

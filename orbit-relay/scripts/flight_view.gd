@@ -179,6 +179,7 @@ class CockpitCanopy extends Control:
 		draw_colored_polygon(nose, shell)
 
 var camera: Camera3D
+var classic_console := false
 var _camera_director := FlightCamera.new()
 var _preferred_camera_mode := FlightCamera.Mode.EXTERIOR
 var _turret_camera_allowed := false
@@ -650,6 +651,10 @@ func sync(sim: RefCounted, delta: float, eva: Dictionary = {}, outpost: Dictiona
 	var focal_offset := BERTH_CAMERA_FOCUS if docked else Vector3(0.0, 2.0, -30.0)
 	if not settled:
 		camera_offset = hull_profile.get("chase", camera_offset)
+		if classic_console:
+			# Keep the hull above the DOS scanlines without moving the cockpit sight.
+			camera_offset.y *= 0.70
+			focal_offset.y -= 1.0
 	var up := heading.y
 	if ground_berth:
 		camera_offset = GROUND_CAMERA_OFFSET

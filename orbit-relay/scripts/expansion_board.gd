@@ -42,6 +42,11 @@ var _thargoid_next: Label
 var _thargoid_budget: Label
 var _thargoid_metrics: Dictionary[String, Label] = {}
 var _thargoid_history: Label
+var _survey: VBoxContainer
+var _survey_phase: Label
+var _survey_progress: ProgressBar
+var _survey_detail: Label
+var _survey_rows: Array[Dictionary] = []
 var _thargoid_scroll: ScrollContainer
 var _thargoid_list: VBoxContainer
 var _thargoid_rows: Array[Dictionary] = []
@@ -250,6 +255,7 @@ func _build_thargoids(page: VBoxContainer) -> void:
 	_thargoid_pair(report, "ore", Economy.good_name("ore"), "alloys", Economy.good_name("alloys"))
 	_thargoid_pair(report, "ice", Economy.good_name("ice"), "crystal", Economy.good_name("crystal"))
 	_thargoid_budget = _label(report, "", 16, MINT)
+	_build_survey(report)
 	report.add_child(HSeparator.new())
 	_label(report, "Журнал событий", 20, INK)
 	_thargoid_history = _label(report, "", 16, MUTED)
@@ -281,6 +287,96 @@ func _thargoid_pair(parent: Control, a: String, caption_a: String, b: String, ca
 		_thargoid_metrics[id] = amount
 
 
+func _build_survey(report: Control) -> void:
+	_survey = _column(report, 7)
+	_survey.add_child(HSeparator.new())
+	_label(_survey, "Дальняя разведка", 20, INK)
+	_survey_phase = _label(_survey, "", 17, MINT)
+	_survey_progress = _thargoid_meter(_survey)
+	_survey_detail = _label(_survey, "", 16, MUTED)
+
+
+func _add_survey_row() -> void:
+	var panel := _column(_survey, 6)
+	panel.add_child(HSeparator.new())
+	var target := _label(panel, "", 18, INK)
+	var result := _label(panel, "", 16, MUTED)
+	var receive := _button(panel, "")
+	receive.custom_minimum_size.y = 46
+	receive.pressed.connect(_request_survey.bind(_survey_rows.size()))
+	_touch_buttons.append(receive)
+	_survey_rows.append({"panel": panel, "target": target, "result": result, "button": receive, "offer": {}})
+
+
+func _refresh_survey() -> void:
+	_survey.visible = _sim.has_method("thargoid_survey_status")
+	if not _survey.visible:
+		return
+	var status: Dictionary = _sim.thargoid_survey_status()
+	_survey_progress.visible = status.phase not in ["building", "done"]
+	_survey_progress.value = status.progress
+	if status.phase == "building":
+		_survey_phase.text = "Города-ульи · %d / %d" % [status.cities, Sector.THARGOID_SYSTEMS.size()]
+		_survey_detail.text = "Когда все ульи станут городами, флот обследует соседние системы без портов."
+	elif status.total == 0:
+		_survey_phase.text = "В радиусе разведки нет подходящих систем."
+		_survey_detail.text = "Разведчики ищут миры без портов в пределах одного перелёта от города-улья."
+	else:
+		var count := "Обследовано систем · %d / %d" % [status.reports.size(), status.total]
+		if status.phase == "done":
+			_survey_phase.text = count
+		else:
+			var phase: String = {"outbound": "Перелёт", "survey": "Сканирование", "return": "Возвращение"}[status.phase]
+			var distance := ("%.2f" % status.distance).replace(".", ",")
+			_survey_phase.text = "%s — %s · %s св. г.\n%s · %d%% · До отчёта %s" % [
+				status.origin, status.name, distance, phase, status.progress, _remaining(status.remaining)]
+		_survey_detail.text = "Для форпоста выбирают самую богатую рудой планету. В системе нужны лёд и кристаллы. Занятые залежи пропускают."
+		if status.phase != "done":
+			_survey_detail.text = count + "\n" + _survey_detail.text
+	while _survey_rows.size() < status.reports.size():
+		_add_survey_row()
+	for i in range(_survey_rows.size()):
+		var row := _survey_rows[i]
+		row.panel.visible = i < status.reports.size()
+		if not row.panel.visible:
+			continue
+		var report: Dictionary = status.reports[i]
+		row.offer = report
+		row.target.text = "%s · сектор %d, %d" % [report.name, report.sector.x, report.sector.y]
+		row.button.visible = report.site >= 0
+		if report.site < 0:
+			row.result.text = "Система не подходит для форпоста. Дефицит · %s." % ", ".join(report.missing)
+			continue
+		var resources: Array[String] = []
+		for good: String in ["ore", "ice", "crystal"]:
+			var source: Dictionary = report.deposits[good]
+			resources.append("%s · %s × %d" % [source.name, Sector.resource_name(good), source.units])
+		row.result.text = "\n".join(resources)
+		row.button.text = ("Выбрать планету" if report.local else "Курс к системе") if report.known else "Принять сигнал"
+		row.button.disabled = not report.available
+
+
+func _request_survey(index: int) -> void:
+	if not is_open() or not _thargoid_page.visible or not _thargoid_pending.is_empty():
+		return
+	var row := _survey_rows[index]
+	if not row.button.is_visible_in_tree() or row.button.disabled:
+		return
+	var report: Dictionary = row.offer
+	thargoid_requested.emit("survey_route" if report.known else "survey_signal", report.site)
+
+
+static func _thargoid_meter(card: Control) -> ProgressBar:
+	var progress := ProgressBar.new()
+	progress.custom_minimum_size.y = 7
+	progress.show_percentage = false
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress.add_theme_stylebox_override("background", _style(Color("233d47"), Color("233d47"), 3, 0))
+	progress.add_theme_stylebox_override("fill", _style(Color("70cfb3"), Color("70cfb3"), 3, 0))
+	card.add_child(progress)
+	return progress
+
+
 func _add_thargoid_colony() -> void:
 	var card := _card(_thargoid_list, 0)
 	card.add_theme_constant_override("separation", 5)
@@ -293,13 +389,7 @@ func _add_thargoid_colony() -> void:
 	level.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var site := _label(card, "", 16, MUTED)
 	var stage := _label(card, "", 17, INK)
-	var progress := ProgressBar.new()
-	progress.custom_minimum_size.y = 7
-	progress.show_percentage = false
-	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	progress.add_theme_stylebox_override("background", _style(Color("233d47"), Color("233d47"), 3, 0))
-	progress.add_theme_stylebox_override("fill", _style(Color("70cfb3"), Color("70cfb3"), 3, 0))
-	card.add_child(progress)
+	var progress := _thargoid_meter(card)
 	var demand := _label(card, "", 16, AMBER)
 	var reason := _label(card, "", 16, MUTED)
 	var actions := HBoxContainer.new()
@@ -366,6 +456,7 @@ func _refresh_thargoids(status: Dictionary, notice: String) -> void:
 		_thargoid_metrics[key].text = str(status[key])
 	_thargoid_metrics.stations.text = "%d / %d" % [status.stations, status.capacity]
 	_thargoid_metrics.trust.text = "%d / 100" % status.trust
+	_refresh_survey()
 	_thargoid_history.text = "Пока нет событий." if status.history.is_empty() else "\n".join(status.history)
 	var colonies: Array = status.colonies
 	while _thargoid_rows.size() < colonies.size():
@@ -1155,6 +1246,7 @@ func _input(event: InputEvent) -> void:
 func _button_at(point: Vector2) -> Button:
 	for button: Button in _touch_buttons:
 		if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(point) \
+				and (not _thargoid_report.is_ancestor_of(button) or _thargoid_report.get_global_rect().has_point(point)) \
 				and (not _thargoid_scroll.is_ancestor_of(button) or _thargoid_scroll.get_global_rect().has_point(point)) \
 				and (not _strategy_scroll.is_ancestor_of(button) or _strategy_scroll.get_global_rect().has_point(point)) \
 				and (not _diplomacy.visible or _diplomacy.contains_button_at(button, point)):

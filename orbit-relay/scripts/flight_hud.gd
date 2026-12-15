@@ -7,6 +7,7 @@ signal combat_target_requested(id: String)
 signal orbit_dragged(relative: Vector2)
 signal turret_dragged(relative: Vector2)
 
+const FlightConsole := preload("res://scripts/flight_console.gd")
 const MiningRig := preload("res://scripts/mining_rig.gd")
 const Sector := preload("res://scripts/sector_catalog.gd")
 const Ground := preload("res://scripts/ground_port.gd")
@@ -59,6 +60,10 @@ const PROCESSOR_ACTIONS := {
 
 var _hud: Control
 var _safe: Control
+var _console := FlightConsole.new()
+var _dos_requested := false
+var _radar_delay := 0.0
+var _gun_temperature := 0.0
 var _marks: FlightMarks
 var _steer: SteeringPad
 var _bank: SteeringPad
@@ -247,6 +252,7 @@ func build() -> void:
 	_hud.add_child(_safe)
 	_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	_safe.add_child(_console)
 	var route_stack := _panel(_safe, Vector2.ZERO, COURSE_CARD)
 	_course_card = route_stack.get_parent() as PanelContainer
 	_route = _label(route_stack, 23, CYAN)
@@ -542,7 +548,7 @@ func build() -> void:
 		_course_card, _shortcuts, _instruments, _steer, _bank, _camera_controls,
 		_flight_modes, _translation_controls, _commands_panel, _right_panel, _notice_panel,
 		_docking_panel, _surface_panel, _navigation_drawer, _rescue_panel,
-		_menu_trigger, _quick_menu.get_parent(), _compact_card, _bottom_controls,
+		_menu_trigger, _quick_menu.get_parent(), _compact_card, _bottom_controls, _console,
 	])
 	get_viewport().size_changed.connect(_update_safe_area)
 	_course_card.resized.connect(_place_shortcuts)
@@ -706,7 +712,7 @@ func sync_eva(status: Dictionary, ship_position: Vector3, site_name: String, out
 
 func _sync_bottom_controls() -> void:
 	var airborne := _input_enabled and not _parked and not _jumping and not _in_escape
-	var bottom := airborne and _safe.size.x >= BOTTOM_CONTROL_MIN_WIDTH
+	var bottom := airborne and not _console.visible and _safe.size.x >= BOTTOM_CONTROL_MIN_WIDTH
 	var layout_changed := bottom != _bottom_controls.visible
 	if layout_changed:
 		clear_held_input()
@@ -725,7 +731,7 @@ func _sync_bottom_controls() -> void:
 		_commands_panel.position.y += shift
 		_notice_panel.position.y += shift
 	_bottom_controls.visible = bottom
-	_menu_trigger.visible = _compact_flight and not bottom
+	_menu_trigger.visible = _compact_flight and not bottom and not _console.visible
 	_navigation_weapons.visible = airborne and not bottom and not _scanner_panel.visible
 
 func _move_shortcut(action: String, parent: Container, index := -1) -> void:
@@ -735,8 +741,70 @@ func _move_shortcut(action: String, parent: Container, index := -1) -> void:
 	if index >= 0 and button.get_index() != index:
 		parent.move_child(button, index)
 
-func set_compact_mode(enabled: bool) -> void:
+func set_compact_mode(enabled: bool, dos := false) -> void:
 	_compact_requested = enabled
+	_dos_requested = enabled and dos
+
+
+func _switch_console(enabled: bool) -> void:
+	if _console.visible == enabled:
+		return
+	clear_held_input()
+	close_quick_menu()
+	close_navigation()
+	_steer.classic = enabled
+	_bank.classic = enabled
+	_marks.classic = enabled
+	_marks.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if enabled else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	_console.style_overlays([_quick_menu.get_parent(), _instruments, _navigation_drawer, _translation_controls], enabled)
+	if enabled:
+		_console.show()
+		_radar_delay = 0.0
+	else:
+		_console.leave()
+		_pin(_steer, _safe, Vector2(0, 1), COURSE_PAD)
+		_pin(_bank, _safe, Vector2(0, 1), ROLL_PAD)
+		_apply_touch_layout()
+	_commands_panel.visible = not enabled
+	for panel in [_docking_panel, _surface_panel, _notice_panel]:
+		if enabled:
+			panel.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0.54), Color.TRANSPARENT, 0, 6.0))
+		else:
+			panel.add_theme_stylebox_override("panel", _box(BACK, LINE, 13, 10.0))
+
+
+func radar_due(delta: float) -> bool:
+	if not _console.visible or not _input_enabled:
+		return false
+	_radar_delay -= delta
+	if _radar_delay > 0.0 and delta > 0.0:
+		return false
+	_radar_delay = 0.10
+	return true
+
+
+func update_radar(status: Dictionary) -> void:
+	if _console.visible:
+		_console.read_contacts(status)
+	if scanner_is_open():
+		set_scanner_status(status)
+
+
+func _sync_console(sim: RefCounted, delta: float) -> void:
+	_console.sync(self, sim, delta)
+	_marks.sight = _console.sight()
+	_right_panel.hide()
+	_camera_controls.hide()
+	_compact_card.hide()
+	_menu_trigger.hide()
+	_notice_panel.offset_top = -_console.size.y - 156
+	_notice_panel.offset_bottom = _notice_panel.offset_top + 50
+	# A disappearing context key must never leave a held command active.
+	for index: int in _console.pressed.keys():
+		var action: String = _console.pressed[index]
+		if not _console.keys.has(action) or (_console.disabled(action) and action in HOLD_ACTIONS):
+			_touch_end(index, Vector2.ZERO, true)
+
 
 func _set_compact_flight(active: bool) -> void:
 	if _compact_flight == active:
@@ -781,7 +849,7 @@ func close_quick_menu() -> bool:
 func _refresh_quick_menu() -> void:
 	var opened: bool = _quick_menu.get_parent().visible
 	_actions["flight_menu"].text = Text.text("FLIGHT_PANEL_CLOSE" if opened else "FLIGHT_PANEL_MENU")
-	_compact_card.visible = _compact_flight and not opened
+	_compact_card.visible = _compact_flight and not opened and not _console.visible
 	_instruments.visible = not _compact_flight or opened
 	_shortcuts.visible = not _compact_flight or opened
 	_flight_modes.visible = not _parked and not _jump_transit and not _in_escape and not _orbit_control and not _turret_control and (not _compact_flight or opened)
@@ -1130,6 +1198,7 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	_jump_transit = bool(jump.is_transit)
 	var escape: Dictionary = sim.escape_status()
 	_set_compact_flight(_compact_requested and not parked and not _jumping and not escape.active)
+	_switch_console(_compact_flight and _dos_requested and _safe.size.x >= FlightConsole.MIN_WIDTH and _safe.size.y >= 520)
 	var flight_controls := not parked and not _jump_transit
 	_steer.visible = flight_controls and not _orbit_control and not _turret_control
 	_bank.visible = _steer.visible
@@ -1344,6 +1413,8 @@ func sync(sim: RefCounted, delta: float, aim_lock_available := false, forward_ai
 	if _departure_blocked:
 		_guidance.text = str(departure.reason)
 		_guidance.add_theme_color_override("font_color", AMBER)
+	if _console.visible:
+		_sync_console(sim, delta)
 	if _notice_left > 0.0:
 		_notice_left -= delta
 		if _notice_left <= 0.0:
@@ -1452,6 +1523,7 @@ func _sync_ambient(status: Dictionary) -> void:
 
 func _sync_combat(status: Dictionary, waiting_for_gun := false, aft := false) -> void:
 	var ecm: Button = _actions["ecm"]
+	_gun_temperature = clampf(float(status.get("heat", 0.0)) / 100.0, 0.0, 1.0)
 	var incoming := bool(status.get("projectile", false))
 	_combat_readout.visible = not status.is_empty() and (_turret_control or aft or bool(status.get("visible", false)) or incoming)
 	ecm.visible = incoming and bool(status.get("ecm_fitted", false))
@@ -2043,6 +2115,7 @@ func set_target_marker(screen_position: Vector2, visible: bool) -> void:
 	_marks.queue_redraw()
 
 func set_camera_view(mode: int, shows_forward_aim: bool, bearing: String) -> void:
+	_console.camera = mode
 	var button: Button = _actions["camera"]
 	button.text = FlightCamera.translated_name(FlightCamera.Mode.EXTERIOR if mode == FlightCamera.Mode.ORBIT else mode)
 	var next_mode := FlightCamera.translated_name(FlightCamera.next_basic(mode))
@@ -2193,6 +2266,10 @@ func set_navigation_markers(markers: Array[Dictionary]) -> void:
 	for control: Control in _navigation_blockers:
 		if control.is_visible_in_tree():
 			exclude.append(control.get_global_rect())
+	if _console.visible:
+		for key: String in _console.keys:
+			if _console.keys[key].position.y < 0:
+				exclude.append(_console.key_rect(key))
 	_marks.set_navigation(markers, _safe.get_global_rect().grow(-20.0), exclude)
 
 func navigation_corridor_enabled() -> bool:
@@ -2404,11 +2481,12 @@ func brake_held() -> bool:
 
 func fire_held() -> bool:
 	var button: Button = _actions["fire"]
-	return _fire_held and not button.disabled and button.is_visible_in_tree()
+	return _fire_held and not button.disabled and (button.is_visible_in_tree() or (_console.visible and _console.keys.has("fire")))
 
 func release_fire() -> void:
 	for pointer: int in _touch_owner.keys():
 		if _touch_owner[pointer] == "fire":
+			_console.cancel(pointer)
 			_touch_owner.erase(pointer)
 	_mouse_held.erase("fire")
 	_update_held()
@@ -2455,7 +2533,9 @@ func _input(event: InputEvent) -> void:
 			turret_dragged.emit(event.relative)
 		elif _navigation_presses.has(event.index):
 			_drag_navigation(event.index, event.position)
-		elif _touch_owner[event.index] == "fire" and not _hit(_actions["fire"], event.position):
+		elif _console.pressed.has(event.index) and not _console.key_rect(_console.pressed[event.index]).has_point(event.position):
+			_touch_end(event.index, event.position, true)
+		elif _touch_owner[event.index] == "fire" and not _console.pressed.has(event.index) and not _hit(_actions["fire"], event.position):
 			_touch_end(event.index, event.position, true)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -2468,6 +2548,9 @@ func _input(event: InputEvent) -> void:
 			if is_instance_valid(_mouse_pad):
 				_mouse_pad.update_point(event.position)
 				get_viewport().set_input_as_handled()
+			elif _console.blocks(event.position) and not _hit(_navigation_drawer, event.position):
+				_console_begin(NAV_MOUSE, event.position)
+				get_viewport().set_input_as_handled()
 			elif _can_begin_orbit(event.position):
 				_mouse_orbit = true
 				get_viewport().set_input_as_handled()
@@ -2476,6 +2559,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif not _orbit_control and not _turret_control and _begin_navigation_press(NAV_MOUSE, event.position, false):
 				get_viewport().set_input_as_handled()
+		elif _console.pressed.has(NAV_MOUSE):
+			_touch_end(NAV_MOUSE, event.position, false)
+			get_viewport().set_input_as_handled()
 		elif is_instance_valid(_mouse_pad):
 			_mouse_pad.reset()
 			_mouse_pad = null
@@ -2488,6 +2574,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif _end_navigation_press(NAV_MOUSE, event.position, false):
 			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _console.pressed.has(NAV_MOUSE):
+		if not _console.key_rect(_console.pressed[NAV_MOUSE]).has_point(event.position):
+			_touch_end(NAV_MOUSE, event.position, true)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and is_instance_valid(_mouse_pad):
 		_mouse_pad.update_point(event.position)
 		get_viewport().set_input_as_handled()
@@ -2506,6 +2596,8 @@ func _notification(what: int) -> void:
 		clear_held_input()
 
 func clear_held_input() -> void:
+	_console.pressed.clear()
+	_console.ages.clear()
 	_touch_owner.clear()
 	_navigation_presses.clear()
 	_contact_action_presses.clear()
@@ -2540,6 +2632,9 @@ func _touch_begin(index: int, point: Vector2) -> bool:
 		_touch_owner[index] = "bank"
 		_bank.update_point(point)
 		return true
+	if _console.blocks(point):
+		_console_begin(index, point)
+		return true
 	if _begin_button_press(index, point):
 		return true
 	if _turret_control:
@@ -2555,6 +2650,34 @@ func _touch_begin(index: int, point: Vector2) -> bool:
 		_touch_owner[index] = "navigation_press"
 		return true
 	return false
+
+func _console_begin(index: int, point: Vector2) -> void:
+	var action := _console.key_at(point)
+	if action.is_empty() or action in _console.pressed.values():
+		return
+	_console.pressed[index] = action
+	_touch_owner[index] = action if not _console.disabled(action) else "unavailable"
+	if action in HOLD_ACTIONS:
+		_update_held(true)
+	_console.queue_redraw()
+
+
+func _console_commit(action: String) -> void:
+	if action.begins_with("tab"):
+		close_quick_menu()
+		close_navigation()
+		_console.select_tab(int(action.right(1)))
+	elif action in ["scanner", "scope"]:
+		if scanner_is_open():
+			close_navigation()
+		else:
+			if not _navigation_drawer.visible:
+				toggle_navigation()
+			if _navigation_drawer.visible:
+				_show_scanner(true)
+	else:
+		_commit_action(action)
+
 
 func _begin_button_press(index: int, point: Vector2, drawer: Control = null) -> bool:
 	for action: String in _actions:
@@ -2585,6 +2708,14 @@ func _touch_end(index: int, point: Vector2, canceled: bool) -> bool:
 		return false
 	var action: String = _touch_owner[index]
 	_touch_owner.erase(index)
+	if _console.pressed.has(index):
+		var explained := _console.describe(index)
+		_console.cancel(index)
+		if action in HOLD_ACTIONS:
+			_update_held()
+		elif not explained and not canceled and action != "unavailable" and not _console.disabled(action) and _console.key_at(point) == action:
+			_console_commit(action)
+		return true
 	if action in ["orbit_drag", "turret_drag"]:
 		return true
 	var selected_contact: String = _contact_action_presses.get(index, "")
@@ -2679,6 +2810,8 @@ func _combat_marker_at(point: Vector2) -> String:
 	return "" if _world_marker_blocked(point) else _marks.combat_pick_at(point)
 
 func _world_marker_blocked(point: Vector2) -> bool:
+	if _console.blocks(point):
+		return true
 	for control: Control in _navigation_blockers:
 		if _hit(control, point):
 			return true
@@ -2835,6 +2968,7 @@ func _button(parent: Container, action: String, caption: String) -> void:
 		button.pressed.connect(_commit_action.bind(action))
 
 class SteeringPad extends Control:
+	var classic := false
 	var caption := ""
 	var horizontal := false
 	var axis := Vector2.ZERO
@@ -2844,7 +2978,7 @@ class SteeringPad extends Control:
 		resized.connect(queue_redraw)
 
 	func update_point(point: Vector2) -> void:
-		var center := get_global_rect().get_center() - Vector2(0, 9)
+		var center := get_global_rect().get_center() - Vector2(0, 0 if classic else 9)
 		var radius := Vector2(size.x * 0.32, size.y * 0.34)
 		var local := (point - center) / radius
 		axis = Vector2(clampf(local.x, -1.0, 1.0), 0.0) if horizontal else Vector2(local.x, -local.y).limit_length()
@@ -2855,6 +2989,9 @@ class SteeringPad extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		if classic:
+			_draw_console_stick()
+			return
 		var center := size * 0.5 - Vector2(0, 9)
 		var radius := minf(size.x, size.y) * 0.34
 		var color := Color(0.56, 0.91, 0.86, 0.64)
@@ -2876,6 +3013,38 @@ class SteeringPad extends Control:
 		var font := ThemeDB.fallback_font
 		var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 		draw_string(font, Vector2((size.x - width) * 0.5, size.y - 4), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MUTED)
+
+	func _draw_console_stick() -> void:
+		var center := size * 0.5
+		var ink := Color("14151c")
+		var lit := Color("e2e3e3")
+		if horizontal:
+			var width := size.x * 0.36
+			var start := center - Vector2(width, 0)
+			var finish := center + Vector2(width, 0)
+			draw_line(start, finish, ink, 11)
+			draw_line(start, finish, lit, 1)
+			for i in range(-4, 5):
+				var pos := center + Vector2(i * width / 4.0, 0)
+				draw_line(pos - Vector2(0, 5), pos + Vector2(0, 5), lit)
+			var knob := center + Vector2(axis.x * width, 0)
+			draw_rect(Rect2(knob - Vector2(9, 12), Vector2(18, 24)), ink)
+			draw_rect(Rect2(knob - Vector2(7, 10), Vector2(14, 20)), lit)
+			draw_rect(Rect2(knob - Vector2(3, 8), Vector2(6, 16)), Color("e43122"))
+			return
+		var radius := minf(size.x, size.y) * 0.38
+		draw_circle(center, radius, Color("17181f"))
+		draw_arc(center, radius, 0, TAU, 48, lit, 2)
+		draw_arc(center, radius - 7, 0, TAU, 48, Color("656473"), 2)
+		for a in 16:
+			var direction := Vector2.from_angle(PI * a / 8.0)
+			draw_line(center + direction * (radius - (16 if a % 4 == 0 else 8)), center + direction * (radius - 2), lit, 2)
+		var knob := center + Vector2(axis.x, -axis.y) * (radius - 16)
+		draw_circle(knob, 16.0, Color("a4a4ab"))
+		draw_circle(knob, 12.0, Color("671220"))
+		draw_circle(knob - Vector2(1, 2), 10.0, Color("d92c2c"))
+		draw_circle(knob - Vector2(4, 5), 4.0, Color("ffac8c"))
+
 
 class NavigationPress extends RefCounted:
 	var site := -1
@@ -2899,6 +3068,8 @@ class FlightMarks extends Control:
 	var object_labels := true
 	var ship_markers := true
 	var compact := false
+	var classic := false
+	var sight: Texture2D
 	var compact_labels := false
 	var compact_ships := false
 	var inspection := false
@@ -2956,7 +3127,10 @@ class FlightMarks extends Control:
 		if not flight or inspection:
 			return
 		var center := size * 0.5
-		if forward_aim:
+		if forward_aim and classic and sight:
+			# The original sight is centred on the camera's optical axis.
+			draw_texture_rect(sight, Rect2(center - Vector2(40, 40), Vector2(80, 80)), false)
+		elif forward_aim:
 			for direction: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
 				var start := center + direction * 13.0
 				var end := center + direction * 23.0
@@ -2972,14 +3146,14 @@ class FlightMarks extends Control:
 			var direction := (target_position - center).normalized()
 			var side := direction.orthogonal()
 			var arrow := PackedVector2Array([target + direction * 13.0, target - direction * 8.0 + side * 7.0, target - direction * 8.0 - side * 7.0])
-			draw_colored_polygon(arrow, AMBER)
+			draw_colored_polygon(arrow, Color("60ff58") if classic else AMBER)
 			arrow.append(arrow[0])
 			draw_polyline(arrow, SIGHT_EDGE, 1.8, true)
 			return
 		var distance := 10.0
 		var vertices := PackedVector2Array([target + Vector2(0, -distance), target + Vector2(distance, 0), target + Vector2(0, distance), target + Vector2(-distance, 0), target + Vector2(0, -distance)])
 		draw_polyline(vertices, SIGHT_EDGE, 4.5, true)
-		draw_polyline(vertices, AMBER, 2.0, true)
+		draw_polyline(vertices, Color("60ff58") if classic else AMBER, 2.0, true)
 
 	func _draw_combat_lock() -> void:
 		if combat_lock.is_empty():
@@ -2988,7 +3162,7 @@ class FlightMarks extends Control:
 		if not Rect2(Vector2(25, 118), size - Vector2(50, 243)).has_point(at):
 			return
 		draw_arc(at, 16.0, 0.0, TAU, 32, SIGHT_EDGE, 4.5, true)
-		draw_arc(at, 16.0, 0.0, TAU, 32, ALERT, 2.0, true)
+		draw_arc(at, 16.0, 0.0, TAU, 32, Color("fc4040") if classic else ALERT, 2.0, true)
 		for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 			var start := at + direction * 12.0
 			var end := at + direction * 22.0
@@ -3000,6 +3174,8 @@ class FlightMarks extends Control:
 		for marker: Dictionary in navigation:
 			var screen: Vector2 = marker.screen
 			var color := AMBER if marker.active else CYAN
+			if classic and marker.active:
+				color = Color("60ff58")
 			draw_line(screen - Vector2(10, 6), screen - Vector2(4, 6), color, 1.8, true)
 			draw_line(screen + Vector2(4, -6), screen + Vector2(10, -6), color, 1.8, true)
 			draw_line(screen + Vector2(-10, 6), screen + Vector2(-4, 6), color, 1.8, true)
