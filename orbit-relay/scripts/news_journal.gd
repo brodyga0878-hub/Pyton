@@ -2,11 +2,12 @@ extends HBoxContainer
 ## A journal page for dated issues from the pilot's current system.
 
 signal story_requested()
-signal subscription_requested(id: String)
+signal subscription_requested(id: String, term: String)
 signal calendar_wait_requested(epoch: float)
 
 const Sector := preload("res://scripts/sector_catalog.gd")
 const Periodicals := preload("res://scripts/periodicals.gd")
+const Press := preload("res://scripts/ffe_press.gd")
 const ARCHIVE_LIMIT := 12
 const PAGE_SIZE := 3
 const INK := Color("edf7f9")
@@ -28,6 +29,8 @@ var _wait_until := -1.0
 var _feed_buttons: Dictionary[String, Button] = {}
 var _article_touch := -1
 
+var _dos_mode := 0
+var _archive_toggle: Button
 var _archive_title: Label
 var _issue_buttons: Array[Button] = []
 var _archive_nav: HBoxContainer
@@ -45,6 +48,8 @@ var _article_number: Label
 var _related: Button
 var _story: Button
 var _article_actions: HBoxContainer
+var _term := "week"
+var _term_button: Button
 var _subscription: Button
 var _wait: Button
 var _calendar: Label
@@ -108,8 +113,12 @@ func _ready() -> void:
 	_story.pressed.connect(func() -> void: story_requested.emit())
 	_calendar = _label(article, 16, MUTED)
 	var calendar_actions := _row(article)
+	_term_button = _button(calendar_actions, "7 суток")
+	_term_button.pressed.connect(_cycle_term)
 	_subscription = _button(calendar_actions, "Подписаться")
-	_subscription.pressed.connect(func() -> void: subscription_requested.emit(_feed))
+	_subscription.pressed.connect(func() -> void: subscription_requested.emit(_feed, _term))
+	_archive_toggle = _button(calendar_actions, "Архив DOS")
+	_archive_toggle.pressed.connect(_cycle_archive)
 	_wait = _button(calendar_actions, "До полуночи")
 	_wait.pressed.connect(func() -> void: calendar_wait_requested.emit(_wait_until))
 	get_viewport().size_changed.connect(_viewport_changed)
@@ -130,6 +139,7 @@ func _feed_button(parent: Container, id: String, caption: String) -> void:
 
 
 func reset() -> void:
+	_dos_mode = 0
 	_sim = null
 	_archive_system = -1
 	_archive_start = 0
@@ -138,6 +148,7 @@ func reset() -> void:
 	_edition.clear()
 	_article_index = 0
 	_feed = ""
+	_term = "week"
 	_feed_status.clear()
 	_wait_until = -1.0
 	_article_touch = -1
@@ -154,9 +165,14 @@ func refresh(sim: RefCounted) -> void:
 	_feed_status.clear()
 	for status: Dictionary in _sim.news_publications():
 		if status.id == _feed:
-			_feed_status = status
+			_feed_status = _sim.news_subscription_offer(_feed, _term)
 			break
-	if _feed_status.is_empty():
+	if _dos_mode > 0 and not _feed_status.get("archive_access", false):
+		_clear_selection()
+	if _dos_mode > 0:
+		_archive.assign(Press.index(_sim, _feed, _dos_mode == 2))
+		_archive_title.text = "Сюжетные материалы" if _dos_mode == 2 else Press.PAPERS[Press.COLUMNS[_feed]]
+	elif _feed_status.is_empty():
 		_archive.assign(_sim.news_archive(system, ARCHIVE_LIMIT))
 		_archive_title.text = "Архив системы «%s»" % Sector.system(system).name
 	else:
@@ -182,11 +198,29 @@ func _select_feed(id: String) -> void:
 		return
 	if _feed != id:
 		_feed = id
+		_term = "week"
 		_clear_selection()
 	refresh(_sim)
 
 
+func _cycle_term() -> void:
+	if _sim != null and not _feed_status.is_empty() and not _feed_status.active:
+		var options := Periodicals.TERMS.keys()
+		_term = options[(options.find(_term) + 1) % options.size()]
+		refresh(_sim)
+
+
+func _cycle_archive() -> void:
+	if _sim == null or not _feed_status.get("archive_access", false):
+		return
+	var next := (_dos_mode + 1) % 3
+	_clear_selection()
+	_dos_mode = next
+	refresh(_sim)
+
+
 func _clear_selection() -> void:
+	_dos_mode = 0
 	_archive_start = 0
 	_edition_system = -1
 	_published_at = -1.0
@@ -233,6 +267,8 @@ func button_at(point: Vector2) -> Button:
 
 
 func _render_archive() -> void:
+	_newer.text = "Новее" if _dos_mode == 0 else "Ранее"
+	_older.text = "Старее" if _dos_mode == 0 else "Далее"
 	var visible_slots := _visible_slots()
 	for slot in range(PAGE_SIZE):
 		var button := _issue_buttons[slot]
@@ -241,7 +277,7 @@ func _render_archive() -> void:
 		if not button.visible:
 			continue
 		var issue := _archive[index]
-		button.text = "%s\n%s" % [_sim.calendar_stamp(float(issue.published_at)), issue.headline]
+		button.text = issue.caption if _dos_mode > 0 else "%s\n%s" % [_sim.calendar_stamp(float(issue.published_at)), issue.headline]
 		button.set_pressed_no_signal(_edition_system == _archive_system and float(issue.published_at) == _published_at)
 	_archive_nav.visible = _archive.size() > visible_slots
 	_newer.disabled = _archive_start == 0
@@ -259,12 +295,15 @@ func _render_edition() -> void:
 	_story.hide()
 	if not has_article:
 		_article_title.text = "Архив по подписке" if not _feed_status.is_empty() else "В этой системе ещё нет выпусков"
-		_article_text.text = "Подписка на %d суток открывает свежие и архивные выпуски." % int(_feed_status.term_days) \
+		_article_text.text = "Выберите срок кнопкой рядом с ценой. Разовый выпуск доступен до следующего номера. Подписка также открывает архив DOS." \
 			if not _feed_status.is_empty() else ""
+		if not _feed_status.is_empty() and _term != "week":
+			var offer := 213 + Periodicals.TERMS.keys().find(_term)
+			_article_text.text += "\n\n" + Press.voice(_sim, offer, {"Vn1": _feed_status.price})
 		return
 	_article_index = clampi(_article_index, 0, articles.size() - 1)
 	var article: Dictionary = articles[_article_index]
-	_issue_stamp.text = _sim.calendar_stamp(float(_edition.published_at))
+	_issue_stamp.text = "Архив DOS · английский оригинал" if _dos_mode > 0 else _sim.calendar_stamp(float(_edition.published_at))
 	_article_title.text = article.title
 	_article_source.text = article.source
 	_article_text.text = article.text
@@ -284,16 +323,21 @@ func _render_calendar() -> void:
 	var availability: Dictionary = _sim.calendar_wait_status(_wait_until)
 	_wait.disabled = not bool(availability.allowed)
 	_wait.tooltip_text = str(availability.reason)
+	_archive_toggle.visible = _feed_status.get("archive_access", false)
+	_archive_toggle.text = ["Архив DOS", "Сюжет · спойлеры", "К выпускам"][_dos_mode]
 	_subscription.visible = not local and not bool(_feed_status.get("active", false))
+	_term_button.visible = _subscription.visible
 	if _subscription.visible:
-		_subscription.text = "Подписка · %d кр." % int(_feed_status.price)
+		_term_button.text = Periodicals.TERMS[_term] + " ›"
+		_subscription.text = "Купить · %d кр." % int(_feed_status.price)
 		_subscription.disabled = not bool(_feed_status.can_subscribe)
 		_subscription.tooltip_text = str(_feed_status.reason)
 	var next_label := "Следующие сутки" if local else "Следующий выпуск"
 	var clock_suffix := " · вахтовое время" if _sim.watch_calendar else " UTC"
 	_calendar.text = "%s · %s%s" % [next_label, _sim.calendar_stamp(_wait_until), clock_suffix] if _wait_until >= 0.0 else "Достигнут предел календаря."
 	if not local and bool(_feed_status.active):
-		_calendar.text += "\nПодписка до %s%s" % [_sim.calendar_stamp(float(_feed_status.until)), clock_suffix]
+		var availability_label := "Подписка до" if _feed_status.archive_access else "Номер доступен до"
+		_calendar.text += "\n%s %s%s" % [availability_label, _sim.calendar_stamp(float(_feed_status.until)), clock_suffix]
 
 
 func _select_archive_slot(slot: int) -> void:
@@ -331,6 +375,8 @@ func _open_edition(system: int, published_at: float, article_id := "") -> bool:
 
 
 func _issue(system: int, published_at: float) -> Dictionary:
+	if _dos_mode > 0:
+		return Press.issue(_sim, _feed, _dos_mode == 2, int(published_at))
 	return _sim.news_edition(system, published_at) if _feed.is_empty() else _sim.news_publication_issue(_feed, published_at)
 
 

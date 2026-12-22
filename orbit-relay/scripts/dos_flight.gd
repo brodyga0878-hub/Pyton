@@ -2,6 +2,7 @@ extends RefCounted
 ## Physical destinations for the named FFE systems. The historical parent tree
 ## drives the scene. The flight scale adds separation for visible hulls, gates
 ## and landing corridors. Archive measurements remain in their original units.
+const Frames := preload("res://scripts/dos_orbit_frames.gd")
 const Profile := preload("res://scripts/dos_system_profile.gd")
 const Index := preload("res://scripts/dos_flight_index.gd")
 const Solar := preload("res://scripts/solar_system.gd")
@@ -59,8 +60,8 @@ static func build(system_id: int, base: Dictionary, first_site: int, original: C
 			continue
 		var number := int(row.index)
 		var parent := int(row.parent)
-		# Primary-centred ephemerides do not expose a barycentre as a landing
-		# target. Keep the original relation in dos_parent for the archive.
+		# First reconstruct the pre-0.159 coordinates for save migration.
+		# Frames.build replaces this provisional tree before publication.
 		if number != primary and (parent < 1 or rows[parent - 1].kind == "barycenter"):
 			parent = primary
 		parent_indices[number] = parent
@@ -94,6 +95,7 @@ static func build(system_id: int, base: Dictionary, first_site: int, original: C
 			system.atmospheric_sites.append(targets[number])
 		site["dos_index"] = number
 		site["dos_type"] = row.type_code
+		site["dos_gravity"] = row.gravity_word
 		site["dos_parent"] = row.parent
 		site["dos_name"] = row.name_en
 		if row.kind == "star" and not solar:
@@ -150,6 +152,8 @@ static func build(system_id: int, base: Dictionary, first_site: int, original: C
 			site.center = Vector3(host.center) + ray * distance
 			site.orbit_parent = host_id
 			site.orbital_elements = Vector3(0.0, fposmod(angle * 180.0 / PI, 360.0), 5.0 + number % 14)
+	if profile.barycenters > 0:
+		system["dos_frames"] = Frames.build(rows, targets, sites, spans)
 	for key: int in sites:
 		sites[key].make_read_only()
 	system.ports.append_array(orbital)

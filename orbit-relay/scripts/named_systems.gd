@@ -49,12 +49,14 @@ static func generated_archive(system_id: int, operational_ports: Array) -> Array
 		if Catalog.is_mine_site(id):
 			var resource := str({"ore": "руда", "crystal": "кристаллы", "ice": "лёд"}.get(site.get("resource", ""), ""))
 			if not resource.is_empty() and resource not in resources: resources.append(resource)
-		if kind == "port" or id == primary: continue
+		if kind == "port" or (id == primary and not site.has("dos_frame")): continue
 		var period := Orbit.period(id)
 		if period <= 0.0: continue
 		var parent := Orbit.orbit_parent(id)
-		if parent < 0: parent = primary
-		hierarchy.append("%s → %s; период модели %.1f с." % [site.name, Catalog.site(parent).name, period])
+		var name := str(Catalog.site(parent if parent >= 0 else primary).name)
+		if site.has("dos_frame"):
+			name = "центр масс «%s»" % site.dos_frame.name
+		hierarchy.append("%s → %s · период модели %.1f с." % [site.name, name, period])
 	var result: Array[String] = ["Структура системы и навигация"]
 	if Catalog.has_dos_system(system_id):
 		result.append("Имена объектов взяты из архива DOS. Дополнительные объекты кампании сохранены. Периоды и расстояния относятся к модели полёта.")

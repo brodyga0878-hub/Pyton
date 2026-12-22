@@ -102,7 +102,7 @@ func free_capacity() -> int:
 
 
 func store(cargo: RefCounted, good: String, count: int) -> bool:
-	if stage != WAREHOUSE or good not in Economy.GOODS or count <= 0 or count > free_capacity() \
+	if stage != WAREHOUSE or good not in Economy.ALL_GOODS or count <= 0 or count > free_capacity() \
 		or not _cargo_ready(cargo) or count > int(cargo.cargo_amount(good)):
 		return false
 	if not cargo.remove_cargo(good, count):
@@ -112,7 +112,7 @@ func store(cargo: RefCounted, good: String, count: int) -> bool:
 
 
 func withdraw(cargo: RefCounted, good: String, count: int) -> bool:
-	if stage != WAREHOUSE or good not in Economy.GOODS or count <= 0 or count > stock(good) \
+	if stage != WAREHOUSE or good not in Economy.ALL_GOODS or count <= 0 or count > stock(good) \
 		or not _cargo_ready(cargo) or count > int(cargo.free_capacity()):
 		return false
 	if not cargo.insert_cargo(good, count):
@@ -193,12 +193,12 @@ func restore(raw: Variant, site_limit := Catalog.SITE_ID_LIMIT, available := Cal
 		restored_direction = _nearby_foundation(restored_site, restored_direction, clear)
 		if restored_direction == Vector3.ZERO:
 			return false
-	if not raw.cargo is Dictionary or raw.cargo.size() > Economy.GOODS.size():
+	if not raw.cargo is Dictionary or raw.cargo.size() > Economy.ALL_GOODS.size():
 		return false
 	var restored_cargo: Dictionary[String, int] = {}
 	var total := 0
 	for good: Variant in raw.cargo:
-		if not good is String or good not in Economy.GOODS or not _integer(raw.cargo[good], 1, CAPACITY):
+		if not good is String or good not in Economy.ALL_GOODS or not _integer(raw.cargo[good], 1, CAPACITY):
 			return false
 		var count := int(raw.cargo[good])
 		total += count

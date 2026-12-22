@@ -7,6 +7,7 @@ const Traffic = preload("res://scripts/sector_traffic.gd")
 const Havens := preload("res://scripts/pirate_ports.gd")
 const Ground := preload("res://scripts/ground_port.gd")
 
+const Npc := preload("res://scripts/npc_loadout.gd")
 const PERIOD := 132.0
 const SECTOR_OFFSET := 8.0
 const APPROACH := 26.0
@@ -113,7 +114,7 @@ func contacts(sim: RefCounted) -> Array[Dictionary]:
 	var transport_hull := 100.0 - _scheduled_damage("trader", system, phase, epoch)
 	var transport_stage := "retreat" if phase >= RAID and phase < RETREAT and not raider.is_empty() and raider.hull > 0.0 else "transit"
 	var escort_stage := "intercept" if phase >= INTERCEPT and phase < RETREAT and not raider.is_empty() and raider.hull > 0.0 else "escort"
-	if phase >= RETREAT and phase < DEPARTURE or not raider.is_empty() and raider.hull <= 0.0:
+	if phase >= float(profile.get("leave", RETREAT)) and phase < DEPARTURE or not raider.is_empty() and raider.hull <= 0.0:
 		transport_stage = "relief"
 		escort_stage = "escort"
 	elif phase >= APPROACH and phase < RAID:
@@ -154,7 +155,7 @@ func status(sim: RefCounted) -> Dictionary:
 	raider.distance = at.distance_to(sim.position)
 	var profile := _loadout(sim.system_id, _cycle(sim.system_id, epoch))
 	raider.danger = raider.phase == "attack" and raider.distance <= float(profile.threat_range) and airborne(sim)
-	raider.missile_defence = raider.danger and not sim.combat.ordnance.threatening_missile(epoch, sim.system_id,
+	raider.missile_defence = raider.danger and float(profile.reaction_range) > 0.0 and not sim.combat.ordnance.threatening_missile(epoch, sim.system_id,
 		raider.id, at, float(profile.reaction_range)).is_empty()
 	if raider.danger:
 		raider.forward = at.direction_to(sim.position)
@@ -286,6 +287,8 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 	if profile.id != CLASSIC:
 		result["hardened"] = bool(profile.hardened)
 		result["message"] = "Фланговый рейдер открыл скоростной огонь." if profile.id == FLANKER else "Защищённый рейдер атаковал тяжёлым излучателем."
+	if target.has("outfit"):
+		result.message = "%s открыл огонь · %s." % [target.name, target.weapon]
 	return result
 
 
@@ -299,7 +302,10 @@ func _step_support(sim: RefCounted, target: Dictionary, epoch: float, cycle: int
 		return {}
 	var source: Vector3 = escort.position
 	var destination: Vector3 = target.position
-	var hit := _take_hit(sim, SUPPORT_DAMAGE)
+	var firepower := float(SUPPORT_DAMAGE)
+	if escort.has("outfit"):
+		firepower *= clampf(escort.outfit.mobility, 0.8, 1.15)
+	var hit := _take_hit(sim, firepower)
 	var defeated: bool = hit.get("event", "") == "ambient_victory"
 	if not defeated:
 		_escort_support["ready_at"] = epoch + SUPPORT_CADENCE
@@ -308,7 +314,7 @@ func _step_support(sim: RefCounted, target: Dictionary, epoch: float, cycle: int
 	_support_beam = {"from": source, "to": destination, "hostile": false, "expires": epoch + BEAM_DURATION}
 	return {"event": "ambient_support_victory" if defeated else "ambient_support_hit",
 		"message": "Эскорт отбил атаку. Транспорт продолжает рейс." if defeated else "Эскорт прикрыл ваш корабль и подавил огонь рейдера.",
-		"target": target.id, "source": source, "support_damage": SUPPORT_DAMAGE}
+		"target": target.id, "source": source, "support_damage": firepower}
 
 
 func _support_local(system: int, cycle: int) -> bool:
@@ -328,6 +334,8 @@ func beams(sim: RefCounted = null) -> Array[Dictionary]:
 	var phase := _phase(system, epoch)
 	for shot: Array in NPC_BEAMS:
 		if phase >= shot[0] and phase < float(shot[0]) + BEAM_DURATION:
+			if _volley_damage(shot, _loadout(system, _cycle(system, epoch))) <= 0.0:
+				continue
 			var nearby := contacts(sim)
 			var source := _by_role(nearby, str(shot[1]))
 			var target := _by_role(nearby, str(shot[2]))
@@ -363,7 +371,7 @@ func restore(raw: Variant, epoch: float, allow_support := true, allow_loadouts :
 	var next: Variant = raw.get("next_attack")
 	var pirate := Havens.port_for(engaged) >= 0
 	if not _number(next) or not is_finite(epoch) or epoch < 0.0 or engaged < -1 \
-			or (engaged >= Catalog.AUTHORED_SYSTEM_COUNT and not pirate):
+			or (engaged >= Catalog.AUTHORED_SYSTEM_COUNT and not pirate and not _historical_lane(engaged)):
 		return false
 	var legacy_raids: Dictionary[int, int] = {}
 	if has_legacy:
@@ -408,7 +416,7 @@ func restore(raw: Variant, epoch: float, allow_support := true, allow_loadouts :
 			return false
 		var system := int(key)
 		var haven := Havens.port_for(system) >= 0
-		if key != str(system) or system < 0 or (system >= Catalog.AUTHORED_SYSTEM_COUNT and not haven):
+		if key != str(system) or system < 0 or (system >= Catalog.AUTHORED_SYSTEM_COUNT and not haven and not _historical_lane(system)):
 			return false
 		var record: Variant = raw.raider_damage[key]
 		if not record is Dictionary or record.size() != 3:
@@ -417,6 +425,8 @@ func restore(raw: Variant, epoch: float, allow_support := true, allow_loadouts :
 		var amount: Variant = record.get("damage")
 		var defeated: Variant = record.get("defeated")
 		if raid < 0 or raid > _cycle(system, epoch) or not _number(amount) or not _number(defeated):
+			return false
+		if _historical_lane(system) and (raid * PERIOD + APPROACH > epoch or Catalog.ports_for(system).is_empty()):
 			return false
 		var profile := _profile_for(system, raid, legacy_raids)
 		var health := RAIDER_HULL + float(profile.shield)
@@ -494,8 +504,9 @@ func _raider(sim: RefCounted, port: int, phase: float, epoch: float) -> Dictiona
 	var profile := _loadout(system, _cycle(system, epoch))
 	var received := float(damage.get("damage", 0.0)) + _scheduled_damage("raider", system, phase, epoch)
 	var hull := minf(RAIDER_HULL, maxf(0.0, RAIDER_HULL + float(profile.shield) - received))
-	var stage := "approach" if phase < RAID else ("attack" if phase < RETREAT else "retreat")
-	var contact := _contact(sim, port, phase, RAIDER, "raider", str(profile.name), stage, hull, -1.0, profile)
+	var leave := float(profile.get("leave", RETREAT))
+	var stage := "approach" if phase < RAID else ("attack" if phase < leave else "retreat")
+	var contact := _contact(sim, port, phase, RAIDER, "raider", str(profile.name), stage, hull, leave if leave < RETREAT and phase >= leave else -1.0, profile)
 	if profile.id != CLASSIC:
 		contact["shield"] = maxf(0.0, float(profile.shield) - received)
 		contact["shield_capacity"] = float(profile.shield)
@@ -523,6 +534,11 @@ func _contact(sim: RefCounted, port: int, phase: float, path: Array, role: Strin
 		contact["variant"] = str(profile.id)
 		contact["formation"] = "flank" if profile.id == FLANKER else "screen"
 		contact["weapon"] = str(profile.weapon) if role == "raider" else "Прикрывающий излучатель"
+	if _historical_lane(sim.system_id):
+		var fit := Npc.current(sim.system_id, cycle, role, phase)
+		contact.outfit = fit
+		contact.name = fit.name
+		contact.weapon = Npc.Fit.equipment(fit.laser).name
 	return contact
 
 
@@ -554,6 +570,8 @@ func _loadout(system: int, cycle: int) -> Dictionary:
 
 
 static func _profile_for(system: int, cycle: int, legacy: Dictionary) -> Dictionary:
+	if _historical_lane(system):
+		return Npc.combat(system, cycle, LOADOUTS)
 	if cycle >= 1 and cycle > int(legacy.get(system, 0)):
 		if system == Catalog.VELAR_SYSTEM: return LOADOUTS[FLANKER]
 		if system == Catalog.FRINGE_SYSTEM: return LOADOUTS[SCREENED]
@@ -561,6 +579,8 @@ static func _profile_for(system: int, cycle: int, legacy: Dictionary) -> Diction
 
 
 static func _volley_damage(shot: Array, profile: Dictionary) -> float:
+	if float(shot[0]) >= float(profile.get("leave", INF)):
+		return 0.0
 	return float(profile.transport_damage) if shot[1] == "raider" else float(shot[3])
 
 
@@ -606,6 +626,7 @@ func _relief_phase(system: int, phase: float, epoch: float) -> float:
 	if defeated >= 0.0:
 		return _phase(system, defeated)
 	var profile := _loadout(system, _cycle(system, epoch))
+	var leave := float(profile.get("leave", RETREAT))
 	var hull := RAIDER_HULL + float(profile.shield) - float(record.get("damage", 0.0))
 	for shot: Array in NPC_BEAMS:
 		if phase < float(shot[0]):
@@ -614,7 +635,7 @@ func _relief_phase(system: int, phase: float, epoch: float) -> float:
 			hull -= _volley_damage(shot, profile)
 			if hull <= 0.0:
 				return float(shot[0])
-	return -1.0
+	return leave if leave < RETREAT and phase >= leave else -1.0
 
 
 func _scheduled_damage(role: String, system: int, phase: float, epoch: float) -> float:
@@ -655,11 +676,20 @@ func _sync_beams(system: int, epoch: float) -> void:
 	_epoch = epoch
 
 
+static func _historical_lane(system: int) -> bool:
+	return Catalog.has_dos_system(system) and Havens.port_for(system) < 0
+
+
 static func _anchor(sim: RefCounted) -> int:
 	var system: int = sim.system_id
 	var haven := Havens.port_for(system)
 	if haven >= 0:
 		return haven if sim.system_known(system) and sim.station_operational(haven) else -1
+	if _historical_lane(system) and sim.system_known(system):
+		for port: int in Catalog.ports_for(system):
+			if sim.station_operational(port) and not Catalog.site(port).has("ground_body"):
+				return port
+		return -1
 	if system < 0 or system >= Catalog.AUTHORED_SYSTEM_COUNT or not sim.system_known(system):
 		return -1
 	var port := int(Catalog.system(system).arrival_port)
@@ -681,7 +711,7 @@ static func _phase(system: int, epoch: float) -> float:
 
 static func _local_time(system: int, epoch: float) -> float:
 	# Generated DOS system IDs are addresses, not convoy schedule slots.
-	return epoch if Havens.port_for(system) >= 0 else epoch - float(system) * SECTOR_OFFSET
+	return epoch if Catalog.has_dos_system(system) or Havens.port_for(system) >= 0 else epoch - float(system) * SECTOR_OFFSET
 
 
 static func _by_role(contacts: Array[Dictionary], role: String) -> Dictionary:

@@ -51,7 +51,7 @@ func _store(port: int, good: String, units: int) -> void:
 
 func store_treaty_loot(system: int, good: String, amount: int) -> void:
 	var port := Havens.port_for(system)
-	if port >= 0 and good in Economy.GOODS and amount > 0:
+	if port >= 0 and good in Economy.ALL_GOODS and amount > 0:
 		_store(port, good, amount)
 		_note("Караван улья · %s · %s ×%d" % [Catalog.site(port).name, Economy.good_name(good), amount])
 
@@ -60,7 +60,7 @@ func _prize(sim: RefCounted) -> String:
 	var port := Havens.port_for(sim.system_id)
 	var highest := 0
 	var selected := ""
-	for good: String in Economy.GOODS:
+	for good: String in Economy.ALL_GOODS:
 		if sim.mining.cargo_amount(good) > 0:
 			var price := Economy.price(port, good, "sell")
 			if price > highest:
@@ -284,7 +284,7 @@ func status(sim: RefCounted) -> Dictionary:
 	if base == port:
 		var balance := int(cash.get(str(port), FLOAT_CASH))
 		var stock: Dictionary = loot.get(str(port), {})
-		for good: String in Economy.GOODS:
+		for good: String in Economy.ALL_GOODS:
 			var held: int = sim.mining.cargo_amount(good)
 			var units := int(stock.get(good, 0))
 			if units == 0 and held == 0:
@@ -386,7 +386,7 @@ func restore(raw: Variant, epoch: float, network: RefCounted, legacy: bool) -> b
 		var w: Dictionary = raw.warning
 		if w.size() != 5 or not Network._numbers(w, warning, ["system", "cycle", "quantity"]) \
 				or Havens.port_for(warning.system) < 0 or warning.cycle > Traffic._cycle(warning.system, epoch) \
-				or not w.get("good") in Economy.GOODS or warning.quantity < 1 or warning.quantity > 3:
+				or not w.get("good") in Economy.ALL_GOODS or warning.quantity < 1 or warning.quantity > 3:
 			return false
 		var expiry: Variant = w.get("until")
 		if not (expiry is int or expiry is float) or not is_finite(float(expiry)) or expiry <= 0 or expiry > epoch + Traffic.PIRATE_WARNING + 0.000001:
@@ -397,11 +397,11 @@ func restore(raw: Variant, epoch: float, network: RefCounted, legacy: bool) -> b
 	for key: Variant in raw.loot:
 		if not key is String or not key.is_valid_int() or str(int(key)) != key or not Havens.is_haven(int(key)):
 			return false
-		if not raw.loot[key] is Dictionary or raw.loot[key].is_empty() or raw.loot[key].size() > Economy.GOODS.size():
+		if not raw.loot[key] is Dictionary or raw.loot[key].is_empty() or raw.loot[key].size() > Economy.ALL_GOODS.size():
 			return false
 		loot[key] = {}
 		for good: Variant in raw.loot[key]:
-			if good not in Economy.GOODS or not Network._numbers(raw.loot[key], loot[key], [good]) or loot[key][good] < 1:
+			if good not in Economy.ALL_GOODS or not Network._numbers(raw.loot[key], loot[key], [good]) or loot[key][good] < 1:
 				return false
 	if not raw.get("routes") is Array or raw.routes.size() + replacements.size() > CAPACITY or replacements.size() > lost:
 		return false

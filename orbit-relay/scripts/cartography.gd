@@ -473,7 +473,9 @@ static func _orbit_data(site_id: int, host: int) -> Dictionary:
 	if parent >= 0:
 		reference = Catalog.site(parent).name
 	elif period > 0.0:
-		if Catalog.system(system).has("barycenter"):
+		if Catalog.site(body).has("dos_frame"):
+			reference = "Центр масс · %s" % Catalog.site(body).dos_frame.name
+		elif Catalog.system(system).has("barycenter"):
 			reference = "Центр масс звёзд"
 		else:
 			parent = Catalog.star_for(system)

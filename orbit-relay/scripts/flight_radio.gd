@@ -52,6 +52,13 @@ static func status(sim: RefCounted, network: RefCounted, id: String, receipt: St
 	var port := _route_port(sim, selected) if radio and not selected.get("hostile", false) else -1
 	commands.append(_command("report", "LINK_REPORT", radio, "LINK_REPORT_RANGE"))
 	commands.append(_command("route", "LINK_ROUTE", port >= 0, "LINK_ROUTE_REQUIRED"))
+	var shipment: Dictionary = selected.get("freight", {})
+	if _airborne(sim) and selected.get("role", "") == "trader" and int(law.authority) >= 0 \
+			and int(law.wanted) == 0 and sim.mining.free_capacity() > 0 and shipment.get("in_transit", false) \
+			and sim.position.distance_to(selected.position) <= TRANSFER_RANGE and sim.combat_line_clear(sim.position, selected.position) \
+			and sim.freight.can_plunder(id, str(shipment.good)):
+		commands.append({"id": "plunder", "label": "Пиратство · отнять 1 т", "enabled": true, "reason": ""})
+		detail += "\nПиратство повлечёт розыск и штраф 350 кр."
 	var airborne := _airborne(sim)
 	var aid: bool = (available and network.distress_available(sim.orbit_time) and airborne and sim.ship.fuel < EMERGENCY_FUEL
 		and not _responder(sim, contacts).is_empty())
@@ -138,6 +145,18 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 	var owner := int(sim.law_status().authority)
 	var customs: Dictionary = sim.customs.status(owner)
 	match action:
+		"plunder":
+			var target := _contact(_contacts(sim), id)
+			var good := str(target.freight.good)
+			if not sim.mining.insert_cargo(good, 1):
+				return {}
+			if not sim.freight.plunder(id, good):
+				sim.mining.remove_cargo(good, 1)
+				return {}
+			network.record(owner, "piracy", sim.orbit_time)
+			sim.career.note_customs_violation(owner)
+			sim.reset_time_scale()
+			return _response("law_piracy", "Отнята 1 т · %s. Транспорт вызвал дозор. Штраф 350 кр." % Economy.good_name(good))
 		"answer": return network.answer(sim.orbit_time)
 		"pay":
 			var criminal: Dictionary = network.pay(owner, sim.credits)
@@ -155,6 +174,9 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 			var motion: Vector3 = contact.velocity
 			var reply := str(contact.get("fleet_report", Text.text("LINK_HOSTILE_REPLY"
 				if contact.get("hostile", false) else "LINK_PORT_REPLY")))
+			if contact.has("outfit"):
+				var fit: Dictionary = contact.outfit
+				reply = "Масса %.1f т · топливо %.1f т · экипаж %d · %s · ракет %d" % [fit.mass, fit.fuel, fit.crew, contact.weapon, fit.missiles]
 			var shipment: Dictionary = contact.get("freight", {})
 			if shipment.get("planetary", false) or shipment.get("id", "") == Freight.LUNAR_ROUTE_ID:
 				var cargo := Text.text("LINK_CARGO_AMOUNT") % [Economy.good_name(shipment.good), shipment.amount] \

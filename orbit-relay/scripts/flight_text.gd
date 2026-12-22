@@ -102,6 +102,7 @@ const MESSAGES := {
 	"COMBAT_SHIELD": ["Щит %d / %d ед.", "Shields %d / %d"],
 	"COMBAT_SHIELD_EMPTY": ["Щит 0 ед.", "Shields 0"],
 	"COMBAT_ECM_DAMAGED": ["Повреждено устройство РЭБ", "ECM unit damaged"],
+	"COMBAT_SHIELD_DAMAGED": ["Повреждён генератор щита", "Shield generator damaged"],
 	"COMBAT_LASER_DAMAGED": ["Повреждён лазер «Нить»", "Thread laser damaged"],
 	"COMBAT_LAUNCHER_DAMAGED": ["Повреждена пусковая рама", "Missile launcher damaged"],
 	"COMBAT_PULSE_DAMAGED": ["Повреждён импульсный модуль", "Pulse module damaged"],

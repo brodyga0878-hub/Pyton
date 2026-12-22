@@ -43,6 +43,7 @@ const ELEMENTS := {
 
 class Track:
 	var parent := -1
+	var frame := {}
 	var flyby: AsteroidFlyby.Trajectory
 	var astronomical := false
 	var frame_mu := 0.0
@@ -63,25 +64,25 @@ class Track:
 static var _tracks: Dictionary[int, Track] = {}
 
 
-static func sample(site_id: int, seconds: float) -> Dictionary:
+static func sample(site_id: int, seconds: float, legacy := false) -> Dictionary:
 	if not Catalog.is_site_id(site_id):
 		return {"position": Vector3.ZERO, "velocity": Vector3.ZERO}
 	if Ground.is_port(site_id):
 		var host := Ground.body(site_id)
-		var surface := sample(host, seconds)
+		var surface := sample(host, seconds, legacy)
 		var offset := Ground.anchor_offset(site_id, seconds)
 		return {"position": surface.position + offset, "velocity": surface.velocity + Terrain.spin_velocity(host, offset)}
-	var track := _track_for(site_id)
+	var track := _build_track(site_id, true) if legacy else _track_for(site_id)
 	if track.flyby != null:
 		var state := track.flyby.sample(seconds)
-		var host := sample(track.parent, seconds)
+		var host := sample(track.parent, seconds, legacy)
 		return {"position": state.position + host.position, "velocity": state.velocity + host.velocity}
 	if track.period <= 0.0:
 		return {"position": track.epoch, "velocity": Vector3.ZERO}
 	if track.astronomical:
 		var state := _astronomical_state(track, seconds)
 		if track.parent >= 0:
-			var parent := sample(track.parent, seconds if is_finite(seconds) else 0.0)
+			var parent := sample(track.parent, seconds if is_finite(seconds) else 0.0, legacy)
 			state.position += parent.position
 			state.velocity += parent.velocity
 		return state
@@ -100,11 +101,29 @@ static func sample(site_id: int, seconds: float) -> Dictionary:
 	var angular_speed := track.mean_motion / (1.0 - track.eccentricity * cosine)
 	var velocity := (track.minor_axis * cosine - track.major_axis * sine) * angular_speed
 	var position := track.epoch if seconds == 0.0 else _position(track, sine, cosine)
-	if track.parent >= 0:
-		var parent := sample(track.parent, seconds)
+	if track.parent >= 0 or not track.frame.is_empty():
+		var parent := sample(track.parent, seconds, legacy) if track.parent >= 0 else frame_sample(track.frame, seconds)
 		position += parent.position
 		velocity += parent.velocity
 	return {"position": position, "velocity": velocity}
+
+
+static func legacy_sample(site_id: int, seconds: float) -> Dictionary:
+	return sample(site_id, seconds, true)
+
+
+static func frame_sample(frame: Dictionary, seconds: float) -> Dictionary:
+	var result := {"position": frame.origin, "velocity": Vector3.ZERO, "acceleration": Vector3.ZERO}
+	var circle: Dictionary = frame.outer
+	if circle.is_empty():
+		return result
+	var rate := float(circle.motion)
+	var phase := rate * fposmod(seconds, TAU / rate) if is_finite(seconds) else 0.0
+	var offset := Vector3(circle.axis) * cos(phase) + Vector3(circle.tangent) * sin(phase)
+	result.position += offset
+	result.velocity = (Vector3(circle.tangent) * cos(phase) - Vector3(circle.axis) * sin(phase)) * rate
+	result.acceleration = -offset * rate * rate
+	return result
 
 
 static func orbit_parent(site_id: int) -> int:
@@ -128,9 +147,9 @@ static func orbit_points(site_id: int, epoch := 0.0) -> PackedVector3Array:
 			_build_flyby_points(track)
 		elif track.period > 0.0:
 			_build_points(track)
-	if track.parent < 0:
+	if track.parent < 0 and track.frame.is_empty():
 		return track.points
-	var center: Vector3 = sample(track.parent, epoch).position
+	var center: Vector3 = sample(track.parent, epoch).position if track.parent >= 0 else frame_sample(track.frame, epoch).position
 	var result := PackedVector3Array()
 	result.resize(track.points.size())
 	for index in range(track.points.size()):
@@ -185,7 +204,7 @@ static func _track_for(site_id: int) -> Track:
 	return track
 
 
-static func _build_track(site_id: int) -> Track:
+static func _build_track(site_id: int, legacy := false) -> Track:
 	var site := Catalog.site(site_id)
 	var system_id := Catalog.system_of_site(site_id)
 	var system := Catalog.system(system_id)
@@ -194,7 +213,16 @@ static func _build_track(site_id: int) -> Track:
 	if system.has("barycenter"):
 		return _build_binary_track(site, system)
 	var track := Track.new()
-	track.epoch = site.center
+	if site.has("dos_frame") and not legacy:
+		track.frame = site.dos_frame
+		track.epoch = site.dos_circle.axis
+		track.major_axis = track.epoch
+		track.minor_axis = site.dos_circle.tangent
+		track.mean_motion = site.dos_circle.motion
+		track.period = TAU / track.mean_motion
+		track.frame_mu = track.mean_motion * track.mean_motion * pow(track.major_axis.length(), 3.0)
+		return track
+	track.epoch = site.get("legacy_center", site.center)
 	if Catalog.is_flyby(site_id):
 		track.parent = int(site.orbit_parent)
 		track.flyby = AsteroidFlyby.Trajectory.new(site.flyby, body_gravity_parameter(track.parent))
@@ -205,9 +233,14 @@ static func _build_track(site_id: int) -> Track:
 	var eccentricity := elements.x
 	track.eccentricity = eccentricity
 	track.parent = int(site.get("orbit_parent", -1))
+	if legacy:
+		track.parent = int(site.get("legacy_parent", track.parent))
+	elif track.parent < 0 and system.has("dos_frames") and site_id != system.star:
+		track.parent = system.star
 	var mu := gravity_parameter(system_id)
 	if track.parent >= 0:
-		track.epoch -= Vector3(Catalog.site(track.parent).center)
+		var host := Catalog.site(track.parent)
+		track.epoch -= Vector3(host.get("legacy_center", host.center))
 		mu = body_gravity_parameter(track.parent)
 		# In the primary-centred frame a wide pair uses the relative two-body period.
 		if site.kind == "star":

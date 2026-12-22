@@ -38,7 +38,7 @@ func offer(action: String, credits: int) -> Dictionary:
 	var blocked := false
 	if action == "combat_launcher":
 		cost = LAUNCHER_COST
-		blocked = fitted
+		blocked = fitted or slots.is_empty()
 	elif action == "combat_decoy":
 		cost = DECOY_COST
 		blocked = decoys >= DECOY_CAPACITY
@@ -73,7 +73,7 @@ func loaded_count() -> int:
 
 
 func can_resize_rack(capacity: int) -> bool:
-	return capacity >= SLOT_COUNT and capacity <= MAX_SLOT_COUNT and loaded_count() <= capacity \
+	return capacity >= 0 and capacity <= MAX_SLOT_COUNT and loaded_count() <= capacity \
 		and (capacity == slots.size() or missile.is_empty())
 
 
@@ -236,7 +236,7 @@ func restore(raw: Variant, epoch: float, system: int, capacity := SLOT_COUNT, le
 	if not raw.fitted and raw.selected != DART:
 		return false
 	var recorded_capacity := SLOT_COUNT if legacy_rack else capacity
-	if capacity < SLOT_COUNT or capacity > MAX_SLOT_COUNT or not raw.slots is Array \
+	if capacity < 0 or capacity > MAX_SLOT_COUNT or not raw.slots is Array \
 			or raw.slots.size() != recorded_capacity or not _integer(raw.decoys, 0, DECOY_CAPACITY):
 		return false
 	var restored_slots: Array[String] = []

@@ -2,6 +2,7 @@ extends RefCounted
 ## Historical catalogue entries are descriptive only. Navigation, trading and
 ## personal observations continue to use campaign IDs, never DOS row indices.
 
+const Policy := preload("res://scripts/ffe_systems/dos_policy.gd")
 const Profile := preload("res://scripts/dos_system_profile.gd")
 const KIND := {
 	"barycenter": "центр масс",
@@ -30,7 +31,7 @@ static func read(reference: Dictionary) -> Dictionary:
 	if profile.corrected:
 		summary.append("Для безопасного расчёта скорректированы параметры генератора.")
 	var address := "Сектор DOS %d / %d · запись %d" % [reference.x, reference.y, reference.slot + 1]
-	return {"id": reference.id, "summary": "\n".join(summary), "address": address, "rows": profile.rows}
+	return {"id": reference.id, "information": Policy.information(reference.id), "summary": "\n".join(summary), "address": address, "rows": profile.rows}
 
 
 static func archive(briefing: Dictionary) -> String:
@@ -43,12 +44,18 @@ static func archive(briefing: Dictionary) -> String:
 	if int(counts.dwarf) > 0:
 		current += "\nКарликовых планет в рейсе · %d" % counts.dwarf
 	current += "\nДействующих портов в рейсе · %d" % briefing.support.size()
-	var lines := PackedStringArray([
-		data.summary, data.address, "", current,
+	var lines := PackedStringArray([data.summary, data.address])
+	var info: Dictionary = data.get("information", {})
+	for key in ["short", "long", "demography", "location", "trade"]:
+		var value := str(info.get(key, ""))
+		if not value.is_empty():
+			lines.append("")
+			lines.append(value)
+	lines.append_array(PackedStringArray(["", current,
 		"Для полёта и стыковки выбирайте доступные цели на карте системы.", "",
 		"Объекты DOS · %d" % data.rows.size(),
 		"В скобках указан номер родительского объекта. Параметры рассчитаны по модели DOS.",
-	])
+	]))
 	# Group each branch while retaining the original numbers. Several
 	# unrelated bodies or settlements may share a name.
 	var children := {}

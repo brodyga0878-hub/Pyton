@@ -89,7 +89,7 @@ func restore(raw: Variant, epoch: float, current_system: int, known: Array[int],
 			return false
 		if not _integer(item.id, previous_id + 1, limit) or not _integer(item.system, 0, MAX_ID) or int(item.system) not in known:
 			return false
-		if not item.good is String or not Economy.GOODS.has(item.good) or not _number(item.created, 0.0, epoch):
+		if not item.good is String or not Economy.ALL_GOODS.has(item.good) or not _number(item.created, 0.0, epoch):
 			return false
 		if epoch - float(item.created) >= LIFETIME:
 			return false

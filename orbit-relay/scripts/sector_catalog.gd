@@ -90,6 +90,7 @@ const STRATEGY_COLONIES := [
 		"source_ports": [0, 10], "materials": {"machinery": 6, "computers": 4}, "orbit_radius": 3600.0},
 ]
 const STRATEGY_SYSTEM_INDEX := {7: 0, 8: 1, 10: 2, 5: 3, 9: 4}
+const DosPolicy := preload("res://scripts/ffe_systems/dos_policy.gd")
 const DosFlight := preload("res://scripts/dos_flight.gd")
 const FIRST_DOS_SITE := FIRST_STRATEGY_SITE + len(STRATEGY_COLONIES)
 const FIRST_THARGOID_SITE := FIRST_DOS_SITE + DosFlight.Index.COUNT
@@ -99,6 +100,7 @@ const THARGOID_SYSTEMS := [419885686, 419885695, 419885691, 414463183, 414383184
 const THARGOID_SPECIALTIES := ["research", "mining", "industry", "research", "transit", "recycling"]
 const SITE_ID_LIMIT := FIRST_THARGOID_SITE + len(THARGOID_SYSTEMS)
 const LAVE_SYSTEM := 949734
+const HOTICE_SYSTEM := 949959
 const GATEWAY_SYSTEM := 921404
 const DeepLinks := preload("res://scripts/deep_space_links.gd")
 const Density := preload("res://scripts/sector_density.gd")
@@ -323,6 +325,15 @@ static func _add_thargoid_orbit(entry: Dictionary, id: int, index: int) -> void:
 
 static func has_dos_system(id: int) -> bool:
 	return DosFlight.Index.SYSTEMS.has(id)
+
+
+static func dos_policy(system_id: int, legacy := false) -> Dictionary:
+	if not is_system_id(system_id) or (legacy and system_id != SOLAR_SYSTEM):
+		return {}
+	if has_dos_system(system_id):
+		return DosPolicy.read(DosFlight.Index.SYSTEMS[system_id][0])
+	var historical := sector_reference(system_id)
+	return DosPolicy.read(historical.id) if not historical.is_empty() else {}
 
 
 static func _dos_entry(id: int) -> Dictionary:
@@ -685,6 +696,23 @@ static func _streamed_for(id: int) -> Dictionary:
 				sites.make_read_only()
 				entry.system = systems[0]
 				entry.sites = sites
+		if id == HOTICE_SYSTEM:
+			# The vaccine site already had a pilot ID in the campaign. Preserve
+			# the ice deposit, trajectory and every saved visit to that body.
+			var archive := DosFlight.Profile.read(sector_reference(id).id)
+			if not archive.is_empty() and archive.rows.size() > 1:
+				var renamed: Dictionary = entry.system.duplicate()
+				var locations: Array = entry.sites.duplicate(true)
+				renamed.name = archive.name
+				locations[0].name = archive.rows[0].name
+				locations[1].name = archive.rows[1].name
+				locations[2].name = archive.name + " / астероид"
+				for item: Dictionary in locations:
+					item.make_read_only()
+				locations.make_read_only()
+				renamed.make_read_only()
+				entry.system = renamed
+				entry.sites = locations
 		if id in THARGOID_SYSTEMS or id == 419885690: # Quwaack, the neighbouring departure star
 			_add_thargoid_orbit(entry, id, THARGOID_SYSTEMS.find(id))
 	_streamed[id] = entry

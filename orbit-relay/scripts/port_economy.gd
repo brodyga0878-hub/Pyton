@@ -14,6 +14,8 @@ const GOODS := [
 	"filters", "fertilizer", "coolant", "weapon_parts", "biosamples", "reactor_fuel",
 	"scrap", "reactor_waste", "sludge",
 ]
+const DosTrade := preload("res://scripts/dos_trade.gd")
+const ALL_GOODS := GOODS + DosTrade.EXTRA
 const GROUPS := ["Основные", "Снабжение", "Промышленность", "Технологии", "Спецгрузы", "Утилизация"]
 const GROUP_SIZE := 6
 const MAX_HIDDEN_STOCK := 16
@@ -218,6 +220,8 @@ var _streamed_stocks: Dictionary[String, Dictionary] = {}
 
 
 static func good_name(good: String) -> String:
+	if good in DosTrade.EXTRA:
+		return DosTrade.title(good)
 	match good:
 		"circuits": return "Микросхемы"
 		"medical": return "Медикаменты"
@@ -294,6 +298,18 @@ static func price(port: int, good: String, side: String, local: Dictionary = {})
 	var streamed := Catalog.is_procedural_port(port)
 	if side not in ["buy", "sell"] or (not BUY_PRICES.has(port) and not streamed):
 		return 0
+	var adjustment := 0
+	if good in DosTrade.ITEMS and Catalog.is_dos_site(port):
+		var quote := DosTrade.terms(port, good, int(local.get("day", 0)))
+		if not quote.is_empty():
+			var base := DosTrade.price(quote, side)
+			if good in DosTrade.EXTRA:
+				return base + int(local.get("risk", 0)) if base > 0 else base
+			# Shared goods also feed the local factories and fixed escrow.
+			# Apply the DOS deviation relative to its own table price, in
+			# the smaller units used for payroll and intermediate materials.
+			var nominal := maxi(1, int(DosTrade.MARKET[quote.index][0]))
+			adjustment = clampi(roundi((float(quote.value) / nominal - 1.0) * 3.0), -2, 2)
 	if not streamed and good in LEGACY_GOODS:
 		if side == "buy":
 			return BUY_PRICES[port].get(good, 0)
@@ -306,7 +322,7 @@ static func price(port: int, good: String, side: String, local: Dictionary = {})
 	var tagged := int(item.price)
 	var spread := maxi(3, roundi(absi(tagged) * 0.07))
 	var flow := supply_flow(good, local)
-	var fair := tagged - signi(flow) * (maxi(5, absi(tagged) / 5) + absi(flow))
+	var fair := tagged + adjustment - signi(flow) * (maxi(5, absi(tagged) / 5) + absi(flow))
 	if int(local.owner) == 1 and (allowance(1, good) >= 0 or item.source == "research"):
 		fair += spread
 	if tagged < 0:
@@ -322,10 +338,12 @@ static func repair_price(port: int) -> int:
 	return REPAIR_PRICES.get(port, 0)
 
 
-static func courier_at(port: int) -> Dictionary:
+static func courier_at(port: int, shift := 0) -> Dictionary:
 	for route: Dictionary in COURIERS.values():
 		if route.origin == port:
 			return route.duplicate(true)
+	if shift > 0 and Catalog.is_dos_site(port) and Catalog.is_port(port):
+		return _historical_courier(port, shift)
 	return _planetary_courier(port)
 
 
@@ -335,6 +353,15 @@ static func courier(id: String) -> Dictionary:
 	if not id.begins_with(PLANETARY_DELIVERY_PREFIX):
 		return {}
 	var digits := id.substr(PLANETARY_DELIVERY_PREFIX.length())
+	var shift := 0
+	if ":" in digits:
+		var pieces := digits.split(":")
+		if pieces.size() != 2 or not pieces[1].is_valid_int() or pieces[1].length() > 5:
+			return {}
+		shift = int(pieces[1])
+		if shift < 1 or shift > 36526:
+			return {}
+		digits = pieces[0]
 	var maximum := str(Catalog.SITE_ID_LIMIT - 1)
 	if digits.is_empty() or digits.length() > maximum.length() or (digits.length() > 1 and digits[0] == "0"):
 		return {}
@@ -344,7 +371,7 @@ static func courier(id: String) -> Dictionary:
 			return {}
 	if digits.length() == maximum.length() and digits.casecmp_to(maximum) > 0:
 		return {}
-	var route := _planetary_courier(digits.to_int())
+	var route := courier_at(digits.to_int(), shift)
 	return route if not route.is_empty() and str(route.id) == id else {}
 
 
@@ -385,7 +412,7 @@ static func _planetary_courier(port: int) -> Dictionary:
 	}
 
 
-static func _historical_courier(origin: int) -> Dictionary:
+static func _historical_courier(origin: int, shift := 0) -> Dictionary:
 	# Match a dock to the nearest other historical terminal, preferring
 	# ground/orbit transfers on one world. Use epoch zero so that travelling
 	# bodies cannot silently change the destination of an accepted ticket.
@@ -410,9 +437,19 @@ static func _historical_courier(origin: int) -> Dictionary:
 	if stop == -1:
 		return {}
 	var goods: Dictionary = PLANETARY_PAYLOADS[port.specialty]
-	return {"id": PLANETARY_DELIVERY_PREFIX + str(origin), "origin": origin, "stops": [stop],
+	var suffix := ""
+	var bonus := 0
+	if shift > 0:
+		# The day is part of the issued ticket identity. Previously accepted
+		# routes keep their cargo and promised pay even after the board changes.
+		var context := DosTrade.policy(origin)
+		var offset := posmod(origin + int(context.political_word) + shift, PLANETARY_PAYLOADS.size())
+		goods = PLANETARY_PAYLOADS.values()[offset]
+		suffix = ":" + str(shift)
+		bonus = int(context.population_class) * 5 + int(context.danger_id) * 10
+	return {"id": PLANETARY_DELIVERY_PREFIX + str(origin) + suffix, "origin": origin, "stops": [stop],
 		"title": "Доставка в порт «%s»" % Catalog.site(stop).name, "cargo": str(goods.cargo),
-		"duration": 360 + ceili(distance / 8.0), "reward": 205 + int(goods.premium) + ceili(distance / 24.0)}
+		"duration": 360 + ceili(distance / 8.0), "reward": 205 + bonus + int(goods.premium) + ceili(distance / 24.0)}
 
 
 func stock(port: int, good: String, hidden := false) -> int:
@@ -485,7 +522,7 @@ func change_stock(port: int, good: String, amount: int, hidden := false) -> bool
 
 
 func _change_streamed_stock(port: int, good: String, amount: int) -> bool:
-	if good not in GOODS:
+	if good not in GOODS and not (Catalog.is_dos_site(port) and good in DosTrade.EXTRA):
 		return false
 	var key := str(port)
 	var changes: Dictionary = _streamed_stocks.get(key, {})
@@ -507,7 +544,7 @@ func _change_streamed_stock(port: int, good: String, amount: int) -> bool:
 
 func advance(previous_epoch: float, next_epoch: float, sim: RefCounted) -> void:
 	var intervals := floori(next_epoch / SUPPLY_INTERVAL) - floori(previous_epoch / SUPPLY_INTERVAL)
-	if intervals <= 0:
+	if intervals <= 0 and DosTrade.day(next_epoch) == DosTrade.day(previous_epoch):
 		return
 	for key: String in _stocks:
 		var port := int(key)
@@ -530,6 +567,15 @@ func advance(previous_epoch: float, next_epoch: float, sim: RefCounted) -> void:
 			if Catalog.is_dos_site(port) and good in LOCAL_GOODS:
 				continue
 			var baseline := _initial_count(port, good, local)
+			if good in DosTrade.EXTRA:
+				# Refresh the additional listings on the daily board boundary.
+				var days := DosTrade.day(next_epoch) - DosTrade.day(previous_epoch)
+				if days > 0 and good != "alien_artefacts":
+					var target := mini(MAX_STOCK - 1, int(DosTrade.terms(port, good, DosTrade.day(next_epoch)).stock))
+					changes[good] = int(move_toward(changes[good], target, 4.0 * days))
+					if changes[good] == baseline:
+						changes.erase(good)
+				continue
 			var offset := int(changes[good]) - baseline
 			var recovered := intervals * (1 + maxi(0, supply_flow(good, live)))
 			if recovered >= absi(offset):
@@ -618,12 +664,12 @@ static func _restore_inventory(raw: Variant, fields: Array, destination: Diction
 
 
 static func _restore_streamed_inventory(port: int, raw: Variant) -> Dictionary:
-	if not raw is Dictionary or raw.is_empty() or raw.size() > GOODS.size():
+	if not raw is Dictionary or raw.is_empty() or raw.size() > ALL_GOODS.size():
 		return {}
 	var local := _default_profile(port)
 	var changes := {}
 	for good: Variant in raw:
-		if not good is String or good not in GOODS:
+		if not good is String or (good not in GOODS and not (Catalog.is_dos_site(port) and good in DosTrade.EXTRA)):
 			return {}
 		var count: Variant = raw[good]
 		if not _valid_stock_count(count, MAX_STOCK) or count == _initial_count(port, good, local):
@@ -654,6 +700,9 @@ static func _initial_count(port: int, good: String, local: Dictionary = {}) -> i
 				levels[item] = _initial_count(port, item, profile_data)
 			_dos_baselines[port] = levels
 		return int(_dos_baselines[port][good])
+	if good in DosTrade.EXTRA:
+		var historical := DosTrade.terms(port, good, 0)
+		return mini(MAX_STOCK - 1, int(historical.get("stock", 0)))
 	if not NEW_GOODS.has(good):
 		if not Catalog.is_procedural_port(port):
 			return int(INITIAL_STOCKS.get(str(port), {}).get(good, 0))

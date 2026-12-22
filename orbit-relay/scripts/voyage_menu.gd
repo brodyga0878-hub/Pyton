@@ -47,6 +47,7 @@ var _pending_slot := ""
 var _pending_commander: Dictionary = {}
 var _commander_hull_index := 0
 var _active_commander: Dictionary = {}
+var _commander_age := 0.0
 var _touch_index := -1
 var _touch_button: Button
 var _touch_field := false
@@ -98,10 +99,11 @@ func build() -> void:
 
 
 func open(startup: bool, primary_available: bool, backup_available: bool, slots: Array[Dictionary],
-		commander: Dictionary = {}) -> void:
+		commander: Dictionary = {}, age := 0.0) -> void:
 	build()
 	_startup = startup
-	_active_commander = commander.duplicate()
+	_active_commander = commander.duplicate(true)
+	_commander_age = age
 	_selected_slot = ""
 	_clear_pending()
 	_scroll.scroll_vertical = 0
@@ -179,10 +181,18 @@ func show_commander_preview(record: Dictionary) -> void:
 
 
 func _refresh_commander_hull() -> void:
-	var hull_id := CommanderRecord.compatible_hulls()[_commander_hull_index]
+	var hull_id := CommanderRecord.compatible_hulls(_pending_commander)[_commander_hull_index]
+	if hull_id == CommanderRecord.World.SOURCE:
+		var start := CommanderRecord.World.origin(_pending_commander)
+		_commander_hull.text = "Из DOS · %s" % start.name
+		_prompt.text = "%s\n%s · %s · привод %d. Груз по вместимости." % [CommanderRecord.describe(_pending_commander),
+			start.location, "док" if start.port >= 0 else "точка прибытия", start.drive]
+		return
 	var profile := ShipSystems.profile(hull_id)
 	var supplies := CommanderRecord.initial_supplies(_pending_commander, int(profile.cargo))
 	_commander_hull.text = "Выбрать корпус · %s" % profile.name
+	if CommanderRecord.World.SOURCE in CommanderRecord.compatible_hulls(_pending_commander):
+		_commander_hull.text += "  ›  DOS"
 	var reserve := " · пусковой резерв" if supplies.starter_reserve else ""
 	_prompt.text = "%s\nУ Земли · %d кр. · водород %d из %d · тяга %.1f%%%s" % [
 		CommanderRecord.describe(_pending_commander), CommanderRecord.initial_credits(_pending_commander),
@@ -192,7 +202,7 @@ func _refresh_commander_hull() -> void:
 func _next_commander_hull() -> void:
 	if _pending_action != "commander_copy":
 		return
-	_commander_hull_index = (_commander_hull_index + 1) % CommanderRecord.compatible_hulls().size()
+	_commander_hull_index = (_commander_hull_index + 1) % CommanderRecord.compatible_hulls(_pending_commander).size()
 	_refresh_commander_hull()
 
 
@@ -342,7 +352,7 @@ func _request_action(action: String) -> void:
 	var name: String = _slot_names.get(_selected_slot, "")
 	match action:
 		"commander_card":
-			notify(CommanderRecord.describe(_active_commander, true))
+			notify(CommanderRecord.describe(_active_commander, true, _commander_age))
 		"new_deep", "new_lave", "new_thargoid":
 			var notice := EXPEDITION_NOTICE
 			var label := "Начать экспедицию"
@@ -410,7 +420,7 @@ func _accept_pending() -> void:
 	var slot_id := _pending_slot
 	var name := _name_field.text.strip_edges() if _name_field.visible else ""
 	if action == "commander_copy":
-		commander_copy_requested.emit(name, _pending_commander.duplicate(), CommanderRecord.compatible_hulls()[_commander_hull_index])
+		commander_copy_requested.emit(name, _pending_commander.duplicate(), CommanderRecord.compatible_hulls(_pending_commander)[_commander_hull_index])
 		return
 	_clear_pending()
 	_sync()

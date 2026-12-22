@@ -4,6 +4,9 @@ extends RefCounted
 const Calendar := preload("res://scripts/mission_calendar.gd")
 const SectorNews := preload("res://scripts/sector_news.gd")
 const TERM_DAYS := 7
+# D1699/214-217. A weekly option preserves existing Android subscriptions.
+const TERMS := {"week": "7 суток", "issue": "1 выпуск", "year": "1 год", "two": "2 года", "ten": "10 лет"}
+const YEARS := {"year": 1, "two": 2, "ten": 10}
 const ARCHIVE_LIMIT := 12
 const MAX_EVENT_ARTICLES := 8
 const SCIENCE := "science"
@@ -44,6 +47,30 @@ const EDITORIALS := {
 }
 
 var _paid_until: Dictionary[String, float] = {}
+var _terms: Dictionary[String, Dictionary] = {}
+
+
+static func _until(feed: Dictionary, epoch: float, term: String) -> float:
+	if term == "issue":
+		return _epoch(feed, _index(feed, epoch) + 1)
+	if term == "week":
+		return epoch + TERM_DAYS * Calendar.SECONDS_PER_DAY
+	var years := int(YEARS[term])
+	var until := Calendar.shift_month(epoch, years * 12)
+	# shift_month saturates at the calendar horizon.
+	if until - epoch < years * 365 * Calendar.SECONDS_PER_DAY - 1.0:
+		return -1.0
+	return until
+
+
+static func _price(feed: Dictionary, term: String) -> int:
+	if term == "issue":
+		return ceili(float(feed.price) * int(feed.days) / TERM_DAYS)
+	return int(feed.price) if term == "week" else int(feed.price) * int(YEARS[term]) * 52
+
+
+func _single_issue(id: String) -> bool:
+	return _terms.has(id) and _terms[id].term == "issue"
 
 
 func publications(epoch: float, credits: int) -> Array[Dictionary]:
@@ -53,31 +80,38 @@ func publications(epoch: float, credits: int) -> Array[Dictionary]:
 	return rows
 
 
-func status(id: String, epoch: float, credits: int) -> Dictionary:
-	if not FEEDS.has(id):
+func status(id: String, epoch: float, credits: int, term := "week") -> Dictionary:
+	if not FEEDS.has(id) or not TERMS.has(term):
 		return {}
 	var feed: Dictionary = FEEDS[id]
 	var until: float = _paid_until.get(id, 0.0)
 	var next := _epoch(feed, _index(feed, epoch) + 1)
 	var active := until > epoch
+	var price := _price(feed, term)
+	var expires := _until(feed, epoch, term)
 	var reason := ""
 	if active:
 		reason = "Подписка уже действует."
-	elif credits < int(feed.price):
+	elif credits < price:
 		reason = "Недостаточно средств для подписки."
-	elif epoch + TERM_DAYS * Calendar.SECONDS_PER_DAY > Calendar.MAX_EPOCH:
+	elif expires <= epoch or expires > Calendar.MAX_EPOCH:
 		reason = "Срок подписки выходит за пределы календаря."
-	return {"id": id, "name": feed.name, "label": feed.label, "days": feed.days, "price": feed.price,
+	return {"id": id, "name": feed.name, "label": feed.label, "days": feed.days, "price": price,
+		"term": term, "expires": expires, "archive_access": active and not _single_issue(id),
 		"term_days": TERM_DAYS, "active": active, "until": until,
 		"next": next if next <= Calendar.MAX_EPOCH else -1.0, "can_subscribe": reason.is_empty(), "reason": reason}
 
 
-func subscribe(id: String, epoch: float, credits: int) -> Dictionary:
-	var offer := status(id, epoch, credits)
+func subscribe(id: String, epoch: float, credits: int, term := "week") -> Dictionary:
+	var offer := status(id, epoch, credits, term)
 	if offer.is_empty() or not bool(offer.can_subscribe):
 		return {"ok": false, "reason": offer.get("reason", "Издание недоступно.")}
-	var until := epoch + TERM_DAYS * Calendar.SECONDS_PER_DAY
+	var until := float(offer.expires)
 	_paid_until[id] = until
+	if term == "week":
+		_terms.erase(id)
+	else:
+		_terms[id] = {"term": term, "start": epoch}
 	return {"ok": true, "price": offer.price, "name": offer.name, "until": until}
 
 
@@ -87,6 +121,8 @@ func archive(id: String, epoch: float, limit: int) -> Array[Dictionary]:
 		return rows
 	var feed: Dictionary = FEEDS[id]
 	var latest := _index(feed, epoch)
+	if _single_issue(id):
+		limit = mini(limit, 1)
 	for index in range(latest, maxi(-1, latest - clampi(limit, 0, ARCHIVE_LIMIT)), -1):
 		rows.append(_edition_row(id, feed, index))
 	return rows
@@ -97,6 +133,8 @@ func issue(id: String, at: float, epoch: float, systems: Array[int], news: Secto
 		return {}
 	var feed: Dictionary = FEEDS[id]
 	var index := _index(feed, at)
+	if _single_issue(id) and index != _index(feed, epoch):
+		return {}
 	if at != _epoch(feed, index) or _index(feed, epoch) - index >= ARCHIVE_LIMIT:
 		return {}
 	var result := _edition_row(id, feed, index)
@@ -111,24 +149,47 @@ func issue(id: String, at: float, epoch: float, systems: Array[int], news: Secto
 
 
 func snapshot() -> Dictionary:
-	return _paid_until.duplicate()
+	var result := {}
+	for id: String in _paid_until:
+		if _terms.has(id):
+			result[id] = _terms[id].duplicate()
+		else:
+			result[id] = _paid_until[id]
+	return result
 
 
-func restore(raw: Variant, epoch: float, allow_science := true, allow_cargo := true) -> bool:
+func restore(raw: Variant, epoch: float, allow_science := true, allow_cargo := true, allow_terms := true) -> bool:
 	if not raw is Dictionary or raw.size() > FEEDS.size():
 		return false
 	var restored: Dictionary[String, float] = {}
+	var terms: Dictionary[String, Dictionary] = {}
 	var cap := minf(Calendar.MAX_EPOCH, epoch + TERM_DAYS * Calendar.SECONDS_PER_DAY)
 	for key: Variant in raw:
 		var value: Variant = raw[key]
-		if not key is String or not FEEDS.has(key) or not (value is int or value is float):
+		if not key is String or not FEEDS.has(key):
 			return false
 		if (key == SCIENCE and not allow_science) or (key == CARGO and not allow_cargo):
+			return false
+		if value is Dictionary:
+			if not allow_terms or value.size() != 2 or not (value.get("start") is float or value.get("start") is int) \
+					or not value.get("term") is String or not TERMS.has(value.term) or value.term == "week":
+				return false
+			var start := float(value.start)
+			if not is_finite(start) or start < 0.0 or start > epoch:
+				return false
+			var until := _until(FEEDS[key], start, value.term)
+			if until <= start or until > Calendar.MAX_EPOCH:
+				return false
+			terms[key] = {"term": value.term, "start": start}
+			restored[key] = until
+			continue
+		if not (value is int or value is float):
 			return false
 		if not is_finite(float(value)) or float(value) < TERM_DAYS * Calendar.SECONDS_PER_DAY or float(value) > cap:
 			return false
 		restored[key] = float(value)
 	_paid_until = restored
+	_terms = terms
 	return true
 
 

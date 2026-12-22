@@ -1,6 +1,7 @@
 extends RefCounted
 ## Each legal command evaluates named flight facts, then advances to a declared stage.
 
+const Departure := preload("res://scripts/courier_departure.gd")
 const COURIER_ID := "operation-red-kite-408"
 const RELAY_ID := "operation-quiet-array"
 const Catalog := preload("res://scripts/sector_catalog.gd")
@@ -141,8 +142,15 @@ func status(sim: RefCounted, id: String) -> Dictionary:
 		var option := {"id": step[0], "name": step[1], "enabled": allowed}
 		if step[0] != "buy" or not _disruptor:
 			state.actions.append(option)
-	if id == "courier" and stage == "intercept":
-		state.contact = courier(sim)
+	if id == "courier" and stage in ["offer", "intercept"]:
+		var window: Vector2 = _scripted_programs[id].event_window("intercept")
+		var terms := Departure.terms(sim, float(record.get("started", sim.orbit_time)), VELAR_PORT, window.x)
+		state["sortie"] = terms
+		state.hint = terms.text
+		if stage == "offer" and not terms.qualified:
+			state.text = "Для этого заказа недостаточно боевого опыта. Условия меняются раз в сутки."
+		if stage == "intercept":
+			state.contact = courier(sim)
 	if id == "relay" and stage == "neutralize":
 		state.contact = relay(sim)
 		state.hint = disruption_hint(sim)
@@ -223,12 +231,11 @@ func courier(sim: RefCounted) -> Dictionary:
 	var window: Vector2 = _scripted_programs["courier"].event_window(record.stage)
 	if age < window.x or age >= window.y:
 		return {}
-	var phase := (age - window.x) * 0.032
-	var orbit := Vector3(cos(phase) * 145.0, sin(phase) * 21.0, sin(phase) * 145.0)
-	var drift := Vector3(-sin(phase) * 145.0, cos(phase) * 21.0, cos(phase) * 145.0) * 0.032
+	var pose := Departure.sample(sim, VELAR_PORT, target, age - window.x)
 	return {"id": COURIER_ID, "name": "Красный коршун · РК-408", "role": "raider", "channel": "operation",
-		"position": sim.target_position(target) + orbit, "velocity": sim.target_velocity(target) + drift,
-		"hull": float(record.hull)}
+		"position": pose.position, "velocity": pose.velocity, "phase": pose.phase,
+		"origin": VELAR_PORT, "registration": "РК-408", "hull": float(record.hull)}
+
 
 
 func relay(sim: RefCounted) -> Dictionary:
@@ -454,7 +461,7 @@ func _fact(sim: RefCounted, id: String, site: int, key: String, cargo := {}) -> 
 	var port := int(PROGRAMS[id].issuer)
 	var issuing: bool = sim.docked == port and sim.station_services_available()
 	match key:
-		"issue": return issuing
+		"issue": return issuing and (id != "courier" or int(sim.career.status().combat_rank) >= Departure.minimum_rank(sim.orbit_time))
 		"issue_late": return issuing and _accord_unlocked(sim) and sim.orbit_time + float(PROGRAMS[ACCORD].limit) <= Calendar.MAX_EPOCH
 		"accord_cooperate":
 			var trust := _accord_standing(sim)

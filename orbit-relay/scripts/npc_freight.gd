@@ -142,6 +142,37 @@ func advance(market: RefCounted, previous_epoch: float, next_epoch: float) -> vo
 		_refresh_schedule()
 
 
+# Transfer only from a moving, accounted shipment. On arrival the destination
+# receives the remainder through the normal market transaction.
+func _shipment(id: String) -> Dictionary:
+	for ship: Dictionary in _ships:
+		if ship.id == id:
+			return ship
+	for route: Dictionary in _planetary.values():
+		if route.ship.id == id:
+			return route.ship
+	return {}
+
+
+func can_plunder(id: String, good: String) -> bool:
+	var ship := _shipment(id)
+	return not ship.is_empty() and int(ship.step) % 2 == 1 and int(ship.amount) > 0 and ship.good == good
+
+
+func plunder(id: String, good: String) -> bool:
+	if not can_plunder(id, good):
+		return false
+	var ship := _shipment(id)
+	ship.amount -= 1
+	if ship.amount == 0:
+		ship.good = ""
+		if ship.last_delivered == 0:
+			ship.last_good = ""
+	_refresh_schedule()
+	_refresh_planetary_schedule()
+	return true
+
+
 func services(system: int, epoch: float) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if system < 0 or not _valid_epoch(epoch):

@@ -1601,6 +1601,7 @@ func _sync_combat(status: Dictionary, waiting_for_gun := false, aft := false) ->
 			_combat_shield_fill.border_color = shield_color
 	var damage_key: String = {
 		"ecm": "COMBAT_ECM_DAMAGED", "focus": "COMBAT_LASER_DAMAGED",
+		"shield": "COMBAT_SHIELD_DAMAGED",
 		"launcher": "COMBAT_LAUNCHER_DAMAGED", "energy_pulse": "COMBAT_PULSE_DAMAGED",
 	}.get(status.get("damaged", ""), "")
 	_combat_damage.visible = installed and not damage_key.is_empty()

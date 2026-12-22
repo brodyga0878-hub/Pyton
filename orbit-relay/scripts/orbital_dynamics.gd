@@ -1,6 +1,7 @@
 extends RefCounted
 ## Gravity acting on the ship in the current system's inertial frame.
 
+const DosForce := preload("res://scripts/ffe_systems/dos_force.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Orbit = preload("res://scripts/orbit_ephemeris.gd")
 
@@ -20,9 +21,11 @@ class Attractor:
 	var mu: float
 	var localized: bool
 	var smooth_curvature: bool
+	var dos_force: DosForce
 	var parent := -1
 	var fixed_center := Vector3.ZERO
 	var frame_mu := 0.0
+	var frame := {}
 	var hill_factor := 0.0
 	var depth := 0
 
@@ -58,7 +61,7 @@ static func acceleration(sim: RefCounted, point: Vector3, local := false) -> Vec
 		centers.resize(sources.size())
 		for index in range(sources.size()):
 			centers[index] = sim.target_position(sources[index].site)
-		return _field_at(sources, point, centers).acceleration
+		return _field_at(sources, point, centers, sim.orbit_time).acceleration
 	var total := Vector3.ZERO
 	for source: Attractor in sources:
 		total += _source_acceleration(source, point, sim.target_position(source.site))
@@ -89,10 +92,10 @@ static func local_field(system: int, point: Vector3, epoch: float,
 		var slot := slots[index] if index < slots.size() else -1
 		centers[index] = (known_centers[slot] if slot >= 0 and slot < known_centers.size()
 			else Orbit.sample(sources[index].site, epoch).position)
-	return _field_at(sources, point, centers)
+	return _field_at(sources, point, centers, epoch)
 
 
-static func _field_at(sources: Array[Attractor], point: Vector3, centers: PackedVector3Array) -> LocalField:
+static func _field_at(sources: Array[Attractor], point: Vector3, centers: PackedVector3Array, epoch: float) -> LocalField:
 	var field := LocalField.new()
 	var chosen := -1
 	var best := INF
@@ -107,7 +110,13 @@ static func _field_at(sources: Array[Attractor], point: Vector3, centers: Packed
 			# Instantaneous Hill sphere in the body's own parent frame. A moon
 			# inside a larger planet's sphere wins even if its pull is weaker.
 			var parent := centers[source.parent] if source.parent >= 0 else source.fixed_center
+			if not source.frame.is_empty():
+				parent = Orbit.frame_sample(source.frame, epoch).position
 			boundary = centers[index].distance_to(parent) * source.hill_factor
+			if not source.frame.is_empty():
+				# A compressed orbit must still include the physical hull.
+				boundary = minf(float(Catalog.site(source.site).dos_band),
+					maxf(boundary, source.radius + 35.0))
 			if source.localized:
 				boundary = minf(boundary, source.radius * GAS_FIELD_RADII)
 			if boundary <= 0.0 or distance_sq >= boundary * boundary:
@@ -122,17 +131,29 @@ static func _field_at(sources: Array[Attractor], point: Vector3, centers: Packed
 	if chosen < 0:
 		return field
 	field.body = sources[chosen].site
-	var relative := _source_acceleration(sources[chosen], point, centers[chosen])
+	var relative := _source_acceleration(sources[chosen], point, centers[chosen], true)
 	field.acceleration = relative.snapped(Vector3.ONE * LOCAL_ACCELERATION_QUANTUM)
 	# The ship is integrated in system coordinates. Restore the acceleration
 	# of the selected translating origin and its ancestors exactly once.
 	# A binary's unbounded stellar fallback must not impart a constant
 	# barycentric acceleration to ships arbitrarily far from both stars.
-	while chosen >= 0 and sources[chosen].depth > 0:
+	while chosen >= 0:
 		var source := sources[chosen]
+		if source.depth == 0 and source.frame.is_empty():
+			break
 		if source.frame_mu > 0.0:
 			var parent := centers[source.parent] if source.parent >= 0 else source.fixed_center
-			field.acceleration += point_acceleration(centers[chosen], parent, source.frame_mu, MIN_SOURCE_RADIUS)
+			var weight := 1.0
+			if not source.frame.is_empty():
+				var state := Orbit.frame_sample(source.frame, epoch)
+				parent = state.position
+				field.acceleration += state.acceleration
+				if source.depth == 0:
+					# The main binary is also the fallback in interstellar space.
+					# Suppress its frame acceleration away from either star.
+					var distance := centers[chosen].distance_to(point) / float(source.frame.separation)
+					weight = 1.0 - smoothstep(0.35, 0.65, distance)
+			field.acceleration += point_acceleration(centers[chosen], parent, source.frame_mu, MIN_SOURCE_RADIUS) * weight
 		chosen = source.parent
 	return field
 
@@ -144,7 +165,13 @@ static func local_center_slots(system: int, ids: Array) -> PackedInt32Array:
 	return slots
 
 
-static func _source_acceleration(source: Attractor, point: Vector3, center: Vector3) -> Vector3:
+static func uses_dos_force(system: int) -> bool:
+	# The authored Solar System uses independent JPL-based distances and
+	# periods. Its local force and pre-existing trajectories stay unchanged.
+	return system != Catalog.SOLAR_SYSTEM and Catalog.has_dos_system(system)
+
+
+static func _source_acceleration(source: Attractor, point: Vector3, center: Vector3, local := false) -> Vector3:
 	var weight := 1.0
 	if source.localized:
 		# Retain the local well without perturbing legacy trajectories elsewhere.
@@ -152,6 +179,8 @@ static func _source_acceleration(source: Attractor, point: Vector3, center: Vect
 		if relative_radius >= GAS_FIELD_RADII:
 			return Vector3.ZERO
 		weight = field_weight(relative_radius, source.smooth_curvature)
+	if local and source.dos_force != null and point.distance_squared_to(center) >= source.radius * source.radius:
+		return source.dos_force.acceleration(point - center) * weight
 	return point_acceleration(point, center, source.mu * weight, source.radius)
 
 
@@ -213,8 +242,18 @@ static func _sources_for(system_id: int) -> Array[Attractor]:
 	for index in range(sources.size()):
 		indices[sources[index].site] = index
 	for source: Attractor in sources:
+		var site := Catalog.site(source.site)
+		if uses_dos_force(system_id) and (int(site.get("dos_gravity", 0)) & 0x7fff) > 0:
+			source.dos_force = DosForce.new(site.dos_gravity, source.mu)
 		source.frame_mu = Orbit.frame_gravity_parameter(source.site)
 		var parent := Orbit.orbit_parent(source.site)
+		source.frame = site.get("dos_frame", {})
+		if not source.frame.is_empty():
+			if source.site in source.frame.pair and source.frame.outer.is_empty():
+				continue
+			source.hill_factor = pow(source.mu / (3.0 * float(source.frame.mu)), 1.0 / 3.0)
+			source.depth = 1 if source.frame.outer.is_empty() else 2
+			continue
 		if parent < 0 and not Catalog.is_star(source.site) and not system.has("barycenter"):
 			parent = int(system.star)
 		source.parent = indices.get(parent, -1)
@@ -228,6 +267,9 @@ static func _sources_for(system_id: int) -> Array[Attractor]:
 	for source: Attractor in sources:
 		var parent := source.parent
 		while parent >= 0:
+			if not sources[parent].frame.is_empty():
+				source.depth += sources[parent].depth
+				break
 			if sources[parent].hill_factor > 0.0:
 				source.depth += 1
 			parent = sources[parent].parent

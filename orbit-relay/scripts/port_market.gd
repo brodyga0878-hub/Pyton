@@ -165,6 +165,9 @@ var _goods_buttons: Dictionary[String, Button] = {}
 var _goods_labels: Dictionary[String, Array] = {}
 var _medical_name: Label
 var _group_name: Label
+var _historical_goods: Button
+var _move_fuel: Button
+var _historical := false
 var _previous_group: Button
 var _next_group: Button
 var _market_profile: Label
@@ -197,6 +200,8 @@ var _passenger_offer_panel: Control
 var _passenger_scroll: ScrollContainer
 var _passenger_manifest_panel: Control
 var _passenger_class: Button
+var _passenger_more: Button
+var _passenger_select: Button
 var _passenger_advance_panel: VBoxContainer
 var _passenger_advance_buttons: Dictionary[int, Button] = {}
 var _passenger_advance_hint: Label
@@ -293,6 +298,7 @@ func open(sim: RefCounted) -> void:
 	_selected_good = "ore"
 	_quantity = 1
 	_group = 0
+	_historical = false
 	_premium_offers = false
 	_passenger_advance = 25
 	_supply_receipt.text = ""
@@ -379,12 +385,14 @@ func _build_market() -> void:
 	_next_group = _button(groups, "›", 42.0)
 	_next_group.custom_minimum_size.x = 52.0
 	_next_group.pressed.connect(_change_group.bind(1))
+	_historical_goods = _button(groups, "Рынок DOS", 42.0)
+	_historical_goods.pressed.connect(_toggle_historical)
 	var table_header := _row(table, 10)
 	var caption := _label(table_header, "Товар", 17, MUTED)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for heading: String in ["На рынке", "В трюме", "Покупка", "Продажа"]:
 		_table_cell(table_header, heading, 15, MUTED)
-	for value in Economy.GOODS:
+	for value in Economy.ALL_GOODS:
 		var good := str(value)
 		var button := _button(table, "", 49.0)
 		button.toggle_mode = true
@@ -425,6 +433,9 @@ func _build_market() -> void:
 	_customs_rule = _label(order, "", 16, AMBER)
 	_customs_rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_customs_rule.hide()
+	_move_fuel = _button(order, "", 42.0)
+	_move_fuel.pressed.connect(_transfer_drive)
+	_move_fuel.hide()
 	_spacer(order)
 	_label(order, "Количество", 16, MUTED)
 	var quantity := _row(order, 8)
@@ -518,6 +529,8 @@ func _build_passengers() -> void:
 	var title := _label(heading, "Рейсы из порта", 28, TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_passenger_more = _button(heading, "", 44.0)
+	_passenger_more.pressed.connect(_cycle_advance)
 	_passenger_class = _button(heading, "Премиум", 42.0)
 	_passenger_class.pressed.connect(_switch_passenger_class)
 	_passenger_scroll = ScrollContainer.new()
@@ -554,7 +567,11 @@ func _build_passengers() -> void:
 
 	var manifest := _card(_passenger_page, 414.0, false)
 	_passenger_manifest_panel = manifest.get_parent() as Control
-	_passenger_manifest = _label(manifest, "", 28, TEXT)
+	var selector := _row(manifest, 4)
+	_passenger_manifest = _label(selector, "", 28, TEXT)
+	_passenger_manifest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_passenger_select = _button(selector, "", 44.0)
+	_passenger_select.pressed.connect(_cycle_booking)
 	_passenger_advance_panel = _column(manifest, 5)
 	_label(_passenger_advance_panel, "Доля аванса", 17, MUTED)
 	var percentages := _row(_passenger_advance_panel, 5)
@@ -584,12 +601,14 @@ func _build_passengers() -> void:
 func _refresh_passengers() -> void:
 	var status: Dictionary = _sim.passenger_status()
 	var compact_manifest := _compact_passengers and bool(status.active)
-	_passenger_class.visible = status.premium_cabin and not compact_manifest
-	_premium_offers = _premium_offers and bool(status.premium_cabin)
+	_passenger_class.visible = status.premium_cabin and status.free_seats >= 3
+	_passenger_more.visible = status.active and status.free_seats > 0 and status.debt == 0
+	_passenger_more.text = "Аванс %d%%" % _passenger_advance
+	_passenger_select.visible = status.groups.size() > 1
+	_passenger_select.text = "Рейс %d/%d  ›" % [status.selected + 1, status.groups.size()]
+	_premium_offers = _premium_offers and _passenger_class.visible
 	_passenger_class.text = "Обычные" if _premium_offers else "Премиум"
-	var offers: Array[Dictionary] = _sim.passenger_board(_premium_offers, _passenger_advance)
-	if compact_manifest:
-		offers.clear()
+	var offers := _available_passenger_offers()
 	_hold.text = "Места %d / %d" % [int(status.capacity) - int(status.free_seats), int(status.capacity)]
 	_passenger_empty.visible = offers.is_empty()
 	_passenger_empty.text = "Сначала завершите текущий рейс." if compact_manifest else "Из этого порта пока нет пассажирских рейсов."
@@ -624,6 +643,8 @@ func _refresh_passengers() -> void:
 		_passenger_manifest.text = "Премиум · " + _passenger_manifest.text
 	if compact_manifest:
 		_passenger_manifest.text = "%s · %s" % ["Премиум" if status.premium else "На борту", _passenger_count(int(status.seats))]
+	if status.groups.size() > 1:
+		_passenger_manifest.text = _passenger_count(int(status.group_seats))
 	if int(status.rescue_seats) > 0:
 		_passenger_manifest.text += " · Ива Севрина на борту"
 	_passenger_route.visible = status.active
@@ -652,7 +673,12 @@ func _refresh_passengers() -> void:
 	if debt > 0:
 		_passenger_ledger.text += "\nДолг по авансу %d кр." % debt
 	_passenger_ledger.visible = not compact_manifest
-	if compact_manifest and status.can_discharge and not status.canceling and not status.overdue:
+	if compact_manifest and debt > 0:
+		_passenger_reason.text = "Долг по авансам · %d кр." % debt
+	elif compact_manifest and status.canceling:
+		_passenger_reason.text = "Возврат аванса · %d кр." % int(status.advance)
+		_passenger_reason.visible = int(status.advance) > 0
+	elif compact_manifest and status.can_discharge and not status.canceling and not status.overdue:
 		_passenger_reason.hide()
 	_passenger_discharge_button.visible = status.active
 	_passenger_discharge_button.disabled = not status.can_discharge
@@ -661,6 +687,19 @@ func _refresh_passengers() -> void:
 	_passenger_repay_button.disabled = not status.can_repay
 	var payment := mini(debt, int(_sim.credits))
 	_passenger_repay_button.text = "Внести %d кр." % payment if payment > 0 and payment < debt else "Погасить долг"
+
+
+func _cycle_booking() -> void:
+	if is_open() and _passenger_page.visible and _sim.passengers.select_next():
+		_touches.clear()
+		_refresh_passengers()
+
+
+func _cycle_advance() -> void:
+	if is_open() and _passenger_page.visible and _passenger_more.visible:
+		_touches.clear()
+		_passenger_advance = PASSENGER_ADVANCE_OPTIONS[(PASSENGER_ADVANCE_OPTIONS.find(_passenger_advance) + 1) % PASSENGER_ADVANCE_OPTIONS.size()]
+		_refresh_passengers()
 
 
 func _switch_passenger_class() -> void:
@@ -687,11 +726,22 @@ static func _passenger_quote(offer: Dictionary) -> Array:
 		offer.fare, offer.seats, offer.duration]
 
 
+func _available_passenger_offers() -> Array[Dictionary]:
+	var offers: Array[Dictionary] = _sim.passenger_board(_premium_offers, _passenger_advance)
+	var status: Dictionary = _sim.passenger_status()
+	if _compact_passengers and status.active and status.free_seats <= 0:
+		offers.clear()
+	elif status.active:
+		offers = offers.filter(func(offer: Dictionary) -> bool:
+			return not _sim.passengers.reserved(_sim.docked, offer.destination))
+	return offers
+
+
 func _accept_passenger(index: int) -> void:
 	if not is_open() or not _passenger_page.visible:
 		return
 	var row := _passenger_offer_rows[index]
-	var offers: Array[Dictionary] = _sim.passenger_board(_premium_offers, _passenger_advance)
+	var offers := _available_passenger_offers()
 	if not row.card.visible or row.accept.disabled or index >= offers.size() or row.quote != _passenger_quote(offers[index]):
 		_refresh_passengers()
 		return
@@ -1017,6 +1067,7 @@ func _inspect_supply_good(index: int) -> void:
 	var good: String = _supply_order_rows[index].good
 	if not _goods_buttons.has(good):
 		return
+	_historical = false
 	_group = Economy.GOODS.find(good) / Economy.GROUP_SIZE
 	_selected_good = good
 	_quantity = 1
@@ -1628,9 +1679,33 @@ func _request_industry_action(action: String) -> void:
 	refresh()
 
 
+func _toggle_historical() -> void:
+	if not is_open() or _hidden_market or not Sector.is_dos_site(_sim.docked):
+		return
+	_touches.clear()
+	_historical = not _historical
+	_group = 0
+	_quantity = 1
+	_selected_good = "water" if _historical else "ore"
+	show_trade_receipt("")
+	refresh()
+
+
+func _transfer_drive() -> void:
+	if is_open() and _move_fuel.is_visible_in_tree() and _sim.can_transfer_drive_cargo(_selected_good, _quantity):
+		_touches.clear()
+		trade_requested.emit(_selected_good, "transfer", _quantity, false)
+		refresh()
+
+
 func _refresh_market() -> void:
 	var contact: Dictionary = _sim.market_contact()
 	var displayed: Array = contact.get("goods", []) if _hidden_market else Economy.goods_for_group(_group)
+	_historical_goods.visible = not _hidden_market and Sector.is_dos_site(_sim.docked)
+	var original := _historical and _historical_goods.visible
+	_historical_goods.text = "Обычный рынок" if original else "Рынок DOS"
+	if original:
+		displayed = Economy.DosTrade.ITEMS.slice(_group * Economy.GROUP_SIZE, (_group + 1) * Economy.GROUP_SIZE)
 	if displayed.is_empty():
 		_show_page("market")
 		return
@@ -1638,6 +1713,8 @@ func _refresh_market() -> void:
 		_selected_good = displayed[0]
 		_quantity = 1
 	_group_name.text = str(contact.name) if _hidden_market else "%s · %d/%d" % [Economy.GROUPS[_group], _group + 1, Economy.GROUPS.size()]
+	if original:
+		_group_name.text = "DOS · %d/%d" % [_group + 1, Economy.GROUPS.size()]
 	_previous_group.visible = not _hidden_market
 	_next_group.visible = not _hidden_market
 	_previous_group.disabled = _group == 0
@@ -1645,12 +1722,19 @@ func _refresh_market() -> void:
 	var local: Dictionary = _sim.market_profile(int(_sim.docked))
 	_market_profile.text = "Отдельный склад. Сделки могут сорваться при проверке." if _hidden_market else \
 		"%s · склад и спрос меняют цену · риск %d" % [local.get("label", "Порт"), int(local.get("risk", 0))]
+	# Eight shared cargo IDs have different positions in the two lists.
+	var first := _market_profile.get_index() - _goods_buttons.size()
+	for i in range(displayed.size()):
+		var button: Button = _goods_buttons[displayed[i]]
+		if button.get_index() != first + i:
+			button.get_parent().move_child(button, first + i)
 	for good: String in _goods_buttons:
 		_goods_buttons[good].visible = good in displayed
 		if good not in displayed:
 			continue
 		var buy: Dictionary = _sim.market_quote(good, "buy", 1, _hidden_market)
 		var sell: Dictionary = _sim.market_quote(good, "sell", 1, _hidden_market)
+		_goods_names[good].text = Economy.DosTrade.title(good) if original else Economy.good_name(good)
 		var labels := _goods_labels[good]
 		labels[0].text = str(buy.stock) if buy.listed else "—"
 		labels[1].text = str(buy.owned)
@@ -1664,8 +1748,12 @@ func _refresh_market() -> void:
 	var buy: Dictionary = _sim.market_quote(_selected_good, "buy", _quantity, _hidden_market)
 	var sell: Dictionary = _sim.market_quote(_selected_good, "sell", _quantity, _hidden_market)
 	_selection_icon.select(_selected_good, _good_accent(_selected_good))
-	_selection_title.text = Economy.good_name(_selected_good)
-	_product_use.text = Economy.good_use(_selected_good)
+	_selection_title.text = Economy.DosTrade.title(_selected_good) if original else Economy.good_name(_selected_good)
+	_product_use.text = Economy.DosTrade.note(buy.dos) if original else Economy.good_use(_selected_good)
+	_move_fuel.visible = original and _selected_good in ["military_fuel", "radioactives"] and _sim.ship.military_drive
+	if _move_fuel.visible:
+		_move_fuel.text = ("В бак · по 1 ед." if _sim.ship.dos_model >= 15 else "В бак · по 10 ед.") if _selected_good == "military_fuel" else "Из привода в трюм"
+		_move_fuel.disabled = not _sim.can_transfer_drive_cargo(_selected_good, _quantity)
 	_product_use.visible = not _product_use.text.is_empty()
 	_refresh_customs(buy, sell)
 	_quantity_label.text = "%d ед." % _quantity
@@ -1683,7 +1771,7 @@ func _refresh_customs(buy: Dictionary, sell: Dictionary) -> void:
 		_customs_rule.add_theme_color_override("font_color", AMBER)
 		_customs_rule.text = "Риск срыва · покупка %d%%, продажа %d%%. Излишек могут изъять и оштрафовать." % [buy.risk, sell.risk]
 		return
-	if _selected_good != "medical" and int(buy.allowance) >= 0:
+	if (_selected_good != "medical" or _historical) and int(buy.allowance) >= 0:
 		_customs_rule.visible = true
 		_customs_rule.add_theme_color_override("font_color", AMBER)
 		_customs_rule.text = "Ввоз запрещён." if buy.allowance == 0 else "Лимит на борту · %d ед. В трюме %d ед." % [buy.allowance, buy.owned]
@@ -1823,6 +1911,15 @@ func _trade(side: String) -> void:
 
 
 static func _good_accent(good: String) -> Color:
+	match good:
+		"water": return Color("57c4ff")
+		"oxygen": return Color("abddff")
+		"military_fuel", "grain", "precious", "radioactives": return Color("ffd16e")
+		"meat", "battle_weapons", "hand_weapons": return Color("f27362")
+		"synthetic_meat": return Color("ce7499")
+		"nerve_gas", "fertilizer": return Color("adf067")
+		"gems", "alien_artefacts": return Color("b497ff")
+		"skins", "liquor", "farm_machinery": return Color("f8ac65")
 	var group := clampi(Economy.GOODS.find(good) / Economy.GROUP_SIZE, 0, GROUP_ACCENTS.size() - 1)
 	return ACCENTS.get(good, GROUP_ACCENTS[group])
 
@@ -2069,13 +2166,71 @@ class CommodityIcon extends Control:
 		draw_set_transform((size - scale_vector * GRID) * 0.5, 0.0, scale_vector)
 		draw_style_box(_tile, Rect2(0, 0, GRID, GRID))
 		match _commodity:
-			"ore": _draw_ore()
-			"crystal": _draw_crystal()
+			"ore", "minerals", "precious": _draw_ore()
+			"crystal", "gems": _draw_crystal()
 			"ice": _draw_ice()
-			"circuits": _draw_circuits()
+			"circuits", "computers", "robotics": _draw_circuits()
 			"medical": _draw_medical()
-			Economy.HYDROGEN: _draw_hydrogen()
+			Economy.HYDROGEN, "oxygen", "military_fuel": _draw_hydrogen()
+			"water": _draw_water()
+			"grain", "fertilizer": _draw_crop()
+			"fruit": _draw_fruit()
+			"meat", "synthetic_meat": _draw_meat()
+			"battle_weapons", "hand_weapons": _draw_weapon()
+			"radioactives", "nerve_gas": _draw_hazard()
 			_: _draw_freight_box()
+
+	func _draw_water() -> void:
+		_facet([Vector2(18, 4), Vector2(26, 16), Vector2(28, 21), Vector2(26, 27),
+			Vector2(21, 31), Vector2(14, 31), Vector2(9, 27), Vector2(8, 20)], _accent)
+		_edge([Vector2(12, 20), Vector2(12, 24), Vector2(15, 27)], Color("e4faff"), 2.2)
+		_edge([Vector2(20, 28), Vector2(24, 25), Vector2(25, 21)], _accent.darkened(0.35), 2)
+
+	func _draw_crop() -> void:
+		draw_line(Vector2(17, 31), Vector2(20, 7), METAL, 1.8, true)
+		for y in [12, 18, 24]:
+			var x := 20.0 - float(y - 12) / 6.0
+			for dx in [-1, 1]:
+				_facet([Vector2(x, y + 4), Vector2(x + dx * 6, y + 1), Vector2(x + dx * 9, y - 5),
+					Vector2(x + dx * 3, y - 3)], _accent if dx == 1 else _accent.lightened(0.32))
+		draw_circle(Vector2(20.5, 6), 2.5, METAL, true, -1.0, true)
+
+	func _draw_fruit() -> void:
+		draw_circle(Vector2(15, 20), 9, Color("f86944"), true, -1.0, true)
+		draw_circle(Vector2(22, 20), 9, Color("f88843"), true, -1.0, true)
+		_facet([Vector2(18, 12), Vector2(21, 5), Vector2(30, 5), Vector2(25, 10)], Color("a1f680"))
+		_edge([Vector2(18, 13), Vector2(14, 6)], METAL, 2.0)
+		_edge([Vector2(10, 20), Vector2(11, 17), Vector2(14, 15)], Color("ffe6aa"), 2.0)
+
+	func _draw_meat() -> void:
+		_facet([Vector2(6, 18), Vector2(12, 9), Vector2(21, 6), Vector2(28, 9),
+			Vector2(31, 16), Vector2(28, 22), Vector2(13, 30), Vector2(5, 26)], Color("ffc5a4"))
+		_facet([Vector2(8, 19), Vector2(14, 11), Vector2(23, 9), Vector2(28, 15),
+			Vector2(25, 21), Vector2(12, 27), Vector2(8, 24)], _accent)
+		draw_circle(Vector2(20, 16), 3.8, Color("ffe3bc"), true, -1.0, true)
+		draw_circle(Vector2(20, 16), 1.8, _accent.darkened(0.36), true, -1.0, true)
+		if _commodity == "synthetic_meat":
+			for x in [9, 14, 19]:
+				draw_line(Vector2(x, 23), Vector2(x + 4, 17), INK, 1.6, true)
+
+	func _draw_weapon() -> void:
+		if _commodity == "battle_weapons":
+			for x in [12, 23]:
+				_facet([Vector2(x, 4), Vector2(x + 4, 12), Vector2(x + 4, 25), Vector2(x - 4, 25), Vector2(x - 4, 12)], _accent)
+				draw_rect(Rect2(x - 3, 26, 6, 4), METAL)
+				draw_line(Vector2(x, 12), Vector2(x, 20), _accent.lightened(0.55), 1.5)
+		else:
+			_facet([Vector2(5, 12), Vector2(28, 12), Vector2(28, 18), Vector2(15, 18),
+				Vector2(12, 28), Vector2(5, 28), Vector2(8, 18), Vector2(5, 18)], _accent)
+			_edge([Vector2(15, 23), Vector2(20, 23), Vector2(20, 18)], METAL, 1.5)
+			draw_rect(Rect2(28, 13, 4, 4), METAL)
+
+	func _draw_hazard() -> void:
+		draw_circle(Vector2(18, 18), 13, _accent.darkened(0.75), true, -1.0, true)
+		for i in range(3):
+			var angle := TAU * float(i) / 3.0
+			draw_arc(Vector2(18, 18), 9, angle - 1.05, angle, 15, _accent, 7.0, true)
+		draw_circle(Vector2(18, 18), 3.4, _accent, true, -1.0, true)
 
 	func _draw_freight_box() -> void:
 		draw_rect(Rect2(7, 10, 22, 17), _accent.darkened(0.48))
@@ -2154,9 +2309,12 @@ class CommodityIcon extends Control:
 			Vector2(26, 28), Vector2(23, 32), Vector2(14, 32), Vector2(11, 28)], _accent)
 		_facet([Vector2(22, 9), Vector2(26, 12), Vector2(26, 28), Vector2(23, 32), Vector2(22, 28)], _accent.darkened(0.40))
 		_edge([Vector2(12.5, 13), Vector2(14.5, 11), Vector2(20, 11)], _accent.lightened(0.55))
-		draw_rect(Rect2(13, 15, 9, 9), Color("466e51"))
-		_edge([Vector2(15.5, 16.5), Vector2(15.5, 22), Vector2(15.5, 19),
-			Vector2(20, 19), Vector2(20, 22), Vector2(20, 16.5)], Color("eaffd3"), 1.15)
+		draw_rect(Rect2(13, 15, 9, 9), INK)
+		match _commodity:
+			"oxygen": draw_arc(Vector2(17.5, 19.5), 3.0, 0, TAU, 15, Color.WHITE, 1.35, true)
+			"military_fuel": _edge([Vector2(14, 22), Vector2(14, 16), Vector2(17, 20), Vector2(21, 16), Vector2(21, 22)], METAL, 1.35)
+			_: _edge([Vector2(15.5, 16.5), Vector2(15.5, 22), Vector2(15.5, 19),
+				Vector2(20, 19), Vector2(20, 22), Vector2(20, 16.5)], Color("eaffd3"), 1.15)
 		draw_line(Vector2(12, 27.5), Vector2(25, 27.5), Color("3e634e"), 2.0, true)
 		_edge([Vector2(14, 30), Vector2(22, 30)], _accent.lightened(0.25))
 

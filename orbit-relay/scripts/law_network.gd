@@ -17,7 +17,13 @@ const RADIO_RANGE := 1800.0
 const PATROL_SPEED := 185.0
 const PATROL_RANGE := 115.0
 const PATROL_ID := "jurisdiction-patrol"
+const LEGACY_CRIMES := ["contraband", "traffic", "weapons", "evasion", "bribery"]
 const CRIMES := {
+	"mining": {"name": "Незаконная добыча", "score": 2, "fine": 110},
+	"dumping": {"name": "Сброс груза в охраняемой зоне", "score": 1, "fine": 50},
+	"permit": {"name": "Вход без разрешения", "score": 2, "fine": 80},
+	"piracy": {"name": "Пиратство", "score": 4, "fine": 350},
+	"smuggling": {"name": "Ввоз запрещённых товаров", "score": 2, "fine": 140},
 	"contraband": {"name": "Контрабанда", "score": 1, "fine": 0},
 	"traffic": {"name": "Нарушение режима створа", "score": 2, "fine": 95},
 	"weapons": {"name": "Огонь в зоне порта", "score": 2, "fine": 85},
@@ -36,7 +42,10 @@ var _last_distress := -1.0
 
 
 static func _blank_record() -> Dictionary:
-	return {"counts": {"contraband": 0, "traffic": 0, "weapons": 0, "evasion": 0, "bribery": 0},
+	var counts := {}
+	for key: String in CRIMES:
+		counts[key] = 0
+	return {"counts": counts,
 		"wanted": 0, "debt": 0, "last": "", "last_at": -1.0, "appealed": false, "bribed": false}
 
 
@@ -46,7 +55,7 @@ func record(owner: int, crime: String, epoch: float, aggravated := false) -> boo
 	var entry := _records[owner]
 	if epoch < float(entry.last_at) or int(entry.counts[crime]) >= MAX_INCIDENTS:
 		return false
-	if crime in ["traffic", "weapons"] and entry.last == crime and epoch - float(entry.last_at) < 20.0:
+	if crime in ["traffic", "weapons", "permit", "mining"] and entry.last == crime and epoch - float(entry.last_at) < 20.0:
 		return false
 	entry.counts[crime] += 1
 	entry.wanted = mini(MAX_WANTED, int(entry.wanted) + int(CRIMES[crime].score) + int(aggravated))
@@ -80,7 +89,7 @@ func case_owner(fallback: int) -> int:
 func approach(sim: RefCounted, delta: float) -> Dictionary:
 	if delta <= 0.0 or not is_finite(delta):
 		return {}
-	var owner: int = sim.factions.owner(sim.system_id)
+	var owner: int = sim.law_authority()
 	if not _authority(owner) or int(_records[owner].wanted) < (ALERT if _patrol.is_empty() else 1) or sim.docked >= 0 \
 			or sim.landed or sim.jump_seconds_left > 0.0 or sim.ship.hull <= 1.0:
 		clear_patrol()
@@ -239,7 +248,11 @@ func restore(raw: Variant, epoch: float, system: int, docked: int, landed: bool)
 			or not raw.patrol is Dictionary or not raw.custody is Dictionary or not _number(raw.last_distress, -1.0, epoch):
 		return false
 	var records: Array[Dictionary] = []
-	for entry: Variant in raw.records:
+	for source: Variant in raw.records:
+		var entry: Variant = source
+		if _exact(source, RECORD_FIELDS) and _exact(source.counts, LEGACY_CRIMES):
+			entry = source.duplicate(true)
+			entry.counts.merge(_blank_record().counts)
 		if not _valid_record(entry, epoch):
 			return false
 		var normalized: Dictionary = entry.duplicate(true)

@@ -136,6 +136,7 @@ func _ready() -> void:
 	_services.jettison_requested.connect(_jettison_cargo)
 	_services.cargo_pod_requested.connect(_cargo_pod_action)
 	_services.crew_requested.connect(_crew_action)
+	_services.crew_contract_requested.connect(_crew_contract)
 	_services.ship_exchange_requested.connect(_ship_exchange)
 	_services.ship_yard_requested.connect(_ship_yard_action)
 	_services.player_transport_requested.connect(_player_transport_dispatch)
@@ -862,11 +863,11 @@ func _deliver_notice() -> void:
 			"hull_id": flight.ship.hull_id, "crew_required": flight.ship.crew_required(),
 			"system_id": flight.system_id, "orbit_time": flight.orbit_time, "reason": flight.status_message,
 		}
-	elif event in ["ship_exchange", "ship_purchased", "ship_switched", "ship_sold"]:
+	elif event in ["ship_exchange", "ship_purchased", "ship_switched", "ship_sold", "dos_exchange", "dos_drive", "dos_item"]:
 		trace_fields = {
 			"port": flight.docked, "hull_id": flight.ship.hull_id, "credits": flight.credits,
 			"cargo_capacity": flight.ship.cargo_capacity(), "crew_required": flight.ship.crew_required(),
-			"stored_hulls": flight.shipyard_storage().size(),
+			"stored_hulls": flight.shipyard_storage().size(), "dos_model": flight.ship.dos_model, "dos_drive": flight.ship.dos_drive,
 			"system_id": flight.system_id, "orbit_time": flight.orbit_time, "reason": flight.status_message,
 		}
 	elif event in ["customs_inspection", "customs_paid"]:
@@ -945,7 +946,7 @@ func _deliver_notice() -> void:
 		"market_buy", "market_sell", "service_repair", "service_cargo", "hull_damage", "contract_leg",
 		"passenger_accepted", "passenger_overdue", "passenger_paid", "passenger_late", "passenger_canceled",
 		"passenger_debt_paid", "passenger_course",
-		"crew_hired", "crew_dismissed", "crew_payroll", "crew_arrears_paid", "ship_exchange",
+		"crew_hired", "crew_dismissed", "crew_payroll", "crew_arrears_paid", "ship_exchange", "dos_exchange", "dos_drive", "dos_item",
 		"ship_purchased", "ship_switched", "ship_sold",
 		"patrol_accepted", "patrol_engaged", "patrol_fire", "patrol_enemy_hit", "patrol_retreat", "patrol_victory", "patrol_paid",
 		"expedition_accepted", "expedition_survey", "expedition_report", "expedition_supply", "expedition_complete", "expedition_course",
@@ -1000,7 +1001,7 @@ func _open_voyages() -> void:
 	var backup_available := _read_voyage(SessionIO.BACKUP_PATH) != null
 	_hud.set_input_enabled(false)
 	_voyages.open(not _flight_active, primary_available, backup_available, VoyageLibrary.list_slots(),
-		flight.commander_record() if _flight_active else {})
+		flight.commander_record() if _flight_active else {}, flight.orbit_time if _flight_active else 0.0)
 	if not primary_available and not backup_available and (FileAccess.file_exists(SessionIO.SAVE_PATH) or FileAccess.file_exists(SessionIO.BACKUP_PATH)):
 		_voyages.notify("Автосохранения повреждены. Выберите именную копию, отчёт ZIP или новый рейс.")
 
@@ -1740,12 +1741,16 @@ func _cargo_pod_action(action: String) -> void:
 	_update_display(0.0)
 
 
-func _crew_action(action: String, member: int) -> void:
+func _crew_contract(member: int, weekly: int) -> void:
+	_crew_action("hire", member, weekly)
+
+
+func _crew_action(action: String, member: int, weekly := 0) -> void:
 	if not _services.is_open() or not flight.station_services_available():
 		return
 	var changed := false
 	match action:
-		"hire": changed = flight.crew_hire(member)
+		"hire": changed = flight.crew_hire(member, weekly)
 		"dismiss": changed = flight.crew_dismiss(member)
 		"pay": changed = flight.crew_pay(member)
 	if changed:
@@ -2159,10 +2164,10 @@ func _close_surface_outpost() -> void:
 	_update_display(0.0)
 
 
-func _subscribe_news(id: String) -> void:
+func _subscribe_news(id: String, term := "week") -> void:
 	if not _journal.is_open():
 		return
-	var subscribed := flight.subscribe_news(id)
+	var subscribed := flight.subscribe_news(id, term)
 	_deliver_notice()
 	if subscribed:
 		_save()

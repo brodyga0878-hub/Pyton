@@ -128,6 +128,9 @@ static func portable_commander(profile: Dictionary) -> Dictionary:
 		"federal": points.get("federal"), "imperial": points.get("imperial")}
 	if profile.has("model_id"):
 		record["model_id"] = profile.model_id
+	for key: String in ["cargo", "port_market", "roster"]:
+		if profile.has(key):
+			record[key] = profile[key]
 	for fields: Dictionary in [CommanderRecord.CONTEXT_FIELDS, CommanderRecord.SUPPLY_FIELDS]:
 		for key: String in fields:
 			if profile.has(key):
@@ -171,10 +174,14 @@ static func _commander_context(game: PackedByteArray, physics: PackedByteArray) 
 	if start >= 0:
 		details["model_id"] = physics.decode_u32(start + COMMANDER_OBJECT_MODEL_OFFSET)
 		var drive := physics[start + COMMANDER_OBJECT_DRIVE_OFFSET]
+		details["equipment"] = (physics.decode_u16(start + 0xc8) << 16) | physics.decode_u16(start + 0xca)
+		details["shield_raw"] = physics.decode_u16(start + 0xe2)
 		var nominal := _commander_nominal_jet(drive)
 		if nominal > 0:
+			details["drive_id"] = drive
 			details["jet_raw"] = physics.decode_u32(start + COMMANDER_OBJECT_JET_OFFSET)
 			details["jet_nominal"] = nominal
+	CommanderRecord.World.extract(game, details)
 	return details
 
 

@@ -131,7 +131,8 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 	var slots := PackedInt32Array()
 	var field: Dynamics.LocalField
 	if local_gravity:
-		result.integration_policy = "hill_frame_quantized_verlet_v2"
+		result.integration_policy = ("hill_frame_f603_verlet_v3" if Dynamics.uses_dos_force(system)
+			else "hill_frame_quantized_verlet_v2")
 		slots = Dynamics.local_center_slots(system, ids)
 		field = Dynamics.local_field(system, position, epoch, previous_centers, slots)
 		result.gravity_body = field.body

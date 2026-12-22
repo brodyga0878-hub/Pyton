@@ -3,6 +3,12 @@ extends RefCounted
 
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const CAPACITY := 2
+const MAX_STAFF := 11
+const WEEK := 7.0 * 86400.0
+# Stable IDs for slots 0 and 1 retain the original two-per-port encoding.
+# Reserve a separate range above the existing IDs for the extra watches.
+const WATCH_BASE := 100000000000
+const EXTRA_SLOTS := MAX_STAFF - CAPACITY
 const WAGE_PERIOD := 240.0
 const MAX_EPOCH := 3155760000.0
 const MAX_PERIODS := int(MAX_EPOCH / WAGE_PERIOD)
@@ -23,15 +29,24 @@ const NAMES := {
 var _members: Array[Dictionary] = []
 
 
-static func candidates(port: int) -> Array[Dictionary]:
+static func candidates(port: int, slots := CAPACITY) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if Catalog.is_port(port):
-		for slot in range(CAPACITY):
-			result.append(_candidate(port * CAPACITY + slot))
+		for slot in range(clampi(slots, 0, MAX_STAFF)):
+			var id := port * CAPACITY + slot if slot < CAPACITY else WATCH_BASE + port * EXTRA_SLOTS + slot - CAPACITY
+			result.append(_candidate(id))
 	return result
 
 
 static func _candidate(id: int) -> Dictionary:
+	if id >= WATCH_BASE and id < WATCH_BASE + Catalog.SITE_ID_LIMIT * EXTRA_SLOTS:
+		@warning_ignore("integer_division")
+		var berth := (id - WATCH_BASE) / EXTRA_SLOTS
+		if not Catalog.is_port(berth):
+			return {}
+		var watch := (id - WATCH_BASE) % EXTRA_SLOTS
+		return {"id": id, "origin": berth, "name": "Вахтенный №%d" % (watch + 1), "role": "watch",
+			"fee": 60 + watch * 2, "wage": _wage(id)}
 	if id < 0 or id >= Catalog.SITE_ID_LIMIT * CAPACITY:
 		return {}
 	@warning_ignore("integer_division")
@@ -47,15 +62,42 @@ static func _candidate(id: int) -> Dictionary:
 
 
 static func _wage(id: int) -> int:
+	if id >= WATCH_BASE:
+		return 10 + (id - WATCH_BASE) % 4
 	return 18 if id % CAPACITY == 0 else 14
 
 
-func status(epoch: float) -> Dictionary:
+static func interview(id: int, weekly: int) -> Dictionary:
+	var offer := _candidate(id)
+	if offer.is_empty():
+		return {}
+	var asking := int(offer.wage) * 5 + id % 7
+	var low := asking - 4 - id % 6
+	offer.merge({"asking": asking, "minimum": low, "weekly": weekly, "accepted": weekly >= low and weekly <= asking + 16,
+		"terms": [asking, low - 1, low, asking + 10]})
+	if offer.accepted:
+		# A lower wage requires a larger signing bonus, agreed up front.
+		offer.fee = maxi(1, int(offer.fee) + 3 * (asking - weekly))
+		offer.wage = weekly
+	return offer
+
+
+static func _contract_wage(record: Dictionary) -> int:
+	return int(record.get("weekly_wage", _wage(record.id)))
+
+
+static func _period(record: Dictionary) -> float:
+	return WEEK if record.has("weekly_wage") else WAGE_PERIOD
+
+
+func status(epoch: float, slots := CAPACITY) -> Dictionary:
 	var members: Array[Dictionary] = []
 	var arrears := 0
 	var soonest := INF
 	for record in _members:
 		var member := _candidate(record.id)
+		member.wage = _contract_wage(record)
+		member["weekly"] = record.has("weekly_wage")
 		var next_due := _due_at(record, int(record.periods) + 1)
 		member.merge({"hired_at": record.hired_at, "next_due": next_due,
 			"remaining": maxf(0.0, next_due - epoch) if is_finite(epoch) else 0.0,
@@ -63,7 +105,7 @@ func status(epoch: float) -> Dictionary:
 		members.append(member)
 		arrears += int(record.arrears)
 		soonest = minf(soonest, next_due)
-	return {"capacity": CAPACITY, "count": members.size(), "members": members,
+	return {"capacity": maxi(slots, members.size()), "count": members.size(), "members": members,
 		"arrears": arrears, "next_due": soonest if not members.is_empty() else -1.0}
 
 
@@ -74,15 +116,26 @@ func active_role(role: String) -> bool:
 	return false
 
 
-func hire(id: int, port: int, epoch: float, credits: int) -> Dictionary:
+func hire(id: int, port: int, epoch: float, credits: int, slots := CAPACITY, weekly := 0) -> Dictionary:
 	var candidate := _candidate(id)
 	if candidate.is_empty() or candidate.origin != port or not _valid_epoch(epoch):
 		return _rejected("Кандидат доступен в другом порту.")
 	if _find(id) >= 0:
 		return _rejected("Этот специалист уже на борту.")
-	if _members.size() >= CAPACITY or credits < int(candidate.fee):
+	if id >= WATCH_BASE and (id - WATCH_BASE) % EXTRA_SLOTS + CAPACITY >= slots:
+		return _rejected("На этом корабле нет такой вахты.")
+	if weekly != 0:
+		candidate = interview(id, weekly)
+		if not candidate.accepted:
+			return _rejected("Ставка не согласована. Минимум %d кр. в неделю." % candidate.minimum)
+	elif id >= WATCH_BASE:
+		return _rejected("Согласуйте недельную ставку.")
+	if _members.size() >= mini(slots, MAX_STAFF) or credits < int(candidate.fee):
 		return _rejected("Для найма нужны свободное место и средства.")
-	_members.append({"id": id, "hired_at": epoch, "periods": 0, "arrears": 0})
+	var record := {"id": id, "hired_at": epoch, "periods": 0, "arrears": 0}
+	if weekly != 0:
+		record["weekly_wage"] = weekly
+	_members.append(record)
 	_members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.id) < int(b.id))
 	return _result("crew_hired", "%s принят в экипаж. Списано %d кр." % [candidate.name, candidate.fee], -int(candidate.fee))
 
@@ -135,7 +188,7 @@ func advance(epoch: float, credits: int) -> Dictionary:
 		payments.append(payment)
 		budget -= payment
 	# At most one timestamp straddles the budget cutoff. Break a tie by roster ID.
-	for _slot in range(CAPACITY):
+	for _slot in range(_members.size()):
 		if budget <= 0:
 			break
 		var next_index := -1
@@ -151,7 +204,7 @@ func advance(epoch: float, credits: int) -> Dictionary:
 		if next_index < 0:
 			break
 		var record := _members[next_index]
-		var bill := _wage(record.id) + (int(record.arrears) if paid_counts[next_index] == 0 else 0)
+		var bill := _contract_wage(record) + (int(record.arrears) if paid_counts[next_index] == 0 else 0)
 		var payment := mini(bill, budget)
 		payments[next_index] += payment
 		paid_counts[next_index] += 1
@@ -160,7 +213,7 @@ func advance(epoch: float, credits: int) -> Dictionary:
 	for index in range(_members.size()):
 		var record := _members[index]
 		record.periods += due[index]
-		record.arrears += due[index] * _wage(record.id) - payments[index]
+		record.arrears += due[index] * _contract_wage(record) - payments[index]
 		arrears += int(record.arrears)
 	var paid := credits - budget
 	var message := "Жалованье экипажа выплачено. Списано %d кр." % paid
@@ -188,18 +241,18 @@ func _budget_cutoff(first_due: float, epoch: float, credits: int) -> float:
 
 
 static func _cost(record: Dictionary, periods: int) -> int:
-	return periods * _wage(record.id) + int(record.arrears) if periods > 0 else 0
+	return periods * _contract_wage(record) + int(record.arrears) if periods > 0 else 0
 
 
 static func _due_at(record: Dictionary, period: int) -> float:
-	return float(record.hired_at) + WAGE_PERIOD * period
+	return float(record.hired_at) + _period(record) * period
 
 
 static func _due_periods(record: Dictionary, epoch: float) -> int:
 	var already_billed := int(record.periods)
 	if epoch < _due_at(record, already_billed + 1):
 		return 0
-	var period := floori((epoch - float(record.hired_at)) / WAGE_PERIOD)
+	var period := floori((epoch - float(record.hired_at)) / _period(record))
 	# Compare canonical due timestamps too, so a float just below a boundary never pays early.
 	if _due_at(record, period) > epoch:
 		period -= 1
@@ -215,24 +268,32 @@ func snapshot() -> Dictionary:
 func restore(raw: Variant, epoch: float, port_limit := Catalog.SITE_ID_LIMIT) -> bool:
 	if not _valid_epoch(epoch) or not raw is Dictionary or raw.size() != 1 or not raw.get("members") is Array:
 		return false
-	if raw.members.size() > CAPACITY:
+	if raw.members.size() > MAX_STAFF:
 		return false
 	var roster: Array[Dictionary] = []
 	var previous_id := -1
 	for record: Variant in raw.members:
-		if not record is Dictionary or record.size() != RECORD_FIELDS.size() or not record.has_all(RECORD_FIELDS):
+		if not record is Dictionary or record.size() != RECORD_FIELDS.size() + int(record.has("weekly_wage")) or not record.has_all(RECORD_FIELDS):
 			return false
-		if not _integer(record.id, previous_id + 1, port_limit * CAPACITY - 1):
+		if not _integer(record.id, previous_id + 1, WATCH_BASE + port_limit * EXTRA_SLOTS - 1):
 			return false
 		var id := int(record.id)
-		if _candidate(id).is_empty() or not _number(record.hired_at, 0.0, minf(MAX_EPOCH, epoch + CLOCK_PRECISION)):
+		var person := _candidate(id)
+		if person.is_empty() or person.origin >= port_limit or not _number(record.hired_at, 0.0, minf(MAX_EPOCH, epoch + CLOCK_PRECISION)):
 			return false
-		if not _integer(record.periods, 0, MAX_PERIODS) or not _integer(record.arrears, 0, int(record.periods) * _wage(id)):
+		var week: bool = record.has("weekly_wage")
+		if week and (not _integer(record.weekly_wage, 1, 200) or not interview(id, int(record.weekly_wage)).accepted):
+			return false
+		if not week and id >= WATCH_BASE:
+			return false
+		if not _integer(record.periods, 0, MAX_PERIODS) or not _integer(record.arrears, 0, int(record.periods) * _contract_wage(record)):
 			return false
 		var periods := int(record.periods)
 		if _due_at(record, periods) > epoch + CLOCK_PRECISION or _due_at(record, periods + 1) < epoch - CLOCK_PRECISION:
 			return false
 		roster.append({"id": id, "hired_at": float(record.hired_at), "periods": periods, "arrears": int(record.arrears)})
+		if week:
+			roster[-1]["weekly_wage"] = int(record.weekly_wage)
 		previous_id = id
 	_members = roster
 	return true

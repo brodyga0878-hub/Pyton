@@ -5,6 +5,7 @@ signal transfer_requested(destination: String)
 signal jettison_requested(good: String)
 signal cargo_pod_requested(action: String)
 signal crew_requested(action: String, member: int)
+signal crew_contract_requested(member: int, weekly: int)
 signal ship_exchange_requested(hull: String)
 signal ship_yard_requested(action: String, id: String)
 signal player_transport_requested(id: String, destination: int, good: String, quantity: int)
@@ -60,7 +61,16 @@ const YARD_CATALOG_ROLES := {
 enum StationPage { SERVICES, CREW, YARD, CUSTOMS, MINING, BERTH, BANK }
 enum EquipmentPage { FLIGHT, DEFENSE, NAVIGATION, ORDNANCE, MILITARY, RIGS }
 enum DefensePage { EQUIPMENT, TURRETS }
-enum YardPage { OFFERS, HANGAR, CATALOG, TRANSPORT }
+enum YardPage { OFFERS, HANGAR, CATALOG, TRANSPORT, DOS }
+const DosFit := preload("res://scripts/dos_outfitting.gd")
+var _dos_yard: VBoxContainer
+var _dos_controls: Array[Button] = []
+var _dos_mode := 0
+var _dos_positions: Array[int] = [38, 2, 0]
+var _dos_title: Label
+var _dos_detail: Label
+var _dos_apply: Button
+var _dos_signature := {}
 
 var _sim: RefCounted
 var _insets: MarginContainer
@@ -99,6 +109,9 @@ var _crew_toggle: Button
 var _crew_summary: Label
 var _crew_payroll: Label
 var _crew_empty: Label
+var _crew_next: Button
+var _crew_page := 0
+var _crew_ask := {}
 var _crew_candidate_rows: Array[Dictionary] = []
 var _crew_member_rows: Array[Dictionary] = []
 var _crew_buttons: Array[Button] = []
@@ -585,8 +598,10 @@ func _refresh_military() -> void:
 	var drive: Dictionary = _sim.jump_drive_status()
 	_military_summary.text = "Топливо %d/%d · Отходы %d/%d ед." % [
 		int(drive.military_fuel), int(drive.military_capacity), int(drive.military_waste), int(drive.waste_capacity)]
-	_military_select.disabled = not drive.have_military or drive.id == ShipSystems.DRIVE_MILITARY
+	_military_select.disabled = _sim.ship.dos_model >= 0 or not drive.have_military or drive.id == ShipSystems.DRIVE_MILITARY
 	_military_select.text = "Активен" if drive.id == ShipSystems.DRIVE_MILITARY else "Выбрать «Арсенал»"
+	if _sim.ship.dos_model >= 0:
+		_military_select.text = "Активен" if drive.id == ShipSystems.DRIVE_MILITARY else "Верфь → DOS"
 	for action: String in ["military_refuel", "military_waste"]:
 		var button := _action_buttons[action]
 		var offer: Dictionary = _sim.service_offer(action)
@@ -611,13 +626,20 @@ func _refresh_defense() -> void:
 		"focus": _module_condition.text = "Повреждён лазер «Нить»"
 		"ecm": _module_condition.text = "Повреждён модуль помех"
 		_: _module_condition.text = "Восстанавливает повреждённое оборудование"
+	if not status.damaged.is_empty():
+		var names: PackedStringArray = []
+		for fault: String in status.failures:
+			names.append(preload("res://scripts/combat_systems.gd").FAULT_NAMES[fault])
+		_module_condition.text = "Очередь ремонта · " + ", ".join(names)
 	if status.damaged.is_empty():
 		_action_buttons["combat_repair"].text = "Модули исправны"
 	for id: String in _weapon_buttons:
 		var button := _weapon_buttons[id]
+		if id == "pulse":
+			button.text = DosFit.equipment(_sim.combat.dos_gun).name if _sim.combat.dos_gun >= 0 else WEAPON_LABELS["pulse"]
 		var selected: bool = status.weapon == id
 		button.set_pressed_no_signal(selected)
-		button.disabled = selected or not status.station or (id == "focus" and (not status.focus_owned or status.damaged == id))
+		button.disabled = selected or not status.station or (id == "focus" and (not status.focus_owned or id in status.failures))
 		button.add_theme_color_override("font_disabled_color", MINT if selected else MUTED)
 	_refresh_turrets(status.get("turrets", {}))
 	_sync_defense_page()
@@ -840,6 +862,10 @@ func _build_crew(parent: VBoxContainer) -> void:
 	_crew_summary = _label(overview, "", 21, TEXT)
 	_crew_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_crew_payroll = _label(overview, "", 17, MUTED)
+	_crew_next = _button(overview)
+	_crew_next.custom_minimum_size.y = 44
+	_crew_next.pressed.connect(_turn_crew_page)
+	_crew_buttons.append(_crew_next)
 	var panels := HBoxContainer.new()
 	panels.add_theme_constant_override("separation", 12)
 	_crew.add_child(panels)
@@ -849,6 +875,9 @@ func _build_crew(parent: VBoxContainer) -> void:
 	_crew_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for index in range(Crew.CAPACITY):
 		var candidate := _crew_card(candidates)
+		candidate.terms = _button(candidate.actions)
+		candidate.terms.pressed.connect(_crew_interview.bind(index))
+		_crew_buttons.append(candidate.terms)
 		candidate.hire = _button(candidate.actions)
 		candidate.hire.pressed.connect(_request_crew.bind("hire", index))
 		_crew_buttons.append(candidate.hire)
@@ -893,11 +922,48 @@ func _crew_card(parent: VBoxContainer) -> Dictionary:
 	return {"panel": panel, "title": title, "role": role, "detail": detail, "actions": actions, "id": -1}
 
 
+func _crew_page_size() -> int:
+	return 1 if get_viewport().get_visible_rect().size.y < 600.0 else Crew.CAPACITY
+
+
+func _turn_crew_page() -> void:
+	if not is_open() or _station_page != StationPage.CREW:
+		return
+	var count := maxi(_sim.crew_candidates().size(), _sim.crew_status().count)
+	_crew_page = (_crew_page + 1) % maxi(1, ceili(float(count) / _crew_page_size()))
+	_touches.clear()
+	_refresh_crew()
+
+
+func _crew_interview(index: int) -> void:
+	var row := _crew_candidate_rows[index]
+	if not is_open() or _station_page != StationPage.CREW or row.id < 0 or row.terms.disabled:
+		return
+	var options: Array = Crew.interview(row.id, 0).terms.duplicate()
+	if row.id < Crew.WATCH_BASE:
+		options.push_front(0)
+	var pos := options.find(row.weekly)
+	_crew_ask[row.id] = options[(pos + 1) % options.size()]
+	_touches.clear()
+	_refresh_crew()
+
+
 func _refresh_crew() -> void:
 	var status: Dictionary = _sim.crew_status()
 	var candidates: Array = _sim.crew_candidates()
 	var members: Array = status.members
+	var pages := maxi(1, ceili(float(maxi(candidates.size(), members.size())) / _crew_page_size()))
+	_crew_page = mini(_crew_page, pages - 1)
+	_crew_summary.add_theme_font_size_override("font_size", 16 if _crew_page_size() == 1 else 21)
+	_crew_payroll.add_theme_font_size_override("font_size", 14 if _crew_page_size() == 1 else 17)
+	_crew_next.visible = pages > 1
+	_crew_next.text = "Вахта %d/%d  ›" % [_crew_page + 1, pages]
+	var offset := _crew_page_size() * _crew_page
+	candidates = candidates.slice(offset, offset + _crew_page_size())
+	var total := members.size()
 	_crew_summary.text = "Места %d / %d" % [status.count, status.capacity]
+	if _sim.ship.crew_required() > 0:
+		_crew_summary.text += " · нужно %d" % _sim.ship.crew_required()
 	var arrears := int(status.arrears)
 	if arrears > 0:
 		_crew_payroll.text = "Задолженность %d кр." % arrears
@@ -909,6 +975,7 @@ func _refresh_crew() -> void:
 	var aboard: Array[int] = []
 	for member: Dictionary in members:
 		aboard.append(int(member.id))
+	members = members.slice(offset, offset + _crew_page_size())
 	for index in range(_crew_candidate_rows.size()):
 		var row := _crew_candidate_rows[index]
 		row.panel.visible = index < candidates.size()
@@ -917,14 +984,26 @@ func _refresh_crew() -> void:
 			continue
 		var candidate: Dictionary = candidates[index]
 		row.id = int(candidate.id)
+		var asked: int = _crew_ask.get(row.id, int(Crew.interview(row.id, 0).asking) if row.id >= Crew.WATCH_BASE else 0)
+		var proposal := Crew.interview(row.id, asked)
+		row.weekly = asked
+		row.terms.text = "Договор" if asked == 0 else "%d кр./нед." % asked
+		row.terms.disabled = row.id in aboard or total >= int(status.capacity)
+		if asked != 0:
+			candidate = proposal
 		row.title.text = str(candidate.name)
+		row.title.clip_text = true
 		row.role.text = _crew_role(str(candidate.role))
 		row.detail.text = "Жалованье %d кр. каждые 4:00" % int(candidate.wage)
-		row.hire.disabled = not bool(candidate.available)
+		if asked != 0:
+			row.detail.text = "Согласен на %d кр. в неделю" % asked if proposal.accepted else "Отказ · минимум %d кр. в неделю" % int(proposal.minimum)
+		row.hire.disabled = row.terms.disabled or candidate.fee > _sim.credits or (asked != 0 and not proposal.accepted)
 		if row.id in aboard:
 			row.hire.text = "Уже на борту"
-		elif members.size() >= int(status.capacity):
+		elif total >= int(status.capacity):
 			row.hire.text = "Нет места"
+		elif asked != 0 and not proposal.accepted:
+			row.hire.text = "Отказ"
 		elif int(candidate.fee) > int(_sim.credits):
 			row.hire.text = "Нужно %d кр." % int(candidate.fee)
 		else:
@@ -939,9 +1018,12 @@ func _refresh_crew() -> void:
 		var debt := int(member.get("arrears", member.get("debt", 0)))
 		row.id = int(member.id)
 		row.title.text = str(member.name)
+		row.title.clip_text = true
 		row.role.text = _crew_role(str(member.role))
 		row.role.add_theme_color_override("font_color", AMBER if debt > 0 else MINT)
 		row.detail.text = "Жалованье %d кр. через %s" % [int(member.wage), _crew_eta(float(member.next_due))]
+		if member.weekly:
+			row.detail.text = "%d кр./нед. · до выплаты %s" % [member.wage, _crew_eta(member.next_due)]
 		if debt > 0:
 			row.detail.text += "\nДолг %d кр. · Не на вахте" % debt
 		row.pay.visible = debt > 0
@@ -959,15 +1041,22 @@ func _request_crew(action: String, index: int) -> void:
 	var button: Button = row[action]
 	if row.id >= 0 and button.is_visible_in_tree() and not button.disabled:
 		_touches.clear()
-		crew_requested.emit(action, int(row.id))
+		if action == "hire" and row.weekly > 0:
+			crew_contract_requested.emit(row.id, row.weekly)
+		else:
+			crew_requested.emit(action, int(row.id))
 
 
 func _crew_eta(due: float) -> String:
 	var seconds := ceili(maxf(0.0, due - float(_sim.orbit_time)))
+	if seconds >= 86400:
+		return "%d сут. %d ч." % [floori(seconds / 86400.0), floori((seconds % 86400) / 3600.0)]
 	return "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
 
 
 static func _crew_role(role: String) -> String:
+	if role == "watch":
+		return "Вахта · обслуживание крупного корабля"
 	if role == "engineer":
 		return "Механик · ремонт дешевле на 1 кр. за 1% корпуса"
 	return "Штурман · зарядка прыжка за 2,2 с"
@@ -980,7 +1069,7 @@ func _build_yard(parent: VBoxContainer) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	_yard.add_child(tabs)
-	var yard_labels := {YardPage.OFFERS: "В продаже", YardPage.CATALOG: "Каталог", YardPage.HANGAR: "Ангар", YardPage.TRANSPORT: "Рейсы"}
+	var yard_labels := {YardPage.OFFERS: "В продаже", YardPage.CATALOG: "Каталог", YardPage.HANGAR: "Ангар", YardPage.TRANSPORT: "Рейсы", YardPage.DOS: "DOS"}
 	for page: YardPage in yard_labels:
 		var tab := _button(tabs)
 		tab.text = yard_labels[page]
@@ -1001,6 +1090,7 @@ func _build_yard(parent: VBoxContainer) -> void:
 		"При покупке старый корпус остаётся в ангаре этого порта. Оборудование, топливо, экипаж, пассажиры и груз переходят на выбранный корабль.",
 		16, MUTED)
 	terms.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_build_dos_yard()
 	_build_yard_catalog()
 	_build_yard_hangar()
 	_build_player_transport()
@@ -1022,6 +1112,7 @@ func _yard_card(parent: HBoxContainer) -> Dictionary:
 	var hold := _label(content, "", 17, MINT)
 	hold.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var crew := _label(content, "", 17, TEXT)
+	crew.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var mobility := _label(content, "", 16, MUTED)
 	mobility.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var cost := _label(content, "", 17, TEXT)
@@ -1041,6 +1132,7 @@ func _yard_card(parent: HBoxContainer) -> Dictionary:
 
 func _refresh_yard() -> void:
 	_yard_offers.visible = _yard_page == YardPage.OFFERS
+	_dos_yard.visible = _yard_page == YardPage.DOS
 	_yard_catalog.visible = _yard_page == YardPage.CATALOG
 	_yard_hangar.visible = _yard_page == YardPage.HANGAR
 	_transport.visible = _yard_page == YardPage.TRANSPORT
@@ -1050,6 +1142,7 @@ func _refresh_yard() -> void:
 		tab.disabled = page == _yard_page
 	match _yard_page:
 		YardPage.OFFERS: _refresh_yard_offers()
+		YardPage.DOS: _refresh_dos_yard()
 		YardPage.CATALOG: _refresh_yard_catalog()
 		YardPage.HANGAR: _refresh_yard_hangar()
 		YardPage.TRANSPORT: _refresh_player_transport()
@@ -1148,6 +1241,123 @@ func _request_yard_purchase(id: String) -> void:
 			_touches.clear()
 			ship_yard_requested.emit("purchase", id)
 			return
+
+
+func _build_dos_yard() -> void:
+	_dos_yard = VBoxContainer.new()
+	_dos_yard.add_theme_constant_override("separation", 6)
+	_yard.add_child(_dos_yard)
+	var modes := HBoxContainer.new()
+	_dos_yard.add_child(modes)
+	for title: String in ["Корабли · 57", "Приводы", "Оснащение · 66"]:
+		var tab := _catalog_button(modes, title)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_dos_change.bind(_dos_controls.size(), 0))
+		_dos_controls.append(tab)
+	var nav := HBoxContainer.new()
+	_dos_yard.add_child(nav)
+	for direction: int in [-5, -1, 0, 1, 5]:
+		if direction == 0:
+			_dos_title = _label(nav, "", 18, MINT)
+			_dos_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_dos_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_dos_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			continue
+		var button := _catalog_button(nav, "%+d" % direction)
+		button.custom_minimum_size.x = 52.0
+		button.pressed.connect(_dos_change.bind(-1, direction))
+		_dos_controls.append(button)
+	_dos_detail = _label(_dos_yard, "", 16, MUTED)
+	_dos_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dos_apply = _catalog_button(_dos_yard, "")
+	_dos_apply.pressed.connect(_dos_submit)
+	_dos_controls.append(_dos_apply)
+	_dos_yard.hide()
+
+
+func _dos_change(mode: int, step: int) -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.DOS:
+		return
+	if mode >= 0:
+		_dos_mode = mode
+	var low: int = [15, 1, 0][_dos_mode]
+	var count: int = [57, 13, 66][_dos_mode]
+	_dos_positions[_dos_mode] = low + posmod(_dos_positions[_dos_mode] - low + step, count)
+	_touches.clear()
+	_refresh_dos_yard()
+
+
+func _dos_quote() -> Dictionary:
+	var id := _dos_positions[_dos_mode]
+	match _dos_mode:
+		0: return _sim.dos_yard_offer(id)
+		1: return _sim.dos_drive_offer(id)
+	return _sim.dos_item_offer(id)
+
+
+func _refresh_dos_yard() -> void:
+	for i in range(3):
+		_dos_controls[i].disabled = _dos_mode == i
+	var id := _dos_positions[_dos_mode]
+	var model: int = _sim.ship.dos_model
+	var onboard := "Выберите корабль DOS"
+	if model >= 0:
+		onboard = "%s · %s · свободно %d т" % [_sim.ship.active_name(), _sim.ship.drive_name(),
+			_sim.dos_free_mass(model, _sim.ship.dos_drive)]
+	var action := "Установить"
+	if _dos_mode == 0:
+		var spec := DosFit.ship(id)
+		_dos_title.text = "%02d/57 · %s" % [id - 14, spec.name]
+		var power := DosFit.drive(spec.drive)
+		var unit := str(power.get("name", "Особый привод"))
+		if spec.fixed:
+			unit += " · встроен"
+		if spec.drive == 1:
+			unit += " · без прыжков"
+		_dos_detail.text = "%d т · отсеки %d т · экипаж с пилотом %d · орудия %d · ракеты %d\n%s\n%s" % [
+			spec.mass, spec.capacity, spec.crew, spec.guns, spec.missiles, unit, onboard]
+		action = "Обменять корабль"
+	elif _dos_mode == 1:
+		var drive := DosFit.drive(id)
+		_dos_title.text = "%02d/13 · %s" % [id, drive.name]
+		var span := "без прыжков" if id == 1 else ("военное топливо" if id >= 10 else "водород")
+		if id > 1 and DosFit.accepts(model, id):
+			span += " · до %.2f св. г." % (DosFit.maximum(model, id) / 100.0)
+		_dos_detail.text = "%d т · %s\n%s" % [drive.mass, span, onboard]
+		action = "Заменить привод"
+	else:
+		var item := DosFit.equipment(id)
+		_dos_title.text = "%02d/66 · %s" % [id + 1, item.name]
+		_dos_detail.text = "%d т · %s\n%s" % [item.mass,
+			"поставки на верфи" if item.stock else "специальное оснащение", onboard]
+		if id in [10, 16, 24] and _sim.service_offer(DosFit.SERVICES[id]).installed:
+			action = "Снять в резерв"
+	_dos_signature = _dos_quote()
+	if _dos_signature.get("sale", false):
+		action = "Продать"
+	elif _dos_mode == 2 and id in DosFit.WEAPONS and _dos_signature.get("current", -1) >= 0:
+		action = "Заменить орудие"
+	var price := int(_dos_signature.cost)
+	_dos_apply.disabled = not _dos_signature.allowed
+	var cost := "%d кр." % price if price >= 0 else "доплата вам %d кр." % -price
+	_dos_apply.text = "%s · %s" % [action, cost]
+	if _dos_apply.disabled:
+		_dos_apply.text = str(_dos_signature.reason)
+		if _dos_mode == 0 and DosFit.ship(id).regular and model != id:
+			_dos_apply.text += " · %s" % cost
+	_dos_apply.tooltip_text = _dos_apply.text
+
+
+func _dos_submit() -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.DOS:
+		return
+	var current := _dos_quote()
+	if not current.allowed or current != _dos_signature:
+		_refresh_dos_yard()
+		return
+	_touches.clear()
+	var action: String = ["dos_exchange", "dos_drive", "dos_item"][_dos_mode]
+	ship_yard_requested.emit(action, str(_dos_positions[_dos_mode]))
 
 
 func _build_yard_catalog() -> void:
@@ -2260,7 +2470,7 @@ func _request_weapon_selection(weapon: String) -> void:
 			or _equipment_page != EquipmentPage.DEFENSE or _defense_page != DefensePage.EQUIPMENT:
 		return
 	var status: Dictionary = _sim.combat_equipment_status()
-	var usable: bool = weapon == "pulse" or (weapon == "focus" and status.focus_owned and status.damaged != weapon)
+	var usable: bool = weapon == "pulse" or (weapon == "focus" and status.focus_owned and weapon not in status.failures)
 	if status.station and status.weapon != weapon and usable:
 		_touches.clear()
 		weapon_selected.emit(weapon)
@@ -2689,6 +2899,8 @@ func _button_at(point: Vector2) -> Button:
 		if _yard_page == YardPage.OFFERS:
 			for row: Dictionary in _yard_rows:
 				buttons.append_array([row.exchange, row.purchase])
+		elif _yard_page == YardPage.DOS:
+			buttons.append_array(_dos_controls)
 		elif _yard_page == YardPage.CATALOG:
 			buttons.append_array(_yard_catalog_rows)
 			buttons.append_array([_yard_catalog_filter, _yard_catalog_prev, _yard_catalog_next,

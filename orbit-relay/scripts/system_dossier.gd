@@ -112,6 +112,9 @@ static func description_cards(sim: RefCounted, dossier: Dictionary) -> Dictionar
 	]
 	if briefing.source == "hyg":
 		composition = "Звёздная запись HYG · %s" % briefing.catalog.catalog_id
+	var intro := str(briefing.get("dos", {}).get("information", {}).get("short", ""))
+	if not intro.is_empty():
+		composition += "\nПо данным DOS · " + intro
 	return {"short": "%s\n%s\n%s" % [composition, progress, briefing.settlement.fuel], "title": title, "archive": long_text,
 		"surveys": "\n\n".join(sections), "dos": DosDossier.archive(briefing)}
 
@@ -127,6 +130,9 @@ static func civic_description(dossier: Dictionary) -> String:
 		"Экономика · %s" % dossier.economy,
 		str(dossier.population),
 	])
+	var census := str(dossier.briefing.get("dos", {}).get("information", {}).get("demography", ""))
+	if not census.is_empty():
+		lines.insert(0, "Реестр DOS\n%s\n\nСейчас в рейсе" % census)
 	var settlement: Dictionary = dossier.briefing.settlement
 	if settlement.upgrades > 0:
 		lines.append("Модернизировано станций · %d" % settlement.upgrades)

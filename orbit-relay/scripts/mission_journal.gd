@@ -3,7 +3,7 @@ extends CanvasLayer
 signal follow_requested(kind: String)
 signal career_requested(kind: String)
 signal story_requested(action: String)
-signal subscription_requested(id: String)
+signal subscription_requested(id: String, term: String)
 signal calendar_wait_requested(epoch: float)
 signal calendar_mode_requested(watch: bool)
 signal operations_requested()
@@ -81,6 +81,7 @@ var _rig_hint: Label
 var _rig_slots: Array[Button] = []
 var _passenger_route: Label
 var _passenger_status: Label
+var _passenger_cycle: Button
 var _passenger_deadline: Label
 var _passenger_cabins: Label
 var _passenger_payment: Label
@@ -301,7 +302,12 @@ func _build_patrol(parent: HBoxContainer) -> void:
 func _build_passengers() -> void:
 	var card := _card(_passenger_page)
 	_passenger_route = _label(card, "", 29, INK)
-	_passenger_status = _label(card, "", 20, MINT)
+	var selector := HBoxContainer.new()
+	card.add_child(selector)
+	_passenger_status = _label(selector, "", 20, MINT)
+	_passenger_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_passenger_cycle = _button(selector, "")
+	_passenger_cycle.pressed.connect(_cycle_passengers)
 	_passenger_deadline = _label(card, "", 18, MUTED)
 	_passenger_cabins = _label(card, "", 18, MUTED)
 	_passenger_payment = _label(card, "", 19, INK)
@@ -699,8 +705,16 @@ func _refresh_patrol() -> void:
 	_follow("patrol", follow_caption)
 
 
+func _cycle_passengers() -> void:
+	if is_open() and _passenger_page.visible and _sim.passengers.select_next():
+		_touches.clear()
+		_refresh_passengers()
+
+
 func _refresh_passengers() -> void:
 	var status: Dictionary = _sim.passenger_status()
+	_passenger_cycle.visible = status.groups.size() > 1
+	_passenger_cycle.text = "Рейс %d/%d  ›" % [status.selected + 1, status.groups.size()]
 	var active := bool(status.active)
 	_passenger_record.text = "Завершено %d · Просрочено %d · Репутация %+d" % [
 		int(status.completed), int(status.late), int(status.reputation),
@@ -1018,6 +1032,8 @@ func _track_story_drag(event: InputEvent) -> bool:
 
 
 func _button_at(point: Vector2) -> Button:
+	if _passenger_cycle.is_visible_in_tree() and _passenger_cycle.get_global_rect().has_point(point):
+		return _passenger_cycle
 	if _close_button.get_global_rect().has_point(point):
 		return _close_button
 	if _outpost_button.is_visible_in_tree() and _outpost_button.get_global_rect().has_point(point):

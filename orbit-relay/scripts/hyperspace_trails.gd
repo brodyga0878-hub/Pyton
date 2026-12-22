@@ -11,7 +11,7 @@ const MAX_ID := 2147483647
 const CLOCK_SLACK := 0.00001
 const TIME_TICKS := 1000000.0
 const KG_PER_TONNE := 1000.0
-const MAX_SAVED_MASS_KG := 150.0 * KG_PER_TONNE
+const MAX_SAVED_MASS_KG := 3200.0 * KG_PER_TONNE
 const DEPARTURE := "departure"
 const INCOMING := "incoming"
 const RESIDUAL := "residual"
@@ -109,7 +109,7 @@ func restore(value: Variant, epoch: float, known: Array[int]) -> bool:
 
 
 static func _minimum_fleet_mass_kg() -> int:
-	var lightest := ShipSystems.REFERENCE_MASS
+	var lightest := 21.0 # Osprey attack fighter with its fixed Class 1 Military Drive.
 	for hull: Dictionary in ShipSystems.HULLS.values():
 		lightest = minf(lightest, float(hull.dry_mass))
 	return roundi((lightest - ShipSystems.SCOOP_MASS - ShipSystems.AUTOPILOT_MASS) * KG_PER_TONNE)

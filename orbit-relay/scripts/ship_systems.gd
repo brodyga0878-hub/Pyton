@@ -1,4 +1,6 @@
 extends RefCounted
+
+const DOS := preload("res://scripts/dos_outfitting.gd")
 ## Hull profile, fuel, condition and compatible installed equipment for one ship.
 
 const FleetCatalog := preload("res://scripts/fleet_catalog.gd")
@@ -206,6 +208,27 @@ var hull_id: String:
 	get:
 		return _hull_id
 var _hull_id := STARTER_HULL
+var dos_model := -1
+var dos_drive := -1
+
+
+func fit_dos_model(model: int, index: int) -> bool:
+	if not DOS.accepts(model, index) or DOS.shell_id(model) != _hull_id:
+		return false
+	dos_model = model
+	dos_drive = index
+	drive_kind = DRIVE_MILITARY if index >= 10 else DRIVE_STANDARD
+	if index >= 10:
+		military_drive = true
+	return true
+
+
+func active_name() -> String:
+	return DOS.ship(dos_model).name if dos_model >= 0 else HULLS[_hull_id].name
+
+
+func missile_rails() -> int:
+	return int(DOS.ship(dos_model).missiles) if dos_model >= 0 else missile_rails_for(_hull_id)
 
 
 static func profile(id: String) -> Dictionary:
@@ -241,11 +264,20 @@ static func mounts_module_for(id: String, module: String) -> bool:
 
 
 func turret_mounts() -> int:
-	return turret_mounts_for(_hull_id)
+	return gun_mounts() & Outfitting.BOTH
 
 
 func gun_mounts() -> int:
-	return gun_mounts_for(_hull_id)
+	var supported := gun_mounts_for(_hull_id)
+	if dos_model < 0:
+		return supported
+	var extra := int(DOS.ship(dos_model).guns) - 1
+	var mask := 0
+	for slot: int in [Outfitting.AFT, Outfitting.UPPER, Outfitting.LOWER]:
+		if extra > 0 and (supported & slot) != 0:
+			mask |= slot
+			extra -= 1
+	return mask
 
 
 func owns_fitting(module: String) -> bool:
@@ -292,6 +324,8 @@ func jump_capacity() -> float:
 
 
 func drive_name() -> String:
+	if dos_model >= 0:
+		return DOS.drive(dos_drive).name
 	match drive_kind:
 		DRIVE_RANGE: return RANGE_DRIVE_NAME
 		DRIVE_MILITARY: return MILITARY_DRIVE_NAME
@@ -306,6 +340,8 @@ func select_drive(id: String) -> bool:
 
 
 func drive_available(id: String) -> bool:
+	if dos_model >= 0:
+		return id == drive_kind
 	return id == DRIVE_STANDARD or (id == DRIVE_RANGE and range_drive) or (id == DRIVE_MILITARY and military_drive)
 
 
@@ -318,6 +354,8 @@ func active_jump_capacity() -> float:
 
 
 func waste_for_jump(cost: int) -> int:
+	if dos_drive >= 10:
+		return cost
 	return ceili(float(cost) / MILITARY_WASTE_INTERVAL) if drive_kind == DRIVE_MILITARY else 0
 
 
@@ -325,7 +363,7 @@ func waste_budget(waste := -1) -> float:
 	if drive_kind != DRIVE_MILITARY:
 		return active_jump_capacity()
 	var inventory := military_waste if waste < 0 else waste
-	return float(MILITARY_WASTE_CAPACITY - inventory) * MILITARY_WASTE_INTERVAL
+	return float(MILITARY_WASTE_CAPACITY - inventory) * (1.0 if dos_drive >= 10 else MILITARY_WASTE_INTERVAL)
 
 
 func pay_jump(cost: int) -> bool:
@@ -343,9 +381,11 @@ func legacy_jump_tariff(base: int) -> int:
 	return ceili(base * RANGE_TARIFF_FACTOR) if drive_kind == DRIVE_RANGE and base > 0 else base
 
 
-func jump_tariff(base: int, payload: int, jump_reserve := -1.0, waste := -1) -> int:
+func jump_tariff(base: int, payload: int, jump_reserve := -1.0, waste := -1, distance := -1.0) -> int:
 	if base <= 0:
 		return 0
+	if dos_model >= 0:
+		return DOS.jump(dos_model, dos_drive, distance).fuel
 	return ceili(float(base) * _jump_mass_multiplier(payload, jump_reserve, waste) - TARIFF_TOLERANCE)
 
 
@@ -374,6 +414,10 @@ static func minimum_jump_tariff(base: int, hull_id := STARTER_HULL) -> int:
 func jump_duration(distance: float, payload: int) -> float:
 	if not is_finite(distance) or distance <= 0.0:
 		return 0.0
+	if dos_model >= 0:
+		var result := DOS.jump(dos_model, dos_drive, distance)
+		# One DOS travel day lasts eight seconds on the Android flight clock.
+		return maxf(1.0, ceilf(result.time / 8192.0)) if result.fuel > 0 else 0.0
 	var unloaded_seconds := 7.0 + 2.5 * distance if drive_kind == DRIVE_RANGE else 12.0 + 4.0 * distance
 	if drive_kind == DRIVE_MILITARY:
 		unloaded_seconds = 6.0 + 2.1 * distance
@@ -391,6 +435,8 @@ func cargo_capacity_for(id: String) -> int:
 
 
 func crew_required() -> int:
+	if dos_model >= 0:
+		return maxi(0, int(DOS.ship(dos_model).crew) - 1)
 	return int(HULLS[_hull_id].crew_required)
 
 
@@ -403,6 +449,8 @@ func speed_factor() -> float:
 
 
 func dry_mass() -> float:
+	if dos_model >= 0:
+		return float(DOS.ship(dos_model).mass)
 	return float(HULLS[_hull_id].dry_mass)
 
 
@@ -411,6 +459,8 @@ func flight_mass(payload: int, jump_reserve := -1.0, waste := -1) -> float:
 	var reserve := jump_fuel if jump_reserve < 0.0 or military_selected else jump_reserve
 	var special := military_fuel if jump_reserve < 0.0 or not military_selected else jump_reserve
 	var mass := dry_mass() + float(payload) * CARGO_UNIT_MASS + (fuel + reserve) * FUEL_UNIT_MASS
+	if dos_model >= 0:
+		mass += float(DOS.drive(dos_drive).mass)
 	mass += 0.9 + special * 0.006 + float(military_waste if waste < 0 else waste) * 0.06 if military_drive else 0.0
 	mass += TANK_HARDWARE_MASS if tank_upgraded else 0.0
 	mass += 0.45 if cargo_upgraded else 0.0
@@ -437,6 +487,13 @@ func thrust_acceleration(local_direction: Vector3, payload: int) -> Vector3:
 	var negative: Vector3 = profile.thrust_negative
 	var axes := Vector3(positive.x if local_direction.x >= 0.0 else negative.x,
 		positive.y if local_direction.y >= 0.0 else negative.y, positive.z if local_direction.z >= 0.0 else negative.z)
+	if dos_model >= 0:
+		var spec := DOS.ship(dos_model)
+		# Preserve the original ratio of forward to braking acceleration and
+		# use Android lateral controls at the same mass fraction as a full ship.
+		var reference := dry_mass() + float(DOS.drive(dos_drive).mass)
+		axes *= reference / float(profile.dry_mass)
+		axes.z = reference * float(spec.thrust if local_direction.z < 0.0 else -spec.reverse) / 545.0
 	var power := 1.0 if fuel > 0.0 else RESERVE_THRUST_FRACTION
 	return axes * (power / flight_mass(payload))
 
@@ -447,7 +504,7 @@ func roll_rate(payload: int) -> float:
 
 
 func trade_in_value() -> int:
-	var price := int(HULLS[_hull_id].price)
+	var price := int(DOS.ship(dos_model).price) if dos_model >= 0 else int(HULLS[_hull_id].price)
 	return floori(price * clampf(hull, MIN_HULL, MAX_HULL) * TRADE_IN_PERCENT / 10000.0)
 
 
@@ -457,6 +514,10 @@ func swap_hull(id: String) -> bool:
 	for module: String in fittings_to_store(id):
 		store_fitting(module)
 	_hull_id = id
+	if dos_model >= 0:
+		drive_kind = DRIVE_STANDARD
+	dos_model = -1
+	dos_drive = -1
 	hull = MAX_HULL
 	return true
 
@@ -523,6 +584,8 @@ static func _service_cost(missing_units: int, unit_price: int) -> int:
 
 
 func service_offer(action: String, unit_price: int, credits: int) -> Dictionary:
+	if dos_model >= 0 and action in ["range_drive", "military_drive"]:
+		return {"allowed": false, "cost": 0, "units": 0, "installed": false, "reason": "Выберите класс привода на верфи в разделе DOS."}
 	if action.begins_with("remove_") and action.trim_prefix("remove_") in FIT_MODULES:
 		var module := action.trim_prefix("remove_")
 		return {"cost": 0, "allowed": bool(get(module)), "installed": bool(get(module))}
@@ -685,6 +748,8 @@ func snapshot() -> Dictionary:
 		"hydrogen_scoop": hydrogen_scoop, "fuel_pump": fuel_pump, "pump_mode": pump_mode,
 		"range_drive": range_drive, "drive_kind": drive_kind, "autopilot_fitted": autopilot_fitted,
 	}
+	if dos_model >= 0:
+		state["dos_fit"] = {"model": dos_model, "drive": dos_drive}
 	if cargo_tractor:
 		state["cargo_tractor"] = true
 	if not _fittings_reserve.is_empty():
@@ -772,6 +837,19 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 				return false
 		specialist = modules
 		fields = fields + ["specialist_modules"]
+	var restored_model := -1
+	var restored_drive := -1
+	if value.has("dos_fit"):
+		var fit: Variant = value.dos_fit
+		if not current_fields or not fit is Dictionary or fit.size() != 2 or not fit.has_all(["model", "drive"]) \
+				or not _storage_units(fit.model, 71) or not _storage_units(fit.drive, 13):
+			return false
+		restored_model = int(fit.model)
+		restored_drive = int(fit.drive)
+		if not DOS.accepts(restored_model, restored_drive) or value.get("hull_id") != DOS.shell_id(restored_model) \
+				or value.get("drive_kind") != (DRIVE_MILITARY if restored_drive >= 10 else DRIVE_STANDARD):
+			return false
+		fields = fields + ["dos_fit"]
 	if value.size() != fields.size() or not value.has_all(fields):
 		return false
 	var restored_hull_id := STARTER_HULL
@@ -828,6 +906,8 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 	tank_upgraded = value.tank_upgraded
 	eco_upgraded = value.eco_upgraded
 	_hull_id = restored_hull_id
+	dos_model = restored_model
+	dos_drive = restored_drive
 	hull = restored_hull
 	cargo_upgraded = restored_cargo_upgrade
 	heat_shield = false if legacy or pre_shield else value.heat_shield

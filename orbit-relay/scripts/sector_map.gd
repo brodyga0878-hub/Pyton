@@ -640,6 +640,12 @@ func open(sim: RefCounted) -> void:
 		_solar_search.text = ""
 		_set_ports_filter(false)
 	_chart.center_of_mass = Sector.system(system_id).get("barycenter", Vector3.INF)
+	_chart.inner_centers.clear()
+	for frame: Dictionary in Sector.system(system_id).get("dos_frames", {}).values():
+		if frame.outer.is_empty():
+			_chart.center_of_mass = frame.origin
+		else:
+			_chart.inner_centers[frame.id] = Orbit.frame_sample(frame, float(sim.orbit_time)).position
 	_chart.stellar_orbits.clear()
 	if multiple_stars:
 		for star_id: int in stellar_ids:
@@ -891,6 +897,10 @@ func _select_site(id: int) -> void:
 		if parent >= 0 and not is_flyby:
 			orbital_velocity -= _flight.target_velocity(parent)
 			reference = "Вокруг «%s»" % Sector.site(parent).name
+		elif Sector.site(id).has("dos_frame"):
+			var frame: Dictionary = Sector.site(id).dos_frame
+			orbital_velocity -= Orbit.frame_sample(frame, float(_flight.orbit_time)).velocity
+			reference = "Центр масс №%d" % frame.id
 		_chart.orbit_caption = "%s · %s м/с" % [reference, ("%.1f" % orbital_velocity.length()).replace(".", ",")]
 	for key: int in _site_buttons:
 		_site_buttons[key].set_pressed_no_signal(key == id)
@@ -1125,7 +1135,7 @@ func refresh_survey() -> void:
 			# Historical binary systems contain centres of mass, which do not
 			# appear as selectable destinations in the local flight model.
 			var parent := Sector.dos_target(_flight.system_id, parent_row)
-			var name := str(Sector.site(parent).name) if parent >= 0 else "Центр масс"
+			var name := str(Sector.site(parent).name) if parent >= 0 else "Центр масс · %s" % entry.dos_frame.name
 			_survey_identity.text += "\nРодитель · №%d · %s" % [parent_row, name]
 	_survey_state.text = "Наблюдение сохранено" if known else "Данных наблюдения пока нет"
 	if catalog_known and not known:
@@ -1401,6 +1411,9 @@ func _refresh_trajectory() -> void:
 	if _chart.forecast.size() >= 2 or _chart.forecast_impact >= 0:
 		var duration := _duration_label(float(forecast.seconds))
 		_forecast_summary.text = "Прогноз без тяги · %s" % duration
+		if forecast.integration_policy == "hill_frame_f603_verlet_v3" and forecast.gravity_body >= 0 \
+				and (int(Sector.site(forecast.gravity_body).get("dos_gravity", 0)) & 0x7fff) > 0:
+			_forecast_summary.text += "\nТяготение по DOS в масштабе полёта"
 		if float(forecast.gravity_radius) > 0.0:
 			_forecast_summary.text += "\nРадиус области тяготения · %s" % _distance_label(forecast.gravity_radius).replace(".", ",")
 		if int(forecast.next_gravity_body) >= 0:
@@ -1708,6 +1721,7 @@ class SectorChart extends Control:
 	var ship_height := ""
 	var star_plane_y := 0.0
 	var center_of_mass := Vector3.INF
+	var inner_centers := {}
 	var stellar_orbits: Dictionary[int, PackedVector3Array] = {}
 	var side_view := false
 	var centers: Dictionary[int, Vector3] = {}
@@ -1933,6 +1947,10 @@ class SectorChart extends Control:
 			draw_line(mass_marker - Vector2(5, 0), mass_marker + Vector2(5, 0), MUTED, 1.5, true)
 			draw_line(mass_marker - Vector2(0, 5), mass_marker + Vector2(0, 5), MUTED, 1.5, true)
 			_draw_site_label(font, "Барицентр", mass_marker, label_boxes)
+			for index: int in inner_centers:
+				var marker := _project(inner_centers[index], plot, bounds)
+				draw_circle(marker, 4.0, MUTED, false, 1.5, true)
+				_draw_site_label(font, "ЦМ №%d" % index, marker, label_boxes)
 		# Whole-system views can place several moons and ports in one pixel.
 		# Give the selected label first choice of space and its marker the top layer.
 		var draw_order := points.keys()

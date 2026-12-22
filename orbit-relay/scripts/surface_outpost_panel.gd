@@ -77,7 +77,7 @@ func build() -> void:
 	goods.add_theme_constant_override("separation", 6)
 	_scroll.add_child(goods)
 	_empty = _label(goods, "В трюме и на складе пока нет груза.", 17, MUTED)
-	for good: String in Economy.GOODS:
+	for good: String in Economy.ALL_GOODS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		goods.add_child(row)
@@ -143,7 +143,7 @@ func refresh() -> void:
 	if _stage == 1:
 		costs = status.get("warehouse_cost", {"ore": 8, "circuits": 4})
 	var materials := PackedStringArray()
-	for good: String in Economy.GOODS:
+	for good: String in Economy.ALL_GOODS:
 		if costs.has(good):
 			materials.append("%s %d/%d" % [
 				Economy.good_name(good), int(cargo.get(good, 0)), int(costs[good]),
@@ -160,7 +160,7 @@ func refresh() -> void:
 	_scroll.visible = _stage == 2
 	_empty.text = "В трюме и на складе пока нет груза." if onsite else "Склад пока пуст."
 	var count := 0
-	for good: String in Economy.GOODS:
+	for good: String in Economy.ALL_GOODS:
 		var row := _rows[good]
 		var owned := int(cargo.get(good, 0))
 		var stored := int(stock.get(good, 0))
@@ -187,7 +187,7 @@ static func _eligible(status: Dictionary, action: String, good: String) -> bool:
 		return stage == 0 and bool(status.get("can_build_beacon", false))
 	if action == "warehouse":
 		return stage == 1 and bool(status.get("can_build_warehouse", false))
-	if stage != 2 or not bool(status.get("can_transfer", false)) or good not in Economy.GOODS:
+	if stage != 2 or not bool(status.get("can_transfer", false)) or good not in Economy.ALL_GOODS:
 		return false
 	if action == "store":
 		return int(status.get("cargo", {}).get(good, 0)) > 0 \

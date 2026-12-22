@@ -51,6 +51,10 @@ func _test_catalog() -> void:
 			if current.has("dos_index"):
 				unchanged = unchanged and current.kind == "star" and current.dos_name != ""
 				unchanged = unchanged and current.dos_temperature_k > 0 and current.accent is Color
+				var profile := Catalog.DosFlight.Profile.read(Catalog.sector_reference(system).id)
+				var row: Dictionary = profile.rows[current.dos_index - 1]
+				unchanged = unchanged and current.dos_gravity > 0 and current.dos_gravity == row.gravity_word
+				current.erase("dos_gravity")
 				current.accent = old.sites[n].accent
 				for key in ["dos_index", "dos_name", "dos_type", "dos_parent", "dos_temperature_k"]:
 					current.erase(key)

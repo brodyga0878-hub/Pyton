@@ -1,6 +1,7 @@
 extends RefCounted
 ## Read-only historical FFE catalogue. Its local indices must never be used
 ## as campaign destinations. Loading a profile cannot modify a pilot's save.
+const Gravity := preload("res://scripts/ffe_systems/source_gravity.gd")
 const Definition := preload("res://scripts/ffe_systems/source_system_definition.gd")
 const Builder := preload("res://scripts/ffe_systems/source_system_builder.gd")
 const Numbers := preload("res://scripts/ffe_systems/ffe_math.gd")
@@ -136,4 +137,7 @@ static func _decode(record: PackedByteArray, rows: Array[Dictionary]) -> Diction
 		"name": str(_translations.get(label, label)), "name_en": label, "kind": kind, "type_code": code,
 		"model_index": record.decode_u16(12), "temperature_c": record.decode_u16(36) - 273 if body else -273,
 		"period_days": period / 86400.0, "a_au": orbit * METRES_PER_UNIT / AU_METRES,
+		"gravity_word": int(Gravity.coefficient(record).get("a4_u32", 0)) if body else 0,
+		"phase_rad": record.decode_u16(18) * TAU / 65536.0 if body else 0.0,
+		"inclination_rad": record.decode_s16(34) * TAU / 65536.0 if body else 0.0,
 		"mass_solar": mass / Numbers.real(SOL_PACKED_MASS)}

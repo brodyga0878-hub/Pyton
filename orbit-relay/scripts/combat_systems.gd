@@ -1,6 +1,7 @@
 extends RefCounted
 ## Ship combat equipment, energy and local ordnance.
 
+const DosFit := preload("res://scripts/dos_outfitting.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Ordnance := preload("res://scripts/combat_ordnance.gd")
 const CombatPulse := preload("res://scripts/combat_pulse.gd")
@@ -8,6 +9,10 @@ const CombatPulse := preload("res://scripts/combat_pulse.gd")
 const PULSE := "pulse"
 const FOCUS := "focus"
 const ECM := "ecm"
+const SHIELD_MODULE := "shield"
+const FAULT_NAMES := {"focus": "оптика", "ecm": "РЭБ", "launcher": "пусковая рама",
+	"energy_pulse": "энергомодуль", "shield": "генератор щита",
+	"pulse": "курсовое орудие", "cooler": "охлаждение", "booster": "усилитель щита"}
 const LAUNCHER_MODULE := "launcher"
 const PULSE_MODULE := "energy_pulse"
 const SHIELD_COST := 120
@@ -41,13 +46,18 @@ const SAVE_FIELDS := ["heat", "shield", "shield_fitted", "ecm_fitted", "focus_ow
 const PROJECTILE_FIELDS := ["system", "position", "velocity", "expires"]
 
 var weapon := PULSE
+var dos_gun := -1
+var cooler := false
+var booster := false
 var focus_owned := false
 var heat := 0.0
 var shield_fitted := false
 var shield := 0.0
 var ecm_fitted := false
 var ecm_advanced := false
+# First failure remains in its original field for existing flight instruments.
 var damaged := ""
+var _additional_faults: Array[String] = []
 var ordnance := Ordnance.new()
 var pulse := CombatPulse.new()
 
@@ -103,7 +113,7 @@ func buy(action: String, credits: int) -> int:
 		"combat_ecm_advanced":
 			ecm_advanced = true
 		"combat_repair":
-			damaged = ""
+			repair_next()
 		"combat_energy_pulse":
 			pulse.count = 1
 		_:
@@ -112,22 +122,31 @@ func buy(action: String, credits: int) -> int:
 
 
 func select_weapon(id: String) -> bool:
-	if id == weapon or not PROFILES.has(id) or (id == FOCUS and (not focus_owned or damaged == FOCUS)):
+	if id == weapon or not PROFILES.has(id) or (id == FOCUS and (not focus_owned or disabled(FOCUS))):
 		return false
 	weapon = id
 	return true
 
 
 func profile() -> Dictionary:
+	if weapon == PULSE and dos_gun >= 0:
+		var gun: Dictionary = DosFit.WEAPONS[dos_gun].duplicate()
+		gun["name"] = DosFit.equipment(dos_gun).name
+		return gun
 	return PROFILES[weapon].duplicate()
+
+
+func dos_mass() -> int:
+	var gun_mass := int(DosFit.equipment(dos_gun).get("mass", 0))
+	return gun_mass + int(cooler) * int(DosFit.equipment(18).mass) + int(booster) * int(DosFit.equipment(36).mass)
 
 
 func fire_denial(epoch: float) -> String:
 	if not _valid_epoch(epoch):
 		return "Вооружение недоступно."
-	if weapon == damaged:
+	if disabled(weapon):
 		return "Вооружение повреждено. Выберите «Каскад» или выполните ремонт."
-	if heat + float(PROFILES[weapon].heat) > MAX_HEAT:
+	if heat + float(profile().heat) > MAX_HEAT:
 		return "Перегрев вооружения. Дождитесь охлаждения."
 	if epoch + CLOCK_TOLERANCE < _fire_ready_at:
 		return "Вооружение перезаряжается."
@@ -137,7 +156,7 @@ func fire_denial(epoch: float) -> String:
 func record_fire(epoch: float) -> void:
 	if not fire_denial(epoch).is_empty():
 		return
-	var emitter: Dictionary = PROFILES[weapon]
+	var emitter: Dictionary = profile()
 	heat = minf(MAX_HEAT, heat + float(emitter.heat))
 	_fire_ready_at = epoch + float(emitter.cooldown)
 
@@ -146,16 +165,18 @@ func advance_energy(previous: float, now: float) -> void:
 	if not _valid_epoch(previous) or not _valid_epoch(now) or now <= previous:
 		return
 	pulse.advance(now)
-	heat = maxf(0.0, heat - (now - previous) * COOLING_RATE)
-	if shield_fitted and shield < SHIELD_CAPACITY:
+	var cooling := 1.5 if cooler and not disabled("cooler") else 1.0
+	heat = maxf(0.0, heat - (now - previous) * COOLING_RATE * cooling)
+	if shield_fitted and not disabled(SHIELD_MODULE) and shield < SHIELD_CAPACITY:
 		var recharge_time := maxf(0.0, now - maxf(previous, _shield_recharge_at))
-		shield = minf(SHIELD_CAPACITY, shield + recharge_time * SHIELD_RECHARGE_RATE)
+		var rate := 1.5 if booster and not disabled("booster") else 1.0
+		shield = minf(SHIELD_CAPACITY, shield + recharge_time * SHIELD_RECHARGE_RATE * rate)
 
 
 func absorb_hit(amount: float, epoch: float) -> float:
 	if not is_finite(amount) or amount <= 0.0:
 		return 0.0
-	if not shield_fitted or not _valid_epoch(epoch):
+	if not shield_fitted or disabled(SHIELD_MODULE) or not _valid_epoch(epoch):
 		return amount
 	var absorbed := minf(shield, amount)
 	shield -= absorbed
@@ -163,18 +184,55 @@ func absorb_hit(amount: float, epoch: float) -> float:
 	return amount - absorbed
 
 
-func damage_module() -> String:
+func disabled(id: String) -> bool:
+	return not id.is_empty() and (damaged == id or id in _additional_faults)
+
+
+func failures() -> Array[String]:
+	var result: Array[String] = []
 	if not damaged.is_empty():
-		return ""
-	if weapon == FOCUS or (focus_owned and not ecm_fitted):
-		damaged = FOCUS
-	elif ecm_fitted:
-		damaged = ECM
-	elif ordnance.fitted:
-		damaged = LAUNCHER_MODULE
-	elif pulse.count > 0:
-		damaged = PULSE_MODULE
-	return damaged
+		result.append(damaged)
+	result.append_array(_additional_faults)
+	return result
+
+
+func damage_module() -> String:
+	# Each penetrating strike disables at most one working system. Prioritise
+	# the selected laser, otherwise the currently exposed defence electronics.
+	var failure := ""
+	if weapon == PULSE and dos_gun >= 0 and not disabled(PULSE):
+		failure = PULSE
+	elif weapon == FOCUS and not disabled(FOCUS):
+		failure = FOCUS
+	elif ecm_fitted and not disabled(ECM):
+		failure = ECM
+	elif focus_owned and not disabled(FOCUS):
+		failure = FOCUS
+	elif ordnance.fitted and not disabled(LAUNCHER_MODULE):
+		failure = LAUNCHER_MODULE
+	elif pulse.count > 0 and not disabled(PULSE_MODULE):
+		failure = PULSE_MODULE
+	elif cooler and not disabled("cooler"):
+		failure = "cooler"
+	elif booster and not disabled("booster"):
+		failure = "booster"
+	elif dos_gun >= 0 and not disabled(PULSE):
+		failure = PULSE
+	elif shield_fitted and not disabled(SHIELD_MODULE):
+		failure = SHIELD_MODULE
+		shield = 0.0
+	if not failure.is_empty():
+		if damaged.is_empty():
+			damaged = failure
+		else:
+			_additional_faults.append(failure)
+	return failure
+
+
+func repair_next() -> String:
+	var previous := damaged
+	damaged = "" if _additional_faults.is_empty() else _additional_faults.pop_front()
+	return previous
 
 
 func incoming_shot(source: Vector3, ship_position: Vector3, system: int, epoch: float, hardened := false) -> bool:
@@ -243,7 +301,7 @@ func clear_transients() -> void:
 func ecm_denial(ship_position: Vector3, epoch: float) -> String:
 	if not ecm_fitted:
 		return "Модуль РЭБ не установлен."
-	if damaged == ECM:
+	if disabled(ECM):
 		return "Модуль РЭБ повреждён. Требуется ремонт."
 	if not _valid_epoch(epoch) or not _valid_position(ship_position) or _projectile.is_empty() or epoch >= float(_projectile.expires):
 		return "Нет ракеты для подавления."
@@ -275,13 +333,18 @@ func snapshot() -> Dictionary:
 			"velocity": [velocity.x, velocity.y, velocity.z], "expires": _projectile.expires,
 			"hardened": _projectile.hardened,
 		}
-	return {
+	var result := {
 		"heat": heat, "shield": shield, "shield_fitted": shield_fitted, "ecm_fitted": ecm_fitted,
 		"focus_owned": focus_owned, "weapon": weapon, "damaged": damaged, "fire_ready_at": _fire_ready_at,
 		"shield_recharge_at": _shield_recharge_at, "ecm_ready_at": _ecm_ready_at,
 		"projectile_ready_at": _projectile_ready_at, "salvos": _salvos, "projectile": encoded,
 		"ecm_advanced": ecm_advanced, "ordnance": ordnance.snapshot(), "energy_pulse": pulse.snapshot(),
 	}
+	if dos_gun >= 0 or cooler or booster:
+		result["dos_arms"] = {"gun": dos_gun, "cooler": cooler, "booster": booster}
+	if not _additional_faults.is_empty():
+		result["additional_faults"] = _additional_faults.duplicate()
+	return result
 
 
 func restore(raw: Variant, epoch: float, system: int, legacy := false, pre_pulse := false,
@@ -289,17 +352,32 @@ func restore(raw: Variant, epoch: float, system: int, legacy := false, pre_pulse
 	if not _valid_epoch(epoch) or not Catalog.is_system_id(system):
 		return false
 	var extra_fields := 0 if legacy else (2 if pre_pulse else 3)
-	if not raw is Dictionary or raw.size() != SAVE_FIELDS.size() + extra_fields or not raw.has_all(SAVE_FIELDS):
+	if not raw is Dictionary or not raw.has_all(SAVE_FIELDS):
+		return false
+	var extended: bool = raw.has("additional_faults")
+	var arms: Variant = raw.get("dos_arms", {"gun": -1, "cooler": false, "booster": false})
+	if raw.has("dos_arms"):
+		if legacy or pre_pulse or not arms is Dictionary or arms.size() != 3 or not arms.has_all(["gun", "cooler", "booster"]) \
+				or not arms.cooler is bool or not arms.booster is bool or not _integer(arms.gun, -1, 55) \
+				or (arms.gun != -1 and not DosFit.WEAPONS.has(int(arms.gun))) or (arms.gun == -1 and not arms.cooler and not arms.booster):
+			return false
+	if raw.size() != SAVE_FIELDS.size() + extra_fields + int(extended) + int(raw.has("dos_arms")):
 		return false
 	if not raw.shield_fitted is bool or not raw.ecm_fitted is bool or not raw.focus_owned is bool:
 		return false
 	if not raw.weapon is String or not PROFILES.has(raw.weapon) or (raw.weapon == FOCUS and not raw.focus_owned):
 		return false
-	var damage_types := ["", FOCUS, ECM] if legacy or pre_pulse else ["", FOCUS, ECM, LAUNCHER_MODULE, PULSE_MODULE]
+	var damage_types := ["", FOCUS, ECM] if legacy or pre_pulse else [""] + FAULT_NAMES.keys()
 	if not raw.damaged is String or raw.damaged not in damage_types:
 		return false
-	if (raw.damaged == FOCUS and not raw.focus_owned) or (raw.damaged == ECM and not raw.ecm_fitted):
-		return false
+	var faults: Array[String] = []
+	if extended:
+		if legacy or pre_pulse or raw.damaged.is_empty() or not raw.additional_faults is Array or raw.additional_faults.is_empty() or raw.additional_faults.size() >= FAULT_NAMES.size():
+			return false
+		for id: Variant in raw.additional_faults:
+			if not id is String or not FAULT_NAMES.has(id) or raw.damaged == id or id in faults:
+				return false
+			faults.append(id)
 	var restored_ordnance := Ordnance.new()
 	var restored_pulse := CombatPulse.new()
 	var advanced := false
@@ -313,10 +391,13 @@ func restore(raw: Variant, epoch: float, system: int, legacy := false, pre_pulse
 		advanced = raw.ecm_advanced
 	elif not restored_ordnance.resize_rack(rack_capacity):
 		return false
-	if raw.damaged == LAUNCHER_MODULE and not restored_ordnance.fitted:
-		return false
-	if raw.damaged == PULSE_MODULE and restored_pulse.count == 0:
-		return false
+	var installed := {FOCUS: raw.focus_owned, ECM: raw.ecm_fitted, LAUNCHER_MODULE: restored_ordnance.fitted,
+		PULSE_MODULE: restored_pulse.count > 0, SHIELD_MODULE: raw.shield_fitted,
+		PULSE: arms.gun >= 0, "cooler": arms.cooler, "booster": arms.booster}
+	for id: String in installed:
+		if id == raw.damaged or id in faults:
+			if not installed[id] or (id == SHIELD_MODULE and raw.shield != 0.0):
+				return false
 	var shield_limit := SHIELD_CAPACITY if raw.shield_fitted else 0.0
 	if not _number(raw.heat, 0.0, MAX_HEAT) or not _number(raw.shield, 0.0, shield_limit):
 		return false
@@ -335,6 +416,9 @@ func restore(raw: Variant, epoch: float, system: int, legacy := false, pre_pulse
 		restored_projectile = _restore_projectile(raw.projectile, epoch, system, float(raw.projectile_ready_at), legacy)
 		if restored_projectile.is_empty():
 			return false
+	dos_gun = int(arms.gun)
+	cooler = arms.cooler
+	booster = arms.booster
 	heat = float(raw.heat)
 	shield = float(raw.shield)
 	shield_fitted = raw.shield_fitted
@@ -345,6 +429,7 @@ func restore(raw: Variant, epoch: float, system: int, legacy := false, pre_pulse
 	focus_owned = raw.focus_owned
 	weapon = raw.weapon
 	damaged = raw.damaged
+	_additional_faults = faults
 	_fire_ready_at = float(raw.fire_ready_at)
 	_shield_recharge_at = float(raw.shield_recharge_at)
 	_ecm_ready_at = float(raw.ecm_ready_at)

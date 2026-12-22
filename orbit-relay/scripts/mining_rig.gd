@@ -36,6 +36,9 @@ var reserve: int:
 	get:
 		return reserve_at(_site_id)
 
+# Only an open bunker enables this mode. Its sealed case is carried in the
+# rig itself and must never consume the deposit or credit ordinary ore.
+var _recover_case := false
 var _site_id := FIRST_MINE_SITE
 var _cargo: Dictionary = _empty_cargo()
 var _reserves: Array[int] = _initial_reserves()
@@ -85,9 +88,9 @@ func free_capacity() -> int:
 
 
 func insert_cargo(good: String, count: int) -> bool:
-	if phase != STOWED or not _cargo.has(good) or count <= 0 or count > free_capacity():
+	if phase != STOWED or good not in Economy.ALL_GOODS or count <= 0 or count > free_capacity():
 		return false
-	_cargo[good] += count
+	_cargo[good] = cargo_amount(good) + count
 	return true
 
 
@@ -95,6 +98,8 @@ func remove_cargo(good: String, count: int) -> bool:
 	if phase != STOWED or count <= 0 or count > cargo_amount(good):
 		return false
 	_cargo[good] -= count
+	if _cargo[good] == 0 and good in Economy.DosTrade.EXTRA:
+		_cargo.erase(good)
 	return true
 
 
@@ -102,8 +107,9 @@ func available_to_deploy() -> bool:
 	return phase == STOWED and _next_batch(free_capacity(), reserve) > 0
 
 
-func action() -> String:
-	if available_to_deploy():
+func action(recover_case := false) -> String:
+	if available_to_deploy() or (recover_case and phase == STOWED):
+		_recover_case = recover_case
 		phase = DEPLOYING
 		return "mining_deploy"
 	if phase == READY:
@@ -130,11 +136,16 @@ func update(delta: float) -> String:
 				phase = DRILLING
 			DRILLING:
 				phase = READY
+				if _recover_case:
+					return "case_ready"
 				pending_ore = _next_batch(free_capacity(), reserve)
 				return "mining_ready"
 			RETURNING:
 				var resource: String = Catalog.site(_site_id).resource
 				phase = STOWED
+				if _recover_case:
+					_recover_case = false
+					return "case_loaded"
 				_cargo[resource] += pending_ore
 				_set_reserve(_site_id, reserve - pending_ore)
 				pending_ore = 0
@@ -192,7 +203,7 @@ func snapshot(faction_draws: Dictionary = {}) -> Dictionary:
 
 func restore(value: Variant, legacy := false, reserve_slots := Catalog.DESTINATION_COUNT,
 		capacity := CAPACITY, market_cargo := false, pre_hydrogen := false, pre_assortment := false,
-		allow_extended := false, faction_draws: Dictionary = {}) -> bool:
+		allow_extended := false, faction_draws: Dictionary = {}, case_site := -1) -> bool:
 	if legacy and value is Dictionary and value.size() == LEGACY_SAVE_FIELDS.size() and value.has_all(LEGACY_SAVE_FIELDS):
 		value = _upgrade_legacy(value)
 	if not value is Dictionary or not value.has_all(SAVE_FIELDS):
@@ -220,6 +231,13 @@ func restore(value: Variant, legacy := false, reserve_slots := Catalog.DESTINATI
 			cargo_fields = Economy.PRE_HYDROGEN_GOODS
 		else:
 			cargo_fields = Economy.LEGACY_GOODS if pre_assortment else Economy.GOODS
+	if value.cargo is Dictionary and market_cargo and not pre_hydrogen and not pre_assortment:
+		cargo_fields = cargo_fields.duplicate()
+		for key: String in Economy.DosTrade.EXTRA:
+			if value.cargo.has(key):
+				if not _integer_in_range(value.cargo[key], 1, capacity):
+					return false
+				cargo_fields.append(key)
 	if not value.cargo is Dictionary or value.cargo.size() != cargo_fields.size() or not value.cargo.has_all(cargo_fields):
 		return false
 	if not value.reserves is Array or value.reserves.size() != saved_count:
@@ -286,13 +304,15 @@ func restore(value: Variant, legacy := false, reserve_slots := Catalog.DESTINATI
 		remaining = restored_reserves[restored_site]
 	else:
 		remaining = int(sector_reserves.get(str(restored_site), Catalog.site(restored_site).reserve))
-	var batch := _next_batch(capacity - restored_hold, remaining)
-	if restored_phase != STOWED and batch == 0:
+	var retrieving := restored_site == case_site and restored_phase != STOWED
+	var batch := 0 if retrieving else _next_batch(capacity - restored_hold, remaining)
+	if restored_phase != STOWED and batch == 0 and not retrieving:
 		return false
 	var expected_pending := batch if restored_phase in [READY, RETURNING] else 0
 	if restored_pending != expected_pending:
 		return false
 
+	_recover_case = retrieving
 	_site_id = restored_site
 	phase = restored_phase
 	phase_seconds = restored_seconds
@@ -335,8 +355,8 @@ static func _empty_cargo() -> Dictionary:
 
 static func _hold_size(cargo: Dictionary) -> int:
 	var total := 0
-	for good: String in Economy.GOODS:
-		total += int(cargo[good])
+	for units: int in cargo.values():
+		total += units
 	return total
 
 
