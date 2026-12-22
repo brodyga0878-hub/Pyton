@@ -1,0 +1,49 @@
+{
+  "packaged_assets": 414,
+  "compiled_scripts": 179,
+  "native_alignment": {
+    "lib/arm64-v8a/libc++_shared.so": 16384,
+    "lib/arm64-v8a/libgodot_android.so": 16384
+  },
+  "apk_sha256": "f552d2eb44b23681e2538802dd5c433f009ab5cd3b707cc5b9f37dd67b5da35a",
+  "cockpit_assets": {
+    "data/cockpit/console.bin": {
+      "bytes": 153290,
+      "sha256": "047f7c9c85908425e4f49aa78429b729ae41533f75efb01076aeaf243440d51b"
+    },
+    "data/cockpit/symbols.bin": {
+      "bytes": 153237,
+      "sha256": "f9140a297c7381602ffa9649d313a1b19a6628657a8c2febd269bd64f73022e9"
+    },
+    "data/cockpit/titanium.bin": {
+      "bytes": 947118,
+      "sha256": "e06a4c7f48d025362cb0ab7d90954111114367708e8b8e08ad37cf179bd12b87"
+    }
+  },
+  "startup_passed": true,
+  "suites": {
+    "test_report": 93,
+    "test_piracy": 72,
+    "test_pirate_encounters": 65,
+    "test_production_plan": 54,
+    "test_supply_ui": 65,
+    "test_voyage_import": 81,
+    "test_civilian_traffic": 59,
+    "test_commander_world": 139,
+    "test_declarative_courier": 37,
+    "test_dos_enforcement": 39,
+    "test_dos_flight": 9553,
+    "test_dos_frames": 1354,
+    "test_dos_outfitting": 4458,
+    "test_dos_physics": 3298,
+    "test_dos_policy": 1087,
+    "test_dos_trade": 118,
+    "test_ffe_story": 1320,
+    "test_law_comms": 30,
+    "test_manifest_contracts": 50,
+    "test_news_subscriptions": 41,
+    "test_operations": 38
+  },
+  "failures": [],
+  "assertions": 22051
+}

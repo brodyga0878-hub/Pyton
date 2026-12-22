@@ -1,5 +1,19 @@
 # Elite для Android
 
+**Версия 0.159.0 · сборка 184 · ARM64 · тестовая подпись**
+
+[Скачать APK](deliverables/elite-0.159.0/Elite-0.159.0-arm64.apk) · [Исходники ZIP](deliverables/elite-0.159.0/Elite-0.159.0-source.zip) · [Учебный рейс из Лондона](deliverables/elite-0.159.0/Elite-0.159.0-London.zip)
+
+[Отчёт по 20 механикам](docs/ELITE_0_159_RU.md) · [PDF](deliverables/elite-0.159.0/Elite-0.159.0-mechanics.pdf) · [Таблица и приёмка Android](deliverables/elite-0.159.0/Elite-0.159.0-mechanics.xlsx)
+
+На верфи можно выбрать один из 45 продаваемых кораблей. На бирже доступны 33 позиции DOS. В «Особых операциях» открывается экспедиция Тёрнера. Семь критериев предыдущего плана выполнены, двенадцать требуют доработки. Исходные AVI в архиве отсутствуют.
+
+Перед загрузкой учебного рейса сохраните именную копию своего пилота и отдельный ZIP через «Отчёт». В «Текущий рейс» нажмите «Загрузить файл» и выберите учебный ZIP без распаковки.
+
+![Биржа в Лондоне](deliverables/elite-0.159.0/Elite-0.159.0-market.png)
+
+## Предыдущая сборка 0.158.0
+
 **Версия 0.158.0 · сборка 183 · ARM64 · кандидат в релиз**
 
 [Скачать APK](deliverables/elite-0.158.0/Elite-0.158.0-arm64.apk) · [План выпуска в PDF](deliverables/elite-0.158.0/Elite-0.158.0-plan.pdf) · [Отмечать готовность в Excel](deliverables/elite-0.158.0/Elite-0.158.0-plan.xlsx) · [Исходники ZIP](deliverables/elite-0.158.0/Elite-0.158.0-source.zip) · [Проверки](validation/elite-0.158.0/README.md)

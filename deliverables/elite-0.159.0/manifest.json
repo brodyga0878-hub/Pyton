@@ -1,0 +1,83 @@
+{
+  "name": "Elite",
+  "version": "0.159.0",
+  "status": "test_candidate",
+  "source_commit": "c21c164d68cd868145e809f2a4703c418599dc88",
+  "runtime_export_commit": "c21c164d68cd868145e809f2a4703c418599dc88",
+  "source_archive_files": 512,
+  "source_archive_regular_files": 496,
+  "content": {
+    "save_schema": 93,
+    "previous_save_schema": 93,
+    "mechanics": 20,
+    "criteria_verified": 7,
+    "partial": 12,
+    "missing_original_video": 1
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 184,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "signing": "test",
+    "signing_v2": true,
+    "signing_v3": true,
+    "zipalign_16kb": true,
+    "signer_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "physical_device_verified": false
+  },
+  "verification": {
+    "source_suites": 236,
+    "source_assertions": 167387,
+    "apk_suites": 21,
+    "apk_assertions": 22051,
+    "old_files": 80,
+    "old_checks": 788,
+    "new_checks": 5591,
+    "screenshots": "Godot 4.6.3, APK assets, Linux, 1544 x 720",
+    "demo": "Synthetic London pilot, pre-mission"
+  },
+  "files": {
+    "Elite-0.159.0-London.zip": {
+      "bytes": 8025,
+      "sha256": "145b9af1c9cc39542f3c31e96c26828546d35e475394a0f3e1d60a57c688d850"
+    },
+    "Elite-0.159.0-arm64.apk": {
+      "bytes": 44418325,
+      "sha256": "f552d2eb44b23681e2538802dd5c433f009ab5cd3b707cc5b9f37dd67b5da35a"
+    },
+    "Elite-0.159.0-courier.png": {
+      "bytes": 58068,
+      "sha256": "d2e381b1d58e56076e157aaf36aa13e78d3ae96dbb71e660ec2f1bf1aab89a72"
+    },
+    "Elite-0.159.0-goods.png": {
+      "bytes": 115449,
+      "sha256": "5ec27dcf76655007651fa57856960ccafea3807d8800882df56b6531d4e4ea5d"
+    },
+    "Elite-0.159.0-market.png": {
+      "bytes": 114854,
+      "sha256": "2181fe2d9db32d25762faab984911351fef0011fa9d62c4a8275c4375ff8ac0e"
+    },
+    "Elite-0.159.0-mechanics.pdf": {
+      "bytes": 134804,
+      "sha256": "d6a8f79678cbd689d25bef06167bae9238f4322932db2872ea91235817dfc8d0"
+    },
+    "Elite-0.159.0-mechanics.xlsx": {
+      "bytes": 26055,
+      "sha256": "0d78ebffb51bbcd08550fe92fe0acbcb22723ad4f5fd6870cd066a4fcc979190"
+    },
+    "Elite-0.159.0-ships.png": {
+      "bytes": 272666,
+      "sha256": "3c0ba65310d595a16736cd6f92462750b37e5be129def6baa282d2072c1c1d50"
+    },
+    "Elite-0.159.0-source.zip": {
+      "bytes": 21821299,
+      "sha256": "fe2bb113fb40589ccf2b913af62255beaf575dd72a9fdaa3bcb6c939dd6543f7"
+    },
+    "Elite-0.159.0-turner.png": {
+      "bytes": 58153,
+      "sha256": "0a04dc5e410322132beb5fbfb474f02b80d7d2101cad04ceeba6b7f3b1874706"
+    }
+  }
+}
