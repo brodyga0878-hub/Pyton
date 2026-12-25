@@ -2206,6 +2206,10 @@ func _build_turret_fittings(profile: Dictionary) -> void:
 		var lower := mode == FlightCamera.Mode.TURRET_BOTTOM
 		var side := -1.0 if lower else 1.0
 		var point := Vector3(0, side * (extent.y + 0.25), extent.z * (0.32 if lower else 0.02))
+		# The starter and other hand-built hulls do not use procedural body
+		# dimensions. Their camera, barrel and beam share the original mounts.
+		if not profile.has("body"):
+			point = _camera_director.turret_local_pose(mode, bool(profile.get("wide_camera", false))).origin
 		_turret_mount_points[mode - FlightCamera.Mode.TURRET_TOP] = point
 		var mount := Node3D.new()
 		mount.name = "Ventral" if lower else "Dorsal"
