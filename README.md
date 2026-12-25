@@ -1,5 +1,21 @@
 # Elite для Android
 
+**Версия 0.161.0 · сборка 186 · ARM64 · тестовая подпись**
+
+[Скачать APK](deliverables/elite-0.161.0/Elite-0.161.0-arm64.apk) · [Исходники ZIP](deliverables/elite-0.161.0/Elite-0.161.0-source.zip) · [Руководство PDF](deliverables/elite-0.161.0/Elite-0.161.0-guide.pdf)
+
+В «Журнале» откройте «Особые операции». На вкладке «DOS» появились десять заказов, на вкладке «Гонка» доступна Wiccan Ware, а у Тёрнера появились новые ветви с эвакуацией агента и контрактом INRA. В полёте можно отбить атаку на торговый конвой.
+
+Сохраните именную копию рейса и выгрузите «Отчёт» перед обновлением или загрузкой учебного пилота. В «Рейсах» нажмите «Загрузить файл» и выберите нужный ZIP.
+
+[Старт гонки](deliverables/elite-0.161.0/Elite-0.161.0-Wiccan.zip) · [Друг Джуниора](deliverables/elite-0.161.0/Elite-0.161.0-Junior.zip) · [Агент на Gold](deliverables/elite-0.161.0/Elite-0.161.0-Werner.zip) · [Защита конвоя](deliverables/elite-0.161.0/Elite-0.161.0-Convoy.zip)
+
+[Условия заданий и отличия от DOS](docs/ELITE_0_161_RU.md) · [Проверки сборки](validation/elite-0.161.0/README.md) · [Снимок кабины DOS](deliverables/elite-0.161.0/Elite-0.161.0-dos.png)
+
+![Конвой у Дедала в кабине HD](deliverables/elite-0.161.0/Elite-0.161.0-hd.png)
+
+## Предыдущая сборка 0.160.0
+
 **Версия 0.160.0 · сборка 185 · ARM64 · тестовая подпись**
 
 [Скачать APK](deliverables/elite-0.160.0/Elite-0.160.0-arm64.apk) · [Исходники ZIP](deliverables/elite-0.160.0/Elite-0.160.0-source.zip) · [Руководство PDF](deliverables/elite-0.160.0/Elite-0.160.0-guide.pdf) · [Учебный рейс из Лондона](deliverables/elite-0.160.0/Elite-0.160.0-London.zip)
@@ -12,7 +28,7 @@
 
 ![Архив газет в Elite 0.160.0](deliverables/elite-0.160.0/Elite-0.160.0-press.png)
 
-## Предыдущая сборка 0.159.0
+## Сборка 0.159.0
 
 **Версия 0.159.0 · сборка 184 · ARM64 · тестовая подпись**
 

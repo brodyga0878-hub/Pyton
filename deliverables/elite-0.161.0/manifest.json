@@ -1,0 +1,122 @@
+{
+  "name": "Elite",
+  "version": "0.161.0",
+  "status": "test_candidate",
+  "source_commit": "a457559f8e5b3f7f0d22e967c4940be0029524ca",
+  "runtime_export_commit": "a457559f8e5b3f7f0d22e967c4940be0029524ca",
+  "source_archive_files": 534,
+  "source_archive_regular_files": 518,
+  "content": {
+    "save_schema": 94,
+    "previous_save_schema": 93,
+    "equipment_records": 66,
+    "equipment_active": 65,
+    "turner_states": 56,
+    "turner_endings": 11,
+    "russian_articles": 656,
+    "russian_messages": 468,
+    "human_review_complete": false,
+    "manually_translated_article_bodies": 24,
+    "machine_translated_article_bodies": 632,
+    "dos_assignments": 10,
+    "race_rivals": 49,
+    "new_detailed_systems": 9,
+    "added_sites": 150,
+    "added_ports": 51,
+    "convoy_systems": 78
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 186,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "signing": "test",
+    "signing_v2": true,
+    "signing_v3": true,
+    "zipalign_16kb": true,
+    "signer_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "physical_device_verified": false
+  },
+  "verification": {
+    "source_suites": 247,
+    "source_assertions": 178338,
+    "apk_suites": 40,
+    "apk_assertions": 33662,
+    "old_files": 98,
+    "story_files": 84,
+    "story_checkpoints": 42,
+    "story_prior_stages": 34,
+    "story_checks": 1066,
+    "old_checks": 797,
+    "new_checks": 5760,
+    "port_checks": 856,
+    "test_scope": "Compiled resources under Linux, signatures and ABI. No physical device run."
+  },
+  "files": {
+    "Elite-0.161.0-Convoy.zip": {
+      "bytes": 9235,
+      "sha256": "2831cf41b110c34ef7970815d885059a0c942627d964cd24dec88c04472f3a1d"
+    },
+    "Elite-0.161.0-Junior.zip": {
+      "bytes": 8073,
+      "sha256": "70153c1b2f96f58203c969cb0a0c90891ba643524d2d4ca54ad9419593c60021"
+    },
+    "Elite-0.161.0-Werner.zip": {
+      "bytes": 9059,
+      "sha256": "4ccb0f1535f1b3a4b61fc2daf98af64ae1b7d1ee62139f234b6bdada0e7edc0b"
+    },
+    "Elite-0.161.0-Wiccan.zip": {
+      "bytes": 8061,
+      "sha256": "963fcbf42b051a3ba6f6edd05e581e0c34974f2632b7b6b5bfa24501fc5a0109"
+    },
+    "Elite-0.161.0-agent.png": {
+      "bytes": 72542,
+      "sha256": "cbd9901d924ee7df8e0d3ccad43212ffe0e3dbfa20890a1480155e5f2590733a"
+    },
+    "Elite-0.161.0-arm64.apk": {
+      "bytes": 44972923,
+      "sha256": "f36566d6a3a2e1a136ae92d1b498151e643e80aa5c1239ba7890db5d34c6dfd4"
+    },
+    "Elite-0.161.0-contracts.png": {
+      "bytes": 50201,
+      "sha256": "357b65896ac90d105a5216b5878543ab1e04dedd9432f3eda92caad2672150c9"
+    },
+    "Elite-0.161.0-convoy.png": {
+      "bytes": 351921,
+      "sha256": "80f88097741b3e47eee366a05fddd6cd3ac0cb987f29a7a7c83951411e7b108f"
+    },
+    "Elite-0.161.0-dos.png": {
+      "bytes": 393205,
+      "sha256": "d15a1d234b372056cff6d25b7e5b3aa6c571d97acc282c5806fb2c6bc17119bf"
+    },
+    "Elite-0.161.0-guide.pdf": {
+      "bytes": 1160782,
+      "sha256": "28de34484c48a4a0d0fa5b24ac38b0c12919d8027d8facb18e195e3b0f0abd2f"
+    },
+    "Elite-0.161.0-hd.png": {
+      "bytes": 669387,
+      "sha256": "4361a01130090ca2077f00ec9c7ba6987505d0ab58d53730d7788a069ea2160e"
+    },
+    "Elite-0.161.0-letter.png": {
+      "bytes": 63113,
+      "sha256": "83899108399ffd98092fbf1b04fa134bcc6a3aed0c00f8d51d878a5a4e060e32"
+    },
+    "Elite-0.161.0-race.png": {
+      "bytes": 57225,
+      "sha256": "c140d8a906cb312147b77570c3d363dd2d5ba4924ebba56832652c824bf7ce5b"
+    },
+    "Elite-0.161.0-radio.png": {
+      "bytes": 320602,
+      "sha256": "4203929ceeda442a3bd8edabd1cfe8c1733a43bc40895cb759ef51228219eac2"
+    },
+    "Elite-0.161.0-source.zip": {
+      "bytes": 22332769,
+      "sha256": "3207c2207c2b4e287d79936d58da48bc3183546ff8bf8589cded9dc7fd53b800"
+    },
+    "Elite-0.161.0-start.png": {
+      "bytes": 67061,
+      "sha256": "0fceda2e0a9c15b9442be93257679a9a2870f9cbcb5178188c55279d72f04957"
+    }
+  }
+}

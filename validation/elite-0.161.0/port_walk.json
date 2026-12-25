@@ -1,0 +1,364 @@
+{
+  "checks": 856,
+  "errors": [],
+  "stations": [
+    {
+      "departure_s": 0.0,
+      "name": "Werner Starport",
+      "site": 1764891760,
+      "surface": true,
+      "system": "Liaethfa"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Eckhardtown",
+      "site": 1764891762,
+      "surface": true,
+      "system": "Liaethfa"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Kawasaki",
+      "site": 1764891776,
+      "surface": true,
+      "system": "Miargre"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Camp Campbell",
+      "site": 1764891778,
+      "surface": true,
+      "system": "Miargre"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Gonzalezville",
+      "site": 1764891779,
+      "surface": true,
+      "system": "Miargre"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Newtown",
+      "site": 1764891780,
+      "surface": true,
+      "system": "Miargre"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Davies High",
+      "site": 1764891781,
+      "surface": false,
+      "system": "Miargre"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Stuart",
+      "site": 1764891791,
+      "surface": true,
+      "system": "Ackwada"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Yorkville",
+      "site": 1764891793,
+      "surface": true,
+      "system": "Ackwada"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Birminghamport",
+      "site": 1764891794,
+      "surface": false,
+      "system": "Ackwada"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Austin Starport",
+      "site": 1764891813,
+      "surface": true,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Donaldson Village",
+      "site": 1764891814,
+      "surface": true,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Alison",
+      "site": 1764891815,
+      "surface": true,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Lowing",
+      "site": 1764891816,
+      "surface": true,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Goldstein High",
+      "site": 1764891817,
+      "surface": false,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Nesbittport",
+      "site": 1764891819,
+      "surface": true,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Lyons Starport",
+      "site": 1764891820,
+      "surface": true,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Harrison Town",
+      "site": 1764891821,
+      "surface": true,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Brennan Relay",
+      "site": 1764891822,
+      "surface": false,
+      "system": "Tiliala"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Baker Village",
+      "site": 1764891834,
+      "surface": true,
+      "system": "Cemiess"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Major Relay",
+      "site": 1764891835,
+      "surface": false,
+      "system": "Cemiess"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Camp Lowing",
+      "site": 1764891837,
+      "surface": true,
+      "system": "Cemiess"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Fort O'Brien",
+      "site": 1764891838,
+      "surface": true,
+      "system": "Cemiess"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Mackenzie Relay",
+      "site": 1764891839,
+      "surface": false,
+      "system": "Cemiess"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Anderton's Camp",
+      "site": 1764891842,
+      "surface": true,
+      "system": "Cemiess"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Williams Relay",
+      "site": 1764891843,
+      "surface": false,
+      "system": "Cemiess"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Edmonds",
+      "site": 1764891848,
+      "surface": true,
+      "system": "Fawaol"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Newtown",
+      "site": 1764891849,
+      "surface": true,
+      "system": "Fawaol"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "York Depot",
+      "site": 1764891850,
+      "surface": false,
+      "system": "Fawaol"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Patrick Village",
+      "site": 1764891852,
+      "surface": true,
+      "system": "Fawaol"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Graham Starport",
+      "site": 1764891854,
+      "surface": true,
+      "system": "Fawaol"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Taylor Terminal",
+      "site": 1764891855,
+      "surface": false,
+      "system": "Fawaol"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Perrytown",
+      "site": 1764891858,
+      "surface": true,
+      "system": "Liaququ"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "New Schneider",
+      "site": 1764891860,
+      "surface": true,
+      "system": "Liaququ"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Heath Terminal",
+      "site": 1764891861,
+      "surface": false,
+      "system": "Liaququ"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "New Nakasone",
+      "site": 1764891863,
+      "surface": true,
+      "system": "Liaququ"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Bell Base",
+      "site": 1764891864,
+      "surface": true,
+      "system": "Liaququ"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Fort Cousens",
+      "site": 1764891865,
+      "surface": true,
+      "system": "Liaququ"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Jennings Relay",
+      "site": 1764891866,
+      "surface": false,
+      "system": "Liaququ"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Moore Starport",
+      "site": 1764891874,
+      "surface": true,
+      "system": "Urtize"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Fortress O'Connor",
+      "site": 1764891875,
+      "surface": false,
+      "system": "Urtize"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Hooperport",
+      "site": 1764891877,
+      "surface": true,
+      "system": "Urtize"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Charles City",
+      "site": 1764891878,
+      "surface": false,
+      "system": "Urtize"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Fortress Wagner",
+      "site": 1764891888,
+      "surface": true,
+      "system": "Edethex"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Fort Strauss",
+      "site": 1764891889,
+      "surface": false,
+      "system": "Edethex"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "O'Brientown",
+      "site": 1764891891,
+      "surface": true,
+      "system": "Edethex"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Morganport",
+      "site": 1764891892,
+      "surface": false,
+      "system": "Edethex"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "New Jackson",
+      "site": 1764891895,
+      "surface": true,
+      "system": "Edethex"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Taylor City",
+      "site": 1764891896,
+      "surface": false,
+      "system": "Edethex"
+    },
+    {
+      "departure_s": 0.0,
+      "name": "Singh",
+      "site": 1764891898,
+      "surface": true,
+      "system": "Edethex"
+    },
+    {
+      "departure_s": 7.03,
+      "name": "Sinclair Terminal",
+      "site": 1764891899,
+      "surface": false,
+      "system": "Edethex"
+    }
+  ],
+  "version": "0.161.0"
+}

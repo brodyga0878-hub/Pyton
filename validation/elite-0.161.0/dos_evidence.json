@@ -1,0 +1,152 @@
+{
+  "source": "a457559f8e5b3f7f0d22e967c4940be0029524ca",
+  "dos_exe_sha256": "d919566140abfc298bc9929bc9141d92526586821f017be1336253a04bca1e72",
+  "mission_region_sha256": "1f06f63f9ddf72abdc9d5c4482b88a8730f468642de7cae09361875daa52ffad",
+  "basis": "Field operands, game text and values. No complete DOS VM execution.",
+  "payments": {
+    "junior": {
+      "field": 42,
+      "name": "dolphin cash",
+      "offset": 2041,
+      "literal": 2000
+    },
+    "furies": {
+      "field": 44,
+      "name": "stat cash",
+      "offset": 22921,
+      "literal": 2000
+    },
+    "duval": {
+      "field": 50,
+      "name": "statb cash",
+      "offset": 49945,
+      "literal": 6000
+    },
+    "jen": {
+      "field": 47,
+      "name": "spy cash",
+      "offset": 20221,
+      "literal": 2000
+    },
+    "finn": {
+      "field": 34,
+      "name": "finn cash",
+      "offset": 55831,
+      "literal": 6000
+    },
+    "thom": {
+      "field": 40,
+      "name": "thom cash",
+      "offset": 38805,
+      "literal": 6000
+    },
+    "rock": {
+      "field": 39,
+      "name": "rock cash",
+      "offset": 14871,
+      "literal": 10000
+    },
+    "til": {
+      "field": 20,
+      "name": "til cash",
+      "offset": 45537,
+      "literal": 50000
+    },
+    "thr": {
+      "field": 10,
+      "name": "thr cash",
+      "offset": 41597,
+      "literal": 1500
+    }
+  },
+  "relative_dates": [
+    {
+      "offset": 55878,
+      "field": 36,
+      "base_register": 37,
+      "days": 56
+    },
+    {
+      "offset": 55908,
+      "field": 37,
+      "base_register": 37,
+      "days": 84
+    },
+    {
+      "offset": 38828,
+      "field": 41,
+      "base_register": 41,
+      "days": -1
+    },
+    {
+      "offset": 22968,
+      "field": 46,
+      "base_register": 45,
+      "days": -3
+    },
+    {
+      "offset": 49992,
+      "field": 51,
+      "base_register": 51,
+      "days": -21
+    }
+  ],
+  "mobile_balance": {
+    "tj": 12000
+  },
+  "referenced_message_ids": [
+    233,
+    248,
+    251,
+    253,
+    288,
+    314,
+    315,
+    316,
+    319,
+    320,
+    330,
+    335,
+    336,
+    337,
+    338,
+    344,
+    349,
+    350,
+    359,
+    360,
+    362,
+    363,
+    364,
+    365,
+    376,
+    377,
+    378,
+    379,
+    380,
+    393,
+    395,
+    401,
+    402,
+    419,
+    420,
+    421,
+    422,
+    423,
+    435,
+    436,
+    439,
+    440,
+    441,
+    454,
+    455,
+    456,
+    457,
+    458,
+    459,
+    460,
+    461,
+    462,
+    463
+  ]
+}
