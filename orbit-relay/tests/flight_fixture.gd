@@ -46,7 +46,13 @@ static func remove_expanded_market_from_legacy(state: Dictionary) -> void:
 	state.erase("market_contacts")
 
 
+static func remove_schema_95_from_legacy(state: Dictionary) -> void:
+	for field in ["underworld", "pilot_roster", "trade_director", "guild"]:
+		state.erase(field)
+
+
 static func remove_schema_51_from_legacy(state: Dictionary) -> void:
+	remove_schema_95_from_legacy(state)
 	if state.mining.reserves.size() > Catalog.PRE_REACH_DESTINATION_COUNT:
 		state.mining.reserves.resize(Catalog.PRE_REACH_DESTINATION_COUNT)
 	state.combat.erase("energy_pulse")

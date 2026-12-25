@@ -6,6 +6,9 @@ const Traffic := preload("res://scripts/civilian_traffic.gd")
 const Network := preload("res://scripts/supply_network.gd")
 const Plan := preload("res://scripts/interstellar_plan.gd")
 const Havens := preload("res://scripts/pirate_ports.gd")
+const Identity := preload("res://scripts/dos_identity.gd")
+const VETERAN := 3
+const EMPTY_CREW := {"generation":0, "deliveries":0, "robbed":0, "tonnes":0}
 const CAPACITY := 24
 const CAPITAL := 12000
 const GUARD_PRICE := 150
@@ -29,6 +32,48 @@ var boarded := {}
 var history := []
 var warning := {}
 var _busy := {}
+var _captains := {}
+var _names := {}
+# Unattributed results from older saves, plus the service of fallen crews.
+# Ship numbers are reusable. Experience belongs only to a living skipper.
+var _archive := {"deliveries":0, "robbed":0, "lost":0}
+
+
+func captain(ship: int) -> Dictionary:
+	if ship < 1 or ship > CAPACITY:
+		return {}
+	var rec: Dictionary = _captains.get(str(ship), EMPTY_CREW)
+	if not _names.has(ship):
+		var seed_value := hash(["hauler", ship, int(rec.generation)])
+		var name := Identity.pilot(seed_value)
+		# Some raw DOS strings still have internal formatting markers.
+		for retry in range(8):
+			if not name.is_empty() and not name.contains("<") and not name.contains(">"):
+				break
+			name = Identity.pilot(hash([seed_value, retry]))
+		_names[ship] = {"name":name, "registration":Identity.registration(seed_value)}
+	var person: Dictionary = _names[ship]
+	return {"name":person.name, "registration":person.registration, "deliveries":rec.deliveries,
+		"robbed":rec.robbed, "tonnes":rec.tonnes, "veteran":rec.deliveries >= VETERAN}
+
+
+func _settle_crew(lot: Dictionary, result: String) -> String:
+	var key := str(lot.ship)
+	var outgoing := str(captain(lot.ship).name)
+	var rec: Dictionary = _captains.get(key, EMPTY_CREW.duplicate())
+	match result:
+		"safe":
+			rec.deliveries += 1
+			rec.tonnes += lot.quantity
+		"robbed":
+			rec.robbed += 1
+		"lost":
+			_archive.deliveries += rec.deliveries
+			_archive.robbed += rec.robbed
+			rec = {"generation":rec.generation + 1, "deliveries":0, "robbed":0, "tonnes":0}
+			_names.erase(lot.ship)
+	_captains[key] = rec
+	return outgoing
 
 
 func _note(line: String) -> void:
@@ -195,9 +240,11 @@ func _raid(lot: Dictionary, epoch: float) -> String:
 	# and the visual simulation's RNG. Exactly one roll on final approach.
 	var ticket := "%d/%d/%s/%d" % [lot.source, lot.destination, lot.good, floori(epoch / Economy.SUPPLY_INTERVAL)]
 	var roll := (ticket.sha256_text().left(6).hex_to_int() % 10000)
-	if roll < exposure * 6:
+	var veteran: bool = _captains.get(str(lot.get("ship", 0)), EMPTY_CREW).deliveries >= VETERAN
+	var effective := exposure * (0.75 if veteran else 1.0)
+	if roll < effective * 6:
 		return "lost"
-	return "robbed" if roll < exposure * 25 else "safe"
+	return "robbed" if roll < effective * 25 else "safe"
 
 
 func _fence(lot: Dictionary, legacy: bool) -> int:
@@ -248,21 +295,22 @@ func before_shift(sim: RefCounted, epoch: float, systems: Dictionary) -> void:
 		capital += int(lot.purchase) + int(lot.cost)
 		escrow -= lot.sale
 		dest.external += lot.profit
+		var skipper := _settle_crew(lot, outcome)
 		if outcome == "safe":
 			dest.households += lot.profit
 			total += 1
-			_note("Доставлено · " + _label(lot))
+			_note("Доставлено · %s · %s" % [_label(lot), skipper])
 		else:
 			dest.ports[str(lot.destination)].cash += lot.profit
 			if outcome == "lost":
 				lost += 1
 				replacements[str(lot.ship)] = REFIT
-				_note("Погибли корабль и груз · " + _label(lot))
+				_note("Погибли корабль и груз · %s · %s" % [_label(lot), skipper])
 			else:
 				robbed += 1
 				var port := _fence(lot, sim.legacy_galaxy())
 				_store(port, lot.good, lot.quantity)
-				_note("Ограбление · %s · Скупщик в %s" % [_label(lot), Catalog.site(port).name])
+				_note("Ограбление · %s · %s · Скупщик в %s" % [_label(lot), skipper, Catalog.site(port).name])
 	_count_down(guards)
 
 
@@ -334,14 +382,57 @@ func action(sim: RefCounted, command: String, good: String) -> bool:
 
 
 func snapshot() -> Dictionary:
-	return {"routes": routes, "replacements": replacements, "capital": capital, "escrow": escrow, "total": total,
+	var state := {"routes": routes, "replacements": replacements, "capital": capital, "escrow": escrow, "total": total,
 		"lost": lost, "robbed": robbed, "loot": loot, "cash": cash, "guards": guards,
-		"truce": truce, "boarded": boarded, "warning": warning, "history": history}.duplicate(true)
+		"truce": truce, "boarded": boarded, "warning": warning, "history": history}
+	# Keep legacy saves byte-compatible until a named crew settles a flight.
+	if not _captains.is_empty():
+		state["captains"] = {"ships":_captains, "archive":_archive}
+	return state.duplicate(true)
+
+
+func _restore_captains(data: Dictionary, shifts: int) -> bool:
+	if not data.has("captains"):
+		_archive = {"deliveries":total, "robbed":robbed, "lost":lost}
+		return true
+	var saved: Variant = data.captains
+	if not saved is Dictionary or saved.size() != 2 or not saved.get("ships") is Dictionary \
+			or saved.ships.is_empty() or saved.ships.size() > CAPACITY or not saved.get("archive") is Dictionary \
+			or saved.archive.size() != 3 or not Network._numbers(saved.archive, _archive, ["deliveries","robbed","lost"]):
+		return false
+	var completed := int(_archive.deliveries)
+	var raids := int(_archive.robbed)
+	var dead := int(_archive.lost)
+	for key: Variant in saved.ships:
+		if not key is String or not key.is_valid_int() or str(int(key)) != key or int(key) < 1 or int(key) > CAPACITY:
+			return false
+		var row := {}
+		var raw: Variant = saved.ships[key]
+		if not raw is Dictionary or raw.size() != EMPTY_CREW.size() or not Network._numbers(raw, row, EMPTY_CREW.keys()):
+			return false
+		var runs := int(row.deliveries) + int(row.robbed)
+		var repair := int(replacements.get(key, 0))
+		# A flight takes at least two shifts and the first departure is at
+		# shift one. The final refit can still be in progress at save time.
+		if row.tonnes < row.deliveries or row.tonnes > row.deliveries * Plan.MAX_LOT or runs + row.generation == 0 \
+				or 1 + runs * 2 + row.generation * (REFIT + 2) - repair > shifts \
+				or (repair > 0 and (runs != 0 or row.generation == 0)):
+			return false
+		_captains[key] = row
+		completed += row.deliveries
+		raids += row.robbed
+		dead += row.generation
+	var legacy_refits := 0
+	for key: String in replacements:
+		if not _captains.has(key):
+			legacy_refits += 1
+	return completed == total and raids == robbed and dead == lost and legacy_refits <= _archive.lost
 
 
 # Only called on a fresh instance, before any part of the pilot is replaced.
 func restore(raw: Variant, epoch: float, network: RefCounted, legacy: bool) -> bool:
-	if not raw is Dictionary or raw.size() != snapshot().size():
+	var mandatory := snapshot().keys()
+	if not raw is Dictionary or not raw.has_all(mandatory) or raw.size() != mandatory.size() + int(raw.has("captains")):
 		return false
 	var nums := {}
 	if not Network._numbers(raw, nums, ["capital", "escrow", "total", "lost", "robbed"]):
@@ -432,4 +523,4 @@ func restore(raw: Variant, epoch: float, network: RefCounted, legacy: bool) -> b
 		claims += int(lot.sale)
 		reserved += int(lot.purchase) + int(lot.cost)
 		_book(lot)
-	return reserved == CAPITAL and claims == escrow
+	return reserved == CAPITAL and claims == escrow and _restore_captains(raw, shifts)

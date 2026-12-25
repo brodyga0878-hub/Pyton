@@ -972,7 +972,7 @@ func _deliver_notice() -> void:
 		"convoy_order_fire", "convoy_order_enemy_hit",
 		"first_contact", "hive_talk", "hive_guard",
 		"thargoid_trade", "thargoid_signal", "pirate_guard", "pirate_paid", "pirate_trade",
-		"ambient_engaged", "ambient_fire", "ambient_enemy_hit", "ambient_victory",
+		"ambient_engaged", "ambient_fire", "ambient_enemy_hit", "ambient_victory", "ambient_support_victory",
 		"career_dispatch_accepted", "career_dispatch_paid", "career_dispatch_expired", "career_dispatch_course",
 		"career_order_accepted", "career_order_proved", "career_order_course", "career_order_paid", "career_order_expired", "career_order_removed",
 		"story_brief", "story_registry", "story_mirror", "story_collect_key", "story_submit", "story_verify", "story_finale", "story_course",

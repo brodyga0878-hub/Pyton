@@ -134,6 +134,7 @@ const MESSAGES := {
 	"AUTOPILOT_STOP_APPROACH": ["Остановить авто", "Stop autopilot"],
 	"NAV_TITLE": ["Объекты системы", "System objects"],
 	"NAV_SHORTCUT": ["Цели", "Targets"],
+	"JOURNAL_WORLD": ["Мир", "World"],
 	"NAV_CLOSE": ["Закрыть", "Close"],
 	"NAV_LIST": ["К целям", "Targets"],
 	"NAV_NO_COMPUTER": ["Список целей доступен с навигационным компьютером.", "Install a navigation computer to use the target list."],

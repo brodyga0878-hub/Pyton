@@ -123,7 +123,8 @@ func _refusals() -> void:
 	sim._advance_world_calendar(95.0)
 	var cycle := Traffic._cycle(sim.system_id, sim.orbit_time)
 	sim.ambient._take_hit(sim, 200.0, true)
-	sim._apply_ambient_result({"event": "ambient_support_victory"})
+	sim._apply_ambient_result({"event": "ambient_support_victory", "message": "Эскорт сбил рейдера."})
+	_check(sim.status_event == "ambient_support_victory" and sim.status_message.contains("Эскорт") and sim.status_message.contains("Награды нет"), "Explain why the order is closed")
 	_check(not sim.guild.hunting() and sim.guild.missed == 2 and sim.guild.claims == 0
 		and sim.guild.victory(sim, sim.system_id, cycle).is_empty(), "Patrol kill cancels order without bounty")
 

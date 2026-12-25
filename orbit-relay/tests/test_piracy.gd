@@ -17,6 +17,7 @@ var failures := 0
 
 func _initialize() -> void:
 	_book_and_restore()
+	_captains()
 	_guard()
 	for event: String in ["safe", "robbed", "lost", "full"]:
 		_outcome(event)
@@ -81,6 +82,16 @@ func _book_and_restore() -> void:
 	_check(pilot.piracy.snapshot() == copy.piracy.snapshot() and pilot.supply_network.snapshot() == copy.supply_network.snapshot()
 		and pilot.market.snapshot() == copy.market.snapshot(), "Loading cannot reroll a raid or duplicate a delivery")
 	var state := copy.snapshot()
+	var next := Session.new().export_report(state, "user://captains.zip")
+	var cold := Flight.new()
+	_check(next.ok and state.piracy.has("captains") and Import.load_report(next.path, cold.restore) == OK
+		and cold.piracy.captain(1) == copy.piracy.captain(1) and cold.piracy.snapshot() == state.piracy,
+		"Settled freight service survives diagnostic ZIP")
+	var legacy := state.duplicate(true)
+	legacy.piracy.erase("captains")
+	var prior := Flight.new()
+	_check(prior.restore(legacy) and prior.piracy.snapshot() == legacy.piracy and not prior.piracy.captain(1).veteran,
+		"An old fleet keeps its original totals without awarding speculative personal credit")
 	for field: String in ["capital", "routes", "escrow", "profit", "quantity", "destination", "ship", "guards", "replacements", "loot", "truce"]:
 		var bad: Dictionary = JSON.parse_string(active)
 		match field:
@@ -125,6 +136,7 @@ func _outcome(event: String) -> void:
 	if not _check(fleet.routes.size() == 1, "Route for " + event):
 		return
 	var lot: Dictionary = fleet.routes.front()
+	var previous := fleet.captain(lot.ship)
 	var wanted := "safe" if event == "full" else event
 	# Pick a reproducible final approach time, not an injected outcome.
 	var shift := 3
@@ -144,6 +156,7 @@ func _outcome(event: String) -> void:
 	if event == "full":
 		_check(lot.turns == 0 and fleet.routes.size() == 1 and fleet.capital < P.CAPITAL
 			and pilot.market.stock(PORT, "medical") == stock, "A full terminal holds the lot and escrow")
+		_check(previous == fleet.captain(lot.ship), "A queue is not yet a delivery")
 		pilot.market.change_stock(PORT, "medical", -lot.quantity)
 		while fleet._raid(lot, (shift + 1) * SHIFT) == "safe":
 			shift += 1
@@ -167,6 +180,14 @@ func _outcome(event: String) -> void:
 			_check(fleet.robbed == 1 and fleet.loot[str(PORT)].medical == lot.quantity and fleet.replacements.is_empty(),
 				"The whole stolen consignment reaches the local fence")
 			_fence(pilot, lot.quantity)
+	var now := fleet.captain(lot.ship)
+	_check(str(fleet.history.back()).contains(previous.name), "History names the outgoing captain")
+	if event == "lost":
+		_check(now.name != previous.name and now.registration != previous.registration and not now.veteran, "A new crew follows the wreck")
+	elif event == "robbed":
+		_check(now.name == previous.name and now.robbed == 1 and now.tonnes == 0, "Survivor retains command after theft")
+	else:
+		_check(now.name == previous.name and now.deliveries == 1 and now.tonnes == lot.quantity, "Successful captain receives the actual tonnage")
 	_check(fleet.capital == P.CAPITAL and fleet.escrow == 0 and fleet.routes.is_empty() and not fleet.busy(PORT), "Escrow and berths released")
 	_check(Net.new().restore(systems, shift * SHIFT, func(_id: int) -> bool: return true), "Regional ledgers still balance")
 
@@ -200,3 +221,63 @@ func _timing() -> void:
 		_advance(b, 1.0)
 	_check(a.piracy.snapshot() == b.piracy.snapshot() and a.market.snapshot() == b.market.snapshot()
 		and a.supply_network.snapshot() == b.supply_network.snapshot(), "Time compression keeps identical economic outcomes")
+
+
+func _captains() -> void:
+	var pilot := _pair()
+	var fleet := pilot.piracy
+	var names := {}
+	var registrations := {}
+	var raw := fleet.snapshot()
+	for slot in range(1, P.CAPACITY + 1):
+		var row := fleet.captain(slot)
+		names[row.name] = true
+		registrations[row.registration] = true
+	_check(names.size() == 24 and registrations.size() == 24 and not names.has("") and not registrations.has(""), "24 distinct starting captains and registrations")
+	_check(fleet.captain(0).is_empty() and fleet.captain(25).is_empty() and fleet.snapshot() == raw, "Roster views do not backfill old statistics")
+	var lot: Dictionary = fleet.routes.front()
+	var first := fleet.captain(lot.ship)
+	var control := P.new()
+	# Exercise the experience boundary with known cargo and identical raid rolls.
+	for i in range(3):
+		_check(not fleet.captain(lot.ship).veteran, "No bonus before the third delivery")
+		fleet._settle_crew(lot, "safe")
+		fleet.total += 1
+	var veteran := fleet.captain(lot.ship)
+	_check(veteran.veteran and veteran.tonnes == lot.quantity * 3 and veteran.name == first.name, "Three deliveries earn veteran status")
+	var better := 0
+	var exact := true
+	for tick in range(1000):
+		var ticket := "%d/%d/%s/%d" % [lot.source, lot.destination, lot.good, tick]
+		var roll := ticket.sha256_text().left(6).hex_to_int() % 10000
+		var outcome := fleet._raid(lot, tick * SHIFT)
+		var expected := "lost" if roll < 48 * 6 else ("robbed" if roll < 48 * 25 else "safe")
+		if expected != outcome:
+			exact = false
+		if outcome == "safe" and control._raid(lot, tick * SHIFT) != "safe":
+			better += 1
+	_check(exact and better > 0, "At a risk of 64 veterans face 48 on every approach")
+	fleet._settle_crew(lot, "robbed")
+	fleet.robbed += 1
+	_check(fleet.captain(lot.ship).veteran and fleet.captain(lot.ship).robbed == 1, "Theft preserves experience")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(fleet.snapshot()))
+	var restored := P.new()
+	_check(restored.restore(saved, SHIFT * 12, pilot.supply_network, false) and restored.captain(lot.ship) == fleet.captain(lot.ship),
+		"Named crew and cargo survive JSON")
+	for field in ["generation", "deliveries", "robbed", "tonnes", "type", "slot", "archive", "unknown"]:
+		var corrupt := saved.duplicate(true)
+		var crew: Dictionary = corrupt.captains.ships
+		match field:
+			"type": crew["1"].deliveries = 0.5
+			"slot": crew["25"] = crew["1"]
+			"archive": corrupt.captains.archive.robbed += 1
+			"unknown": crew["1"]["veteran"] = true
+			_: crew["1"][field] = 1000000000
+		_check(not P.new().restore(corrupt, SHIFT * 12, pilot.supply_network, false), "Reject invalid captain " + field)
+	_check(not P.new().restore(saved, SHIFT * 8, pilot.supply_network, false), "Too many flights for one ship")
+	fleet._settle_crew(lot, "lost")
+	fleet.lost += 1
+	var replacement := fleet.captain(lot.ship)
+	_check(not replacement.veteran and replacement.tonnes == 0 and replacement.robbed == 0
+		and replacement.name != first.name and replacement.registration != first.registration, "Veteran bonus cannot pass to a replacement")
+	_check(P.new().restore(fleet.snapshot(), SHIFT * 16, pilot.supply_network, false), "Lost crew service still reconciles with fleet totals")

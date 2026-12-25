@@ -12,6 +12,7 @@ const CONFIRM := ["invest", "trade_open", "cancel", "report_base", "take_job", "
 var page := "guild"
 var _pending := ""
 var _trip := 0
+var _ship := 0
 var _head: Label
 var _meta: Label
 var _log: Label
@@ -168,6 +169,7 @@ func _update_insets() -> void:
 func open(sim: RefCounted) -> void:
 	_pending = ""
 	_trip = 0
+	_ship = 0
 	_finger = -1
 	_scroll.scroll_vertical = 0
 	super(sim)
@@ -175,25 +177,57 @@ func open(sim: RefCounted) -> void:
 
 func _haul() -> Dictionary:
 	var fleet: RefCounted = _sim.piracy
+	if _ship > 0:
+		return _captain_page(fleet)
 	var count := int(fleet.routes.size())
-	var detail := "Нет отправлений. Посетите два порта разных систем или откройте торговую связь во вкладке «Предприятия»."
+	var detail := "Нет отправлений. Посетите порты в разных системах или откройте новый рынок во вкладке «Предприятия»."
 	var title := "Межзвёздная торговля"
 	var actions := []
+	var local_lane := count == 0
 	if count > 0:
 		_trip = posmod(_trip, count)
 		var lot: Dictionary = fleet.routes[_trip]
-		title = "%s → %s" % [Catalog.system(Catalog.system_of_site(lot.source)).name, Catalog.system(Catalog.system_of_site(lot.destination)).name]
-		detail = "%s → %s\n%s ×%d · фрахт %d кр. · %s" % [Catalog.site(lot.source).name, Catalog.site(lot.destination).name,
-			_sim.Economy.good_name(lot.good), lot.quantity, lot.cost, "смен до прибытия %d" % lot.turns if lot.turns else "склад занят"]
+		var origin := Catalog.system_of_site(lot.source)
+		var destination := Catalog.system_of_site(lot.destination)
+		local_lane = _sim.system_id in [origin, destination]
+		var captain: Dictionary = fleet.captain(lot.ship)
+		title = "%s → %s" % [Catalog.system(origin).name, Catalog.system(destination).name]
+		detail = "%s · %s    /    %s → %s\n%s ×%d · закупка %d кр. · расходы %d кр. · прибыль при доставке %d кр.\n%s" % [
+			captain.name, captain.registration, Catalog.site(lot.source).name, Catalog.site(lot.destination).name,
+			_sim.Economy.good_name(lot.good), lot.quantity, lot.purchase, lot.cost, lot.profit,
+			"Смен до прибытия · %d" % lot.turns if lot.turns else "Корабль ждёт места на складе"]
 		if count > 1:
 			actions.append({"id":"next_trip","name":"Рейс %d/%d  ›" % [_trip + 1, count],"enabled":true})
+	actions.append({"id":"crew","name":"Капитаны","enabled":true})
 	var local: Dictionary = _sim.piracy_status()
-	if local.get("can_hire", false):
-		actions.append({"id":"hire","name":"Охрана · %d" % local.price,"enabled":true})
+	var lines := ["Кораблей в пути · %d    В резерве на оплату · %d кр." % [count, fleet.escrow],
+		"Доставлено · %d    Ограблено · %d    Погибло · %d" % [fleet.total, fleet.robbed, fleet.lost]]
+	if local_lane and local.get("can_hire", false):
+		actions.append({"id":"hire","name":"Охрана · %d кр." % local.price,"enabled":true})
+		lines.append("Охрана на 12 смен в системе «%s». Одна смена длится 5 минут." % Catalog.system(_sim.system_id).name)
+	elif local.get("guards", false):
+		lines.append("Охрана в системе «%s» · осталось смен %d" % [Catalog.system(_sim.system_id).name, local.guard_left])
 	var recent := "Смена длится 5 минут игрового времени." if fleet.history.is_empty() else str(fleet.history[0])
-	return {"title":title,"text":detail,"actions":actions,"hint":recent,
-		"lines":["Кораблей в пути · %d    В резерве на оплату · %d кр." % [count,fleet.escrow],
-		"Доставлено · %d    Ограблено · %d    Погибло · %d" % [fleet.total, fleet.robbed, fleet.lost]]}
+	return {"title":title,"text":detail,"actions":actions,"hint":recent,"lines":lines}
+
+
+func _captain_page(fleet: RefCounted) -> Dictionary:
+	var captain: Dictionary = fleet.captain(_ship)
+	var title := "%s · %s" % [captain.name, captain.registration]
+	var status := "Готов к вылету. Ожидает прибыльного заказа."
+	if fleet.replacements.has(str(_ship)):
+		status = "Прежний корабль погиб. До выхода нового экипажа осталось смен · %d." % fleet.replacements[str(_ship)]
+	else:
+		for lot: Dictionary in fleet.routes:
+			if lot.ship == _ship:
+				status = "%s → %s · %s ×%d" % [Catalog.site(lot.source).name, Catalog.site(lot.destination).name,
+					_sim.Economy.good_name(lot.good), lot.quantity]
+				break
+	return {"title": title, "text": "Борт %02d / %d    ·    %s\n%s" % [_ship, fleet.CAPACITY, "Ветеран" if captain.veteran else "Капитан", status],
+		"lines":["Успешных рейсов · %d    Доставлено · %d т    Ограблений · %d" % [captain.deliveries, captain.tonnes, captain.robbed]],
+		"hint":"После трёх доставок опыт капитана снижает риск нападения на четверть. После гибели новый экипаж набирает опыт заново.",
+		"actions":[{"id":"previous_ship","name":"‹  Назад","enabled":true}, {"id":"next_ship","name":"Вперёд  ›","enabled":true},
+		{"id":"trips","name":"К рейсам","enabled":true}]}
 
 
 func refresh(message := "") -> void:
@@ -250,6 +284,7 @@ func _request(key: String) -> void:
 	if key.begins_with("tab_"):
 		_pending = ""
 		page = key.trim_prefix("tab_")
+		_ship = 0
 		refresh()
 		return
 	if not _commands.has(key) or _buttons[key].disabled:
@@ -260,11 +295,16 @@ func _request(key: String) -> void:
 		refresh("Нажмите «%s» ещё раз, чтобы подтвердить." % _buttons[key].text)
 		return
 	_pending = ""
-	if action == "next_trip":
-		_trip += 1
-		refresh()
-	else:
-		world_requested.emit(page, action)
+	match action:
+		"next_trip": _trip += 1
+		"crew": _ship = _sim.piracy.routes[_trip].ship if not _sim.piracy.routes.is_empty() else 1
+		"previous_ship": _ship = posmod(_ship - 2, _sim.piracy.CAPACITY) + 1
+		"next_ship": _ship = posmod(_ship, _sim.piracy.CAPACITY) + 1
+		"trips": _ship = 0
+		_:
+			world_requested.emit(page, action)
+			return
+	refresh()
 
 
 func _input(event: InputEvent) -> void:

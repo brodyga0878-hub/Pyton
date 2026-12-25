@@ -247,7 +247,9 @@ func _current(sim: RefCounted) -> int:
 		return _selected
 	if not job.is_empty():
 		return int(job.port)
-	return Ports.port_for(sim.system_id) if Ports.port_for(sim.system_id) >= 0 else Ports.port_for(SYSTEMS[0])
+	if Ports.port_for(sim.system_id) >= 0:
+		return Ports.port_for(sim.system_id)
+	return _haven(sim.system_id, sim.legacy_galaxy())
 
 
 static func _button(id: String, title: String, enabled := true) -> Dictionary:
@@ -271,13 +273,16 @@ func status(sim: RefCounted) -> Dictionary:
 	if not cargo.is_empty():
 		eta = "В пути · %s ×%d → %s · смен %d" % [Economy.good_name(cargo.good), cargo.quantity, Catalog.site(cargo.target).name, cargo.due - tick]
 	elif not stock.is_empty():
-		var top := str(stock.keys()[0])
-		eta = "На складе · %s ×%d" % [Economy.good_name(top), stock[top]]
+		var inventory := PackedStringArray()
+		for good: String in Economy.ALL_GOODS:
+			if stock.has(good):
+				inventory.append("%s ×%d" % [Economy.good_name(good), stock[good]])
+		eta = "На складе · " + "   /   ".join(inventory)
 	else:
 		eta = "Склад пуст. Новые партии поступают после удачных налётов."
 	var at_base: bool = sim.docked == port and sim.station_services_available()
 	var title := "%s · %s" % [Catalog.system(system).name, Catalog.site(port).name]
-	var hint := "Скупщик в порту · Биржа → Рейсы → Риски. На базе можно взять партию для тайной доставки."
+	var hint := "Скупщик принимает товары в порту. Откройте «Биржа → Рейсы → Риски». Здесь можно взять заказ на доставку."
 	var actions := [_button("next_base", "База %d/6  ›" % (SYSTEMS.find(system) + 1)),
 		_button("plot_base", "К базе", not at_base)]
 	if closed(port):
@@ -291,10 +296,12 @@ func status(sim: RefCounted) -> Dictionary:
 	elif at_base and not closed(port):
 		var offer := _offer(sim, port, tick)
 		if offer.is_empty():
-			hint = "Для заказа нужны добыча и покупатель в другой посещённой системе в пределах 36 св. лет."
+			hint = "Для заказа нужны добыча и покупатель в другой подключённой системе в пределах 36 св. лет."
 		else:
 			hint = "%s ×%d → %s · доля %d кр. Возможны штраф и конфискация." % [Economy.good_name(offer.good), offer.quantity,
 				Catalog.site(offer.target).name, floori(0.65 * _lot_price(offer))]
+			if sim.mining.free_capacity() < offer.quantity:
+				hint += " Освободите ещё %d т в трюме." % (offer.quantity - sim.mining.free_capacity())
 			actions.append(_button("take_job", "Взять груз", sim.mining.phase == 0 and sim.mining.free_capacity() >= offer.quantity))
 	return {"title":title, "text":eta, "hint":hint, "actions":actions,
 		"lines":["Склад · %d т    Везут на базу · %d т    Продано · %d т" % [goods, incoming, row.get("sold", 0)],
@@ -312,15 +319,15 @@ func police_status(sim: RefCounted) -> Dictionary:
 		and law.wanted == 0 and sim.law_authority() >= 0 and not pending and not closed(port) and (sim.piracy.loot.has(key) or routes.has(key))
 	var message := "Передайте наводку в законном порту. Полиция задержит партию и закроет скупщика на две смены."
 	if closed(port):
-		message = "Блокада действует ещё %d смены. Стыковка и выход из порта разрешены." % row.closed
+		message = "До конца блокады осталось смен · %d. Стыковка и выход из порта разрешены." % row.closed
 	elif pending:
 		message = "Наводка принята. Дозор прибудет к следующей смене."
 	elif not sim.piracy.loot.has(key) and not routes.has(key):
-		message = "Подтверждённых грузов нет. Дозор ждёт сведений о сбыте."
+		message = "Нет сведений о грузе. Выберите другую базу или дождитесь налёта."
 	return {"title": "Дозор · %s" % Catalog.system(system).name, "text":message,
 		"hint":"Ваш розыск · %d   Задолженность · %d кр.   %s" % [law.wanted, law.debt, law.name],
 		"lines":["%s · подозрение %d/%d" % [Catalog.site(port).name, row.get("heat", 0), MAX_HEAT],
-		"Рейдов · %d    Изъято · %d т    Охрана · %d смен" % [row.get("raids",0), row.get("seized",0), sim.piracy.guards.get(str(system),0)]],
+		"Рейдов · %d    Изъято · %d т    Смен охраны · %d" % [row.get("raids",0), row.get("seized",0), sim.piracy.guards.get(str(system),0)]],
 		"actions":[_button("next_base","Другая база"), _button("report_base","Наводка",can_report), _button("police","Связь",sim.jump_seconds_left <= 0)]}
 
 

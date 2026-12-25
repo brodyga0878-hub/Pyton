@@ -357,7 +357,7 @@ func status(sim: RefCounted) -> Dictionary:
 	var phase := Traffic._phase(region, sim.orbit_time)
 	var next := ceili((Traffic.PERIOD - phase) if haven else (Traffic.PERIOD - phase + Traffic.APPROACH if phase >= Traffic.DEPARTURE else maxf(0, Traffic.APPROACH - phase)))
 	page.title = "%s · %s · %s" % [CALLINGS[role], pilot.name, pilot.registration]
-	var body := "Система %s · выслуга %d смен" % [Catalog.system(region).name, pilot.shifts]
+	var body := "%s · смен на службе %d" % [Catalog.system(region).name, pilot.shifts]
 	if Traffic._historical_lane(region):
 		var fit := Traffic.Npc.plan(region, maxi(0, cycle), role)
 		body += " · " + str(fit.name)
@@ -365,13 +365,13 @@ func status(sim: RefCounted) -> Dictionary:
 		body += " · замена № %d" % pilot.generation
 	match role:
 		"trader":
-			body += "\nЛиния · доставлено %d т за %d рейсов. Потеряно судов %d." % [rec.delivered_t, rec.delivered, rec.destroyed]
+			body += "\nНа линии доставлено %d т · рейсов %d · потерь %d" % [rec.delivered_t, rec.delivered, rec.destroyed]
 			if Traffic._historical_lane(region):
-				body += "\nГруз рейса · " + Economy.good_name(cargo(region, cycle))
+				body += "\nГруз текущего рейса · " + Economy.good_name(cargo(region, cycle))
 		"patrol":
-			body += "\nПод охраной · %d рейсов. Удалось провести без грабежа %d. Вместе с вами %d." % [rec.runs, rec.delivered - rec.robbed, rec.saved]
+			body += "\nРейсов под охраной %d · без ограблений %d · с вашей помощью %d" % [rec.runs, rec.delivered - rec.robbed, rec.saved]
 		"raider":
-			body += "\nНа линии сбито %d рейдеров." % rec.deaths
+			body += "\nСбито рейдеров на линии · %d." % rec.deaths
 			if not haven:
 				body += " Нападений с добычей %d. Захвачено %d т, увезено на базы %d т." % [rec.robbed, rec.taken, rec.sold]
 			if rec.killed >= 0 and rec.killed == cycle:

@@ -159,7 +159,7 @@ func build() -> void:
 	_outpost_button = _button(header, Text.text("JOURNAL_OUTPOST"))
 	_outpost_button.pressed.connect(surface_outpost_requested.emit)
 	_outpost_button.hide()
-	_world_button = _button(header, "Мир")
+	_world_button = _button(header, Text.text("JOURNAL_WORLD"))
 	_world_button.custom_minimum_size.x = 98
 	_world_button.pressed.connect(world_requested.emit)
 	_close_button = _button(header, "Закрыть")
@@ -1127,7 +1127,7 @@ func _update_insets() -> void:
 
 func _refresh_locale() -> void:
 	_journal_heading.text = Text.text("JOURNAL_TITLE")
-	_world_button.text = "World" if Text.text("NAV_CLOSE") == "Close" else "Мир"
+	_world_button.text = Text.text("JOURNAL_WORLD")
 	_close_button.text = Text.text("NAV_CLOSE")
 	_clock_readout.tooltip_text = Text.text("JOURNAL_CALENDAR")
 	_work_tab.text = Text.text("JOURNAL_WORK")

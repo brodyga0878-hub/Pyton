@@ -5357,7 +5357,10 @@ func _apply_ambient_result(result: Dictionary) -> void:
 		if career.prove_order("intercept", region, orbit_time):
 			message += " Перехват подтверждён. Доложите в порту выдачи приказа."
 	if event == "ambient_support_victory":
+		var had_warrant := guild.hunting()
 		guild.advance(self)
+		if had_warrant and not guild.hunting():
+			message = (message + " " + status_message).strip_edges()
 	if event == "ambient_engaged":
 		reset_time_scale()
 		piracy.hail(self)
