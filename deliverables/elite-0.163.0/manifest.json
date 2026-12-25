@@ -1,0 +1,311 @@
+{
+  "name": "Elite",
+  "version": "0.163.0",
+  "status": "test_candidate",
+  "source_commit": "17806713e6d8443e19975cf1be39d4802e47ffb6",
+  "runtime_export_commit": "17806713e6d8443e19975cf1be39d4802e47ffb6",
+  "source_archive_files": 552,
+  "source_archive_regular_files": 536,
+  "content": {
+    "equipment_records": 66,
+    "equipment_active": 65,
+    "turner_states": 56,
+    "turner_endings": 11,
+    "russian_articles": 656,
+    "russian_messages": 468,
+    "human_review_complete": false,
+    "manually_translated_article_bodies": 24,
+    "machine_translated_article_bodies": 632,
+    "dos_assignments": 10,
+    "race_rivals": 49,
+    "convoy_systems": 78,
+    "save_schema": 96,
+    "previous_save_schema": 95,
+    "guild_ranks": 6,
+    "merchant_crew_slots": 24,
+    "pirate_bases": 6,
+    "monitored_remote_convoys": 1,
+    "practice_saves": 6,
+    "territory_stations": 4,
+    "territory_production_lines": 4,
+    "pirate_groups": 3,
+    "corporate_vessels_max": 3,
+    "corporate_models": [
+      "Adder",
+      "Cobra Mk III"
+    ],
+    "captains_per_vessel_candidates": 3,
+    "hive_agreements": 2,
+    "hive_service_levels": 3
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 188,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "signing": "test",
+    "signing_v2": true,
+    "signing_v3": true,
+    "zipalign_16kb": true,
+    "signer_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "physical_device_verified": false
+  },
+  "verification": {
+    "source_suites": 256,
+    "source_assertions": 180086,
+    "source_retested": 21,
+    "apk_suites": 39,
+    "apk_assertions": 9866,
+    "old_files": 28,
+    "checkpoints": 14,
+    "upgrade_checks": 1030,
+    "touch_checks": 509,
+    "simulated_taps": 217,
+    "world_checks": 3163,
+    "snapshot_fields": 108,
+    "day_result": {
+      "bonus_output_t": 1876,
+      "cartels": {
+        "assists": 0,
+        "attacks": 40,
+        "last": 288,
+        "passes": 0,
+        "stolen": 48,
+        "stopped": 10,
+        "tribute": 3120,
+        "victories": 12
+      },
+      "company": {
+        "bankruptcies": 0,
+        "current_cash": 919,
+        "debt": 0,
+        "expenses": 1750,
+        "income": 289,
+        "loan_payments": 2520,
+        "losses": 0,
+        "opening_equity": 2500,
+        "robbed": 0,
+        "runs": 1,
+        "ships": 1,
+        "tonnes": 6
+      },
+      "convoy_runs_sol": 654,
+      "councils": 6,
+      "front": {
+        "captures": 6,
+        "jurisdictions": [
+          {
+            "authority": 0,
+            "campaigns": 7,
+            "captures": 2,
+            "system": "Quessed"
+          },
+          {
+            "authority": 0,
+            "campaigns": 7,
+            "captures": 1,
+            "system": "Edarho"
+          },
+          {
+            "authority": 0,
+            "campaigns": 7,
+            "captures": 2,
+            "system": "Urliaan"
+          },
+          {
+            "authority": 0,
+            "campaigns": 6,
+            "captures": 1,
+            "system": "Famiphi"
+          }
+        ],
+        "output": 1029,
+        "plants": 4,
+        "stations": 4,
+        "wars": 27
+      },
+      "guards_hired": 5,
+      "hive": {
+        "agreements": [
+          {
+            "delivered": 56,
+            "lost": 4,
+            "robbed": 5,
+            "sent": 66,
+            "wars": 0
+          },
+          {
+            "delivered": 57,
+            "lost": 1,
+            "robbed": 2,
+            "sent": 61,
+            "wars": 1
+          }
+        ],
+        "council": [
+          {
+            "claimed": 0,
+            "clinics": 11,
+            "last": 284,
+            "level": 3,
+            "losses": 9,
+            "mediated": 0,
+            "patrol": 0,
+            "ready": 0,
+            "received": 26,
+            "relief": 0,
+            "request": 0,
+            "result": "watch",
+            "serial": 62,
+            "until": 292,
+            "watches": 7
+          },
+          {
+            "claimed": 0,
+            "clinics": 0,
+            "last": 219,
+            "level": 3,
+            "losses": 3,
+            "mediated": 0,
+            "patrol": 0,
+            "ready": 0,
+            "received": 21,
+            "relief": 0,
+            "request": 0,
+            "result": "watch",
+            "serial": 44,
+            "until": 227,
+            "watches": 3
+          }
+        ],
+        "fleet": 21,
+        "levels": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "population": [
+          720,
+          720,
+          720,
+          720,
+          720,
+          720
+        ]
+      },
+      "interstellar_deliveries": 65,
+      "lost_freighters": 0,
+      "pilot_dividends_due": 292,
+      "pirate_bases": {
+        "incoming_t": 827,
+        "raids": 32,
+        "revenue": 17180,
+        "seized_t": 384,
+        "sold_t": 304
+      },
+      "production_upgrades": 58,
+      "robbed_freighters": 5,
+      "veterans": 3
+    },
+    "supply": {
+      "checkpoints": [
+        {
+          "captures": 8,
+          "day": 1,
+          "output_t": 1023,
+          "wars": 29
+        },
+        {
+          "captures": 8,
+          "day": 3,
+          "output_t": 3327,
+          "wars": 29
+        },
+        {
+          "captures": 8,
+          "day": 7,
+          "output_t": 7935,
+          "wars": 29
+        }
+      ],
+      "keep_wars": 29,
+      "purchase": 442,
+      "sale": 626,
+      "sell_wars": 33
+    }
+  },
+  "files": {
+    "Elite-0.163.0-Bank.zip": {
+      "bytes": 14437,
+      "sha256": "9fff02470be6dd8138c7e8cfd1a56132b8b14a9261ddb4267968be371a278801"
+    },
+    "Elite-0.163.0-Fleet.zip": {
+      "bytes": 9612,
+      "sha256": "cd0e5811b8a2f8f3e8d8985bd2985e56a2b54614b52f565e86835b7f278eff9d"
+    },
+    "Elite-0.163.0-Front.zip": {
+      "bytes": 11876,
+      "sha256": "31eb9fdcc28a58c1cf8516dd56e0c3babbe17185cc46f939b90c53e9bf0b171a"
+    },
+    "Elite-0.163.0-Hive.zip": {
+      "bytes": 10578,
+      "sha256": "774547b6cac33a9f9444e90aeab7010edeb09bff76013878a7b53f2d0b3f4d49"
+    },
+    "Elite-0.163.0-Raid.zip": {
+      "bytes": 14056,
+      "sha256": "4189303964ea26a33cf7935f547dc5a819694d6df0b583111ac692d826100820"
+    },
+    "Elite-0.163.0-Supply.zip": {
+      "bytes": 15203,
+      "sha256": "ff5e1446578d2acf505f2fcd8932d8042258a8e02d9275a66546e0ed8fa46317"
+    },
+    "Elite-0.163.0-arm64.apk": {
+      "bytes": 45117702,
+      "sha256": "81ac12b1b6cb0d7785b357c602b18c91fbc5f2d50cd921a0ffecf43bd67e4c92"
+    },
+    "Elite-0.163.0-bank.png": {
+      "bytes": 87815,
+      "sha256": "a75145f60456e30ab2c26d75b4f41715b914087fb3723bc0592ee57d15468147"
+    },
+    "Elite-0.163.0-fleet.png": {
+      "bytes": 78493,
+      "sha256": "a7931e9035a31cc8136e98a7d3ea6968d3ac915bd29ec6c325509f3f9515ed04"
+    },
+    "Elite-0.163.0-front.png": {
+      "bytes": 102414,
+      "sha256": "664c68ac1258715b9983d434afa9a2e1be361d9c3c40d929cec0e9f1b457c8b1"
+    },
+    "Elite-0.163.0-guide.pdf": {
+      "bytes": 533102,
+      "sha256": "a5ceb1a5387cd06dcdfea8d465e8aad587764a28b97b2dac74f3f7bcc4da1a3f"
+    },
+    "Elite-0.163.0-hive.png": {
+      "bytes": 84887,
+      "sha256": "bd34647bd7f72ac0b42745ba9ef6bf2069abab7d81a03a04d235f20b8b1152b4"
+    },
+    "Elite-0.163.0-journal.png": {
+      "bytes": 56840,
+      "sha256": "320381ff863946c72c72a4872d08186a24382eb2af1bd1615aa7faa6ac623223"
+    },
+    "Elite-0.163.0-overview.png": {
+      "bytes": 71189,
+      "sha256": "ea4242a7b91dd76b963a56231260dff990d187bba00a12a2111bc4038103b7fc"
+    },
+    "Elite-0.163.0-raid.png": {
+      "bytes": 99498,
+      "sha256": "9e1fd2d9d24dba660a06a72ab9d8b84294eaff889d6bf85178272cbcb92dbf52"
+    },
+    "Elite-0.163.0-source.zip": {
+      "bytes": 22420529,
+      "sha256": "d3e8f1e45718aadbc9d9091acc9d8fe31e6b257097e7ba605cf92c368dbb6255"
+    },
+    "Elite-0.163.0-supply.png": {
+      "bytes": 114639,
+      "sha256": "eda14823b69c538cf207b3310a9fb13de0d279a2f5aabe54db293a534f303ea3"
+    }
+  }
+}

@@ -1,5 +1,19 @@
 # Elite для Android
 
+**Версия 0.163.0 · сборка 188 · ARM64 · тестовая подпись**
+
+[Скачать APK](deliverables/elite-0.163.0/Elite-0.163.0-arm64.apk) · [Исходники ZIP](deliverables/elite-0.163.0/Elite-0.163.0-source.zip) · [Руководство PDF](deliverables/elite-0.163.0/Elite-0.163.0-guide.pdf) · [Правила игры](docs/ELITE_0_163_RU.md) · [Проверки](validation/elite-0.163.0/README.md)
+
+Откройте **Журнал → Мир → Стратегия**. Фракции строят станции, развивают производство и воюют за четыре системы. Пираты захватывают базы. Пилот может создать компанию, взять кредит, нанять капитанов и договориться с ульями. Сведения о новых событиях попадают в «Отчёт».
+
+Сохраните пилота в отдельной ячейке и экспортируйте «Отчёт» до обновления. Учебный ZIP загружается целиком через **Рейсы → Загрузить файл**. В каждом примере свой пилот.
+
+[Военная поставка](deliverables/elite-0.163.0/Elite-0.163.0-Supply.zip) · [Защита станции](deliverables/elite-0.163.0/Elite-0.163.0-Front.zip) · [Пиратский налёт](deliverables/elite-0.163.0/Elite-0.163.0-Raid.zip) · [Мой флот](deliverables/elite-0.163.0/Elite-0.163.0-Fleet.zip) · [Долг банку](deliverables/elite-0.163.0/Elite-0.163.0-Bank.zip) · [Перемирие](deliverables/elite-0.163.0/Elite-0.163.0-Hive.zip)
+
+![Компания и рейс капитана в Diso](deliverables/elite-0.163.0/Elite-0.163.0-fleet.png)
+
+## Предыдущая сборка 0.162.0
+
 **Версия 0.162.0 · сборка 187 · ARM64 · тестовая подпись**
 
 [Скачать APK](deliverables/elite-0.162.0/Elite-0.162.0-arm64.apk) · [Исходники ZIP](deliverables/elite-0.162.0/Elite-0.162.0-source.zip) · [Руководство PDF](deliverables/elite-0.162.0/Elite-0.162.0-guide.pdf) · [Изменения и ограничения](docs/ELITE_0_162_RU.md) · [Протоколы](validation/elite-0.162.0/README.md)

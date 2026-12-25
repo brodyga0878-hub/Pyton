@@ -1,0 +1,110 @@
+{
+  "Bank": {
+    "cartel_raids": 6,
+    "company_balance": 0,
+    "company_debt": 1081,
+    "defaults": 0,
+    "fleet": 1,
+    "hive_services": [
+      1,
+      0
+    ],
+    "takeovers": 0,
+    "territory": {
+      "captures": 6,
+      "plants": 4,
+      "ports": 4,
+      "wars": 12
+    }
+  },
+  "Fleet": {
+    "cartel_raids": 0,
+    "company_balance": 750,
+    "company_debt": 0,
+    "defaults": 0,
+    "fleet": 1,
+    "hive_services": [
+      0,
+      0
+    ],
+    "takeovers": 0,
+    "territory": {
+      "captures": 0,
+      "plants": 0,
+      "ports": 0,
+      "wars": 0
+    }
+  },
+  "Front": {
+    "cartel_raids": 1,
+    "company_balance": 0,
+    "company_debt": 0,
+    "defaults": 0,
+    "fleet": 0,
+    "hive_services": [
+      0,
+      0
+    ],
+    "takeovers": 0,
+    "territory": {
+      "captures": 0,
+      "plants": 1,
+      "ports": 2,
+      "wars": 1
+    }
+  },
+  "Hive": {
+    "cartel_raids": 0,
+    "company_balance": 0,
+    "company_debt": 0,
+    "defaults": 0,
+    "fleet": 0,
+    "hive_services": [
+      0,
+      0
+    ],
+    "takeovers": 0,
+    "territory": {
+      "captures": 0,
+      "plants": 0,
+      "ports": 0,
+      "wars": 0
+    }
+  },
+  "Raid": {
+    "cartel_raids": 4,
+    "company_balance": 0,
+    "company_debt": 0,
+    "defaults": 0,
+    "fleet": 0,
+    "hive_services": [
+      0,
+      0
+    ],
+    "takeovers": 0,
+    "territory": {
+      "captures": 0,
+      "plants": 0,
+      "ports": 0,
+      "wars": 0
+    }
+  },
+  "Supply": {
+    "cartel_raids": 42,
+    "company_balance": 0,
+    "company_debt": 0,
+    "defaults": 0,
+    "fleet": 0,
+    "hive_services": [
+      3,
+      3
+    ],
+    "takeovers": 9,
+    "territory": {
+      "captures": 8,
+      "plants": 4,
+      "ports": 4,
+      "wars": 29
+    }
+  }
+}

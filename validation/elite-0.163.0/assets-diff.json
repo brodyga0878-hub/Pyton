@@ -1,0 +1,67 @@
+{
+  "final": "17806713e6d8443e19975cf1be39d4802e47ffb6",
+  "comparisons": [
+    {
+      "compared_to": "af8acaa4fb266ccbdae9a28199901bd61a4c9cfd",
+      "asset_count": 454,
+      "changed": [
+        {
+          "entry": "assets/.godot/exported/133200997/export-3070c538c03ee49b7677ff960a3f5195-main.scn",
+          "prior_sha256": "2e0fe98ea7ea363d3b15921d49dbda5be38343fef80f1c3dae8f716ff5e0477c",
+          "final_sha256": "86f2ed624ac4f003f664d7ce5cfeb605ab35d9e94e84e36240bb05b49e7bd469"
+        },
+        {
+          "entry": "assets/.godot/exported/133200997/export-5c12d16ccb8594e490b40754d8459260-voyage_start.scn",
+          "prior_sha256": "fb7603ef6a54712e2b5f5160408f8f36dd9f958c64c2f27eeca53cc4ae21fa6f",
+          "final_sha256": "5be85715542bfc99552d1ec2ce3805737c708653d0c7f2c0bd72cce0ecd1ad24"
+        },
+        {
+          "entry": "assets/.godot/uid_cache.bin",
+          "prior_sha256": "8b1badf57c4b2b4ddb52f02a8d254a9ee147e44191e33661968add19caaaa779",
+          "final_sha256": "11d0041e0f44f3f5add81a83554bb8518ff090d3c2a7e65c9f546a527a3735bf"
+        },
+        {
+          "entry": "assets/assets.sparsepck",
+          "prior_sha256": "718be9e2ff32d20a5b9bd804371a0cdd749edbb087934cde8ed267964a68ea46",
+          "final_sha256": "82d8bcd663b7b1b7dab9956fb051d31828803ef0b0deeaacac435c4025290d34"
+        },
+        {
+          "entry": "assets/scripts/port_market.gdc",
+          "prior_sha256": "ac556d1000a31f618c2bb3e12be7e58c4e50311f4ff59d42f74aa58aeb5f106a",
+          "final_sha256": "1b2b5c757b56361e45bf6a1e8fa1d5ad1dde4b5371a2eda6bbfe4389baa6fa35"
+        }
+      ]
+    },
+    {
+      "compared_to": "2b308a90650c29d0be0dd6856305574866429498",
+      "asset_count": 454,
+      "changed": [
+        {
+          "entry": "assets/.godot/exported/133200997/export-3070c538c03ee49b7677ff960a3f5195-main.scn",
+          "prior_sha256": "47d7fbfb91a732db1c4dd7220788a91125730174c997e6d5d846a69b69dda2b2",
+          "final_sha256": "86f2ed624ac4f003f664d7ce5cfeb605ab35d9e94e84e36240bb05b49e7bd469"
+        },
+        {
+          "entry": "assets/.godot/exported/133200997/export-5c12d16ccb8594e490b40754d8459260-voyage_start.scn",
+          "prior_sha256": "ce0a8b20ab7816c234b782ed292c8fdb7b8f97bd305f6881702b230681b1ade3",
+          "final_sha256": "5be85715542bfc99552d1ec2ce3805737c708653d0c7f2c0bd72cce0ecd1ad24"
+        },
+        {
+          "entry": "assets/.godot/uid_cache.bin",
+          "prior_sha256": "9fbe5dac8a0ae44e976b072e6a468881a76f592c533cecebe254f08f29718bb6",
+          "final_sha256": "11d0041e0f44f3f5add81a83554bb8518ff090d3c2a7e65c9f546a527a3735bf"
+        },
+        {
+          "entry": "assets/assets.sparsepck",
+          "prior_sha256": "8e5207ce4ea9feb2368190d80dd1fdcc3a1aaff3d8f6b04f83a3d999ea42b31e",
+          "final_sha256": "82d8bcd663b7b1b7dab9956fb051d31828803ef0b0deeaacac435c4025290d34"
+        },
+        {
+          "entry": "assets/scripts/port_market.gdc",
+          "prior_sha256": "a59e870b5b4af4009892643d968cf9f051f8746b4f1c91bf99fb4ef8bbe93dd3",
+          "final_sha256": "1b2b5c757b56361e45bf6a1e8fa1d5ad1dde4b5371a2eda6bbfe4389baa6fa35"
+        }
+      ]
+    }
+  ]
+}

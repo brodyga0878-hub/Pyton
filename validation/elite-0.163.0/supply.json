@@ -1,0 +1,26 @@
+{
+  "checkpoints": [
+    {
+      "captures": 8,
+      "day": 1,
+      "output_t": 1023,
+      "wars": 29
+    },
+    {
+      "captures": 8,
+      "day": 3,
+      "output_t": 3327,
+      "wars": 29
+    },
+    {
+      "captures": 8,
+      "day": 7,
+      "output_t": 7935,
+      "wars": 29
+    }
+  ],
+  "keep_wars": 29,
+  "purchase": 442,
+  "sale": 626,
+  "sell_wars": 33
+}

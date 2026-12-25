@@ -1,0 +1,165 @@
+{
+  "checks": 3163,
+  "comparison": "All snapshot fields plus derived officials and captain records",
+  "day_snapshot_fields": 108,
+  "elapsed_seconds": 86400,
+  "failures": [],
+  "hourly_reports": 24,
+  "shift_seconds": 300,
+  "statistics": {
+    "bonus_output_t": 1876,
+    "cartels": {
+      "assists": 0,
+      "attacks": 40,
+      "last": 288,
+      "passes": 0,
+      "stolen": 48,
+      "stopped": 10,
+      "tribute": 3120,
+      "victories": 12
+    },
+    "company": {
+      "bankruptcies": 0,
+      "current_cash": 919,
+      "debt": 0,
+      "expenses": 1750,
+      "income": 289,
+      "loan_payments": 2520,
+      "losses": 0,
+      "opening_equity": 2500,
+      "robbed": 0,
+      "runs": 1,
+      "ships": 1,
+      "tonnes": 6
+    },
+    "convoy_runs_sol": 654,
+    "councils": 6,
+    "front": {
+      "captures": 6,
+      "jurisdictions": [
+        {
+          "authority": 0,
+          "campaigns": 7,
+          "captures": 2,
+          "system": "Quessed"
+        },
+        {
+          "authority": 0,
+          "campaigns": 7,
+          "captures": 1,
+          "system": "Edarho"
+        },
+        {
+          "authority": 0,
+          "campaigns": 7,
+          "captures": 2,
+          "system": "Urliaan"
+        },
+        {
+          "authority": 0,
+          "campaigns": 6,
+          "captures": 1,
+          "system": "Famiphi"
+        }
+      ],
+      "output": 1029,
+      "plants": 4,
+      "stations": 4,
+      "wars": 27
+    },
+    "guards_hired": 5,
+    "hive": {
+      "agreements": [
+        {
+          "delivered": 56,
+          "lost": 4,
+          "robbed": 5,
+          "sent": 66,
+          "wars": 0
+        },
+        {
+          "delivered": 57,
+          "lost": 1,
+          "robbed": 2,
+          "sent": 61,
+          "wars": 1
+        }
+      ],
+      "council": [
+        {
+          "claimed": 0,
+          "clinics": 11,
+          "last": 284,
+          "level": 3,
+          "losses": 9,
+          "mediated": 0,
+          "patrol": 0,
+          "ready": 0,
+          "received": 26,
+          "relief": 0,
+          "request": 0,
+          "result": "watch",
+          "serial": 62,
+          "until": 292,
+          "watches": 7
+        },
+        {
+          "claimed": 0,
+          "clinics": 0,
+          "last": 219,
+          "level": 3,
+          "losses": 3,
+          "mediated": 0,
+          "patrol": 0,
+          "ready": 0,
+          "received": 21,
+          "relief": 0,
+          "request": 0,
+          "result": "watch",
+          "serial": 44,
+          "until": 227,
+          "watches": 3
+        }
+      ],
+      "fleet": 21,
+      "levels": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "population": [
+        720,
+        720,
+        720,
+        720,
+        720,
+        720
+      ]
+    },
+    "interstellar_deliveries": 65,
+    "lost_freighters": 0,
+    "pilot_dividends_due": 292,
+    "pirate_bases": {
+      "incoming_t": 827,
+      "raids": 32,
+      "revenue": 17180,
+      "seized_t": 384,
+      "sold_t": 304
+    },
+    "production_upgrades": 58,
+    "robbed_freighters": 5,
+    "veterans": 3
+  },
+  "systems": [
+    513933476,
+    949734,
+    949735,
+    949736,
+    906896,
+    906900
+  ],
+  "verified": true
+}

@@ -1,0 +1,23 @@
+{
+  "checks": 509,
+  "demos": [
+    "Front",
+    "Fleet",
+    "Raid",
+    "Hive",
+    "Bank",
+    "Supply"
+  ],
+  "failures": [],
+  "physical_device": false,
+  "settings": [
+    "DOS",
+    "HD"
+  ],
+  "touches": 217,
+  "verified": true,
+  "widths": [
+    854,
+    1544
+  ]
+}

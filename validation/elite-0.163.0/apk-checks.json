@@ -1,0 +1,67 @@
+{
+  "packaged_assets": 452,
+  "compiled_scripts": 197,
+  "native_alignment": {
+    "lib/arm64-v8a/libc++_shared.so": 16384,
+    "lib/arm64-v8a/libgodot_android.so": 16384
+  },
+  "apk_sha256": "81ac12b1b6cb0d7785b357c602b18c91fbc5f2d50cd921a0ffecf43bd67e4c92",
+  "cockpit_assets": {
+    "data/cockpit/console.bin": {
+      "bytes": 153290,
+      "sha256": "047f7c9c85908425e4f49aa78429b729ae41533f75efb01076aeaf243440d51b"
+    },
+    "data/cockpit/symbols.bin": {
+      "bytes": 153237,
+      "sha256": "f9140a297c7381602ffa9649d313a1b19a6628657a8c2febd269bd64f73022e9"
+    },
+    "data/cockpit/titanium.bin": {
+      "bytes": 947118,
+      "sha256": "e06a4c7f48d025362cb0ab7d90954111114367708e8b8e08ad37cf179bd12b87"
+    }
+  },
+  "startup_passed": true,
+  "suites": {
+    "test_faction_strategy_world": 47,
+    "test_npc_freight": 198,
+    "test_report": 93,
+    "test_sector_voyage": 129,
+    "test_passenger_fares_ui": 20,
+    "test_passengers": 50,
+    "test_pilot_roster": 321,
+    "test_pilot_trade_ui": 30,
+    "test_piracy": 103,
+    "test_piracy_ui": 107,
+    "test_pirate_cartels": 96,
+    "test_specialist_outfitting": 43,
+    "test_strategy_colony_catalog": 189,
+    "test_supply_network": 49,
+    "test_supply_ui": 65,
+    "test_system_dossier": 277,
+    "test_territory": 77,
+    "test_trade_director": 31,
+    "test_underworld": 60,
+    "test_voyage_import": 81,
+    "test_voyage_upgrade": 29,
+    "test_world_panel": 118,
+    "test_calendar": 71,
+    "test_commander_world": 139,
+    "test_company": 154,
+    "test_dos_outfitting": 4467,
+    "test_dos_trade": 118,
+    "test_economy": 191,
+    "test_hive_council": 634,
+    "test_hive_relations": 1238,
+    "test_hunters_guild": 217,
+    "test_industrial_development": 109,
+    "test_industrial_exports_ui": 24,
+    "test_industrial_trade_ui": 30,
+    "test_industry_development_ui": 42,
+    "test_interstate_industry_ui": 47,
+    "test_interstellar_plan": 36,
+    "test_lave_voyage": 65,
+    "test_market_industry": 71
+  },
+  "failures": [],
+  "assertions": 9866
+}
