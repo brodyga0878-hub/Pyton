@@ -39,10 +39,17 @@ static func _pilot(sim: RefCounted) -> String:
 	return name if not name.is_empty() else "Jameson"
 
 
+static func _race_prize(word: int) -> int:
+	# Mission module 6, register 56. F1476 emits the swapped halves
+	# of the old 32-bit word. Archive previews must not advance any RNG.
+	var draw := ((word & 0xffff) << 16) | ((word >> 16) & 0xffff)
+	return 1000 + draw % 1000
+
+
 static func _context(sim: RefCounted) -> Dictionary:
 	var hull: Dictionary = Ships.profile(sim.ship.hull_id)
 	return {"pilot": _pilot(sim), "system": str(Catalog.system(sim.system_id).name),
-		"ship": sim.ship.active_name(), "registration": str(hull.id), "funds": int(sim.credits),
+		"ship": sim.ship.active_name(), "registration": str(hull.id),
 		"epoch": float(sim.orbit_time), "requiem": sim._turner.requiem_at(sim.orbit_time), "watch": bool(sim.watch_calendar),
 		"city": sim.target_name(sim.docked) if sim.docked >= 0 else "—",
 		"system_id": str(sim.system_id), "planet": sim.target_name(sim.target), "vars": {}}
@@ -106,8 +113,15 @@ static func _replace(token: RegExMatch, seed: int, state: Dictionary) -> String:
 				return state.city
 			if key == "tj planet name":
 				return state.planet
-			if key == "cash" or key.ends_with(" cash"):
-				return str(state.funds)
+			# Wiccan Ware, module 72. Prefer actual fields 63 and 65.
+			# The archive has no DOS world RNG state, so use one stable
+			# pilot-derived word for both papers and the two messages.
+			if key in ["start cash", "start small cash"]:
+				var prize := int(state.vars.get(63, state.vars.get("start cash", _race_prize(String(state.pilot).hash()))))
+				return str(prize if key == "start cash" else floori(prize / 100.0))
+			# Other cash fields belong to missions, never the wallet.
+			if key == "cash" or key.ends_with(" cash") or key in ["pn or start npc", "start id", "start ship"]:
+				return "?"
 			if key.ends_with(" id"):
 				return state.registration
 			if key.contains("ship"):

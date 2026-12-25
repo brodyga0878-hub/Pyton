@@ -42,6 +42,26 @@ func _run() -> void:
 	_check(Press._voices_ru.size() == 468, "Complete set of messages")
 	_check(Press.voice_ru(sim, 242, {19: "Cobra Mk III", 18: "J14"}).contains("Cobra Mk III с номером J14"), "Two named ship parameters")
 	_check(Press.voice_ru(sim, 214, {"Vn1": 47}) == "Купить один выпуск за 47 кр.", "Number in Russian")
+	sim.credits = 762891
+	var prize := Press._race_prize(String(context.pilot).hash())
+	_check(Press._race_prize(0) == 1000 and Press._race_prize(999 << 16) == 1999 and Press._race_prize(1) == 1536 and Press._race_prize(0xffffffff) == 1295, "F1476 word order and unsigned remainder")
+	for language in [true, false]:
+		for id in [251, 252]:
+			var source := Press.article(id, language)
+			var state := Press._context(sim)
+			var blank := Press.render(source[2], id, state)
+			_check(not blank.contains("762891") and not blank.contains(state.pilot) and blank.contains("?") and blank.contains(str(prize)), "Unresolved race has no invented winner or wallet")
+			state.vars = {61: "Meredith Argent", 62: "Cobra Mk III", 63: 1430, 64: "XG42"}
+			var filled := Press.render(source[2], id, state)
+			_check(filled.contains("1430") and filled.contains("Meredith Argent") and filled.contains("Cobra Mk III")
+				and (id != 251 or filled.contains("XG42")), "Use the supplied race result")
+	_check(Press.voice_ru(sim, 461, {63: 502}).contains("502") and Press.voice(sim, 462, {65: 75}).contains("75"), "Different prizes for winning and placing")
+	_check(Press.voice_ru(sim, 461).contains(str(prize)) and Press.voice(sim, 462).contains(str(floori(prize / 100.0))), "Prize shared by both messages")
+	_check(Press.render("[MiR(start small cash)", 462, {"vars":{63: 1799}, "pilot":"P"}) == "17", "Small prize uses the actual first prize")
+	_check(Press.voice_ru(sim, 290, {"finn cash": 725}).contains("725") and not Press.voice(sim, 290).contains("762891"), "Named mission cash and its unknown fallback")
+	var announcement := Press.voice_ru(sim, 461)
+	sim.credits = 0
+	_check(Press.voice_ru(sim, 461) == announcement, "Subscriptions and expenses cannot change race prizes")
 	_check(Press.index(sim, "science", true, "Turner").is_empty(), "No search through a closed archive")
 	sim.credits = 200
 	_check(sim.subscribe_news("science"), "Subscribe")
