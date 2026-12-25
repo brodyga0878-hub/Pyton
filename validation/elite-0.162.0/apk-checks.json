@@ -1,0 +1,100 @@
+{
+  "packaged_assets": 444,
+  "compiled_scripts": 193,
+  "native_alignment": {
+    "lib/arm64-v8a/libc++_shared.so": 16384,
+    "lib/arm64-v8a/libgodot_android.so": 16384
+  },
+  "apk_sha256": "85ad0d07c4007b739d52dfa82e74727bf4b895d989cb2c3dc9c42fbc978d0634",
+  "cockpit_assets": {
+    "data/cockpit/console.bin": {
+      "bytes": 153290,
+      "sha256": "047f7c9c85908425e4f49aa78429b729ae41533f75efb01076aeaf243440d51b"
+    },
+    "data/cockpit/symbols.bin": {
+      "bytes": 153237,
+      "sha256": "f9140a297c7381602ffa9649d313a1b19a6628657a8c2febd269bd64f73022e9"
+    },
+    "data/cockpit/titanium.bin": {
+      "bytes": 947118,
+      "sha256": "e06a4c7f48d025362cb0ab7d90954111114367708e8b8e08ad37cf179bd12b87"
+    }
+  },
+  "startup_passed": true,
+  "suites": {
+    "test_dos_console": 1564,
+    "test_flight_camera": 80,
+    "test_hd_console": 1654,
+    "test_report": 93,
+    "test_passengers": 50,
+    "test_pilot_career": 44,
+    "test_pilot_roster": 321,
+    "test_piracy": 103,
+    "test_piracy_ui": 107,
+    "test_pirate_encounters": 65,
+    "test_pirate_maps": 156,
+    "test_pirate_radio": 19,
+    "test_port_accounts": 28,
+    "test_production_plan": 54,
+    "test_settlement_architectures": 48,
+    "test_strategy_colony_catalog": 189,
+    "test_supply_network": 49,
+    "test_supply_ui": 65,
+    "test_trade_director": 31,
+    "test_turret_hardpoints": 19,
+    "test_underworld": 60,
+    "test_voyage_import": 81,
+    "test_wiccan_ware": 142,
+    "test_world_panel": 100,
+    "test_aft_gun_ui": 59,
+    "test_civilian_traffic": 59,
+    "test_combat_scanner": 30,
+    "test_commander_flight": 34,
+    "test_commander_markets": 1203,
+    "test_commander_world": 139,
+    "test_declarative_courier": 37,
+    "test_dos_assignments": 645,
+    "test_dos_coast": 1475,
+    "test_dos_enforcement": 39,
+    "test_dos_equipment": 329,
+    "test_dos_flight": 9553,
+    "test_dos_frames": 1354,
+    "test_dos_map": 2114,
+    "test_dos_outfitting": 4467,
+    "test_dos_physics": 4145,
+    "test_dos_policy": 1087,
+    "test_dos_save": 187,
+    "test_dos_trade": 118,
+    "test_ffe_agent": 279,
+    "test_ffe_expedition": 226,
+    "test_ffe_story": 1394,
+    "test_ffe_translation": 4249,
+    "test_hunters_guild": 217,
+    "test_interstellar_plan": 36,
+    "test_law_comms": 30,
+    "test_manifest_contracts": 50,
+    "test_news_subscriptions": 41,
+    "test_npc_convoy": 1383,
+    "test_npc_tactics": 54,
+    "test_operations": 38,
+    "test_hive_relations": 1238
+  },
+  "failures": [],
+  "assertions": 41431,
+  "runs": [
+    {
+      "commit": "bb15515b5fc4addba4c4db652df8e1a0afb90581",
+      "suite_count": 55,
+      "failures": [],
+      "passed_assertions": 40193
+    },
+    {
+      "commit": "03504d991bf48881b1b4f77f9e6e098ec928524e",
+      "suites": {
+        "test_hive_relations": 1238
+      },
+      "failures": [],
+      "change": "schema 92 test fixture only"
+    }
+  ]
+}

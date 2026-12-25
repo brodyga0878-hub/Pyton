@@ -1,0 +1,399 @@
+{
+  "godot": "4.6.3.stable.official.7d41c59c4",
+  "android_install_test": false,
+  "gameplay": "real controls and clock; controlled final berths for passenger and agent",
+  "prior_demo_sha256": {
+    "Convoy": "2831cf41b110c34ef7970815d885059a0c942627d964cd24dec88c04472f3a1d",
+    "Junior": "70153c1b2f96f58203c969cb0a0c90891ba643524d2d4ca54ad9419593c60021",
+    "Werner": "4ccb0f1535f1b3a4b61fc2daf98af64ae1b7d1ee62139f234b6bdada0e7edc0b",
+    "Wiccan": "963fcbf42b051a3ba6f6edd05e581e0c34974f2632b7b6b5bfa24501fc5a0109"
+  },
+  "unchanged_old_files": 24,
+  "unchanged_demo_files": 8,
+  "probe_sha256": "f51704bb4a75f68ddd43212c4442b87a20d59d4274f7baed4baae961de8b6be7",
+  "old": {
+    "runtime": "APK assets",
+    "sha256": "f36566d6a3a2e1a136ae92d1b498151e643e80aa5c1239ba7890db5d34c6dfd4",
+    "asset_entries": 434,
+    "checkpoints": {
+      "Convoy": {
+        "clock_ms": 304000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "Junior": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891865,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 878564,
+        "turner": "offer"
+      },
+      "Werner": {
+        "clock_ms": 600000,
+        "credits": 49900,
+        "docked": 1764891760,
+        "junior": "offer",
+        "model": 46,
+        "race": "offer",
+        "system": 907287,
+        "turner": "rendezvous"
+      },
+      "Wiccan": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891136,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 921404,
+        "turner": "offer"
+      },
+      "agent": {
+        "clock_ms": 600000,
+        "credits": 49900,
+        "docked": 1764891760,
+        "junior": "offer",
+        "model": 46,
+        "race": "offer",
+        "system": 907287,
+        "turner": "evacuation"
+      },
+      "defended": {
+        "clock_ms": 319000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "economy": {
+        "clock_ms": 3600000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": -1,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "intercepted": {
+        "clock_ms": 319000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "jump": {
+        "clock_ms": 3817,
+        "credits": 50000,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "race",
+        "system": 921404,
+        "turner": "offer"
+      },
+      "passenger": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891865,
+        "junior": "carry",
+        "model": 38,
+        "race": "offer",
+        "system": 878564,
+        "turner": "offer"
+      },
+      "race": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891136,
+        "junior": "offer",
+        "model": 38,
+        "race": "race",
+        "system": 921404,
+        "turner": "offer"
+      },
+      "robbed": {
+        "clock_ms": 319000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      }
+    },
+    "checks": 109,
+    "continued": {},
+    "failures": 0,
+    "schema": 94,
+    "version": "0.161.0"
+  },
+  "new": {
+    "runtime": "APK assets",
+    "sha256": "85ad0d07c4007b739d52dfa82e74727bf4b895d989cb2c3dc9c42fbc978d0634",
+    "asset_entries": 444,
+    "checkpoints": {
+      "Convoy": {
+        "clock_ms": 304000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "Junior": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891865,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 878564,
+        "turner": "offer"
+      },
+      "Werner": {
+        "clock_ms": 600000,
+        "credits": 49900,
+        "docked": 1764891760,
+        "junior": "offer",
+        "model": 46,
+        "race": "offer",
+        "system": 907287,
+        "turner": "rendezvous"
+      },
+      "Wiccan": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891136,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 921404,
+        "turner": "offer"
+      },
+      "agent": {
+        "clock_ms": 600000,
+        "credits": 49900,
+        "docked": 1764891760,
+        "junior": "offer",
+        "model": 46,
+        "race": "offer",
+        "system": 907287,
+        "turner": "evacuation"
+      },
+      "defended": {
+        "clock_ms": 319000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "economy": {
+        "clock_ms": 3600000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": -1,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "intercepted": {
+        "clock_ms": 319000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "jump": {
+        "clock_ms": 3817,
+        "credits": 50000,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "race",
+        "system": 921404,
+        "turner": "offer"
+      },
+      "passenger": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891865,
+        "junior": "carry",
+        "model": 38,
+        "race": "offer",
+        "system": 878564,
+        "turner": "offer"
+      },
+      "race": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891136,
+        "junior": "offer",
+        "model": 38,
+        "race": "race",
+        "system": 921404,
+        "turner": "offer"
+      },
+      "robbed": {
+        "clock_ms": 319000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      }
+    },
+    "checks": 536,
+    "continued": {
+      "Convoy": {
+        "clock_ms": 319000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "Junior": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891865,
+        "junior": "carry",
+        "model": 38,
+        "race": "offer",
+        "system": 878564,
+        "turner": "offer"
+      },
+      "Werner": {
+        "clock_ms": 600000,
+        "credits": 49900,
+        "docked": 1764891760,
+        "junior": "offer",
+        "model": 46,
+        "race": "offer",
+        "system": 907287,
+        "turner": "evacuation"
+      },
+      "Wiccan": {
+        "clock_ms": 0,
+        "credits": 50000,
+        "docked": 1764891136,
+        "junior": "offer",
+        "model": 38,
+        "race": "race",
+        "system": 921404,
+        "turner": "offer"
+      },
+      "agent": {
+        "clock_ms": 600000,
+        "credits": 49900,
+        "docked": 1764890782,
+        "junior": "offer",
+        "model": 46,
+        "race": "offer",
+        "system": 907118,
+        "turner": "debrief"
+      },
+      "defended": {
+        "clock_ms": 341000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "economy": {
+        "clock_ms": 4200000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": -1,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "intercepted": {
+        "clock_ms": 341000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      },
+      "jump": {
+        "clock_ms": 329417,
+        "credits": 51455,
+        "docked": 1764890786,
+        "junior": "offer",
+        "model": 38,
+        "race": "done_first",
+        "system": 907118,
+        "turner": "offer"
+      },
+      "passenger": {
+        "clock_ms": 0,
+        "credits": 52000,
+        "docked": 1764891848,
+        "junior": "done_paid",
+        "model": 38,
+        "race": "offer",
+        "system": 878509,
+        "turner": "offer"
+      },
+      "race": {
+        "clock_ms": 3817,
+        "credits": 50000,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "race",
+        "system": 921404,
+        "turner": "offer"
+      },
+      "robbed": {
+        "clock_ms": 341000,
+        "credits": 0,
+        "docked": -1,
+        "junior": "offer",
+        "model": 38,
+        "race": "offer",
+        "system": 513933476,
+        "turner": "offer"
+      }
+    },
+    "failures": 0,
+    "schema": 95,
+    "version": "0.162.0"
+  }
+}

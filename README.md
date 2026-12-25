@@ -1,5 +1,19 @@
 # Elite для Android
 
+**Версия 0.162.0 · сборка 187 · ARM64 · тестовая подпись**
+
+[Скачать APK](deliverables/elite-0.162.0/Elite-0.162.0-arm64.apk) · [Исходники ZIP](deliverables/elite-0.162.0/Elite-0.162.0-source.zip) · [Руководство PDF](deliverables/elite-0.162.0/Elite-0.162.0-guide.pdf) · [Изменения и ограничения](docs/ELITE_0_162_RU.md) · [Протоколы](validation/elite-0.162.0/README.md)
+
+В разделе **Журнал → Мир** можно вступить в гильдию охотников, следить за конвоем, вложиться в производство, выбрать перевозчика, взять у скупщика краденый груз или навести на базу полицию. Платные действия требуют второго нажатия. Пока журнал открыт, время стоит.
+
+Перед обновлением или загрузкой учебного пилота сохраните свой рейс отдельно и выгрузите ZIP через «Отчёт». В «Рейсы → Загрузить файл» выберите один архив без распаковки.
+
+[Ордер на Dirk Perry](deliverables/elite-0.162.0/Elite-0.162.0-Guild.zip) · [Полицейский рейд](deliverables/elite-0.162.0/Elite-0.162.0-Patrol.zip) · [Заказ скупщика](deliverables/elite-0.162.0/Elite-0.162.0-Haven.zip) · [Рейс Lave → Diso](deliverables/elite-0.162.0/Elite-0.162.0-Trade.zip) · [Добыча на Марс-Хай](deliverables/elite-0.162.0/Elite-0.162.0-Factory.zip)
+
+![Именной ордер в гильдии охотников](deliverables/elite-0.162.0/Elite-0.162.0-guild.png)
+
+## Предыдущая сборка 0.161.0
+
 **Версия 0.161.0 · сборка 186 · ARM64 · тестовая подпись**
 
 [Скачать APK](deliverables/elite-0.161.0/Elite-0.161.0-arm64.apk) · [Исходники ZIP](deliverables/elite-0.161.0/Elite-0.161.0-source.zip) · [Руководство PDF](deliverables/elite-0.161.0/Elite-0.161.0-guide.pdf)

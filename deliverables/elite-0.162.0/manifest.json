@@ -1,0 +1,142 @@
+{
+  "name": "Elite",
+  "version": "0.162.0",
+  "status": "test_candidate",
+  "source_commit": "03504d991bf48881b1b4f77f9e6e098ec928524e",
+  "runtime_export_commit": "bb15515b5fc4addba4c4db652df8e1a0afb90581",
+  "source_archive_files": 544,
+  "source_archive_regular_files": 528,
+  "content": {
+    "equipment_records": 66,
+    "equipment_active": 65,
+    "turner_states": 56,
+    "turner_endings": 11,
+    "russian_articles": 656,
+    "russian_messages": 468,
+    "human_review_complete": false,
+    "manually_translated_article_bodies": 24,
+    "machine_translated_article_bodies": 632,
+    "dos_assignments": 10,
+    "race_rivals": 49,
+    "convoy_systems": 78,
+    "save_schema": 95,
+    "previous_save_schema": 94,
+    "guild_ranks": 6,
+    "merchant_crew_slots": 24,
+    "pirate_bases": 6,
+    "monitored_remote_convoys": 1,
+    "practice_saves": 5
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 187,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "signing": "test",
+    "signing_v2": true,
+    "signing_v3": true,
+    "zipalign_16kb": true,
+    "signer_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "physical_device_verified": false
+  },
+  "verification": {
+    "source_suites": 252,
+    "source_assertions": 179100,
+    "apk_suites": 56,
+    "apk_assertions": 41431,
+    "old_files": 24,
+    "checkpoints": 12,
+    "upgrade_checks": 645,
+    "touch_checks": 324,
+    "simulated_taps": 120,
+    "world_checks": 256,
+    "day_result": {
+      "bonus_output_t": 1833,
+      "captain_income_due": 274,
+      "convoy_runs_sol": 654,
+      "councils": 6,
+      "guards_hired": 5,
+      "interstellar_deliveries": 66,
+      "lost_freighters": 0,
+      "pirate_bases": {
+        "incoming_t": 827,
+        "raids": 32,
+        "revenue": 16748,
+        "seized_t": 384,
+        "sold_t": 289
+      },
+      "production_upgrades": 58,
+      "robbed_freighters": 4,
+      "veterans": 3
+    },
+    "haven_checks": 2958,
+    "test_scope": "Compiled resources under Linux, signatures and ABI. No physical device run."
+  },
+  "files": {
+    "Elite-0.162.0-Factory.zip": {
+      "bytes": 11691,
+      "sha256": "442ba06ee0a5a5ea0f9876e534476cb60518b64b411953cd8c187acffdbebcca"
+    },
+    "Elite-0.162.0-Guild.zip": {
+      "bytes": 8646,
+      "sha256": "19441f2bac97ec5f6650d7e5b1b499cbeab0869c6ae5a97fa1df867a5e625128"
+    },
+    "Elite-0.162.0-Haven.zip": {
+      "bytes": 10397,
+      "sha256": "b50c90277a76b6a94bac496ded569cad9cacde4da55015e77772ca7521650623"
+    },
+    "Elite-0.162.0-Patrol.zip": {
+      "bytes": 10216,
+      "sha256": "e250e46e6732adf0da7501ed74d5435b5aaa6b315f37086eb5f02c4f47646cb1"
+    },
+    "Elite-0.162.0-Trade.zip": {
+      "bytes": 9141,
+      "sha256": "bacc00d979a20ed3662efac37c16ff41d1e0a06b9deda1cd4d6de1a01831351e"
+    },
+    "Elite-0.162.0-arm64.apk": {
+      "bytes": 45051542,
+      "sha256": "85ad0d07c4007b739d52dfa82e74727bf4b895d989cb2c3dc9c42fbc978d0634"
+    },
+    "Elite-0.162.0-captain.png": {
+      "bytes": 68957,
+      "sha256": "530471543e346fb6cbefa0d2671aa37e649076f845e5f55f5439466f8be89e6b"
+    },
+    "Elite-0.162.0-factory.png": {
+      "bytes": 88791,
+      "sha256": "5abf69272e1193f635436b3cb98dbe3b4b2e8a11ab4b0cf1471ddd72e7ea0a47"
+    },
+    "Elite-0.162.0-guide.pdf": {
+      "bytes": 502598,
+      "sha256": "fb1e58a517f769a43a58d89e04324dc6c0fed72e0bd1e84954c8eb502d009243"
+    },
+    "Elite-0.162.0-guild.png": {
+      "bytes": 72866,
+      "sha256": "2dcd417b528c7ea267ba84dbd2ad28601fef9f79a4f90f9730d3005c30b64bec"
+    },
+    "Elite-0.162.0-haven.png": {
+      "bytes": 70593,
+      "sha256": "fb7f8850cfc40d85eba38ede954dae2dd6b0ca8c8048285127caf1ec57370a08"
+    },
+    "Elite-0.162.0-journal.png": {
+      "bytes": 59607,
+      "sha256": "abafeb0eef09993380f90cfddbb337d177409466e0344675a7f31f3ac242c32a"
+    },
+    "Elite-0.162.0-pilots.png": {
+      "bytes": 76038,
+      "sha256": "e070c91cd20bd2aeda31a9b2acc0fe761875738ab9da5b5841db2406a2e986d3"
+    },
+    "Elite-0.162.0-police.png": {
+      "bytes": 71471,
+      "sha256": "622aa208294d9f7dd93e96a6a6a1da06ed22e16f638fff6a34b0879eb7f0dd0c"
+    },
+    "Elite-0.162.0-source.zip": {
+      "bytes": 22381638,
+      "sha256": "3128d03625eed7556def786a3e34467058b0b6fa8d4fae0ef1205a770f3da5c8"
+    },
+    "Elite-0.162.0-trade.png": {
+      "bytes": 83238,
+      "sha256": "9569b69ef9d692316c607aed75f1966bfd19ea938dfcc839748af39b09dbf008"
+    }
+  }
+}

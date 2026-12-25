@@ -1,0 +1,35 @@
+{
+  "checks": 256,
+  "elapsed_seconds": 86400,
+  "failures": [],
+  "hourly_reports": 24,
+  "shift_seconds": 300,
+  "statistics": {
+    "bonus_output_t": 1833,
+    "captain_income_due": 274,
+    "convoy_runs_sol": 654,
+    "councils": 6,
+    "guards_hired": 5,
+    "interstellar_deliveries": 66,
+    "lost_freighters": 0,
+    "pirate_bases": {
+      "incoming_t": 827,
+      "raids": 32,
+      "revenue": 16748,
+      "seized_t": 384,
+      "sold_t": 289
+    },
+    "production_upgrades": 58,
+    "robbed_freighters": 4,
+    "veterans": 3
+  },
+  "systems": [
+    513933476,
+    949734,
+    949735,
+    949736,
+    906896,
+    906900
+  ],
+  "verified": true
+}

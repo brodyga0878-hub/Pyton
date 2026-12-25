@@ -1,0 +1,22 @@
+{
+  "checks": 324,
+  "demos": [
+    "Guild",
+    "Haven",
+    "Patrol",
+    "Factory",
+    "Trade"
+  ],
+  "failures": [],
+  "physical_device": false,
+  "settings": [
+    "DOS",
+    "HD"
+  ],
+  "touches": 120,
+  "verified": true,
+  "widths": [
+    854,
+    1544
+  ]
+}
