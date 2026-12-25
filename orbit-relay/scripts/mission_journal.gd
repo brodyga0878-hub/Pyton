@@ -365,7 +365,7 @@ func _build_career() -> void:
 	var kinds := HBoxContainer.new()
 	kinds.add_theme_constant_override("separation", 7)
 	board.add_child(kinds)
-	var options := {"dispatch": "Депеша", "recon": "Разведка", "intercept": "Охрана"}
+	var options := {"dispatch": "Депеша", "recon": "Разведка", "intercept": "Охрана", "strike": "Удар"}
 	for kind: String in options:
 		var option := _button(kinds, options[kind])
 		option.toggle_mode = true
@@ -847,15 +847,16 @@ func _refresh_military_order(status: Dictionary, factions: Array) -> void:
 	var order: Dictionary = status.order if active else status.order_offers.get(_career_action_kind, {})
 	var origin := int(order.get("origin", -1))
 	var issuer := int(order.get("issuer", -1))
+	var strike := _career_action_kind == "strike"
 	var reconnaissance := _career_action_kind == "recon"
 	var proved: bool = order.get("proved", false)
 	var allowed: bool = order.get("allowed", false)
-	_order_title.text = str(order.get("name", "Разведка рубежа" if reconnaissance else "Охрана сектора"))
+	_order_title.text = str(order.get("name", "Удар по военной базе" if strike else "Разведка рубежа" if reconnaissance else "Охрана сектора"))
 	_dispatch_route.visible = Sector.is_port(origin)
 	_dispatch_sponsor.visible = issuer >= 0 and issuer < factions.size()
 	_dispatch_time.visible = not order.is_empty()
 	if _dispatch_route.visible:
-		var objective: String = _sim.target_name(int(order.site)) if reconnaissance and int(order.site) >= 0 else "Рейдер местного маршрута"
+		var objective: String = _sim.target_name(int(order.site)) if (reconnaissance or strike) and int(order.site) >= 0 else "Рейдер местного маршрута"
 		_dispatch_route.text = "Вернитесь в порт «%s»." % _sim.target_name(origin) if proved else objective
 	if _dispatch_sponsor.visible:
 		_dispatch_sponsor.text = "%s · %d кр." % [factions[issuer].name, int(order.reward)]
@@ -867,13 +868,17 @@ func _refresh_military_order(status: Dictionary, factions: Array) -> void:
 		else:
 			_dispatch_time.text = "На выполнение · %d с" % int(order.duration)
 			_dispatch_time.add_theme_color_override("font_color", MUTED)
-	_career_action.visible = not order.is_empty() and (not active or proved or reconnaissance)
+	_career_action.visible = not order.is_empty() and (not active or proved or reconnaissance or strike)
 	_career_action.text = ("Сдать доклад" if proved else "Записать разведданные") if active else "Принять приказ"
+	if strike and active and not proved:
+		_career_action.text = "Пуск Nuclear Missile"
 	_career_action.disabled = _sim.jump_seconds_left > 0.0 or not (status.order_can_submit or status.order_can_probe if active else allowed)
 	if not active and not allowed:
 		_dispatch_hint.text = str(order.get("reason", "Примите приказ в порту фракции."))
 	elif proved:
 		_dispatch_hint.text = "Сдайте доклад в том же порту, где приняли приказ."
+	elif strike:
+		_dispatch_hint.text = "Штаб выдаёт одну ракету. Наведитесь на цель с высоты 60–180 м при скорости до 45 м/с."
 	elif reconnaissance:
 		_dispatch_hint.text = "Наведите нос на цель. Держитесь в 5–180 м от поверхности при относительной скорости до 45 м/с."
 	else:

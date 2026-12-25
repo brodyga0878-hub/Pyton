@@ -8,7 +8,8 @@ const Press := preload("res://scripts/ffe_press.gd")
 const SHORT_TABS := ["Сигнал", "РК-408", "Решётка", "Створ", "Берега", "Тёрнер"]
 const TITLES := {"signal": "Подлёдный сигнал", "courier": "Перехват РК-408", "relay": "Тихая решётка", "meridian": "Внешний створ", "accord": "Два берега", "turner": "Мик Тёрнер"}
 const COMMANDS := ["accept", "buy", "survey", "proof", "research", "safety", "disable", "public", "licensed", "cooperate", "supply", "load", "deliver", "report", "renew", "follow",
-	"decline", "inra", "contact", "breach", "drill", "recover", "cargo", "service", "original"]
+	"decline", "inra", "contact", "breach", "drill", "recover", "cargo", "service",
+	"donate", "quest", "photo", "fight", "surrender", "track", "defect", "scoop", "build", "original"]
 
 var _selected := "signal"
 var _transmission := Transmission.new()
@@ -101,9 +102,9 @@ func refresh(message := "") -> void:
 	if transmission:
 		_show_transcript(int(status.voice))
 	var follow: Button = _buttons.follow
-	follow.text = "Проложить курс"
+	follow.text = "Захватить" if status.get("lock", false) else "Проложить курс"
 	follow.disabled = _sim.jump_seconds_left > 0.0
-	follow.visible = site >= 0 and site != _sim.docked and site != _sim.landed_site
+	follow.visible = site >= 0 and site != _sim.docked and site != _sim.landed_site and status.stage not in ["missile", "debris", "ultimatum"]
 	if not message.is_empty():
 		_result.text = message
 
@@ -111,22 +112,30 @@ func refresh(message := "") -> void:
 func _show_transcript(voice: int) -> void:
 	var original: Button = _buttons.original
 	original.show()
-	original.text = "Текст DOS"
-	var source := Press.voice(_sim, voice).replace("\n", " ").strip_edges()
+	original.text = "Письмо"
+	var source := Press.voice_ru(_sim, voice).replace("\n", " ").strip_edges()
 	var pages: Array[String] = []
-	while source.length() > 166:
-		var cut := source.rfind(" ", 166)
-		if cut < 1:
-			cut = 166
-		pages.append(source.left(cut))
-		source = source.substr(cut).strip_edges()
-	pages.append(source)
+	var russian_pages := 0
+	for letter: String in [source, Press.voice(_sim, voice).replace("\n", " ").strip_edges()]:
+		while letter.length() > 166:
+			var cut := letter.rfind(" ", 166)
+			if cut < 1:
+				cut = 166
+			pages.append(letter.left(cut))
+			letter = letter.substr(cut).strip_edges()
+		pages.append(letter)
+		if russian_pages == 0:
+			russian_pages = pages.size()
 	if _original_page > pages.size():
 		_original_page = 0
 	if _original_page > 0:
-		_title.text = "Оригинал DOS · письмо %d · %d/%d" % [voice, _original_page, pages.size()]
+		var ru := _original_page <= russian_pages
+		_title.text = "%s · письмо %d · %d/%d" % ["Перевод" if ru else "Оригинал DOS", voice,
+			_original_page if ru else _original_page - russian_pages, russian_pages if ru else pages.size() - russian_pages]
 		_detail.text = pages[_original_page - 1]
-		original.text = "Далее" if _original_page < pages.size() else "По-русски"
+		original.text = "Далее" if _original_page < pages.size() else "К заданию"
+		if _original_page == russian_pages:
+			original.text = "Оригинал"
 
 
 func _request(action: String) -> void:

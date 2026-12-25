@@ -198,6 +198,19 @@ func _touch_yard() -> void:
 	var restored := Flight.new()
 	expect(game.flight.ship.dos_drive == 2 and restored.restore(SessionIO.load_state()) and restored.ship.dos_drive == 2,
 		"drive button and autosave")
+	_tap(viewport, services._dos_controls[2])
+	await process_frame
+	for i in 4:
+		_tap(viewport, services._dos_controls[6])
+		await process_frame
+	_tap(viewport, services._dos_controls[5])
+	await process_frame
+	_tap(viewport, services._dos_slot_button)
+	await process_frame
+	_tap(viewport, services._dos_apply)
+	await process_frame
+	expect(game.flight.combat.dos_mounts.get("aft", {}).get("id", -1) == 21 and restored.restore(SessionIO.load_state())
+		and restored.combat.dos_mounts.has("aft"), "tap DOS gun and aft slot, autosave")
 	game.flight.apply_dos_ship(62)
 	_tap(viewport, services._crew_toggle)
 	await process_frame

@@ -56,7 +56,7 @@ static func plan(system: int, cycle: int, role: String) -> Dictionary:
 	var leave := clampf((fuel - 0.5) / burn, 42.0, 60.0)
 	return {"model": model, "name": ship.name, "drive": ship.drive, "drive_mass": drive_mass, "equipment": equipment,
 		"mass": loaded, "cargo": cargo, "fuel_initial": fuel, "burn": burn, "leave": leave,
-		"mobility": mobility, "crew": ship.crew, "laser": laser, "missiles": rails, "generators": generators}
+		"mobility": mobility, "crew": ship.crew, "laser": laser, "missile_type": missile if rails else 0, "missiles": rails, "generators": generators}
 
 
 static func current(system: int, cycle: int, role: String, phase: float) -> Dictionary:
@@ -80,3 +80,20 @@ static func combat(system: int, cycle: int, presets: Dictionary) -> Dictionary:
 	result.reaction_range = (210.0 if result.hardened else 140.0 if 23 in plan_data.equipment else 0.0) * plan_data.mobility
 	result.leave = plan_data.leave
 	return result
+
+
+# Intercept with the projectile model used by CombatSystems. Choose the first
+# positive crossing of the expanding sphere, including equal-speed targets.
+static func intercept(source: Vector3, target: Vector3, velocity: Vector3, speed: float, lifetime: float) -> Vector3:
+	var d := target - source
+	var a := velocity.length_squared() - speed * speed
+	var b := d.dot(velocity)
+	var c := d.length_squared()
+	var disc := b * b - a * c
+	if disc < 0.0 or c < 0.000001:
+		return Vector3.INF
+	var divisor := sqrt(disc) - b
+	if divisor <= 0.0:
+		return Vector3.INF
+	var t := c / divisor
+	return target + t * velocity if t <= lifetime else Vector3.INF

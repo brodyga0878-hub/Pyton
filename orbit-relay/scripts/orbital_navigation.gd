@@ -130,11 +130,16 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 	var maximum_step := Dynamics.LOCAL_COAST_STEP if local_gravity else FORECAST_STEP
 	var slots := PackedInt32Array()
 	var field: Dynamics.LocalField
+	var coast: Dynamics.DosCoast
 	if local_gravity:
 		result.integration_policy = ("hill_frame_f603_verlet_v3" if Dynamics.uses_dos_force(system)
 			else "hill_frame_quantized_verlet_v2")
+		if sim.dos_coast != null and Catalog.has_dos_system(system):
+			coast = sim.dos_coast.fork()
+			result.integration_policy = Dynamics.DosCoast.POLICY
 		slots = Dynamics.local_center_slots(system, ids)
-		field = Dynamics.local_field(system, position, epoch, previous_centers, slots)
+		field = Dynamics.local_field(system, position, epoch, previous_centers, slots, coast)
+		result["dos_active"] = field.force != null
 		result.gravity_body = field.body
 		result.gravity_radius = field.radius if is_finite(field.radius) else -1.0
 	while elapsed < duration - 0.0000001:
@@ -147,15 +152,19 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 		var future_centers := _centers_at(blockers, epoch + time)
 		var half_step := delta * 0.5
 		var acceleration := field.acceleration if local_gravity else Dynamics.acceleration_at_epoch(system, position, epoch + time - delta)
-		velocity += acceleration * half_step
+		var native_drift := coast != null and coast.advance(field.body, field.force, position, velocity, epoch + elapsed, delta)
+		if native_drift:
+			velocity = coast.velocity.limit_length(sim.MAX_SAVED_SPEED - 1.0)
+		else:
+			velocity += acceleration * half_step
 		# Sample halfway through the coast step so a fast entry sees drag even
 		# if the segment starts just above the atmosphere.
 		var midpoint := position + velocity * half_step
 		velocity = Atmosphere.drag_at_epoch(system, midpoint, velocity, epoch + time - half_step, delta)
-		var next := position + velocity * delta
+		var next := coast.position if native_drift and velocity == coast.velocity else position + velocity * delta
 		var contact := _swept_contact(blockers, previous_centers, future_centers, position, next, epoch + time - delta, delta)
 		if local_gravity:
-			field = Dynamics.local_field(system, next, epoch + time, future_centers, slots)
+			field = Dynamics.local_field(system, next, epoch + time, future_centers, slots, coast)
 			if result.next_gravity_body < 0 and field.body != result.gravity_body:
 				# Locate the first transition on the same drift segment used
 				# for contact detection. Never announce a change after impact.
@@ -164,7 +173,8 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 				var next_body := field.body
 				for iteration in range(8):
 					var fraction := (low + high) * 0.5
-					var sample := Dynamics.local_field(system, position.lerp(next, fraction), epoch + elapsed + fraction * delta)
+					var sample := Dynamics.local_field(system, position.lerp(next, fraction), epoch + elapsed + fraction * delta,
+							PackedVector3Array(), PackedInt32Array(), coast)
 					if sample.body == result.gravity_body:
 						low = fraction
 					else:
@@ -173,8 +183,9 @@ static func forecast(sim: RefCounted, horizon := 180.0, focus_id := -1) -> Dicti
 				if contact.id < 0 or high < contact.fraction:
 					result.next_gravity_body = next_body
 					result.next_gravity_seconds = elapsed + high * delta
-		acceleration = field.acceleration if local_gravity else Dynamics.acceleration_at_epoch(system, next, epoch + time)
-		velocity += acceleration * half_step
+		if not native_drift:
+			acceleration = field.acceleration if local_gravity else Dynamics.acceleration_at_epoch(system, next, epoch + time)
+			velocity += acceleration * half_step
 		if relative:
 			# Find the minimum within this integration step in the moving body's frame.
 			# The displayed polyline is sampled more sparsely than these calculations.

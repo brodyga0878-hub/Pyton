@@ -2,7 +2,7 @@ extends CanvasLayer
 
 signal destination_selected(site_id: int)
 signal orbit_requested(focus_id: int)
-signal gravity_model_requested(local: bool)
+signal gravity_model_requested(local: bool, historical: bool)
 signal rendezvous_requested(site_id: int, gap: int)
 signal rendezvous_finish_requested()
 signal survey_requested(site: int)
@@ -1347,7 +1347,10 @@ func _cycle_forecast_horizon() -> void:
 
 func _request_gravity_model() -> void:
 	if is_open() and _trajectory_panel.visible and not _gravity_model_button.disabled:
-		gravity_model_requested.emit(not _flight.local_gravity)
+		# Sum → DOS (when available) → Hill → Sum. Old saves keep their mode.
+		var available := Sector.has_dos_system(_flight.system_id)
+		var historical: bool = available and not _flight.local_gravity
+		gravity_model_requested.emit(not _flight.local_gravity or (available and _flight.dos_coast != null), historical)
 
 
 func refresh_gravity_model() -> void:
@@ -1383,6 +1386,8 @@ func _refresh_trajectory() -> void:
 	_chart.forecast_impact = int(forecast.impact)
 	var maneuver: bool = status.maneuver
 	_gravity_model_button.text = "Поле: главное тело" if _flight.local_gravity else "Поле: суммарное"
+	if _flight.dos_coast != null and Sector.has_dos_system(_flight.system_id):
+		_gravity_model_button.text = "Поле: DOS"
 	_gravity_model_button.disabled = maneuver or _flight.jump_seconds_left > 0.0
 	for id: int in _focus_buttons:
 		var button := _focus_buttons[id]
@@ -1411,7 +1416,12 @@ func _refresh_trajectory() -> void:
 	if _chart.forecast.size() >= 2 or _chart.forecast_impact >= 0:
 		var duration := _duration_label(float(forecast.seconds))
 		_forecast_summary.text = "Прогноз без тяги · %s" % duration
-		if forecast.integration_policy == "hill_frame_f603_verlet_v3" and forecast.gravity_body >= 0 \
+		if forecast.get("dos_active", false):
+			_forecast_summary.text += ("\nDOS · отключите стабилизацию" if _flight.flight_assist
+				else "\nИнерционный полёт по модели DOS")
+		elif _flight.dos_coast != null and Sector.has_dos_system(_flight.system_id):
+			_forecast_summary.text += "\nЗдесь действует местное поле"
+		elif forecast.integration_policy == "hill_frame_f603_verlet_v3" and forecast.gravity_body >= 0 \
 				and (int(Sector.site(forecast.gravity_body).get("dos_gravity", 0)) & 0x7fff) > 0:
 			_forecast_summary.text += "\nТяготение по DOS в масштабе полёта"
 		if float(forecast.gravity_radius) > 0.0:

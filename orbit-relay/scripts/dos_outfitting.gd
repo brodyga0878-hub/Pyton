@@ -4,7 +4,11 @@ const Tables := preload("res://scripts/dos_outfitting_data.gd")
 
 # Android render and utility hardpoint profiles. Identity, crew and drive come
 # from the separate original record. Special-purpose models stay out of trade.
+const QUEST := 46
+const WARSHIP := 52
+const STORY_NAMES := {QUEST: "Argent's Quest", WARSHIP: "Thargoid War Ship"}
 const SHELLS := {
+	QUEST:"hauler", WARSHIP:"ark",
 	15:"isthmus", 18:"caisson", 19:"glint", 20:"spark", 21:"sandpiper",
 	22:"fin", 23:"outline", 24:"dash", 25:"tealwing", 26:"cadence",
 	27:"lumen", 28:"chisel", 29:"surveyor", 30:"interceptor", 31:"dispatch",
@@ -69,7 +73,7 @@ static func drive_for_item(id: int) -> int:
 static func accepts(model: int, index: int) -> bool:
 	var spec := ship(model)
 	var unit := drive(index)
-	return not spec.is_empty() and spec.regular and not unit.is_empty() \
+	return not spec.is_empty() and (spec.regular or STORY_NAMES.has(model)) and not unit.is_empty() \
 		and (index == spec.drive or (not spec.fixed and unit.mass <= spec.capacity))
 
 

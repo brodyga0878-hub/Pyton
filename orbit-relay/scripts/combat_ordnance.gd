@@ -3,7 +3,7 @@ extends RefCounted
 const DART := "dart"
 const LANCE := "lance"
 const SLOT_COUNT := 4
-const MAX_SLOT_COUNT := 8
+const MAX_SLOT_COUNT := 10
 const DECOY_CAPACITY := 4
 const LAUNCHER_COST := 180
 const DECOY_COST := 28
@@ -15,7 +15,21 @@ const HIT_RADIUS := 6.0
 const POSITION_LIMIT := 10001200.0
 const CLOCK_MARGIN := 0.000002
 const MAX_EPOCH := 3155760000.0
+const MINE := "xb74"
+const DUMMY := "xb13"
+const MINE_TARGET := "@proximity"
+const MINE_RADIUS := 35.0
+const ARM_TIME := 1.0
+const DOS_ROUNDS := {0:DUMMY, 1:MINE, 4:"nn500", 5:"mv1", 6:"mv2", 7:"thargoid"}
+# Speeds, damage and times are scaled to the local encounters. Only the
+# generic pair can be bought through combat_missile_* service calls.
 const PROFILES := {
+	DUMMY: {"name": "XB13", "cost": 10, "speed": 0.0, "turn": 0.0, "range": 35.0, "life": 30.0, "damage": 0.0},
+	MINE: {"name": "XB74", "cost": 30, "speed": 0.0, "turn": 0.0, "range": 35.0, "life": 30.0, "damage": 85.0},
+	"nn500": {"name": "NN500", "cost": 100, "speed": 142.0, "turn": 3.2, "range": 610.0, "life": 6.0, "damage": 67.0},
+	"mv1": {"name": "MV1", "cost": 130, "speed": 106.0, "turn": 2.3, "range": 740.0, "life": 9.0, "damage": 92.0},
+	"mv2": {"name": "MV2", "cost": 160, "speed": 96.0, "turn": 1.9, "range": 850.0, "life": 12.0, "damage": 119.0},
+	"thargoid": {"name": "Thargoid", "cost": 200, "speed": 155.0, "turn": 4.1, "range": 950.0, "life": 8.0, "damage": 136.0},
 	DART: {"name": "Дротик", "cost": 45, "speed": 112.0, "turn": 2.6, "range": 410.0, "life": 5.0, "damage": 34.0},
 	LANCE: {"name": "Копьё", "cost": 78, "speed": 84.0, "turn": 1.55, "range": 510.0, "life": 8.0, "damage": 56.0},
 }
@@ -42,9 +56,9 @@ func offer(action: String, credits: int) -> Dictionary:
 	elif action == "combat_decoy":
 		cost = DECOY_COST
 		blocked = decoys >= DECOY_CAPACITY
-	elif PROFILES.has(kind):
+	elif kind in [DART, LANCE]:
 		cost = PROFILES[kind].cost
-		blocked = not fitted or not slots.has("")
+		blocked = not fitted or free_slot() < 0
 	return {"allowed": cost > 0 and not blocked and credits >= cost, "cost": cost, "installed": blocked}
 
 
@@ -56,16 +70,39 @@ func buy(action: String, credits: int) -> int:
 		"combat_launcher": fitted = true
 		"combat_decoy": decoys += 1
 		_:
-			var kind := _ammo_kind(action)
-			var slot := slots.find("")
-			slots[slot] = kind
-			if selected_slot < 0:
-				select_slot(slot)
+			if not load_round(_ammo_kind(action)):
+				return 0
 	return int(available.cost)
 
 
+func free_slot() -> int:
+	# The active projectile refers to its launch rail during restore.
+	for i in slots.size():
+		if slots[i].is_empty() and i != int(missile.get("slot", -1)):
+			return i
+	return -1
+
+
+func load_round(kind: String) -> bool:
+	var slot := free_slot()
+	if not fitted or slot < 0 or not PROFILES.has(kind):
+		return false
+	slots[slot] = kind
+	if selected_slot < 0:
+		select_slot(slot)
+	return true
+
+
 func ammo_counts() -> Dictionary:
-	return {DART: slots.count(DART), LANCE: slots.count(LANCE)}
+	var counts := {DART: slots.count(DART), LANCE: slots.count(LANCE)}
+	for kind: String in slots:
+		if not kind.is_empty() and not counts.has(kind):
+			counts[kind] = slots.count(kind)
+	return counts
+
+
+static func is_mine(kind: String) -> bool:
+	return kind in [DUMMY, MINE]
 
 
 func loaded_count() -> int:
@@ -123,6 +160,8 @@ func select_slot(slot: int) -> bool:
 
 func launch(origin: Vector3, attitude: Basis, system: int, target: String, epoch: float) -> bool:
 	var slot := selected_slot
+	if is_mine(selected):
+		target = MINE_TARGET
 	if not fitted or slot < 0 or not missile.is_empty() or not _target_valid(target):
 		return false
 	var profile: Dictionary = PROFILES[selected]
@@ -131,7 +170,7 @@ func launch(origin: Vector3, attitude: Basis, system: int, target: String, epoch
 	var direction := -attitude.z.normalized()
 	var side := attitude.x.normalized()
 	var offset := (float(slot) - (slots.size() - 1) * 0.5) * 2.6
-	var launch_position := origin + direction * 5.0 + side * offset
+	var launch_position := origin + direction * (-12.0 if is_mine(selected) else 5.0) + side * offset
 	if not launch_position.is_finite() or direction.is_zero_approx():
 		return false
 	missile = {"type": selected, "slot": slot, "system": system, "target": target, "position": launch_position,
@@ -260,6 +299,8 @@ func restore(raw: Variant, epoch: float, system: int, capacity := SLOT_COUNT, le
 		if not kind is String or not PROFILES.has(kind) or not _target_valid(raw.missile.target):
 			return false
 		if not _integer(raw.missile.slot, 0, restored_slots.size() - 1) or not restored_slots[int(raw.missile.slot)].is_empty():
+			return false
+		if is_mine(kind) != (raw.missile.target == MINE_TARGET):
 			return false
 		var profile: Dictionary = PROFILES[kind]
 		restored_missile = _decode(raw.missile, epoch, system, float(profile.life), float(profile.speed) + 0.002)

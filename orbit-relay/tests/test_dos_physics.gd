@@ -20,8 +20,10 @@ func _run() -> void:
 		and fixture.drift.size() == 304 and fixture.selection.size() == 192, "Native batch identity")
 	_controls(fixture)
 	_profiles()
-	_transfer()
-	_coast()
+	_transfer(false)
+	_transfer(true)
+	_coast(false)
+	_coast(true)
 	print("DOS force and frame comparison · %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -68,12 +70,13 @@ func _controls(fixture: Dictionary) -> void:
 		for key: String in row[2]:
 			options[int(key)] = row[2][key]
 		_check(_select(int(row[0]), int(row[1]), options) == int(row[3]), "F606 next parent")
+		_check(Dynamics.DosCoast.select(int(row[0]), int(row[1]), options) == int(row[3]), "Flight F606 next parent")
 	_check(Kernel.update(PackedByteArray(), parent, 42).is_empty()
 		and Kernel.integrate(parent, [0, -1]).is_empty(), "Invalid records")
 
 
 # Independent reference for F606 using the captured candidate distance shifts.
-# The scene uses moving Hill radii. Do not equate these two selection rules.
+# Keep separate from both the runtime F606 selector and the legacy Hill policy.
 func _select(current: int, rotation: int, options: Dictionary) -> int:
 	if rotation != 0:
 		return current
@@ -127,13 +130,13 @@ func _profiles() -> void:
 	_check(count == 1413 and systems.size() == 118, "All sources with nonzero packed mass")
 
 
-func _transfer() -> void:
+func _transfer(native: bool) -> void:
 	# Two selectors see the same saved positions and moving Sun, Earth and Moon.
 	# Convert relative positions with one uniform Earth scale for this replay.
 	var f := Flight.new()
 	f.start_solar_voyage()
 	f.set_flight_assist(false)
-	f.set_local_gravity(true)
+	f.set_local_gravity(true, native)
 	var earth := Catalog.SOLAR_EARTH
 	var moon := earth + 1
 	var star := Catalog.star_for(f.system_id)
@@ -143,6 +146,9 @@ func _transfer() -> void:
 	f.velocity = f.target_velocity(moon) - toward * 4.0
 	var ratio := Force.new(Catalog.site(earth).dos_gravity, Orbit.body_gravity_parameter(earth)).scale / Force.METRES_PER_RAW
 	var sequence := [star, earth, moon]
+	var before := f.snapshot()
+	var forecast := f.orbit_forecast(earth, 30.0)
+	_check(before == f.snapshot(), "A forecast cannot advance the ship")
 	var current := 2
 	var last := earth
 	var historical := []
@@ -159,17 +165,26 @@ func _transfer() -> void:
 		if selected != current:
 			historical.append([selected, i])
 			current = selected
-		var local := Dynamics.local_field(f.system_id, f.position, f.orbit_time)
+		var local := f._flight_field(f.position, f.orbit_time)
+		if native:
+			_check(local.body == sequence[selected - 1] and local.force != null and (i == 0 or f.dos_coast.site == moon),
+				"F606 live source and drift on sample %d" % i)
 		if local.body != last:
 			mobile.append([sequence.find(local.body) + 1, i])
 			last = local.body
-		f.update(0.1, Vector2.ZERO, 0.0, false, false)
-	print("Earth / Moon replay in 0.1 s steps · F606 ", historical, " · Hill ", mobile)
+		if i < 300:
+			f.update(0.1, Vector2.ZERO, 0.0, false, false)
+	print("Earth / Moon replay in 0.1 s steps · F606 ", historical, " · ", "DOS " if native else "Hill ", mobile)
 	_check(historical == [[3, 0]], "F606 selects the Moon at entry and holds it during this replay")
-	_check(mobile.size() == 2 and mobile[0][0] == 3 and mobile[1][0] == 2, "Entered and exited lunar field")
+	if native:
+		_check(mobile == historical and forecast.gravity_body == moon and forecast.next_gravity_body == -1
+			and forecast.impact == -1 and f.target == earth and f.position.distance_to(forecast.points[-1]) < 0.001,
+			"The forecast and 301 live samples follow the selected Moon without changing the map target")
+	else:
+		_check(mobile == [[3, 84], [2, 218]], "Unchanged Hill entry and exit")
 
 
-func _coast() -> void:
+func _coast(native: bool) -> void:
 	var endpoint := Vector3.ZERO
 	for rate: int in [1, 4, 16]:
 		var f := Flight.new()
@@ -178,7 +193,7 @@ func _coast() -> void:
 		f.cartography.mark_discovered(f.system_id, f.orbit_time)
 		f.target = Catalog.star_for(f.system_id)
 		f.set_flight_assist(false)
-		f.set_local_gravity(true)
+		f.set_local_gravity(true, native)
 		var offset := Vector3(1100, 100, -150)
 		var velocity := Vector3(0, 0, 2.5)
 		f.position = f.target_position(f.target) + offset
@@ -186,7 +201,11 @@ func _coast() -> void:
 		var force := Force.new(Catalog.site(f.target).dos_gravity, Orbit.body_gravity_parameter(f.target))
 		var body := force.body_at(offset, velocity)
 		var forecast := f.orbit_forecast(f.target, 16.0)
-		_check(forecast.integration_policy == "hill_frame_f603_verlet_v3" and forecast.gravity_body == f.target, "F603 forecast")
+		var policy := Dynamics.DosCoast.POLICY if native else "hill_frame_f603_verlet_v3"
+		_check(forecast.integration_policy == policy and forecast.gravity_body == f.target, "F603 forecast")
+		# Use the actual 32-bit scene inputs for exact raw word checks. The
+		# independent variable-step control above keeps the authored offsets.
+		var fixed := force.body_at(f.position - f.target_position(f.target), f.velocity - f.target_velocity(f.target))
 		if rate > 1:
 			f.cycle_time_scale()
 		if rate > 4:
@@ -197,11 +216,25 @@ func _coast() -> void:
 			var ticks := roundi(Force.TICKS_PER_SECOND * (index + 1) * rate / 16.0) - roundi(Force.TICKS_PER_SECOND * index * rate / 16.0)
 			var kick := Kernel.update(body, force.parent, ticks)
 			body = Kernel.integrate(kick.body, [ticks, 0]).body
+			if native:
+				# A change in the display rate must not alter F1512's discarded
+				# bits. Compare each actual checkpoint, not just the end position.
+				for step in range(index * rate, (index + 1) * rate):
+					var length := roundi(Force.TICKS_PER_SECOND * (step + 1) / 16.0) - roundi(Force.TICKS_PER_SECOND * step / 16.0)
+					var impulse := Kernel.update(fixed, force.parent, length)
+					fixed = Kernel.integrate(impulse.body, [length, 0]).body
+				_check(f.dos_coast.site == f.target and f.dos_coast._checkpoint == fixed, "All F603/F1512 words at %d ×%d" % [index, rate])
 		var scene := f.position - f.target_position(f.target)
 		var error := scene.distance_to(force.position_of(body))
 		var predicted := f.position.distance_to(forecast.points[-1])
 		var difference := (f.velocity - f.target_velocity(f.target)).distance_to(force.velocity_of(body))
-		print("Quena A 16 s ×%d · F603/F1512 difference %.6f m, %.8f m/s · live/forecast %.6f m" % [rate, error, difference, predicted])
+		print("Quena A ", policy, " 16 s ×%d · variable-step F603/F1512 difference %.6f m, %.8f m/s · live/forecast %.6f m" % [rate, error, difference, predicted])
+		if native:
+			var fixed_error := scene.distance_to(force.position_of(fixed))
+			var fixed_velocity := (f.velocity - f.target_velocity(f.target)).distance_to(force.velocity_of(fixed))
+			print("  At identical 1/16 s source step · %.6f m, %.8f m/s" % [fixed_error, fixed_velocity])
+			_check(fixed_error < 0.00025 and fixed_velocity < 0.000001 and predicted < 0.00025,
+				"Only world-space float roundoff is expected ×%d" % rate)
 		_check(absf(f.orbit_time - 16.0) < 0.001 and predicted < 0.1 and error < 2.0 and difference < 0.01,
 			"Matched elapsed, drift and velocity bounds %d" % rate)
 		if rate == 1:

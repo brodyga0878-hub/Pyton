@@ -5,6 +5,13 @@ const Catalog := preload("res://scripts/sector_catalog.gd")
 const Press := preload("res://scripts/ffe_press.gd")
 const Periodicals := preload("res://scripts/periodicals.gd")
 const Rig := preload("res://scripts/mining_rig.gd")
+const DOS := preload("res://scripts/dos_outfitting.gd")
+const Hangar := preload("res://scripts/turner_hangar.gd")
+const Tracker := preload("res://scripts/turner_interception.gd")
+const Calendar := preload("res://scripts/mission_calendar.gd")
+const REQUIEM_DELAY := 48.0 * 3600.0
+const DONATION := 1000
+const CONSTRUCTION_DELAY := 2.0 * 3600.0
 const CULLODEN := 1764890783
 const AAAI := 1764890782
 const WRECK := 1764891677
@@ -24,15 +31,19 @@ const CHAPTERS := {
 		"hint": "Пристыкуйтесь в New Rossyth и передайте письмо.",
 		"choices": {"deliver": ["Передать письмо", "requiem"]}},
 	"requiem": {"site": CULLODEN, "voice": 58, "title": "Реквием по Мику Тёрнеру",
-		"text": "Мередит приглашает вас на церемонию в Fortress Culloden. Деньги за билеты пойдут на поиски пропавшего корабля.",
+		"text": "Мередит приглашает вас на церемонию в Fortress Culloden. До церемонии доступен билет. Позднее можно пожертвовать средства напрямую фонду Тёрнера.",
 		"hint": "Взнос за участие в экспедиции — 100 кр.",
-		"choices": {"buy": ["Билет · 100 кр.", "briefing"]}},
+		"choices": {"buy": ["Билет · 100 кр.", "briefing"], "donate": ["Взнос · 1 000 кр.", "briefing"]}},
 	"briefing": {"site": AAAI, "voice": 5, "title": "Экспедиция Арджент",
-		"text": "Вы летите на своём корабле. До Pleione около 335 св. лет. На Cobra Mk III с военным приводом класса 4 хватит одного прыжка.",
+		"text": "AAAI заменит ваш корабль и вооружение на одноместный Argent's Quest с камерой. Груз останется у вас. Можно лететь на своём корабле.",
 		"hint": "В New Rossyth примите задание или откажитесь.",
-		"choices": {"accept": ["В экспедицию", "wreck"], "decline": ["Отказаться", "done_declined"]}},
+		"choices": {"quest": ["Взять Quest", "photograph"], "accept": ["Свой борт", "wreck"], "decline": ["Отказ", "done_declined"]}},
 	"done_declined": {"site": -1, "voice": 6, "title": "Письмо доставлено",
 		"text": "Вы отказались участвовать в поисках. Мередит передаст координаты другому пилоту.", "hint": "", "choices": {}},
+	"photograph": {"site": WRECK, "voice": 18, "title": "Снимок Turner’s Quest",
+		"text": "Возьмите курс на Pleione 3c. Подойдите к спутнику со скоростью до 34 м/с. Сфотографируйте место гибели корабля, затем считайте самописец.",
+		"hint": "Снимок делается в пределах 145 м от поверхности.",
+		"choices": {"photo": ["Снять на камеру", "wreck"]}},
 	"wreck": {"site": WRECK, "voice": 18, "title": "Последний рейс Turner’s Quest",
 		"text": "Бортовой самописец остался у Pleione 3c. Подойдите к спутнику и примите сигнал. Данные войдут в ваш атлас.",
 		"hint": "Нужны близкое сканирование и скорость до 34 м/с.",
@@ -40,7 +51,11 @@ const CHAPTERS := {
 	"recorder": {"site": AAAI, "voice": 41, "title": "След INRA",
 		"text": "На записи видна передача опознавательного кода корабля военному спутнику. Вернитесь с самописцем в AAAI.",
 		"hint": "Сдайте самописец в New Rossyth.",
-		"choices": {"report": ["Сдать запись", "polaris"]}},
+		"choices": {"report": ["Сдать запись", "polaris"], "_debrief": ["", "assignment"]}},
+	"assignment": {"site": AAAI, "voice": 64, "title": "Вторая экспедиция",
+		"text": "AAAI подтвердила подлинность снимков и расшифровала самописец. В системе Polaris мог сохраниться рабочий шаттл таргоидов. Продолжить поиски?",
+		"hint": "Мередит ждёт вашего решения в New Rossyth.",
+		"choices": {"accept": ["Продолжить", "polaris"], "decline": ["Отказаться", "done_declined"]}},
 	"polaris": {"site": SHUTTLE, "voice": 76, "title": "Шаттл у Полярной звезды",
 		"text": "Арджент обнаружила второй сигнал из системы Polaris. Состыкуйтесь с неопознанным объектом и проверьте его маршрут.",
 		"hint": "Узел отмечен на карте Polaris как «????».",
@@ -56,27 +71,71 @@ const CHAPTERS := {
 		"hint": "Дождитесь открытия улья в Miackce и войдите в док.",
 		"choices": {"contact": ["Открыть канал", "offer_aid"]}},
 	"offer_aid": {"site": HIVE, "voice": 123, "title": "Просьба лидера клонов",
-		"text": "Улью нужна вакцина. На планете Hotice 1 остался подземный склад INRA. Таргоиды предлагают специальную ракету и захват для бурового модуля.",
+		"text": "Улью нужна вакцина. На планете Hotice 1 остался подземный склад INRA. Улей выдаст захват и ракету. Для Quest также подготовят оружие и заправят бак.",
 		"hint": "Ответьте лидеру клонов в доке Miackce.",
 		"choices": {"accept": ["Помочь", "breach"], "decline": ["Улететь", "done_refused"]}},
 	"done_refused": {"site": -1, "voice": 120, "title": "Мирный отказ",
 		"text": "Лидер клонов принял ваш отказ. Таргоиды разрешили покинуть улей.", "hint": "", "choices": {}},
 	"breach": {"site": BUNKER, "voice": 125, "title": "Склад на Hotice 1",
-		"text": "Наведите корабль на Hotice 1. В полёте откройте склад одной специальной ракетой. Обычные боеприпасы не расходуются.",
+		"text": "Цель на Hotice 1 находится у основной точки посадки. Подлетите к метке и пустите специальную ракету. Садитесь после попадания.",
 		"hint": "До поверхности не более 145 м. Скорость до 34 м/с.",
-		"choices": {"breach": ["Открыть склад", "excavate"]}},
+		"choices": {"breach": ["Пуск ракеты", "excavate"], "_launch": ["", "missile"]}},
+	"missile": {"site": BUNKER, "voice": 125, "title": "Ракета на пути к складу",
+		"text": "Самонаведение включено. Ракета следует за вращением поверхности Hotice 1. Дождитесь сигнала о вскрытии склада.",
+		"hint": "Закройте панель, чтобы продолжить полёт.",
+		"choices": {"_impact": ["", "excavate"]}},
 	"excavate": {"site": BUNKER, "voice": 125, "title": "Подъём контейнера",
-		"text": "Склад открыт. Сядьте на Hotice 1 и отправьте модуль. Дождитесь сигнала готовности и верните контейнер на борт.",
+		"text": "Склад открыт. Сядьте в радиусе 26 м от основной площадки и отправьте модуль. Дождитесь сигнала готовности и верните контейнер на борт.",
 		"hint": "Закройте панель, чтобы модуль закончил работу.",
 		"choices": {"drill": ["Спустить модуль", "excavate"], "recover": ["Забрать модуль", "excavate"], "_loaded": ["", "return"]}},
 	"return": {"site": HIVE, "voice": 129, "title": "Вакцина на борту",
-		"text": "Контейнер запечатан в отсеке модуля. Вернитесь в Miackce. Груз можно передать только лидеру клонов.",
+		"text": "Контейнер запечатан в отсеке модуля. Взлетите с Hotice 1. Будьте готовы к перехвату INRA. Передайте груз лидеру клонов в Miackce.",
 		"hint": "Разгрузите контейнер в доке улья.",
+		"choices": {"deliver": ["Передать груз", "reward"], "_jam": ["", "ultimatum"]}},
+	"ultimatum": {"site": BUNKER, "voice": 140, "title": "INRA блокирует привод",
+		"text": "Патруль требует сбросить контейнер. Если откажетесь, уничтожьте перехватчик. После сдачи груза можно попросить помощи у лидера клонов.",
+		"hint": "Выйдите в открытый космос и ответьте INRA.",
+		"choices": {"fight": ["В бой", "defence"], "surrender": ["Сбросить груз", "stolen"]}},
+	"defence": {"site": BUNKER, "voice": 138, "title": "Прорыв блокады",
+		"text": "Перехватчик INRA на орбите Hotice 1 глушит гиперпривод. Захватите его сканером. Уничтожьте корабль или сдайте контейнер.",
+		"hint": "Выберите перехватчик на сканере и откройте огонь.",
+		"choices": {"surrender": ["Сбросить груз", "stolen"], "_hit": ["", "defence"], "_kill": ["", "safe"]}},
+	"stolen": {"site": HIVE, "voice": 134, "title": "Вакцина похищена",
+		"text": "INRA забрала вакцину и оставила ракету. Вернитесь в Miackce. Сдайте ракету как улику или установите маяк для погони за похитителем.",
+		"hint": "Сообщите о случившемся в доке улья.",
+		"choices": {"track": ["Маяк", "pursuit"], "defect": ["Улика", "confession"], "decline": ["Отказ", "done_failed"]}},
+	"confession": {"site": HIVE, "voice": 133, "title": "Разоружение в улье",
+		"text": "Вы отказались выполнять приказ INRA и передали ракету лидеру клонов. Улей предложил корабль за помощь или артефакт для торговли.",
+		"hint": "Корабль заменит ваш нынешний борт и вооружение.",
+		"choices": {"build": ["Корабль", "construction"], "cargo": ["Артефакт", "done_trade"]}},
+	"done_failed": {"site": -1, "voice": 136, "title": "Контейнер утрачен",
+		"text": "Вы отказались преследовать похитителя. Лидер клонов прекратил переговоры. Улей остался без вакцины.", "hint": "", "choices": {}},
+	"pursuit": {"site": HIVE, "voice": 135, "title": "Погоня за похитителем",
+		"text": "Маяк обнаружил похитителя у Miackce. Взлетите, выберите перехватчик на сканере и уничтожьте его. Соберите контейнер среди обломков.",
+		"hint": "Приготовьте тяговый луч или сборщик обломков.",
+		"choices": {"_hit": ["", "pursuit"], "_kill": ["", "debris"]}},
+	"debris": {"site": HIVE, "voice": 135, "title": "Контейнер среди обломков",
+		"text": "Подойдите к метке. Используйте тяговый луч или сборщик обломков. Кнопка приёма станет доступна, когда корабль окажется в зоне захвата.",
+		"hint": "Маяк продолжает передавать координаты.",
+		"choices": {"scoop": ["Забрать груз", "safe"]}},
+	"safe": {"site": HIVE, "voice": 127, "title": "Вакцина в безопасности",
+		"text": "Помехи исчезли. Вакцина на борту. Вернитесь в Miackce и передайте спасённый контейнер лидеру клонов.",
+		"hint": "Войдите в док улья.",
 		"choices": {"deliver": ["Передать груз", "reward"]}},
 	"reward": {"site": HIVE, "voice": 130, "title": "Награда за спасение улья",
-		"text": "Таргоиды предлагают артефакт для продажи. Можно остаться на час для бесплатного ремонта и получить вознаграждение в кредитах.",
+		"text": "Выберите артефакт, ремонт с выплатой 5 000 кр. или постройку Thargoid War Ship. Через два часа улей заменит ваш корабль и вооружение.",
 		"hint": "Для артефакта нужна 1 т свободного места.",
-		"choices": {"cargo": ["Артефакт", "done_trade"], "service": ["Ремонт и 5 000 кр.", "service"]}},
+		"choices": {"build": ["Корабль", "construction"], "cargo": ["Артефакт", "done_trade"], "service": ["Ремонт", "service"]}},
+	"construction": {"site": HIVE, "voice": 130, "title": "Строительство корабля",
+		"text": "Улей готовит корабль и груз для торговли. Оставьте 1 т в трюме. Для ускорения работ включите ускорение времени в доке.",
+		"hint": "Заберите корабль в доке Miackce.",
+		"choices": {"report": ["Забрать корабль", "homecoming"]}},
+	"homecoming": {"site": AAAI, "voice": 131, "title": "На борту Thargoid War Ship",
+		"text": "Корабль готов. В трюме находится артефакт. Представьте корабль инженерам AAAI в New Rossyth и передайте приглашение к переговорам.",
+		"hint": "Курс на New Rossyth в системе Alioth.",
+		"choices": {"report": ["Передать приглашение", "done_alliance"]}},
+	"done_alliance": {"site": -1, "voice": 77, "title": "Посольство таргоидов",
+		"text": "AAAI изучила ваш корабль. Альянс благодарит за помощь в установлении связи с таргоидами. Корабль остаётся у вас.", "hint": "", "choices": {}},
 	"service": {"site": HIVE, "voice": 130, "title": "Ремонт в улье",
 		"text": "Дождитесь окончания работ в Miackce. Время можно ускорить в доке. После ремонта заберите вознаграждение.",
 		"hint": "За расчётом обратитесь к лидеру клонов.",
@@ -89,6 +148,11 @@ const CHAPTERS := {
 
 # The DOS papers are historical parallels, separate from the local bulletin.
 const BULLETINS := {
+	"done_failed": ["frontier", 562, "Срыв переговоров", "Улей не получил вакцину. Переговоры с Альянсом сорвались."],
+	"stolen": ["dispatch", 530, "Пропажа вакцины", "Патруль INRA перехватил контейнер после взлёта с Hotice 1."],
+	"confession": ["science", 454, "Улика из Hotice", "Лидер клонов принял у пилота ракету INRA."],
+	"homecoming": ["science", 454, "Дар улья", "Пилот получил боевой корабль таргоидов и приглашение к переговорам."],
+	"done_alliance": ["frontier", 450, "Курс на переговоры", "Инженеры New Rossyth изучили боевой корабль таргоидов."],
 	"requiem": ["navigation", 391, "Записка Джо доставлена", "Мередит Арджент получила сведения о последнем полёте Тёрнера."],
 	"briefing": ["frontier", 368, "Прощание с Тёрнером", "Сбор средств на экспедицию продолжился в Fortress Culloden."],
 	"wreck": ["frontier", 394, "Новый рейс Арджент", "AAAI отправляет пилота к Pleione 3c."],
@@ -98,16 +162,123 @@ const BULLETINS := {
 	"offer_aid": ["science", 433, "Голос из Miackce", "Лидер клонов вышел на связь."],
 	"excavate": ["dispatch", 530, "Атака на склад INRA", "На Hotice 1 вскрыто подземное хранилище."],
 	"reward": ["science", 454, "Улей получил помощь", "Вакцину с Hotice 1 доставили в Miackce."],
-	"done_trade": ["cargo", 562, "Торговля с ульем", "Таргоиды расплатились инопланетным артефактом."],
-	"done_service": ["frontier", 562, "После экспедиции", "В Miackce пилоту вернули отремонтированный корабль."],
+	"done_trade": ["cargo", 454, "Торговля с ульем", "Таргоиды расплатились инопланетным артефактом."],
+	"done_service": ["frontier", 454, "После экспедиции", "В Miackce пилоту вернули отремонтированный корабль."],
 }
 
 var _stage := "offer"
 var _log: Array[Dictionary] = []
 
 
+func requiem_at(epoch: float) -> float:
+	return (epoch if _log.is_empty() else float(_log[0].at)) + REQUIEM_DELAY
+
+
+func _recorded(action: String) -> bool:
+	for entry in _log:
+		if entry.action == action:
+			return true
+	return false
+
+
+func permits_ship(model: int) -> bool:
+	if model == DOS.QUEST:
+		return _recorded("quest") and _stage not in ["homecoming", "done_alliance"]
+	if model == DOS.WARSHIP:
+		return _stage in ["homecoming", "done_alliance"]
+	return true
+
+
 func collecting(site: int) -> bool:
 	return _stage == "excavate" and site == BUNKER
+
+
+func _storage_patch(direction: Vector3) -> bool:
+	# Keep already deployed rigs from the earlier unrestricted campaign valid.
+	if _log.back().action == "breach":
+		return true
+	return direction.distance_to(Vector3.BACK) * Tracker.bunker_offset(BUNKER, 0.0).length() <= Tracker.PATCH_RADIUS
+
+
+func case_site(saved_direction: Variant) -> int:
+	if not collecting(BUNKER) or not saved_direction is Array or saved_direction.size() != 3:
+		return -1
+	for part: Variant in saved_direction:
+		if not (part is float or part is int) or not is_finite(float(part)):
+			return -1
+	var direction := Vector3(saved_direction[0], saved_direction[1], saved_direction[2])
+	return BUNKER if _storage_patch(direction) else -1
+
+
+func at_storage(sim: RefCounted) -> bool:
+	return collecting(sim.landed_site) and _storage_patch(sim.landing_direction)
+
+
+func jammed(sim: RefCounted) -> bool:
+	return _stage in ["return", "ultimatum", "defence"] and sim.system_id == Catalog.system_of_site(BUNKER)
+
+
+func advance_flight(sim: RefCounted, previous: float) -> void:
+	if _stage == "return" and not sim.landed and sim.docked < 0 and jammed(sim):
+		_advance(sim, "_jam")
+		sim.reset_time_scale()
+		sim._announce("operation_progress", "INRA блокирует привод. Ответьте через «Особые операции» → «Тёрнер».")
+	elif _stage == "missile" and sim.orbit_time >= _impact_at(_log.back()):
+		_advance(sim, "_impact")
+	elif _stage in ["defence", "pursuit"] and floori(previous / 5.0) < floori(sim.orbit_time / 5.0):
+		var enemy := contact(sim)
+		if not enemy.is_empty() and sim.position.distance_to(enemy.position) < 280.0 \
+				and sim.combat_line_clear(enemy.position, sim.position):
+			sim._apply_hostile_beam("operation_hit", {"damage": 4.0, "source": enemy.position,
+				"message": "INRA открыла огонь. Используйте щит и РЭБ."})
+
+
+static func _impact_at(entry: Dictionary) -> float:
+	var origin := Vector3(entry.offset[0], entry.offset[1], entry.offset[2])
+	return float(entry.at) + Tracker.elapsed(BUNKER, origin, entry.at)
+
+
+func projectile(sim: RefCounted) -> Dictionary:
+	return Tracker.trail(sim, BUNKER, _log.back()) if _stage == "missile" else {}
+
+
+func _damage() -> float:
+	return float(_log.back().damage) if not _log.is_empty() and _log.back().action == "_hit" else 0.0
+
+
+func contact(sim: RefCounted) -> Dictionary:
+	if _stage not in ["defence", "pursuit"]:
+		return {}
+	return Tracker.pose(sim, CHAPTERS[_stage].site, Tracker.ARMOUR - _damage())
+
+
+func debris(sim: RefCounted) -> Dictionary:
+	if _stage != "debris":
+		return {}
+	return Tracker.pose(sim, HIVE, 0.0, _log.back().at)
+
+
+func marker(sim: RefCounted) -> Dictionary:
+	return debris(sim) if _stage == "debris" else contact(sim)
+
+
+func hit(sim: RefCounted, id: String, damage: float) -> Dictionary:
+	if id != Tracker.ID or not is_finite(damage) or damage <= 0.0 or contact(sim).is_empty():
+		return {}
+	var total := damage + _damage()
+	var event := "operation_hit"
+	var msg := "INRA · прочность корпуса %.0f%%." % (100.0 * (1.0 - total / Tracker.ARMOUR))
+	if total >= Tracker.ARMOUR:
+		_advance(sim, "_kill")
+		event = "operation_intercepted"
+		msg = "Маяк указывает на контейнер среди обломков." if _stage == "debris" else "Блокировка снята. Курс на Miackce."
+	else:
+		# A beam can apply many small hits. Coalesce only adjacent damage
+		# events so the bounded choice log also remains the source of hull HP.
+		if _log.back().action == "_hit":
+			_log.pop_back()
+		_log.append({"action": "_hit", "at": sim.orbit_time, "damage": total})
+	return {"event": event, "message": msg, "ok": true, "credits": 0}
 
 
 func _ready_at(sim: RefCounted, site: int) -> bool:
@@ -117,26 +288,36 @@ func _ready_at(sim: RefCounted, site: int) -> bool:
 		return sim.station_services_available()
 	if sim.system_id != Catalog.system_of_site(site):
 		return false
+	if _stage in ["ultimatum", "defence", "pursuit", "debris"]:
+		return not sim.landed and sim.docked < 0
 	if _stage == "excavate":
-		return sim.landed_site == site and sim.mining.site_id == site and sim._local_drill_available()
+		return at_storage(sim) and sim.mining.site_id == site and sim._local_drill_available()
 	if site in [WRECK, BUNKER]:
 		if sim.target != site or sim.docked >= 0 or (_stage == "breach" and sim.landed):
 			return false
 		return sim.position.distance_to(sim.target_position(site)) <= float(Catalog.site(site).radius) + 145.0 \
-			and sim.speed_relative_to(site) <= 34.0
+			and sim.speed_relative_to(site) <= 34.0 and (site != BUNKER or Tracker.close_to_bunker(sim, site))
 	return sim.docked == site and sim.station_services_available()
 
 
 func _enabled(sim: RefCounted, action: String) -> bool:
 	match action:
-		"buy": return sim.credits >= TICKET
+		"buy": return sim.credits >= TICKET and sim.orbit_time < requiem_at(sim.orbit_time)
+		"donate": return sim.credits >= DONATION
+		"quest": return Hangar.denial(sim, DOS.QUEST).is_empty()
+		"photo": return sim.has_story_equipment(61)
+		"defect": return sim.has_story_equipment(8)
 		"drill": return sim.mining.phase == Rig.STOWED
 		"recover": return sim.mining.phase == Rig.READY
+		"scoop": return Tracker.pickup(sim, debris(sim)).reason.is_empty()
 		"cargo": return sim.mining.free_capacity() >= 1
+		"build": return Hangar.denial(sim, DOS.WARSHIP).is_empty()
 		"inra", "service": return sim.credits <= 1000000000 - BOUNTY
 		"report":
 			if _stage == "service":
 				return sim.credits <= 1000000000 - BOUNTY and sim.orbit_time >= _log.back().at + SERVICE_DELAY
+			if _stage == "construction":
+				return sim.orbit_time >= _log.back().at + CONSTRUCTION_DELAY and Hangar.denial(sim, DOS.WARSHIP).is_empty()
 	return true
 
 
@@ -146,7 +327,7 @@ func status(sim: RefCounted) -> Dictionary:
 	var ready := _ready_at(sim, site)
 	var items: Array[Dictionary] = []
 	for id: String in chapter.choices:
-		if id == "_loaded" or (id == "drill" and sim.mining.phase != Rig.STOWED) \
+		if id.begins_with("_") or (id == "drill" and sim.mining.phase != Rig.STOWED) \
 				or (id == "recover" and sim.mining.phase == Rig.STOWED):
 			continue
 		items.append({"id": id, "name": chapter.choices[id][0], "enabled": ready and _enabled(sim, id)})
@@ -154,8 +335,16 @@ func status(sim: RefCounted) -> Dictionary:
 	if site >= 0 and sim.system_id != Catalog.system_of_site(site):
 		var distance := Catalog.jump_distance(sim.system_id, Catalog.system_of_site(site), sim.legacy_galaxy())
 		hint = "%.1f св. лет. После прыжка обновите курс. Следите за топливом." % distance
-	if _stage == "service":
-		var t := ceili((float(_log.back().at) + SERVICE_DELAY - sim.orbit_time) / 60.0)
+	if _stage in ["letter", "requiem"]:
+		var until := requiem_at(sim.orbit_time)
+		hint = "Реквием · " + Calendar.stamp(until, sim.watch_calendar) if sim.orbit_time < until else "Реквием завершён. Фонд Тёрнера ещё принимает взносы."
+	if _stage in ["briefing", "construction", "reward", "confession"] and ready:
+		var reason := Hangar.denial(sim, DOS.QUEST if _stage == "briefing" else DOS.WARSHIP)
+		if not reason.is_empty():
+			hint = reason
+	if _stage in ["service", "construction"]:
+		var delay := SERVICE_DELAY if _stage == "service" else CONSTRUCTION_DELAY
+		var t := ceili((float(_log.back().at) + delay - sim.orbit_time) / 60.0)
 		if t > 0:
 			hint = "До завершения работ ещё %d мин." % t
 	if _stage == "excavate" and ready:
@@ -163,10 +352,16 @@ func status(sim: RefCounted) -> Dictionary:
 			hint = "Модуль у склада. Заберите контейнер."
 		elif sim.mining.phase == Rig.STOWED:
 			hint = "Захват установлен. Отправьте модуль к складу."
+	if _stage in ["defence", "pursuit"] and ready:
+		var raider := contact(sim)
+		if not raider.is_empty():
+			hint = "Перехватчик · %.0f м · корпус %.0f%%" % [sim.position.distance_to(raider.position), 100.0 * raider.hull / Tracker.ARMOUR]
+	if _stage == "debris" and ready:
+		hint = Tracker.pickup(sim, debris(sim)).reason
 	if _stage in ["service", "inra", "reward"] and sim.credits > 1000000000 - BOUNTY:
 		hint = "Сначала освободите место на счёте для 5 000 кр."
 	return {"site": site, "time": 0.0, "title": chapter.title, "text": Press.render(chapter.text, chapter.voice, Press._context(sim)),
-		"stage": _stage,
+		"stage": _stage, "lock": _stage in ["pursuit", "defence"] and ready,
 		"voice": chapter.voice, "reward": 0, "hint": hint, "actions": items}
 
 
@@ -175,17 +370,31 @@ func _follow(sim: RefCounted, site: int) -> bool:
 		return false
 	var goal := Catalog.system_of_site(site)
 	if sim.system_id == goal:
+		if not contact(sim).is_empty():
+			return sim.select_combat_contact(Tracker.ID)
+		if not debris(sim).is_empty():
+			return true
 		return sim.select_target(site)
 	if sim.plan_route(goal):
 		return true
-	# Communications can supply one new jump coordinate. Check payload,
-	# current fuel and military waste before exposing the next waypoint.
 	var budget := minf(sim.ship.active_jump_fuel(), sim.ship.waste_budget())
 	var legacy := bool(sim.legacy_galaxy())
 	var distance := Catalog.jump_distance(sim.system_id, goal, legacy)
 	var next := -1
 	var radius: int = sim.ship.base_jump_budget(budget, sim.mining.ore_hold)
-	for candidate: int in Catalog.jump_candidates(sim.system_id, radius, true, legacy):
+	var candidates: Array[int] = []
+	if sim.ship.dos_model in [DOS.QUEST, DOS.WARSHIP]:
+		# A scan of the entire sphere is too expensive for these drives.
+		# Look around a point just inside range in the target direction.
+		var reach := DOS.range_ly(sim.ship.dos_model, sim.ship.dos_drive, budget)
+		var aim := Catalog.system_position3(sim.system_id, legacy).move_toward(Catalog.system_position3(goal, legacy), 0.9 * reach)
+		var cell := Vector2i((Vector2(aim.x, aim.y) / Catalog.SECTOR_SIZE).floor())
+		for x in range(-1, 2):
+			for y in range(-1, 2):
+				candidates.append_array(Catalog.sector_system_ids(cell + Vector2i(x, y), legacy))
+	else:
+		candidates = Catalog.jump_candidates(sim.system_id, radius, true, legacy)
+	for candidate: int in candidates:
 		if not Catalog.is_generated_system(candidate):
 			continue
 		var separation := Catalog.jump_distance(candidate, goal, legacy)
@@ -206,31 +415,67 @@ func act(sim: RefCounted, action: String) -> bool:
 	var site := int(chapter.site)
 	if action == "follow":
 		return _follow(sim, site)
-	if action == "_loaded" or not chapter.choices.has(action) or not _ready_at(sim, site) or not _enabled(sim, action):
+	if action.begins_with("_") or not chapter.choices.has(action) or not _ready_at(sim, site) or not _enabled(sim, action):
 		return false
 	match action:
 		"drill", "recover":
 			return sim.mine_action()
+		"quest":
+			Hangar.handover(sim, DOS.QUEST)
 		"survey":
 			if sim.cartography.observation_time(site) < 0.0 and not sim.survey_action(site):
 				return false
 		"cargo":
 			if not sim.mining.insert_cargo("alien_artefacts", 1):
 				return false
-		"buy":
-			sim.credits -= TICKET
+		"buy", "donate":
+			sim.credits -= TICKET if action == "buy" else DONATION
 		"inra":
 			sim.credits += BOUNTY
+		"cooperate":
+			sim.set_story_equipment(62, true)
+		"accept":
+			if _stage == "offer_aid":
+				sim.set_story_equipment(64, true)
+				Hangar.upgrade(sim)
+		"decline":
+			if _stage == "offer_aid":
+				sim.set_story_equipment(62, false)
+			if _stage == "stolen":
+				sim.set_story_equipment(8, false)
+		"breach":
+			var offset: Vector3 = sim.position - sim.target_position(site)
+			_advance(sim, "_launch")
+			_log.back()["offset"] = [offset.x, offset.y, offset.z]
+			return true
+		"surrender":
+			sim.set_story_equipment(8, true)
+		"track", "defect":
+			sim.set_story_equipment(8, false)
+			if action == "track":
+				sim.set_story_equipment(63, true)
+		"scoop":
+			var pod := debris(sim)
+			if Tracker.pickup(sim, pod).method == "tractor":
+				sim._activate_cargo_tractor(pod.position)
+			sim.set_story_equipment(63, false)
 		"report":
+			if _stage == "recorder" and _recorded("photo"):
+				sim.set_story_equipment(61, false)
+				_advance(sim, "_debrief")
+				return true
 			if _stage == "service":
 				sim.credits += BOUNTY
 				sim.ship.hull = 100.0
+			if _stage == "construction":
+				Hangar.handover(sim, DOS.WARSHIP)
 	_advance(sim, action)
 	return true
 
 
 func loaded(sim: RefCounted) -> void:
-	if collecting(sim.landed_site) and sim.mining.phase == Rig.STOWED and sim.mining.site_id == BUNKER:
+	if at_storage(sim) and sim.mining.phase == Rig.STOWED and sim.mining.site_id == BUNKER:
+		sim.set_story_equipment(64, false)
 		_advance(sim, "_loaded")
 
 
@@ -259,12 +504,13 @@ func enrich(sim: RefCounted, feed_id: String, edition: Dictionary) -> void:
 		if bulletin[0] != feed_id:
 			continue
 		var number := int(bulletin[1])
-		var item: Array = Press._load_data().articles[str(number)]
+		var archive := "Другая ветвь DOS" if number in [530, 536, 562] else "Из архива DOS"
+		var item: Array = Press.article(number)
 		var context := Press._context(sim)
 		context.epoch = float(entry.at)
 		edition.articles.push_front({"id": "turner-" + stage, "title": bulletin[2],
 			"source": "%s · Мик Тёрнер" % edition.title, "related_available": false, "action": "",
-			"text": "%s\n\nИз архива DOS · № %d · English\n%s\n%s" % [bulletin[3], number,
+			"text": "%s\n\n%s · № %d · перевод\n%s\n%s" % [bulletin[3], archive, number,
 				Press.render(item[1], number, context), Press.render(item[2], number, context)]})
 
 
@@ -279,13 +525,35 @@ func restore(raw: Variant, epoch: float, atlas: RefCounted) -> bool:
 	var previous := 0.0
 	var log_copy: Array[Dictionary] = []
 	for entry: Variant in raw:
-		if not entry is Dictionary or entry.size() != 2 or not entry.get("action") is String \
+		if not entry is Dictionary or not entry.get("action") is String \
 				or not (entry.get("at") is int or entry.get("at") is float):
 			return false
 		var action := str(entry.action)
 		var at := float(entry.at)
 		var choices: Dictionary = CHAPTERS[stage].choices
 		if not is_finite(at) or at < previous or at > epoch or not choices.has(action) or action in ["drill", "recover"]:
+			return false
+		if entry.size() != (3 if action in ["_launch", "_hit"] else 2):
+			return false
+		if action == "_launch":
+			if not entry.get("offset") is Array or entry.offset.size() != 3:
+				return false
+			for axis: Variant in entry.offset:
+				if not (axis is float or axis is int) or not is_finite(float(axis)):
+					return false
+			var offset := Vector3(entry.offset[0], entry.offset[1], entry.offset[2])
+			var ground := Tracker.bunker_offset(BUNKER, at)
+			if not offset.is_finite() or offset.length() > float(Catalog.site(BUNKER).radius) + 145.01 \
+					or offset.normalized().distance_to(ground.normalized()) * ground.length() > Tracker.PATCH_RADIUS + 0.01:
+				return false
+		if action == "_impact" and at + 0.001 < _impact_at(log_copy.back()):
+			return false
+		if action == "_hit" and (log_copy.back().action == "_hit" or not (entry.get("damage") is float or entry.get("damage") is int) \
+				or not is_finite(float(entry.damage)) or entry.damage <= 0.0 or entry.damage >= Tracker.ARMOUR):
+			return false
+		if action == "_debrief" and not log_copy.any(func(record: Dictionary) -> bool: return record.action == "photo"):
+			return false
+		if stage == "construction" and at + 0.00001 < previous + CONSTRUCTION_DELAY:
 			return false
 		# A case cannot be on board before the full deployment, drilling
 		# and retrieval cycle. Allow for JSON roundoff at distant epochs.
@@ -302,7 +570,7 @@ func restore(raw: Variant, epoch: float, atlas: RefCounted) -> bool:
 		if site >= 0 and not atlas.discovered(Catalog.system_of_site(site)):
 			return false
 		previous = at
-		log_copy.append({"action": action, "at": at})
+		log_copy.append(entry.duplicate(true))
 	_log = log_copy
 	_stage = stage
 	return true

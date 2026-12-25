@@ -1,9 +1,11 @@
 extends RefCounted
 ## Gravity acting on the ship in the current system's inertial frame.
 
+const DosCoast := preload("res://scripts/ffe_systems/dos_coast.gd")
 const DosForce := preload("res://scripts/ffe_systems/dos_force.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Orbit = preload("res://scripts/orbit_ephemeris.gd")
+const Terrain := preload("res://scripts/surface_terrain.gd")
 
 const GAS_FULL_GRAVITY_RADII := 2.4
 const GAS_FIELD_RADII := 3.0
@@ -12,7 +14,7 @@ const MAX_CACHED_SYSTEMS := 8
 const MIN_COAST_STEP := 1.0 / 240.0
 const TRANSITION_COAST_STEP := 1.0 / 16.0
 const LOCAL_ACCELERATION_QUANTUM := 0.000001
-const LOCAL_COAST_STEP := 1.0 / 16.0
+const LOCAL_COAST_STEP := DosCoast.STEP
 
 
 class Attractor:
@@ -22,6 +24,9 @@ class Attractor:
 	var localized: bool
 	var smooth_curvature: bool
 	var dos_force: DosForce
+	var native_force: DosForce
+	var dos_index := 0
+	var mass_exponent := 0
 	var parent := -1
 	var fixed_center := Vector3.ZERO
 	var frame_mu := 0.0
@@ -39,6 +44,7 @@ class Attractor:
 
 class LocalField:
 	var body := -1
+	var force: DosForce
 	var radius := INF
 	var acceleration := Vector3.ZERO
 
@@ -81,7 +87,7 @@ static func acceleration_at_epoch(system: int, point: Vector3, epoch: float, loc
 
 
 static func local_field(system: int, point: Vector3, epoch: float,
-		known_centers := PackedVector3Array(), slots := PackedInt32Array()) -> LocalField:
+		known_centers := PackedVector3Array(), slots := PackedInt32Array(), coast: DosCoast = null) -> LocalField:
 	if not Catalog.is_system_id(system) or not point.is_finite() or not is_finite(epoch):
 		return LocalField.new()
 	var sources := _sources_for(system)
@@ -92,10 +98,11 @@ static func local_field(system: int, point: Vector3, epoch: float,
 		var slot := slots[index] if index < slots.size() else -1
 		centers[index] = (known_centers[slot] if slot >= 0 and slot < known_centers.size()
 			else Orbit.sample(sources[index].site, epoch).position)
-	return _field_at(sources, point, centers, epoch)
+	return _field_at(sources, point, centers, epoch, coast)
 
 
-static func _field_at(sources: Array[Attractor], point: Vector3, centers: PackedVector3Array, epoch: float) -> LocalField:
+static func _field_at(sources: Array[Attractor], point: Vector3, centers: PackedVector3Array, epoch: float,
+		coast: DosCoast = null) -> LocalField:
 	var field := LocalField.new()
 	var chosen := -1
 	var best := INF
@@ -130,8 +137,25 @@ static func _field_at(sources: Array[Attractor], point: Vector3, centers: Packed
 			field.radius = boundary
 	if chosen < 0:
 		return field
+	if coast != null and sources[chosen].native_force != null:
+		# A solid surface remains attached to its physical contact frame,
+		# even on small low-mass rocks in compressed planetary systems.
+		var clearance := sources[chosen].radius * Terrain.MAX_RADIUS_FACTOR + Terrain.CONTACT_CLEARANCE
+		if point.distance_to(centers[chosen]) > clearance:
+			chosen = coast.choose(sources, centers, point, chosen, GAS_FIELD_RADII)
+		var primary := sources[chosen]
+		var distance := point.distance_to(centers[chosen])
+		# F606 has no spherical switch radius. Respect the existing soft
+		# interior and tapered fields of gas giants and distant binaries.
+		field.radius = INF
+		var tapered := primary.localized and distance > primary.radius * GAS_FULL_GRAVITY_RADII
+		if primary.depth == 0 and not primary.frame.is_empty():
+			tapered = tapered or distance > 0.35 * float(primary.frame.separation)
+		if distance >= primary.radius and not tapered:
+			field.force = primary.native_force
 	field.body = sources[chosen].site
-	var relative := _source_acceleration(sources[chosen], point, centers[chosen], true)
+	var relative := (field.force.acceleration(point - centers[chosen], false) if field.force != null
+		else _source_acceleration(sources[chosen], point, centers[chosen], true))
 	field.acceleration = relative.snapped(Vector3.ONE * LOCAL_ACCELERATION_QUANTUM)
 	# The ship is integrated in system coordinates. Restore the acceleration
 	# of the selected translating origin and its ancestors exactly once.
@@ -243,8 +267,13 @@ static func _sources_for(system_id: int) -> Array[Attractor]:
 		indices[sources[index].site] = index
 	for source: Attractor in sources:
 		var site := Catalog.site(source.site)
-		if uses_dos_force(system_id) and (int(site.get("dos_gravity", 0)) & 0x7fff) > 0:
-			source.dos_force = DosForce.new(site.dos_gravity, source.mu)
+		var word := int(site.get("dos_gravity", 0))
+		source.dos_index = int(site.get("dos_index", 0))
+		if source.dos_index > 0 and (word & 0x7fff) > 0:
+			source.native_force = DosForce.new(word, source.mu)
+			source.mass_exponent = DosForce.Numbers.s16(word >> 16)
+			if uses_dos_force(system_id):
+				source.dos_force = source.native_force
 		source.frame_mu = Orbit.frame_gravity_parameter(source.site)
 		var parent := Orbit.orbit_parent(source.site)
 		source.frame = site.get("dos_frame", {})

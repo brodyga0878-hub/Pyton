@@ -2429,6 +2429,8 @@ func _sync_ordnance(missile: Dictionary, decoy: Dictionary, pulse: Dictionary) -
 	next_button.text = Text.text("COMBAT_MISSILE_SLOT") % (armed + 1) if armed >= 0 else Text.text("COMBAT_MISSILE_EMPTY")
 	next_button.tooltip_text = Text.text("COMBAT_MISSILE_NEXT")
 	fire_button.text = Text.text("COMBAT_MISSILE_STOCK") % loaded
+	if missile.get("selected", "") in ["xb13", "xb74"]:
+		fire_button.text = "%s ×%d" % [missile.name, loaded]
 	fire_button.tooltip_text = str(missile.get("reason", "")) if _missile_blocked else Text.text("COMBAT_MISSILE_HINT") % missile.name
 	decoy_button.text = Text.text("COMBAT_DECOY_STOCK") % count
 	decoy_button.tooltip_text = str(decoy.get("reason", "")) if _decoy_blocked else Text.text("COMBAT_DECOY_HINT")

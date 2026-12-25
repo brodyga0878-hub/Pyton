@@ -10,7 +10,17 @@ const PULSE := "pulse"
 const FOCUS := "focus"
 const ECM := "ecm"
 const SHIELD_MODULE := "shield"
-const FAULT_NAMES := {"focus": "оптика", "ecm": "РЭБ", "launcher": "пусковая рама",
+const AUXILIARY := {11:"auto_lock", 17:"computer", 19:"life_support", 20:"scanner",
+	42:"capsule", 50:"launch_bay", 59:"fighter", 60:"jammer"}
+const MISSION_KIT := [8, 61, 62, 63, 64]
+const ALIEN_LASER := 65
+const ALIEN_PROFILE := {"range_bonus": 220.0, "heat": 14.0, "cooldown": 0.13}
+const HARDPOINTS := ["aft", "upper", "lower"]
+const FAULT_NAMES := {"aft": "кормовое орудие", "upper": "верхняя турель", "lower": "нижняя турель",
+	"auto_lock": "автозахват", "computer": "боевой компьютер",
+	"life_support": "жизнеобеспечение трюма", "scanner": "сканер", "capsule": "аварийный маяк",
+	"launch_bay": "ангар истребителя", "fighter": "Stowmaster", "jammer": "подавитель связи",
+	"focus": "оптика", "ecm": "РЭБ", "launcher": "пусковая рама",
 	"energy_pulse": "энергомодуль", "shield": "генератор щита",
 	"pulse": "курсовое орудие", "cooler": "охлаждение", "booster": "усилитель щита"}
 const LAUNCHER_MODULE := "launcher"
@@ -47,6 +57,10 @@ const PROJECTILE_FIELDS := ["system", "position", "velocity", "expires"]
 
 var weapon := PULSE
 var dos_gun := -1
+var dos_mounts := {}
+var auxiliary: Array[int] = []
+# Mission kit travels in the mission compartment, including on legacy saves.
+var mission_kit: Array[int] = []
 var cooler := false
 var booster := false
 var focus_owned := false
@@ -130,15 +144,74 @@ func select_weapon(id: String) -> bool:
 
 func profile() -> Dictionary:
 	if weapon == PULSE and dos_gun >= 0:
-		var gun: Dictionary = DosFit.WEAPONS[dos_gun].duplicate()
-		gun["name"] = DosFit.equipment(dos_gun).name
-		return gun
+		return dos_profile(dos_gun)
 	return PROFILES[weapon].duplicate()
 
 
+static func dos_profile(id: int) -> Dictionary:
+	var gun: Dictionary = ALIEN_PROFILE.duplicate() if id == ALIEN_LASER else DosFit.WEAPONS[id].duplicate()
+	gun["name"] = DosFit.equipment(id).name
+	return gun
+
+
+func mounted_denial(slot: String, epoch: float) -> String:
+	if disabled(slot):
+		return "Орудие повреждено. Требуется ремонт."
+	var gun: Dictionary = dos_mounts[slot]
+	if float(gun.heat) + float(dos_profile(gun.id).heat) > MAX_HEAT:
+		return "Орудие перегрелось. Дождитесь охлаждения."
+	return "Орудие перезаряжается." if epoch + CLOCK_TOLERANCE < gun.ready_at else ""
+
+
+func fire_mounted(slot: String, epoch: float) -> void:
+	if not mounted_denial(slot, epoch).is_empty():
+		return
+	var gun: Dictionary = dos_mounts[slot]
+	var emitter := dos_profile(gun.id)
+	gun.heat += float(emitter.heat)
+	gun.ready_at = epoch + float(emitter.cooldown)
+
+
 func dos_mass() -> int:
-	var gun_mass := int(DosFit.equipment(dos_gun).get("mass", 0))
-	return gun_mass + int(cooler) * int(DosFit.equipment(18).mass) + int(booster) * int(DosFit.equipment(36).mass)
+	var mass := int(DosFit.equipment(dos_gun).get("mass", 0))
+	for gun: Dictionary in dos_mounts.values():
+		mass += int(DosFit.equipment(gun.id).mass)
+	for id: int in auxiliary:
+		mass += int(DosFit.equipment(id).mass)
+	return mass + int(cooler) * int(DosFit.equipment(18).mass) + int(booster) * int(DosFit.equipment(36).mass)
+
+
+func auxiliary_ready(id: int) -> bool:
+	return id in auxiliary and not disabled(AUXILIARY[id])
+
+
+func unfit_auxiliary(id: int) -> void:
+	if not auxiliary.has(id):
+		return
+	auxiliary.erase(id)
+	var fault: String = AUXILIARY[id]
+	if damaged == fault:
+		repair_next()
+	else:
+		_additional_faults.erase(fault)
+
+
+func dos_denial(model: int) -> String:
+	if model < 0:
+		if dos_gun >= 0 or cooler or booster or not auxiliary.is_empty() or not dos_mounts.is_empty():
+			return "Снимите оборудование DOS"
+		for kind: String in ordnance.slots:
+			if not kind.is_empty() and kind not in [Ordnance.DART, Ordnance.LANCE]:
+				return "Сдайте боеприпасы DOS"
+	if model not in [46, 68] and (50 in auxiliary or 59 in auxiliary):
+		return "Снимите ангар и истребитель"
+	if model not in [46, 52]:
+		if dos_gun == ALIEN_LASER or ordnance.slots.has("thargoid"):
+			return "Снимите вооружение таргоидов"
+		for gun: Dictionary in dos_mounts.values():
+			if gun.id == ALIEN_LASER:
+				return "Снимите лазер таргоидов"
+	return ""
 
 
 func fire_denial(epoch: float) -> String:
@@ -166,7 +239,10 @@ func advance_energy(previous: float, now: float) -> void:
 		return
 	pulse.advance(now)
 	var cooling := 1.5 if cooler and not disabled("cooler") else 1.0
-	heat = maxf(0.0, heat - (now - previous) * COOLING_RATE * cooling)
+	var dissipation := (now - previous) * COOLING_RATE * cooling
+	heat = maxf(0.0, heat - dissipation)
+	for gun: Dictionary in dos_mounts.values():
+		gun.heat = maxf(0.0, gun.heat - dissipation)
 	if shield_fitted and not disabled(SHIELD_MODULE) and shield < SHIELD_CAPACITY:
 		var recharge_time := maxf(0.0, now - maxf(previous, _shield_recharge_at))
 		var rate := 1.5 if booster and not disabled("booster") else 1.0
@@ -221,6 +297,16 @@ func damage_module() -> String:
 	elif shield_fitted and not disabled(SHIELD_MODULE):
 		failure = SHIELD_MODULE
 		shield = 0.0
+	else:
+		for id: int in auxiliary:
+			if auxiliary_ready(id):
+				failure = AUXILIARY[id]
+				break
+	if failure.is_empty():
+		for slot: String in HARDPOINTS:
+			if slot in dos_mounts and not disabled(slot):
+				failure = slot
+				break
 	if not failure.is_empty():
 		if damaged.is_empty():
 			damaged = failure
@@ -342,6 +428,12 @@ func snapshot() -> Dictionary:
 	}
 	if dos_gun >= 0 or cooler or booster:
 		result["dos_arms"] = {"gun": dos_gun, "cooler": cooler, "booster": booster}
+	if not dos_mounts.is_empty():
+		result["dos_mounts"] = dos_mounts.duplicate(true)
+	if not auxiliary.is_empty():
+		result["auxiliary"] = auxiliary.duplicate()
+	if not mission_kit.is_empty():
+		result["mission_kit"] = mission_kit.duplicate()
 	if not _additional_faults.is_empty():
 		result["additional_faults"] = _additional_faults.duplicate()
 	return result
@@ -358,9 +450,40 @@ func restore(raw: Variant, epoch: float, system: int, legacy := false, pre_pulse
 	var arms: Variant = raw.get("dos_arms", {"gun": -1, "cooler": false, "booster": false})
 	if raw.has("dos_arms"):
 		if legacy or pre_pulse or not arms is Dictionary or arms.size() != 3 or not arms.has_all(["gun", "cooler", "booster"]) \
-				or not arms.cooler is bool or not arms.booster is bool or not _integer(arms.gun, -1, 55) \
-				or (arms.gun != -1 and not DosFit.WEAPONS.has(int(arms.gun))) or (arms.gun == -1 and not arms.cooler and not arms.booster):
+				or not arms.cooler is bool or not arms.booster is bool or not _integer(arms.gun, -1, ALIEN_LASER) \
+				or (arms.gun != -1 and arms.gun != ALIEN_LASER and not DosFit.WEAPONS.has(int(arms.gun))) or (arms.gun == -1 and not arms.cooler and not arms.booster):
 			return false
+	var mounts := {}
+	if raw.has("dos_mounts"):
+		if legacy or pre_pulse or not raw.dos_mounts is Dictionary or raw.dos_mounts.is_empty():
+			return false
+		for slot: Variant in raw.dos_mounts:
+			var gun: Variant = raw.dos_mounts[slot]
+			if slot not in HARDPOINTS or not gun is Dictionary or gun.size() != 3 or not _integer(gun.get("id"), 0, 65):
+				return false
+			var id := int(gun.id)
+			if id not in DosFit.WEAPONS and id != ALIEN_LASER:
+				return false
+			if not _number(gun.get("heat"), 0, MAX_HEAT) or not _timestamp(gun.get("ready_at"), epoch, dos_profile(id).cooldown):
+				return false
+			mounts[slot] = {"id": id, "heat": float(gun.heat), "ready_at": float(gun.ready_at)}
+		extra_fields += 1
+	var modules: Array[int] = []
+	var kit: Array[int] = []
+	for key: String in ["auxiliary", "mission_kit"]:
+		if not raw.has(key):
+			continue
+		var ids := modules if key == "auxiliary" else kit
+		var valid: Array = AUXILIARY.keys() if key == "auxiliary" else MISSION_KIT
+		if legacy or pre_pulse or not raw[key] is Array or raw[key].is_empty() or raw[key].size() > valid.size():
+			return false
+		for value: Variant in raw[key]:
+			if not _integer(value, 0, 65) or int(value) not in valid or int(value) in ids:
+				return false
+			ids.append(int(value))
+		extra_fields += 1
+	if 59 in modules and 50 not in modules:
+		return false
 	if raw.size() != SAVE_FIELDS.size() + extra_fields + int(extended) + int(raw.has("dos_arms")):
 		return false
 	if not raw.shield_fitted is bool or not raw.ecm_fitted is bool or not raw.focus_owned is bool:
@@ -394,6 +517,10 @@ func restore(raw: Variant, epoch: float, system: int, legacy := false, pre_pulse
 	var installed := {FOCUS: raw.focus_owned, ECM: raw.ecm_fitted, LAUNCHER_MODULE: restored_ordnance.fitted,
 		PULSE_MODULE: restored_pulse.count > 0, SHIELD_MODULE: raw.shield_fitted,
 		PULSE: arms.gun >= 0, "cooler": arms.cooler, "booster": arms.booster}
+	for code: int in AUXILIARY:
+		installed[AUXILIARY[code]] = code in modules
+	for slot: String in HARDPOINTS:
+		installed[slot] = slot in mounts
 	for id: String in installed:
 		if id == raw.damaged or id in faults:
 			if not installed[id] or (id == SHIELD_MODULE and raw.shield != 0.0):
@@ -416,6 +543,9 @@ func restore(raw: Variant, epoch: float, system: int, legacy := false, pre_pulse
 		restored_projectile = _restore_projectile(raw.projectile, epoch, system, float(raw.projectile_ready_at), legacy)
 		if restored_projectile.is_empty():
 			return false
+	dos_mounts = mounts
+	auxiliary = modules
+	mission_kit = kit
 	dos_gun = int(arms.gun)
 	cooler = arms.cooler
 	booster = arms.booster

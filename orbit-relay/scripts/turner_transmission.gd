@@ -39,13 +39,13 @@ func _draw() -> void:
 	var center := size * 0.5
 	var ink := ICE
 	var title := "AAAI"
-	if _scene in ["clones", "offer_aid", "done_refused", "return", "reward", "service", "done_service", "done_trade"]:
+	if _scene in ["clones", "offer_aid", "done_refused", "return", "reward", "service", "done_service", "done_trade", "stolen", "pursuit", "debris", "safe", "construction", "homecoming", "done_failed", "confession"]:
 		ink = GREEN
 		title = "MIACKCE"
-	elif _scene in ["wreck", "recorder", "polaris", "inra", "done_inra"]:
+	elif _scene in ["photograph", "wreck", "recorder", "polaris", "inra", "done_inra"]:
 		ink = AMBER
-		title = "PLEIONE" if _scene in ["wreck", "recorder"] else "POLARIS"
-	elif _scene in ["breach", "excavate"]:
+		title = "PLEIONE" if _scene in ["photograph", "wreck", "recorder"] else "POLARIS"
+	elif _scene in ["breach", "missile", "excavate", "defence", "ultimatum"]:
 		title = "HOTICE 1"
 	draw_rect(Rect2(Vector2.ZERO, size), Color("06141c"))
 	for n in range(32):

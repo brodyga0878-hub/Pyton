@@ -42,7 +42,7 @@ const NAVIGATION_SERVICES := ["navigation_computer", "missile_telemetry", "radar
 const ORDNANCE_SERVICES := ["combat_launcher", "combat_missile_dart", "combat_missile_lance", "combat_ecm_advanced", "combat_decoy"]
 const FLIGHT_EQUIPMENT_BUTTON_HEIGHT := 46.0
 const CombatOrdnance := preload("res://scripts/combat_ordnance.gd")
-const MISSILE_LABELS := {"dart": "Дротик", "lance": "Копьё"}
+const DosEquipment := preload("res://scripts/dos_equipment.gd")
 const FUEL_MODULES := {"hydrogen_scoop": "scoop", "fuel_pump": "pump"}
 const PUMP_MODES := {"off": "Выкл.", "reaction": "В реактивный", "jump": "В прыжковый"}
 const DRIVE_LABELS := {"standard": ShipSystems.STANDARD_DRIVE_NAME, "range": ShipSystems.RANGE_DRIVE_NAME,
@@ -70,6 +70,9 @@ var _dos_positions: Array[int] = [38, 2, 0]
 var _dos_title: Label
 var _dos_detail: Label
 var _dos_apply: Button
+var _dos_slot_button: Button
+var _dos_slot := "nose"
+const DOS_SLOTS := {"nose":"Нос", "aft":"Корма", "upper":"Верхняя турель", "lower":"Нижняя турель"}
 var _dos_signature := {}
 
 var _sim: RefCounted
@@ -670,7 +673,9 @@ func _refresh_turrets(turrets: Dictionary) -> void:
 			row.detail.text = "Фиксированное орудие стреляет назад." + (" Выберите модуль." if weapon.is_empty() else "")
 		if compatible and float(state.get("heat", 0.0)) > 0.5:
 			row.detail.text += (" · " if not row.detail.text.is_empty() else "") + "Нагрев · %.0f%%" % float(state.heat)
-		row.choices.visible = compatible or position != "aft"
+		if weapon == "dos":
+			row.detail.text = "Для замены или продажи откройте «Верфь → DOS → Оснащение»."
+		row.choices.visible = weapon != "dos" and (compatible or position != "aft")
 		for kind: String in ["pulse", "focus", "remove"]:
 			var action := "combat_turret_%s_%s" % [position, kind]
 			var button := _turret_buttons[action]
@@ -730,6 +735,8 @@ func _refresh_ordnance() -> void:
 	if ecm.has("reason"):
 		_action_buttons["combat_ecm_advanced"].text = "Нужен базовый РЭБ"
 	var rail_count: int = status.missile_slots.size()
+	var rails: GridContainer = _missile_buttons[0].get_parent()
+	rails.columns = 5 if rail_count > 8 else 4
 	_rack_summary.text = "Ракеты %d / %d · Ложные цели %d / %d" % [
 		int(status.missile_loaded), rail_count, int(status.decoy_count), CombatOrdnance.DECOY_CAPACITY]
 	var unload: Dictionary = _sim.service_offer("combat_unload_missile")
@@ -744,7 +751,7 @@ func _refresh_ordnance() -> void:
 			continue
 		var kind: String = status.missile_slots[index]
 		var selected := index == int(status.missile_slot)
-		button.text = "%d · %s" % [index + 1, MISSILE_LABELS.get(kind, "Пусто")]
+		button.text = "%d · %s" % [index + 1, CombatOrdnance.PROFILES.get(kind, {}).get("name", "Пусто")]
 		button.set_pressed_no_signal(selected)
 		button.disabled = selected or not status.station or kind.is_empty()
 		button.add_theme_color_override("font_disabled_color", MINT if selected else MUTED)
@@ -1269,7 +1276,13 @@ func _build_dos_yard() -> void:
 		_dos_controls.append(button)
 	_dos_detail = _label(_dos_yard, "", 16, MUTED)
 	_dos_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_dos_apply = _catalog_button(_dos_yard, "")
+	var actions := HBoxContainer.new()
+	_dos_yard.add_child(actions)
+	_dos_slot_button = _catalog_button(actions, "")
+	_dos_slot_button.pressed.connect(_cycle_dos_slot)
+	_dos_controls.append(_dos_slot_button)
+	_dos_apply = _catalog_button(actions, "")
+	_dos_apply.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dos_apply.pressed.connect(_dos_submit)
 	_dos_controls.append(_dos_apply)
 	_dos_yard.hide()
@@ -1292,7 +1305,19 @@ func _dos_quote() -> Dictionary:
 	match _dos_mode:
 		0: return _sim.dos_yard_offer(id)
 		1: return _sim.dos_drive_offer(id)
-	return _sim.dos_item_offer(id)
+	return _sim.dos_item_offer(id, _dos_slot if _dos_slot_button.visible else "nose")
+
+
+func _cycle_dos_slot() -> void:
+	if not _yard_actions_available() or _yard_page != YardPage.DOS or not _dos_slot_button.visible:
+		return
+	var count := int(DosFit.ship(_sim.ship.dos_model).get("guns", 0))
+	if count < 2:
+		return
+	var ids := DOS_SLOTS.keys()
+	_dos_slot = ids[(ids.find(_dos_slot) + 1) % count]
+	_touches.clear()
+	_refresh_dos_yard()
 
 
 func _refresh_dos_yard() -> void:
@@ -1300,10 +1325,16 @@ func _refresh_dos_yard() -> void:
 		_dos_controls[i].disabled = _dos_mode == i
 	var id := _dos_positions[_dos_mode]
 	var model: int = _sim.ship.dos_model
+	var guns := int(DosFit.ship(model).get("guns", 0))
+	if DOS_SLOTS.keys().find(_dos_slot) >= guns or _dos_mode != 2:
+		_dos_slot = "nose"
+	_dos_slot_button.visible = guns > 1 and _dos_mode == 2 and (id in DosFit.WEAPONS or id == 65)
+	_dos_slot_button.text = "%s ›" % DOS_SLOTS[_dos_slot]
 	var onboard := "Выберите корабль DOS"
 	if model >= 0:
-		onboard = "%s · %s · свободно %d т" % [_sim.ship.active_name(), _sim.ship.drive_name(),
-			_sim.dos_free_mass(model, _sim.ship.dos_drive)]
+		var room: int = _sim.dos_free_mass(model, _sim.ship.dos_drive)
+		var remaining := "свободно %d т" % room if room >= 0 else "перегруз %d т" % -room
+		onboard = "%s · %s · %s" % [_sim.ship.active_name(), _sim.ship.drive_name(), remaining]
 	var action := "Установить"
 	if _dos_mode == 0:
 		var spec := DosFit.ship(id)
@@ -1328,14 +1359,16 @@ func _refresh_dos_yard() -> void:
 	else:
 		var item := DosFit.equipment(id)
 		_dos_title.text = "%02d/66 · %s" % [id + 1, item.name]
-		_dos_detail.text = "%d т · %s\n%s" % [item.mass,
-			"поставки на верфи" if item.stock else "специальное оснащение", onboard]
+		var use: String = DosEquipment.DESCRIPTION.get(id, "поставки на верфи" if item.stock else "специальное оснащение")
+		_dos_detail.text = "%d т · %s\n%s" % [item.mass, use, onboard]
+		if id in CombatOrdnance.DOS_ROUNDS or id in [2, 3]:
+			action = "Зарядить"
 		if id in [10, 16, 24] and _sim.service_offer(DosFit.SERVICES[id]).installed:
 			action = "Снять в резерв"
 	_dos_signature = _dos_quote()
 	if _dos_signature.get("sale", false):
 		action = "Продать"
-	elif _dos_mode == 2 and id in DosFit.WEAPONS and _dos_signature.get("current", -1) >= 0:
+	elif _dos_mode == 2 and (id in DosFit.WEAPONS or id == 65) and _dos_signature.get("current", -1) >= 0:
 		action = "Заменить орудие"
 	var price := int(_dos_signature.cost)
 	_dos_apply.disabled = not _dos_signature.allowed
@@ -1357,6 +1390,8 @@ func _dos_submit() -> void:
 		return
 	_touches.clear()
 	var action: String = ["dos_exchange", "dos_drive", "dos_item"][_dos_mode]
+	if _dos_slot_button.visible and _dos_slot != "nose":
+		action = "dos_mount_" + _dos_slot
 	ship_yard_requested.emit(action, str(_dos_positions[_dos_mode]))
 
 

@@ -216,6 +216,7 @@ func fit_dos_model(model: int, index: int) -> bool:
 	if not DOS.accepts(model, index) or DOS.shell_id(model) != _hull_id:
 		return false
 	dos_model = model
+	military_fuel = minf(military_fuel, military_capacity())
 	dos_drive = index
 	drive_kind = DRIVE_MILITARY if index >= 10 else DRIVE_STANDARD
 	if index >= 10:
@@ -224,6 +225,8 @@ func fit_dos_model(model: int, index: int) -> bool:
 
 
 func active_name() -> String:
+	if DOS.STORY_NAMES.has(dos_model):
+		return DOS.STORY_NAMES[dos_model]
 	return DOS.ship(dos_model).name if dos_model >= 0 else HULLS[_hull_id].name
 
 
@@ -268,10 +271,14 @@ func turret_mounts() -> int:
 
 
 func gun_mounts() -> int:
-	var supported := gun_mounts_for(_hull_id)
-	if dos_model < 0:
-		return supported
-	var extra := int(DOS.ship(dos_model).guns) - 1
+	return gun_mounts_for(_hull_id) if dos_model < 0 else dos_mounts_for(dos_model)
+
+
+# The DOS object stores the nose, aft, upper and lower laser in that order.
+# Earlier builds also intersected that list with the campaign shell's slots.
+static func dos_mounts_for(model: int, legacy := false) -> int:
+	var supported := gun_mounts_for(DOS.shell_id(model)) if legacy else (Outfitting.AFT | Outfitting.BOTH)
+	var extra := int(DOS.ship(model).get("guns", 0)) - 1
 	var mask := 0
 	for slot: int in [Outfitting.AFT, Outfitting.UPPER, Outfitting.LOWER]:
 		if extra > 0 and (supported & slot) != 0:
@@ -349,8 +356,21 @@ func active_jump_fuel() -> float:
 	return military_fuel if drive_kind == DRIVE_MILITARY else jump_fuel
 
 
+# Model 46 must reach Hotice and return across an uninhabited gap.
+# Its expedition tanks replace each spent military fuel unit with waste.
+const QUEST_TANK := 240
+
+
+func military_capacity() -> float:
+	return float(QUEST_TANK) if dos_model == DOS.QUEST else MILITARY_CAPACITY
+
+
+func waste_capacity() -> int:
+	return QUEST_TANK if dos_model == DOS.QUEST else MILITARY_WASTE_CAPACITY
+
+
 func active_jump_capacity() -> float:
-	return MILITARY_CAPACITY if drive_kind == DRIVE_MILITARY else jump_capacity()
+	return military_capacity() if drive_kind == DRIVE_MILITARY else jump_capacity()
 
 
 func waste_for_jump(cost: int) -> int:
@@ -363,7 +383,7 @@ func waste_budget(waste := -1) -> float:
 	if drive_kind != DRIVE_MILITARY:
 		return active_jump_capacity()
 	var inventory := military_waste if waste < 0 else waste
-	return float(MILITARY_WASTE_CAPACITY - inventory) * (1.0 if dos_drive >= 10 else MILITARY_WASTE_INTERVAL)
+	return float(waste_capacity() - inventory) * (1.0 if dos_drive >= 10 else MILITARY_WASTE_INTERVAL)
 
 
 func pay_jump(cost: int) -> bool:
@@ -518,6 +538,7 @@ func swap_hull(id: String) -> bool:
 		drive_kind = DRIVE_STANDARD
 	dos_model = -1
 	dos_drive = -1
+	military_fuel = minf(military_fuel, military_capacity())
 	hull = MAX_HULL
 	return true
 
@@ -647,7 +668,7 @@ func service_offer(action: String, unit_price: int, credits: int) -> Dictionary:
 		"military_refuel":
 			var price := unit_price + MILITARY_FUEL_SURCHARGE
 			if military_drive and price > 0:
-				units = mini(int(MILITARY_CAPACITY - military_fuel), floori(float(credits) / price))
+				units = mini(int(military_capacity() - military_fuel), floori(float(credits) / price))
 				cost = _service_cost(units, price)
 		"military_waste":
 			units = mini(military_waste, floori(float(credits) / MILITARY_DISPOSAL_PRICE))
@@ -778,7 +799,7 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 	if military != null:
 		if not military is Dictionary or military.size() != 3 or not military.get("installed") is bool:
 			return false
-		if not _storage_units(military.get("fuel"), MILITARY_CAPACITY) or not _storage_units(military.get("waste"), MILITARY_WASTE_CAPACITY):
+		if not _storage_units(military.get("fuel"), QUEST_TANK) or not _storage_units(military.get("waste"), QUEST_TANK):
 			return false
 		fitted = military.installed
 		reserve = float(military.fuel)
@@ -850,6 +871,8 @@ func restore(value: Variant, legacy := false, pre_shield := false, pre_dual_fuel
 				or value.get("drive_kind") != (DRIVE_MILITARY if restored_drive >= 10 else DRIVE_STANDARD):
 			return false
 		fields = fields + ["dos_fit"]
+	if restored_model != DOS.QUEST and (reserve > MILITARY_CAPACITY or waste > MILITARY_WASTE_CAPACITY):
+		return false
 	if value.size() != fields.size() or not value.has_all(fields):
 		return false
 	var restored_hull_id := STARTER_HULL

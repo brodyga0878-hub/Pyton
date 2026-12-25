@@ -189,6 +189,7 @@ var _preferred_camera_mode := FlightCamera.Mode.EXTERIOR
 var _turret_camera_allowed := false
 var _turret_wide_hull := false
 var _turret_mounts := 0
+var _model_mounts := -1
 var _turret_mount_points: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _aft_mount_point := Vector3.ZERO
 var _exterior_position := Vector3.ZERO
@@ -240,6 +241,7 @@ var _player_decoy: Node3D
 var _pulse_wave: Node3D
 var _pulse_wave_paint: StandardMaterial3D
 var _escape_capsule: Node3D
+var _escape_fighter: Node3D
 var _escape_wreck: Node3D
 var _traffic: Node3D
 var _atmosphere: Node3D
@@ -598,8 +600,9 @@ func sync(sim: RefCounted, delta: float, eva: Dictionary = {}, outpost: Dictiona
 	_atmosphere.visible = not transit
 	var hull_id := str(sim.ship.hull_id)
 	var hull_profile: Dictionary = ShipSystems.HULLS.get(hull_id, {})
-	if hull_id != _ship_hull_id:
-		_build_ship_model(hull_id)
+	var mounts: int = sim.ship.gun_mounts()
+	if hull_id != _ship_hull_id or mounts != _model_mounts:
+		_build_ship_model(hull_id, mounts)
 		set_visual_profile(_visual_profile)
 		if FlightCamera.is_gun_view(_preferred_camera_mode):
 			if not _gun_view_installed(_preferred_camera_mode):
@@ -1178,6 +1181,19 @@ func _build_emergency_models() -> void:
 	_ring(_escape_capsule, bezel, Vector3(0, 0, -0.71), 0.88, 0.13, 14)
 	_ring(_escape_capsule, _light(Color("efb979")), Vector3(0, 0, 0.92), 0.92, 0.15, 14)
 	_escape_capsule.hide()
+	_escape_fighter = Node3D.new()
+	_escape_fighter.name = "StowMasterFighter"
+	add_child(_escape_fighter)
+	_sectioned_shell(_escape_fighter, capsule_paint, [Vector3(-1.9, 0.07, 0.06), Vector3(-0.2, 0.6, 0.35),
+		Vector3(1.05, 0.5, 0.26)], Vector3.ZERO)
+	_box_batch(_escape_fighter, bezel, [
+		[Vector3(0, -0.02, 0.2), Vector3(3.2, 0.11, 0.77)],
+		[Vector3(0, 0.28, -0.34), Vector3(0.55, 0.19, 0.68)]])
+	var exhaust := _light(Color("7cd8ff"))
+	for side: float in [-1.0, 1.0]:
+		_cylinder(_escape_fighter, capsule_paint, Vector3(side * 1.07, 0, 0.36), 0.14, 0.20, 1.5, 10)
+		_ring(_escape_fighter, exhaust, Vector3(side * 1.07, 0, 1.12), 0.16, 0.05, 12)
+	_escape_fighter.hide()
 
 	_escape_wreck = Node3D.new()
 	_escape_wreck.name = "EscapeWreck"
@@ -1196,7 +1212,10 @@ func _build_emergency_models() -> void:
 
 
 func _sync_escape_models(status: Dictionary, at: Vector3, heading: Basis) -> void:
-	_escape_capsule.visible = status.active
+	_escape_fighter.visible = status.active and status.get("model", -1) == 16
+	if _escape_fighter.visible:
+		_escape_fighter.transform = Transform3D(heading, at)
+	_escape_capsule.visible = status.active and not _escape_fighter.visible
 	_escape_wreck.visible = status.wreck_visible
 	if _escape_capsule.visible:
 		_escape_capsule.transform = Transform3D(heading, at)
@@ -2115,7 +2134,8 @@ func _facet(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, uv0: Vector2,
 	tool.add_vertex(c)
 
 
-func _build_ship_model(hull_id: String) -> void:
+func _build_ship_model(hull_id: String, mounts := -1) -> void:
+	_model_mounts = ShipSystems.gun_mounts_for(hull_id) if mounts < 0 else mounts
 	if is_instance_valid(_ship):
 		remove_child(_ship)
 		_ship.queue_free()
@@ -2169,11 +2189,11 @@ func _build_ship_model(hull_id: String) -> void:
 
 
 func _build_turret_fittings(profile: Dictionary) -> void:
-	_turret_mounts = ShipSystems.turret_mounts_for(_ship_hull_id)
+	_turret_mounts = _model_mounts & ShipSystems.Outfitting.BOTH
 	_turret_mount_points.fill(Vector3.ZERO)
-	var has_aft_mount := (ShipSystems.gun_mounts_for(_ship_hull_id) & ShipSystems.AFT_MOUNT) != 0
+	var has_aft_mount := (_model_mounts & ShipSystems.AFT_MOUNT) != 0
 	_aft_mount_point = ShipSystems.aft_muzzle_for(_ship_hull_id) if has_aft_mount else Vector3.ZERO
-	var extent: Vector3 = profile.get("body", Vector3.ZERO)
+	var extent: Vector3 = profile.get("body", Vector3(1.0, 0.6, 2.5))
 	if (extent == Vector3.ZERO or _turret_mounts == 0) and not has_aft_mount:
 		return
 	var shell := _panel_finish(Color("#6b7f8e"), 0.54, 0.39, Vector2(2, 1), true)

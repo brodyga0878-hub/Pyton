@@ -3,6 +3,7 @@ extends RefCounted
 
 const MiningRig = preload("res://scripts/mining_rig.gd")
 const DosFit := preload("res://scripts/dos_outfitting.gd")
+const DosEquipment := preload("res://scripts/dos_equipment.gd")
 const ShipSystems = preload("res://scripts/ship_systems.gd")
 const Catalog = preload("res://scripts/sector_catalog.gd")
 const Orbit = preload("res://scripts/orbit_ephemeris.gd")
@@ -232,6 +233,7 @@ var throttle := 0.0
 var boost := false
 var flight_assist := true
 var local_gravity := false
+var dos_coast: Dynamics.DosCoast
 var watch_calendar := false
 var orbit_maneuver := false
 var orbit_maneuver_focus := -1
@@ -312,6 +314,7 @@ var news := SectorNews.new()
 var _turner := Turner.new()
 var _periodicals := Periodicals.new()
 var _mining_beam: Dictionary = {}
+var _wing_beam: Dictionary = {}
 var _tractor_beam: Dictionary = {}
 var convoy_course := false
 var project_course := false
@@ -459,16 +462,17 @@ func _start_source_voyage(record: Dictionary) -> bool:
 		gear_extension = 1.0 if gear_deployed else 0.0
 		_port_account.anchor(docked, orbit_time)
 		_hold_docked_pose()
-		for i in range(Economy.DosTrade.ITEMS.size()):
-			var good: String = Economy.DosTrade.ITEMS[i]
-			var desired := mini(Economy.MAX_STOCK, int(record.port_market.stock[i]))
-			market.change_stock(docked, good, desired - market.stock(docked, good))
-	else:
+	elif not CommanderRecord.World.Motion.resume(self, record):
 		var region := Catalog.system(system_id)
 		target = int(region.get("arrival_target", region.arrival_port))
 		position = target_gate(target) + Vector3.BACK * ARRIVAL_OFFSET
 		velocity = Vector3.ZERO
 		_refresh_flyby(false)
+	for port: int in start.stocks:
+		for i in range(Economy.DosTrade.ITEMS.size()):
+			var good: String = Economy.DosTrade.ITEMS[i]
+			var desired := mini(Economy.MAX_STOCK, int(start.stocks[port][i]))
+			market.change_stock(port, good, desired - market.stock(port, good))
 	return true
 
 
@@ -1057,16 +1061,26 @@ func set_flight_assist(enabled: bool) -> bool:
 	return true
 
 
+func _flight_field(at: Vector3, epoch: float) -> Dynamics.LocalField:
+	return Dynamics.local_field(system_id, at, epoch, PackedVector3Array(), PackedInt32Array(), dos_coast)
+
+
 func gravity_at(at: Vector3) -> Vector3:
+	if dos_coast != null:
+		return _flight_field(at, orbit_time).acceleration
 	return Dynamics.acceleration(self, at, local_gravity)
 
 
-func set_local_gravity(enabled: bool) -> bool:
-	if local_gravity == enabled or jump_seconds_left > 0.0 or orbit_maneuver:
+func set_local_gravity(enabled: bool, historical := false) -> bool:
+	if jump_seconds_left > 0.0 or orbit_maneuver or (historical and (not enabled or not Catalog.has_dos_system(system_id))):
+		return false
+	if local_gravity == enabled and historical == (dos_coast != null):
 		return false
 	reset_time_scale()
 	local_gravity = enabled
-	_announce("gravity_model", "Тяготение главного тела." if enabled else "Суммарное тяготение.")
+	dos_coast = Dynamics.DosCoast.new() if historical else null
+	var label := "Тяготение главного тела." if enabled else "Суммарное тяготение."
+	_announce("gravity_model", "Инерционный полёт по модели DOS." if historical else label)
 	return true
 
 
@@ -1307,7 +1321,7 @@ func _orbit_block_reason(focus: int, radius: float, relative_speed: float, band:
 	if radius < band.x or radius > band.y:
 		return "Держитесь в пределах %d–%d м от центра «%s»" % [ceili(band.x), floori(band.y), target_name(focus)]
 	if local_gravity:
-		var active := Dynamics.local_field(system_id, position, orbit_time).body
+		var active := _flight_field(position, orbit_time).body
 		if active >= 0 and active != focus:
 			return "Главное тело сейчас «%s». Войдите в область тяготения цели." % target_name(active)
 	if starting and relative_speed > ORBIT_MAX_SPEED:
@@ -2423,7 +2437,7 @@ func processor_action(action: String) -> bool:
 func mine_action() -> bool:
 	if not _local_drill_available():
 		return false
-	var event := mining.action(_turner.collecting(mining.site_id))
+	var event := mining.action(_turner.at_storage(self))
 	match event:
 		"mining_deploy":
 			_announce(event, "Модуль отделяется и идёт к залежи." + _mining_notice(landed_site))
@@ -3285,10 +3299,20 @@ func operation_status(id: String) -> Dictionary:
 
 
 func operation_contact() -> Dictionary:
-	return _operations.courier(self)
+	var raider := _turner.contact(self)
+	return _operations.courier(self) if raider.is_empty() else raider
+
+
+func _operation_hit(id: String, damage: float) -> Dictionary:
+	if id == Turner.Tracker.ID:
+		return _turner.hit(self, id, damage)
+	return _operations.hit_courier(self, id, damage)
 
 
 func operation_marker() -> Dictionary:
+	var tracking := _turner.marker(self)
+	if not tracking.is_empty():
+		return tracking
 	if _tracked_operation.is_empty() or docked >= 0 or landed:
 		return {}
 	return _operations.courier(self) if _tracked_operation == "courier" else _operations.relay(self)
@@ -3330,8 +3354,12 @@ func career_status() -> Dictionary:
 	result.order_offers = {}
 	if service:
 		for kind: String in PilotCareer.ORDERS:
-			var site := _career_survey_site() if kind == "recon" else -1
-			result.order_offers[kind] = career.order_offer(kind, issuer, docked, site, orbit_time)
+			var site := _career_survey_site() if kind in ["recon", "strike"] else -1
+			var offer := career.order_offer(kind, issuer, docked, site, orbit_time)
+			if kind == "strike" and offer.allowed and not _strike_launcher_ready():
+				offer.allowed = false
+				offer.reason = "Нужна исправная пусковая рама."
+			result.order_offers[kind] = offer
 	result.order_can_submit = order.active and order.proved and service and docked == int(order.origin) \
 		and issuer == int(order.issuer) and credits <= PilotCareer.MAX_BOUNTY_CREDITS - int(order.reward)
 	result.order_can_probe = _military_observation_ready(order)
@@ -3348,7 +3376,8 @@ func career_dispatch_action(kind := "dispatch") -> bool:
 		if kind != str(order.kind):
 			return false
 		if _military_observation_ready(order) and career.prove_order(kind, system_id, orbit_time):
-			_announce("career_order_proved", "Разведданные записаны. Сдайте доклад в порту «%s»." % target_name(int(order.origin)))
+			var report := "Ракета израсходована, база уничтожена." if kind == "strike" else "Разведданные записаны."
+			_announce("career_order_proved", "%s Сдайте доклад в порту «%s»." % [report, target_name(int(order.origin))])
 			return true
 		var origin := int(order.origin)
 		if not station_services_available() or docked != origin or credits > PilotCareer.MAX_BOUNTY_CREDITS - int(order.reward):
@@ -3358,7 +3387,9 @@ func career_dispatch_action(kind := "dispatch") -> bool:
 	if not station_services_available():
 		return false
 	if kind != "dispatch":
-		var site := _career_survey_site() if kind == "recon" else -1
+		if kind == "strike" and not _strike_launcher_ready():
+			return false
+		var site := _career_survey_site() if kind in ["recon", "strike"] else -1
 		return _apply_service_result(career.accept_order(kind, factions.owner(system_id), docked, site, orbit_time))
 	var dispatch := career.dispatch_status(orbit_time)
 	if dispatch.active:
@@ -3389,11 +3420,17 @@ func _career_survey_site() -> int:
 func _order_route_target(order: Dictionary) -> int:
 	if not order.active:
 		return -1
-	return int(order.site) if order.kind == "recon" and not order.proved else int(order.origin)
+	return int(order.site) if order.kind in ["recon", "strike"] and not order.proved else int(order.origin)
+
+
+func _strike_launcher_ready() -> bool:
+	return combat.ordnance.fitted and not combat.ordnance.slots.is_empty() and not combat.disabled(CombatSystems.LAUNCHER_MODULE)
 
 
 func _military_observation_ready(order: Dictionary) -> bool:
-	if not order.active or order.kind != "recon" or order.proved or docked >= 0 or landed or jump_seconds_left > 0.0:
+	if not order.active or order.kind not in ["recon", "strike"] or order.proved or docked >= 0 or landed or jump_seconds_left > 0.0:
+		return false
+	if order.kind == "strike" and (not _strike_launcher_ready() or time_paused or not combat.ordnance.missile.is_empty() or _escape.active):
 		return false
 	var site := int(order.site)
 	if Catalog.system_of_site(site) != system_id or orbit_time >= float(order.deadline):
@@ -3401,7 +3438,8 @@ func _military_observation_ready(order: Dictionary) -> bool:
 	var point := target_position(site)
 	var offset := point - position
 	var range_from_surface := offset.length() - float(Catalog.site(site).radius)
-	return range_from_surface >= 5.0 and range_from_surface <= 180.0 and speed_relative_to(site) <= 45.0 \
+	var minimum := 60.0 if order.kind == "strike" else 5.0
+	return range_from_surface >= minimum and range_from_surface <= 180.0 and speed_relative_to(site) <= 45.0 \
 		and forward().dot(offset.normalized()) >= 0.82
 
 
@@ -3657,7 +3695,7 @@ static func _shipyard_role(profile: Dictionary) -> String:
 # All purchases re-quote after the UI event. Imports never alter credits.
 static func _dos_fitted_mass(shell: String, systems: ShipSystems, defense: CombatSystems,
 		rigs: RigFleet, radar: CombatTargeting, maintenance: ShipMaintenance, trails: HyperspaceTrails) -> int:
-	var mass := defense.dos_mass()
+	var mass := defense.dos_mass() + defense.ordnance.loaded_count() + int(defense.ordnance.decoys > 0)
 	for id: int in DosFit.SERVICES:
 		var action: String = DosFit.SERVICES[id]
 		var count := 0
@@ -3682,10 +3720,18 @@ func dos_free_mass(model: int, index: int) -> int:
 
 
 func _dos_load_denial(model: int, index: int) -> String:
+	if model != DosFit.QUEST and ship.military_waste > ShipSystems.MILITARY_WASTE_CAPACITY:
+		return "Перед обменом сдайте военные отходы."
 	if not DosFit.accepts(model, index):
 		return "Этот привод несовместим с корпусом"
 	var spec := DosFit.ship(model)
 	var shell := DosFit.shell_id(model)
+	var incompatible := combat.dos_denial(model)
+	if not incompatible.is_empty():
+		return incompatible
+	for slot: String in combat.dos_mounts:
+		if (ShipSystems.dos_mounts_for(model) & int(TurretBatteries.SLOTS[slot])) == 0:
+			return "Снимите орудие · %s" % TurretBatteries.LABELS[slot]
 	if mining.phase != MiningRig.STOWED or mining.ore_hold > ship.cargo_capacity_for(shell):
 		return "Освободите трюм и верните бур"
 	if not combat.ordnance.can_resize_rack(int(spec.missiles)):
@@ -3777,23 +3823,59 @@ func dos_drive_offer(index: int) -> Dictionary:
 	return {"index": index, "cost": cost, "allowed": reason.is_empty(), "reason": reason}
 
 
-func dos_item_offer(id: int) -> Dictionary:
+func set_story_equipment(index: int, installed: bool) -> bool:
+	if index not in CombatSystems.MISSION_KIT:
+		return false
+	if installed and index not in combat.mission_kit:
+		combat.mission_kit.append(index)
+	elif not installed:
+		combat.mission_kit.erase(index)
+	return true
+
+
+func has_story_equipment(index: int) -> bool:
+	# The special launch tube is sealed by headquarters. The order record
+	# alone determines whether its one shot is still available.
+	if index == 9:
+		var order := career.order_status(orbit_time)
+		return order.active and order.kind == "strike" and not order.proved and orbit_time < order.deadline
+	return index in combat.mission_kit
+
+
+func dos_item_offer(id: int, slot := "nose") -> Dictionary:
 	var item := DosFit.equipment(id)
 	if item.is_empty():
 		return {}
+	if slot != "nose" and (slot not in CombatSystems.HARDPOINTS or (id not in DosFit.WEAPONS and id != CombatSystems.ALIEN_LASER)):
+		return {"allowed": false, "cost": 0, "reason": "Нет подходящего крепления"}
 	var index := DosFit.drive_for_item(id)
 	if index > 0:
 		return dos_drive_offer(index)
 	var action: String = DosFit.SERVICES.get(id, "")
-	var reason := "Справочная запись"
-	if ship.dos_model < 0:
+	var reason := "Недоступно на этой верфи"
+	if id == 13:
+		reason = "Резерв DOS · в продаже отсутствует"
+	elif id == 9:
+		reason = "На борту по приказу" if has_story_equipment(id) else "Выдаётся по приказу «Удар»"
+	elif id in CombatSystems.MISSION_KIT:
+		reason = "На борту по заданию" if has_story_equipment(id) else "Выдаётся по заданию"
+	elif ship.dos_model < 0:
 		reason = "Сначала выберите корпус DOS"
 	elif not shipyard_available():
 		reason = "Требуется действующая верфь"
-	elif id in DosFit.WEAPONS or id in DosFit.UPGRADES:
-		var gun := id in DosFit.WEAPONS
+	elif id in CombatOrdnance.DOS_ROUNDS:
+		return DosEquipment.round_offer(self, id)
+	elif id in CombatSystems.AUXILIARY:
+		return DosEquipment.module_offer(self, id)
+	elif id == CombatSystems.ALIEN_LASER and ship.dos_model not in [46, 52]:
+		reason = "Только для кораблей экспедиции"
+	elif id in DosFit.WEAPONS or id == CombatSystems.ALIEN_LASER or id in DosFit.UPGRADES:
+		var gun := id in DosFit.WEAPONS or id == CombatSystems.ALIEN_LASER
 		var field: String = "pulse" if gun else DosFit.UPGRADES[id]
 		var current := combat.dos_gun if gun else (id if combat.get(field) else -1)
+		if slot != "nose":
+			field = slot
+			current = int(combat.dos_mounts.get(slot, {}).get("id", -1))
 		var replaced := DosFit.equipment(current)
 		var sale := current == id
 		var cost := (0 if sale else int(item.buy_raw) * 10) - int(replaced.get("sell_raw", 0)) * 10
@@ -3801,26 +3883,24 @@ func dos_item_offer(id: int) -> Dictionary:
 			reason = "Сначала отремонтируйте прибор"
 		elif gun and DosFit.ship(ship.dos_model).guns < 1:
 			reason = "Нет оружейных креплений"
+		elif slot != "nose" and (ship.gun_mounts() & int(TurretBatteries.SLOTS[slot])) == 0:
+			reason = "У корпуса нет такого крепления"
 		elif not sale and int(item.mass) > dos_free_mass(ship.dos_model, ship.dos_drive) + int(replaced.get("mass", 0)):
 			reason = "Недостаточно места в корпусе"
 		else:
 			reason = _dos_payment_denial(cost)
-		return {"allowed": reason.is_empty(), "cost": cost, "reason": reason, "sale": sale, "current": current}
+		return {"allowed": reason.is_empty(), "cost": cost, "reason": reason, "sale": sale, "current": current, "slot": slot}
 	elif not action.is_empty():
 		var quote := service_offer(action)
 		if quote.allowed:
 			return {"allowed": true, "cost": int(quote.cost), "reason": ""}
-		reason = str(quote.get("reason", "Установлено" if quote.installed else "Недоступно в этом порту"))
-	elif int(item.mass) > dos_free_mass(ship.dos_model, ship.dos_drive):
-		reason = "Недостаточно свободной массы"
-	elif id <= 9 and combat.ordnance.slots.is_empty():
-		reason = "Нет ракетных направляющих"
-	elif id in [21, 28, 33, 38, 43, 45, 52, 55, 65] and DosFit.ship(ship.dos_model).guns < 1:
-		reason = "Нет оружейных креплений"
+		reason = str(quote.get("reason", ""))
+		if reason.is_empty():
+			reason = "Установлено" if quote.installed else "Недоступно в этом порту"
 	return {"allowed": false, "cost": 0, "reason": reason}
 
 
-func _dos_yard_action(action: String, id: String) -> bool:
+func _dos_yard_action(action: String, id: String, slot := "nose") -> bool:
 	if not shipyard_available() or not id.is_valid_int() or str(int(id)) != id:
 		return false
 	var code := int(id)
@@ -3829,11 +3909,29 @@ func _dos_yard_action(action: String, id: String) -> bool:
 		"dos_exchange": quote = dos_yard_offer(code)
 		"dos_drive": quote = dos_drive_offer(code)
 		"dos_item":
-			var item := dos_item_offer(code)
+			var item := dos_item_offer(code, slot)
 			if not item.get("allowed", false):
 				return false
-			if code in DosFit.WEAPONS or code in DosFit.UPGRADES:
-				if code in DosFit.WEAPONS:
+			if code in CombatOrdnance.DOS_ROUNDS:
+				if not combat.ordnance.load_round(CombatOrdnance.DOS_ROUNDS[code]):
+					return false
+				credits -= int(item.cost)
+				_announce("dos_round", "%s · направляющая %d." % [DosFit.equipment(code).name, item.rail + 1])
+				return true
+			if code in DosFit.WEAPONS or code == CombatSystems.ALIEN_LASER or code in DosFit.UPGRADES or code in CombatSystems.AUXILIARY:
+				if code in CombatSystems.AUXILIARY:
+					if item.sale:
+						combat.unfit_auxiliary(code)
+					else:
+						combat.auxiliary.append(code)
+				elif slot != "nose":
+					if item.sale:
+						combat.dos_mounts.erase(slot)
+					else:
+						if not _turrets.weapon_at(slot).is_empty():
+							_turrets.fit("combat_turret_%s_remove" % slot, ship.gun_mounts(), credits)
+						combat.dos_mounts[slot] = {"id": code, "heat": 0.0, "ready_at": 0.0}
+				elif code in DosFit.WEAPONS or code == CombatSystems.ALIEN_LASER:
 					combat.dos_gun = -1 if item.sale else code
 					combat.weapon = CombatSystems.PULSE
 				else:
@@ -3906,8 +4004,11 @@ func _shipyard_quote(id: String, catalog_order: bool) -> Dictionary:
 
 
 func _yard_load_denial(hull_id: String) -> String:
-	if combat.dos_mass() > 0:
-		return "Перед обменом продайте орудие и усилители DOS"
+	if ship.military_waste > ShipSystems.MILITARY_WASTE_CAPACITY:
+		return "Перед обменом сдайте военные отходы."
+	var incompatible := combat.dos_denial(-1)
+	if not incompatible.is_empty():
+		return incompatible
 	if ship.dos_model >= 0 and crew.status(orbit_time).count > Crew.CAPACITY:
 		return "Сначала сократите экипаж до двух специалистов"
 	if mining.phase != MiningRig.STOWED or mining.ore_hold > ship.cargo_capacity_for(hull_id):
@@ -3994,6 +4095,9 @@ func _stored_hull_offer(record: Dictionary) -> Dictionary:
 
 
 func shipyard_action(action: String, id: String) -> bool:
+	if action.begins_with("dos_mount_"):
+		var slot := action.trim_prefix("dos_mount_")
+		return slot in CombatSystems.HARDPOINTS and _dos_yard_action("dos_item", id, slot)
 	if action in ["dos_exchange", "dos_drive", "dos_item"]:
 		return _dos_yard_action(action, id)
 	if action in ["purchase", "catalog_purchase"]:
@@ -4102,7 +4206,7 @@ func can_transfer_drive_cargo(good: String, quantity: int) -> bool:
 			or mining.phase != MiningRig.STOWED or quantity < 1:
 		return false
 	if good == "military_fuel":
-		return quantity <= mining.cargo_amount(good) and ship.military_fuel + quantity * (1 if ship.dos_model >= 15 else 10) <= ShipSystems.MILITARY_CAPACITY
+		return quantity <= mining.cargo_amount(good) and ship.military_fuel + quantity * (1 if ship.dos_model >= 15 else 10) <= ship.military_capacity()
 	return good == "radioactives" and quantity <= ship.military_waste and quantity <= mining.free_capacity()
 
 
@@ -4195,6 +4299,9 @@ func repair_unit_price() -> int:
 
 func traffic_contacts() -> Array[Dictionary]:
 	var contacts := Traffic.contacts(self)
+	var fighter := DosEquipment.wing_contact(self)
+	if not fighter.is_empty():
+		contacts.append(fighter)
 	contacts.append_array(patrol.contacts(self))
 	var order := convoy_order.status(self)
 	if order.active and order.local and order.kind == "intercept":
@@ -4213,6 +4320,9 @@ func traffic_contacts() -> Array[Dictionary]:
 	var courier := operation_contact()
 	if not courier.is_empty():
 		contacts.append(courier)
+	var debris := _turner.debris(self)
+	if not debris.is_empty():
+		contacts.append(debris)
 	var relay := _operations.relay(self)
 	if not relay.is_empty():
 		contacts.append(relay)
@@ -4226,8 +4336,13 @@ func combat_beams() -> Array[Dictionary]:
 	if docked >= 0 or landed or jump_seconds_left > 0.0:
 		return []
 	var beams := patrol.beams()
+	var rocket := _turner.projectile(self)
+	if not rocket.is_empty():
+		beams.append(rocket)
 	beams.append_array(convoy_order.beams())
 	beams.append_array(ambient.beams(self))
+	if _wing_beam.get("system", -1) == system_id and float(_wing_beam.until) > orbit_time:
+		beams.append(_wing_beam)
 	return beams
 
 
@@ -4263,7 +4378,7 @@ func select_combat_contact(id: String) -> bool:
 
 func scanner_status(contacts: Array[Dictionary]) -> Dictionary:
 	return {"lock": combat_lock_id(), "radar_mapper": _targeting.mapper_fitted,
-		"range": CombatTargeting.SCANNER_RANGE, "contacts": _targeting.scanner(self, contacts)}
+		"range": CombatTargeting.reach(self), "contacts": _targeting.scanner(self, contacts)}
 
 
 func ambient_status() -> Dictionary:
@@ -4567,6 +4682,10 @@ func _plan_expedition_jump(destination: int) -> bool:
 
 func combat_equipment_status() -> Dictionary:
 	var ordnance := combat.ordnance
+	var turrets := _turrets.status(ship.gun_mounts())
+	for slot: String in combat.dos_mounts:
+		var gun: Dictionary = combat.dos_mounts[slot]
+		turrets[slot] = {"compatible": true, "weapon": "dos", "name": DosFit.equipment(gun.id).name, "heat": gun.heat}
 	return {
 		"weapon": combat.weapon, "name": combat.profile().name, "shield_fitted": combat.shield_fitted,
 		"ecm_fitted": combat.ecm_fitted, "focus_owned": combat.focus_owned, "damaged": combat.damaged,
@@ -4576,7 +4695,7 @@ func combat_equipment_status() -> Dictionary:
 		"missile_slots": ordnance.slots.duplicate(), "missile_slot": ordnance.selected_slot,
 		"missile_loaded": ordnance.loaded_count(),
 		"energy_pulse_count": combat.pulse.count,
-		"turrets": _turrets.status(ship.gun_mounts()),
+		"turrets": turrets,
 		"station": station_services_available(),
 	}
 
@@ -4634,6 +4753,9 @@ func missile_status(locked_contact_id := "") -> Dictionary:
 		reason = "Предыдущая ракета ещё в полёте."
 	elif orbit_time + float(profile.life) > SAVE_CLOCK_LIMIT:
 		reason = "Достигнут предел игрового календаря."
+	elif CombatOrdnance.is_mine(ordnance.selected):
+		if not combat_line_clear(position, position - forward() * 12.0):
+			reason = "Освободите место за кормой"
 	else:
 		reason = _missile_target_denial(locked_contact_id, float(profile.range))
 	return {"fitted": ordnance.fitted, "selected": ordnance.selected, "name": profile.name, "slot": ordnance.selected_slot,
@@ -4660,7 +4782,10 @@ func launch_missile(locked_contact_id: String) -> bool:
 	if not status.ready or not combat.ordnance.launch(position, attitude(), system_id, locked_contact_id, orbit_time):
 		return false
 	reset_time_scale()
-	_announce("combat_player_missile", "Ракета «%s» запущена по захваченной цели." % status.name)
+	if CombatOrdnance.is_mine(status.selected):
+		_announce("combat_player_missile", "Мина %s выставлена за кормой." % status.name)
+	else:
+		_announce("combat_player_missile", "Ракета «%s» запущена по захваченной цели." % status.name)
 	return true
 
 
@@ -4703,6 +4828,10 @@ func _ordnance_blocked() -> bool:
 	return time_paused or not CivilianTraffic.airborne(self)
 
 
+func _escape_fighter() -> bool:
+	return _escape.active and combat.auxiliary_ready(50) and combat.auxiliary_ready(59)
+
+
 func escape_status() -> Dictionary:
 	var active := _escape.active
 	var waiting := active and _escape.port >= 0
@@ -4711,7 +4840,8 @@ func escape_status() -> Dictionary:
 	var reason := "Передайте сигнал бедствия." if active else "Катапультирование доступно при критическом уроне."
 	if waiting:
 		reason = "Буксир принял сигнал и идёт к капсуле."
-	return {"active": active, "can_signal": active and not waiting and not time_paused, "can_eject": can_eject,
+	return {"active": active, "model": 16 if _escape_fighter() else -1,
+		"can_signal": active and not waiting and not time_paused, "can_eject": can_eject,
 		"remaining": maxf(0.0, _escape.pickup_at - orbit_time) if waiting else 0.0,
 		"destination": _escape.port, "destination_name": target_name(_escape.port) if waiting else "",
 		"wreck_position": _escape.wreck_position, "wreck_visible": active, "position": position,
@@ -4731,6 +4861,8 @@ func request_rescue() -> bool:
 		return false
 	if _escape.pickup_at <= orbit_time:
 		_finish_rescue()
+	elif _escape_fighter():
+		_announce("rescue_signal", "Пилот перешёл на StowMaster Fighter. Порт «%s» принял аварийный вызов." % target_name(_escape.port))
 	else:
 		_announce("rescue_signal", "Сигнал принят. Буксир «%s» направлен к капсуле." % target_name(_escape.port))
 	return true
@@ -4812,6 +4944,10 @@ func _begin_escape(event: String, message: String) -> void:
 		_contract_started_at = -1.0
 		_contract_due_at = INF
 	_announce(event, message)
+	if _escape_fighter():
+		request_rescue()
+	elif combat.auxiliary_ready(42) and request_rescue():
+		combat.unfit_auxiliary(42)
 
 
 func _clear_escape_position(origin: Vector3) -> Vector3:
@@ -4847,7 +4983,7 @@ func _step_escape(delta: float) -> void:
 
 func _finish_rescue() -> void:
 	var port := _escape.port if station_operational(_escape.port) else 0
-	var fee := mini(credits, EscapePod.RESCUE_FEE)
+	var fee := 0 if _escape_fighter() else mini(credits, EscapePod.RESCUE_FEE)
 	credits -= fee
 	var manifest := passengers.status(orbit_time)
 	var seats := int(manifest.seats) + _missing_person.occupied_seats()
@@ -4856,7 +4992,10 @@ func _finish_rescue() -> void:
 	# The rescue station must have room for a manifest carried over from the old ship.
 	ship.passenger_cabin = seats > Passengers.CABIN_CAPACITY
 	ship.premium_cabin = bool(manifest.any_premium)
+	var recovered_kit := combat.mission_kit.duplicate()
 	combat = CombatSystems.new()
+	combat.mission_kit.assign(recovered_kit)
+	_wing_beam.clear()
 	_turrets = TurretBatteries.new()
 	_maintenance = ShipMaintenance.new()
 	_targeting = CombatTargeting.new()
@@ -4947,6 +5086,9 @@ func combat_status(weapon_pose: Variant = null, slot_hint := "") -> Dictionary:
 	var weapon := _gun_weapon(slot)
 	var gun: Dictionary = combat.profile() if slot == "nose" and not weapon.is_empty() else CombatSystems.PROFILES.get(weapon, {})
 	var heat := combat.heat if slot == "nose" else _turrets.heat_at(slot)
+	if slot in combat.dos_mounts:
+		gun = CombatSystems.dos_profile(combat.dos_mounts[slot].id)
+		heat = combat.dos_mounts[slot].heat
 	return {
 		"visible": not parked and (local_contact or active or heat > 0.01 or combat.shield_fitted
 			or not missile.projectile.is_empty() or decoy.active),
@@ -4954,7 +5096,7 @@ func combat_status(weapon_pose: Variant = null, slot_hint := "") -> Dictionary:
 		"shield_max": CombatSystems.SHIELD_CAPACITY if combat.shield_fitted else 0.0,
 		"weapon": weapon, "name": str(gun.get("name", FlightText.text("COMBAT_AFT_EMPTY" if slot_hint == "aft" else "COMBAT_TURRET_EMPTY"))),
 		"installed": not gun.is_empty(),
-		"shot_heat": float(gun.get("heat", 0.0)), "damaged": combat.damaged if slot == "nose" else "",
+		"shot_heat": float(gun.get("heat", 0.0)), "damaged": combat.damaged if slot == "nose" else (slot if combat.disabled(slot) else ""),
 		"projectile": active, "projectile_distance": position.distance_to(incoming.position) if active else -1.0,
 		"ecm_fitted": combat.ecm_fitted, "ecm_ok": reason.is_empty(), "ecm_reason": reason,
 		"ecm_advanced": combat.ecm_advanced, "incoming_hardened": incoming.get("hardened", false),
@@ -4979,7 +5121,11 @@ func fire_status(weapon_pose: Variant = null, slot_hint := "") -> Dictionary:
 	var weapon := _gun_weapon(slot)
 	if weapon.is_empty():
 		return {"ok": false, "reason": _gun_denial(slot, slot_hint), "distance": -1.0, "channel": "", "slot": slot}
-	var bonus := float(combat.profile().range_bonus if slot == "nose" else CombatSystems.PROFILES[weapon].range_bonus)
+	var bonus := 0.0
+	if slot in combat.dos_mounts:
+		bonus = CombatSystems.dos_profile(combat.dos_mounts[slot].id).range_bonus
+	else:
+		bonus = float(combat.profile().range_bonus if slot == "nose" else CombatSystems.PROFILES[weapon].range_bonus)
 	var requested := _targeting.lock_id
 	var locked := _targeting.current(self)
 	if not requested.is_empty() and locked.is_empty():
@@ -5032,6 +5178,8 @@ func _gun_slot(weapon_pose: Variant, slot_hint: String) -> String:
 func _gun_weapon(slot: String) -> String:
 	if slot == "nose" and ship.dos_model >= 0 and DosFit.ship(ship.dos_model).guns < 1:
 		return ""
+	if slot in combat.dos_mounts:
+		return CombatSystems.PULSE
 	return combat.weapon if slot == "nose" else _turrets.weapon_at(slot)
 
 
@@ -5040,6 +5188,8 @@ func _gun_denial(slot: String, slot_hint: String) -> String:
 		return "В этом корпусе нет курсового орудия."
 	if slot.is_empty():
 		return FlightText.text("CAMERA_AFT_UNAVAILABLE" if slot_hint == "aft" else "CAMERA_TURRET_UNAVAILABLE")
+	if slot in combat.dos_mounts:
+		return combat.mounted_denial(slot, orbit_time)
 	return combat.fire_denial(orbit_time) if slot == "nose" else _turrets.fire_denial(slot, orbit_time)
 
 
@@ -5050,11 +5200,11 @@ func _operation_fire_status(contact: Dictionary, bonus: float, weapon_pose: Vari
 	var distance := offset.length()
 	var reason := ""
 	if distance < 1.0 or distance > 265.0 + bonus:
-		reason = "Сблизьтесь с РК-408."
+		reason = "Сблизьтесь с целью «%s»." % contact.registration
 	elif direction.dot(offset.normalized()) < 0.973:
-		reason = "Удерживайте РК-408 в прицеле."
+		reason = "Удерживайте цель «%s» в прицеле." % contact.registration
 	elif not combat_line_clear(origin, contact.position):
-		reason = "РК-408 скрыт препятствием."
+		reason = "Цель «%s» скрыта препятствием." % contact.registration
 	return {"ok": reason.is_empty(), "reason": reason, "distance": distance}
 
 
@@ -5112,10 +5262,12 @@ func fire_action(weapon_pose: Variant = null, slot_hint := "") -> bool:
 		"convoy": shot = convoy_order.fire(self, bonus, weapon_pose, true)
 		"patrol": shot = patrol.fire(self, bonus, weapon_pose, true)
 		"ambient": shot = ambient.fire(self, bonus, weapon_pose)
-		"operation": shot = _operations.hit_courier(self, str(status.id), float(Patrol.PLAYER_DAMAGE))
+		"operation": shot = _operation_hit(str(status.id), float(Patrol.PLAYER_DAMAGE))
 	if shot.get("ok", false):
 		if status.slot == "nose":
 			combat.record_fire(orbit_time)
+		elif status.slot in combat.dos_mounts:
+			combat.fire_mounted(status.slot, orbit_time)
 		else:
 			_turrets.record_fire(status.slot, orbit_time)
 		reset_time_scale()
@@ -5229,9 +5381,14 @@ func _apply_hostile_beam(event: String, result: Dictionary) -> void:
 		message += piracy.breach(self)
 	var source: Variant = result.get("source")
 	var hardened := event.begins_with("convoy_") or bool(result.get("hardened", false))
-	if source is Vector3 and combat.incoming_shot(source, position, system_id, orbit_time, hardened):
+	var launched := ambient.launch(self, result) if result.has("missile_type") else (
+		source is Vector3 and combat.incoming_shot(source, position, system_id, orbit_time, hardened))
+	if launched:
 		reset_time_scale()
-		_announce("combat_missile", message + " Противник выпустил ракету.")
+		var warning := " Противник выпустил ракету."
+		if result.has("missile_type"):
+			warning = " Пуск %s!" % CivilianTraffic.Npc.Fit.equipment(result.missile_type).name
+		_announce("combat_missile", message + warning)
 	else:
 		_announce(event, message)
 
@@ -5241,8 +5398,13 @@ func _advance_combat_projectile(previous_ship: Vector3, delta: float) -> void:
 	if not decoy_sweep.is_empty() and not combat_line_clear(decoy_sweep.from, decoy_sweep.to):
 		combat.ordnance.decoy.clear()
 		decoy_sweep.clear()
+	if combat.auxiliary_ready(17) and combat.use_ecm(position, orbit_time):
+		_announce("dos_computer", "Боевой компьютер подавил ракету с помощью РЭБ.")
+		return
 	var incoming := combat.projectile_status()
 	var aim := position
+	if combat.auxiliary_ready(60) and not incoming.get("hardened", false):
+		aim = Vector3.INF
 	var follows_decoy := not incoming.is_empty() and not decoy_sweep.is_empty() \
 		and Vector3(incoming.position).distance_squared_to(decoy_sweep.from) <= pow(CombatOrdnance.DECOY_PULL_RANGE, 2)
 	if follows_decoy:
@@ -5307,6 +5469,9 @@ func _advance_player_missile(delta: float) -> void:
 	var missile := combat.ordnance.missile
 	if missile.is_empty():
 		return
+	if CombatOrdnance.is_mine(missile.type):
+		DosEquipment.advance_mine(self, delta)
+		return
 	var id: String = missile.target
 	var contact := combat_contact_for_weapon(id)
 	if int(missile.system) != system_id or contact.is_empty():
@@ -5335,7 +5500,7 @@ func _apply_contact_damage(contact: Dictionary, damage: float) -> void:
 		"patrol": _apply_patrol_result(patrol.missile_hit(self, id, damage))
 		"ambient": _apply_ambient_result(ambient.missile_hit(self, id, damage))
 		"convoy": _apply_convoy_result(convoy_order.missile_hit(self, id, damage))
-		"operation": _apply_service_result(_operations.hit_courier(self, id, damage))
+		"operation": _apply_service_result(_operation_hit(id, damage))
 
 
 func combat_line_clear(start: Vector3, finish: Vector3) -> bool:
@@ -5501,8 +5666,11 @@ func maintenance_status() -> Dictionary:
 
 func service_offer(action: String) -> Dictionary:
 	var quote := _port_service_offer(action)
+	if ship.dos_model >= 0 and quote.allowed and action == "fragment_collector" and not ship.hydrogen_scoop:
+		quote.allowed = false
+		quote["reason"] = "Сначала установите Fuel Scoop"
 	if ship.dos_model >= 0 and quote.allowed and action in DosFit.SERVICES.values() \
-			and action not in ["combat_ecm_advanced", "autopilot"]:
+			and action not in ["combat_ecm_advanced", "autopilot"] and not (action == "combat_decoy" and combat.ordnance.decoys > 0):
 		var id: int = DosFit.SERVICES.find_key(action)
 		if int(DosFit.equipment(id).mass) > dos_free_mass(ship.dos_model, ship.dos_drive):
 			quote.allowed = false
@@ -5533,6 +5701,9 @@ func _port_service_offer(action: String) -> Dictionary:
 	if action.begins_with(TurretBatteries.ACTION_PREFIX):
 		var quote := _turrets.offer(action, ship.gun_mounts(), credits)
 		quote.allowed = quote.allowed and station_services_available()
+		if action.trim_prefix(TurretBatteries.ACTION_PREFIX).get_slice("_", 0) in combat.dos_mounts:
+			quote.allowed = false
+			quote.reason = "Сначала продайте орудие на верфи DOS"
 		return quote
 	if action == "combat_unload_missile":
 		var refund := combat.ordnance.selected_refund()
@@ -5597,7 +5768,7 @@ func service_action(action: String) -> bool:
 		_apply_transport_result(canceled)
 		return bool(canceled.ok)
 	if action.begins_with(TurretBatteries.ACTION_PREFIX):
-		if not station_services_available():
+		if not service_offer(action).allowed:
 			return false
 		var cost := _turrets.fit(action, ship.gun_mounts(), credits)
 		if cost < 0:
@@ -6341,8 +6512,8 @@ func jump_drive_status() -> Dictionary:
 	return {
 		"id": ship.drive_kind, "name": ship.drive_name(), "have_range": ship.range_drive,
 		"have_military": ship.military_drive, "military_fuel": ship.military_fuel,
-		"military_capacity": ShipSystems.MILITARY_CAPACITY,
-		"military_waste": ship.military_waste, "waste_capacity": ShipSystems.MILITARY_WASTE_CAPACITY,
+		"military_capacity": ship.military_capacity(),
+		"military_waste": ship.military_waste, "waste_capacity": ship.waste_capacity(),
 		"can_select": station_services_available() and (ship.range_drive or ship.military_drive),
 		"load": mining.ore_hold, "capacity": ship.cargo_capacity(),
 		"jump_capacity": ship.active_jump_capacity(), "reserve": ship.active_jump_fuel(),
@@ -6579,6 +6750,8 @@ func jump_status(destination: int, emergency := false) -> Dictionary:
 		reason = "У спасательной капсулы нет прыжкового привода."
 	elif _jump_transit_duration > 0.0:
 		reason = "Корабль в гиперпространстве"
+	elif _turner.jammed(self):
+		reason = "INRA блокирует привод. Ответьте через «Особые операции» → «Тёрнер»."
 	elif cost == 0:
 		reason = "Выберите другую звёздную систему"
 	elif _hyperspace.drive_fault:
@@ -7060,6 +7233,7 @@ func _background_interval(delta: float) -> void:
 			_announce("berth_bill", "Выставлен счёт за стоянку. Списано %d кр." % paid)
 	_cargo_pods.advance(orbit_time)
 	elapsed += delta
+	DosEquipment.advance_hold(self, previous)
 	combat.advance_energy(previous, orbit_time)
 	_turrets.cool(orbit_time - previous)
 	if not _escape.active and not combat.damaged.is_empty() and _maintenance.repair_ready(orbit_time):
@@ -7270,6 +7444,9 @@ func _step(delta: float, steer: Vector2, bank: float, boost_requested: bool, bra
 		return
 	var previous_orbit_time := orbit_time
 	_advance_world_calendar(delta)
+	_turner.advance_flight(self, previous_orbit_time)
+	if _escape.active:
+		return
 	if docked < 0 and not landed and dock_access.port == target:
 		var before := dock_access.status(target, previous_orbit_time)
 		var access := dock_access.status(target, orbit_time)
@@ -7354,14 +7531,23 @@ func _step(delta: float, steer: Vector2, bank: float, boost_requested: bool, bra
 		var authority_frame := reference_site()
 		var authority_drift := _reference_velocity(authority_frame) if authority_frame >= 0 else Vector3.ZERO
 		velocity = (authority_drift + (velocity - authority_drift).limit_length(34.0)).limit_length(MAX_SAVED_SPEED - 1.0)
-	if gravity_coast:
+	var native_drift := false
+	if gravity_coast and dos_coast != null:
+		var field := _flight_field(position, previous_orbit_time)
+		native_drift = dos_coast.advance(field.body, field.force, position, velocity, previous_orbit_time, delta)
+		if native_drift:
+			velocity = dos_coast.velocity.limit_length(MAX_SAVED_SPEED - 1.0)
+		else:
+			velocity += field.acceleration * (delta * 0.5)
+	elif gravity_coast:
 		velocity += Dynamics.acceleration_at_epoch(system_id, position, previous_orbit_time, local_gravity) * (delta * 0.5)
 	_atmosphere_step(delta)
 	if _escape.active:
 		return
 	var previous_ship := position
-	var next := position + velocity * delta
-	if gravity_coast:
+	# A physical impulse (drag or speed limiter) invalidates the raw drift.
+	var next := dos_coast.position if native_drift and velocity == dos_coast.velocity else position + velocity * delta
+	if gravity_coast and not native_drift:
 		velocity = (velocity + gravity_at(next) * (delta * 0.5)).limit_length(MAX_SAVED_SPEED - 1.0)
 	var shutter := _hatch_obstacle_between(position, next, previous_orbit_time)
 	var obstacle := shutter if shutter >= 0 else _obstacle_at(next)
@@ -7427,6 +7613,8 @@ func _step(delta: float, steer: Vector2, bank: float, boost_requested: bool, bra
 		_apply_hostile_beam("operation_hostile_beam", operation_shot)
 	if not _escape.active:
 		_advance_player_missile(delta)
+		DosEquipment.auto_lock(self)
+		DosEquipment.advance_wing(self, delta)
 		_update_law_patrol(delta)
 
 
@@ -8196,10 +8384,14 @@ func snapshot() -> Dictionary:
 		state["contract_started_at"] = _contract_started_at
 	if local_gravity:
 		state["local_gravity"] = true
+		if dos_coast != null:
+			state["dos_coast"] = dos_coast.snapshot(position, velocity, orbit_time)
 	if watch_calendar:
 		state["watch_calendar"] = true
 	if Catalog.system(system_id).has("dos_frames"):
 		state["dos_frames"] = 1
+	if ship.dos_model >= 0:
+		state["dos_excess"] = maxi(0, -dos_free_mass(ship.dos_model, ship.dos_drive))
 	if not _dos_commander.is_empty():
 		state["dos_commander"] = commander_record()
 	var turner := _turner.snapshot()
@@ -8971,12 +9163,12 @@ func restore(state: Dictionary) -> bool:
 			return false
 		var military := restored_career.order_status(restored_epoch)
 		if military.active and (not _site_available(int(military.origin), restored_expedition)
-				or (military.kind == "recon" and not _site_available(int(military.site), restored_expedition))):
+				or (military.kind in ["recon", "strike"] and not _site_available(int(military.site), restored_expedition))):
 			return false
 	var mining_count := Catalog.SITE_COUNT if pre_galaxy else site_count
 	if schema >= 2 and not restored_mining.restore(state.get("mining"), schema == 2, mining_count,
 			restored_ship.cargo_capacity(), not pre_economy, pre_dual_fuel, pre_assortment, not pre_extended, restored_thargoids.mined,
-			Turner.BUNKER if restored_turner.collecting(Turner.BUNKER) else -1):
+			restored_turner.case_site(state.get("landing_direction"))):
 		return false
 	if not pre_extended:
 		if restored_mining.site_id >= site_limit or (restored_mining.site_id >= Catalog.DESTINATION_COUNT
@@ -9207,6 +9399,9 @@ func restore(state: Dictionary) -> bool:
 		var ambient_state: Variant = state.get("ambient")
 		if not restored_ambient.restore(ambient_state, restored_epoch, schema >= 72, schema >= 74):
 			return false
+		for region: String in ambient_state.get("sorties", {}):
+			if int(region) not in known:
+				return false
 		for region: String in ambient_state.raider_damage:
 			if Catalog.has_dos_system(int(region)) and int(region) not in known:
 				return false
@@ -9225,17 +9420,32 @@ func restore(state: Dictionary) -> bool:
 	elif not restored_combat.restore(state.get("combat"), restored_epoch, restored_system, schema < 50, schema < 51,
 			rack_capacity, schema < 54):
 		return false
-	if restored_combat.dos_mass() > 0 and (restored_ship.dos_model < 0 or \
-			(restored_combat.dos_gun >= 0 and DosFit.ship(restored_ship.dos_model).guns < 1)):
+	if not restored_combat.dos_denial(restored_ship.dos_model).is_empty() or \
+			(restored_combat.dos_gun >= 0 and DosFit.ship(restored_ship.dos_model).guns < 1):
 		return false
-	if restored_ship.dos_model >= 0 and (schema < 93 or restored_crew.status(restored_epoch).count > restored_ship.crew_required() \
-			or _dos_fitted_mass(restored_ship.hull_id, restored_ship,
-			restored_combat, restored_rig_fleet, restored_targeting, restored_maintenance, restored_hyperspace) >
-			DosFit.available_mass(restored_ship.dos_model, restored_ship.dos_drive)):
+	if not restored_turner.permits_ship(restored_ship.dos_model):
+		return false
+	if restored_ship.dos_model >= 0:
+		if schema < 93 or restored_crew.status(restored_epoch).count > restored_ship.crew_required():
+			return false
+		var loaded := _dos_fitted_mass(restored_ship.hull_id, restored_ship, restored_combat,
+			restored_rig_fleet, restored_targeting, restored_maintenance, restored_hyperspace)
+		var excess := maxi(0, loaded - DosFit.available_mass(restored_ship.dos_model, restored_ship.dos_drive))
+		if not _integer(state.get("dos_excess", excess), excess, excess) or not DosEquipment.valid_legacy_payload(restored_combat, excess):
+			return false
+	elif state.has("dos_excess"):
 		return false
 	var restored_turrets := TurretBatteries.new(restored_ship.turret_mounts() if schema < 79 else 0)
 	if schema >= 79 and not restored_turrets.restore(state.get("turret_batteries"), restored_ship.gun_mounts(), restored_epoch, schema < 80):
-		return false
+		# A 0.159 ship can have a campaign turret where DOS has an aft gun.
+		# Keep that hardware in reserve on a successful legacy restore.
+		if restored_ship.dos_model < 0 or not restored_combat.dos_mounts.is_empty() or not restored_turrets.restore(
+				state.get("turret_batteries"), ShipSystems.dos_mounts_for(restored_ship.dos_model, true), restored_epoch):
+			return false
+		restored_turrets.adapt_to(restored_ship.gun_mounts())
+	for slot: String in restored_combat.dos_mounts:
+		if (restored_ship.gun_mounts() & int(TurretBatteries.SLOTS[slot])) == 0 or not restored_turrets.weapon_at(slot).is_empty():
+			return false
 	if restored_combat.has_active_ordnance() and (restored_escape.active or restored_dock >= 0 or restored_landing >= 0 or not restored_transit.is_empty()):
 		return false
 	if restored_escape.active:
@@ -9468,6 +9678,14 @@ func restore(state: Dictionary) -> bool:
 						return false
 				return true):
 		return false
+	var restored_coast: Dynamics.DosCoast
+	if state.has("dos_coast"):
+		if schema < 93 or not state.get("local_gravity", false):
+			return false
+		restored_coast = Dynamics.DosCoast.new()
+		if not restored_coast.restore(state.dos_coast, Dynamics._sources_for(restored_system),
+				restored_position, restored_velocity, restored_epoch):
+			return false
 	set_autopilot(false)
 	position = restored_position
 	velocity = restored_velocity
@@ -9478,6 +9696,7 @@ func restore(state: Dictionary) -> bool:
 	_orientation = restored_orientation
 	flight_assist = true if pre_navigation else state.flight_assist
 	local_gravity = bool(state.get("local_gravity", false))
+	dos_coast = restored_coast
 	watch_calendar = bool(state.get("watch_calendar", false))
 	throttle = float(state.throttle)
 	elapsed = float(state.elapsed)
@@ -9578,6 +9797,7 @@ func restore(state: Dictionary) -> bool:
 	target = int(state.target)
 	planned_target = restored_plan
 	credits = int(state.credits)
+	_wing_beam.clear()
 	_dos_commander = restored_commander
 	deliveries = int(state.deliveries)
 	contract_stage = stage

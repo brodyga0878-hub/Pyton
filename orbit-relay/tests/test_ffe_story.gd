@@ -128,6 +128,7 @@ func _dock(sim: Flight, site: int) -> void:
 		sim._lift()
 	sim.cancel_route()
 	sim.system_id = Catalog.system_of_site(site)
+	sim.frame.reset_on_arrival()
 	sim.target = site
 	sim.planned_target = -1
 	sim._dock()
@@ -138,8 +139,10 @@ func _approach(sim: Flight, site: int) -> void:
 	if sim.docked >= 0:
 		sim._launch()
 	sim.system_id = Catalog.system_of_site(site)
+	sim.frame.reset_on_arrival()
 	sim.target = site
-	sim.position = sim.target_position(site) + Vector3.BACK * (float(Catalog.site(site).radius) + 60.0)
+	var axis := sim._surface_axis(site, sim.orbit_time) if site == Turner.BUNKER else Vector3.BACK
+	sim.position = sim.target_position(site) + axis * (float(Catalog.site(site).radius) + 60.0)
 	sim.velocity = sim.target_velocity(site)
 
 
@@ -175,7 +178,7 @@ func _investigation() -> void:
 	var next := float(sim.news_publications()[0].next)
 	sim._advance_world_calendar(next - sim.orbit_time)
 	latest = sim.news_publication_issue("navigation", next)
-	_check(latest.articles[0].id == "turner-requiem" and latest.articles[0].text.contains("MIC TURNER DEAD"), "Dated report and DOS material")
+	_check(latest.articles[0].id == "turner-requiem" and latest.articles[0].text.contains("Мик Тёрнер погиб"), "Dated report and DOS material")
 	_dock(sim, Turner.CULLODEN)
 	var money := sim.credits
 	sim.credits = 99
@@ -211,7 +214,12 @@ func _investigation() -> void:
 	_act(sim, "accept", "breach")
 	_check(not sim.operation_action("turner", "breach"), "Bunker cannot open from the hive")
 	_approach(sim, Turner.BUNKER)
-	_act(sim, "breach", "excavate")
+	_act(sim, "breach", "missile")
+	for frame in range(240):
+		sim.update(1.0 / 60.0, Vector2.ZERO, 0.0, false, false)
+		if _stage(sim) == "excavate":
+			break
+	_check(_stage(sim) == "excavate", "Missile reaches the rotating bunker")
 	_check(not sim.operation_action("turner", "breach") and not sim.operation_action("turner", "drill"), "No second missile or deployment in flight")
 	sim.gear_deployed = true
 	sim.gear_extension = 1.0
@@ -292,6 +300,8 @@ func _display() -> void:
 	await process_frame
 	await process_frame
 	_check(panel._transmission.visible and panel._detail.text.contains("Джо") and panel._buttons.accept.visible, "Russian offer")
+	_tap(viewport, panel._buttons.original)
+	_check(panel._detail.text.contains("Джо Мерион"), "Full Russian message before English")
 	_tap(viewport, panel._buttons.original)
 	_check(panel._detail.text.contains("JO MERION"), "Source message available in the operations panel")
 	_tap(viewport, panel._buttons.original)

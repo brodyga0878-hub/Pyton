@@ -185,8 +185,9 @@ func _refresh_commander_hull() -> void:
 	if hull_id == CommanderRecord.World.SOURCE:
 		var start := CommanderRecord.World.origin(_pending_commander)
 		_commander_hull.text = "Из DOS · %s" % start.name
-		_prompt.text = "%s\n%s · %s · привод %d. Груз по вместимости." % [CommanderRecord.describe(_pending_commander),
-			start.location, "док" if start.port >= 0 else "точка прибытия", start.drive]
+		var mode := "док" if start.port >= 0 else ("полёт DOS" if _pending_commander.has("flight") else "точка прибытия")
+		_prompt.text = "%s\n%s · %s · привод %d · рынков %d. Груз по вместимости." % [CommanderRecord.describe(_pending_commander),
+			start.location, mode, start.drive, start.stocks.size()]
 		return
 	var profile := ShipSystems.profile(hull_id)
 	var supplies := CommanderRecord.initial_supplies(_pending_commander, int(profile.cargo))

@@ -22,7 +22,7 @@ static func normalize(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or not _integer(raw.get("version"), VERSION, VERSION):
 		return {}
 	for key: Variant in raw:
-		if key not in REQUIRED_FIELDS and key not in ["model_id", "roster", "cargo", "port_market"] and not CONTEXT_FIELDS.has(key) and not SUPPLY_FIELDS.has(key):
+		if key not in REQUIRED_FIELDS and key not in ["model_id", "roster", "cargo", "port_market", "flight", "markets"] and not CONTEXT_FIELDS.has(key) and not SUPPLY_FIELDS.has(key):
 			return {}
 	var pilot: Variant = raw.get("pilot")
 	if not pilot is String or pilot.length() > MAX_PILOT_LENGTH or pilot != pilot.strip_edges():

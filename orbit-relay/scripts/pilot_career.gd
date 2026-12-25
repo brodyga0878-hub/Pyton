@@ -30,6 +30,7 @@ const BOUNTY_FIELDS := ["last_raiders", "awards", "credits"]
 const ORDERS := {
 	"recon": {"name": "Разведка рубежа", "service": 3, "trust": 3, "duration": 330.0, "reward": 650, "points": 2},
 	"intercept": {"name": "Охрана сектора", "service": 6, "trust": 5, "duration": 540.0, "reward": 960, "points": 3},
+	"strike": {"name": "Удар по военной базе", "service": 6, "trust": 6, "duration": 480.0, "reward": 1240, "points": 3},
 }
 const STANDING_SUSPENSION := -3
 const MAX_BOUNTY_CREDITS := 1000000000
@@ -443,7 +444,7 @@ static func _valid_order_route(kind: String, origin: int, site: int) -> bool:
 	if not Catalog.is_port(origin):
 		return false
 	var system := Catalog.system_of_site(origin)
-	if kind == "recon":
+	if kind in ["recon", "strike"]:
 		return Catalog.is_mine_site(site) and Catalog.system_of_site(site) == system
 	return kind == "intercept" and site == -1 and system >= 0 and system < Catalog.AUTHORED_SYSTEM_COUNT
 

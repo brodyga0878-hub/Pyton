@@ -1,5 +1,5 @@
 extends RefCounted
-## English archive of the supplied DOS edition. F78 records are unpacked by
+## Bilingual archive of the supplied DOS edition. F78 records are unpacked by
 ## tools/extract_ffe_story.py, substitutions happen here on the pilot's device.
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Ships := preload("res://scripts/ship_systems.gd")
@@ -9,6 +9,10 @@ const PAPERS := ["Frontier News", "Federal Times", "Imperial Herald", "RIG", "Un
 const DOS_DATA := "res://data/ffe_story/press.json"
 const VOICES := "res://data/ffe_story/voices.json"
 const PAGE := 20
+const PRESS_RU := "res://data/ffe_story/press_ru.json"
+const VOICES_RU := "res://data/ffe_story/voices_ru.json"
+static var _articles_ru: Dictionary
+static var _voices_ru: Dictionary
 # Source names. The local game does not have the original interpreter's full
 # pool of NPCs or corporations. Sample a bounded set without minting new names.
 const PLACES := {
@@ -38,8 +42,8 @@ static func _pilot(sim: RefCounted) -> String:
 static func _context(sim: RefCounted) -> Dictionary:
 	var hull: Dictionary = Ships.profile(sim.ship.hull_id)
 	return {"pilot": _pilot(sim), "system": str(Catalog.system(sim.system_id).name),
-		"ship": str(hull.name), "registration": str(hull.id), "funds": int(sim.credits),
-		"epoch": float(sim.orbit_time), "watch": bool(sim.watch_calendar),
+		"ship": sim.ship.active_name(), "registration": str(hull.id), "funds": int(sim.credits),
+		"epoch": float(sim.orbit_time), "requiem": sim._turner.requiem_at(sim.orbit_time), "watch": bool(sim.watch_calendar),
 		"city": sim.target_name(sim.docked) if sim.docked >= 0 else "—",
 		"system_id": str(sim.system_id), "planet": sim.target_name(sim.target), "vars": {}}
 
@@ -53,7 +57,7 @@ static func _replace(token: RegExMatch, seed: int, state: Dictionary) -> String:
 	# agree between issues (e.g. the parties to the corporate lawsuit).
 	var pick := (0 if scope == "G" else seed) + slot
 	if scope == "R":
-		pick += token.get_start()
+		pick += int(state.get("ordinal", 0))
 	var words := param.split(",")
 	match kind:
 		"Pn": return state.pilot
@@ -108,7 +112,9 @@ static func _replace(token: RegExMatch, seed: int, state: Dictionary) -> String:
 				return state.registration
 			if key.contains("ship"):
 				return state.ship
-			if key.contains("date") or key == "treq":
+			if key == "treq":
+				return Calendar.stamp(state.get("requiem", state.epoch), state.watch)
+			if key.contains("date"):
 				return Calendar.stamp(state.epoch, state.watch).get_slice(" · ", 0)
 			if key.ends_with("time"):
 				return Calendar.stamp(state.epoch, state.watch).get_slice(" · ", 1)
@@ -118,17 +124,24 @@ static func _replace(token: RegExMatch, seed: int, state: Dictionary) -> String:
 	return "…"
 
 
-static func render(line: String, seed: int, state: Dictionary) -> String:
-	if not line.contains("["):
-		return line
+static func _patterns() -> RegEx:
 	if _matchers == null:
 		_matchers = RegEx.new()
 		_matchers.compile("\\[([A-Za-z]{2})([GLR]?)([0-9]*)(?:\\(([^()]*)\\))?")
+	return _matchers
+
+
+static func render(line: String, seed: int, state: Dictionary) -> String:
+	if not line.contains("["):
+		return line
 	# One source line spells the system marker as a doubled prefix.
 	var raw := line.replace("[PlSyL3(A)", "[SyL3(A)")
 	var text := ""
 	var start := 0
-	for token in _matchers.search_all(raw):
+	var slot := 0
+	for token in _patterns().search_all(raw):
+		state.ordinal = slot
+		slot += 1
 		text += raw.substr(start, token.get_start() - start)
 		text += _replace(token, seed, state)
 		start = token.get_end()
@@ -143,9 +156,63 @@ static func voice(sim: RefCounted, id: int, variables: Dictionary = {}) -> Strin
 	return render(str(_voices.get(str(id), "")), id, state)
 
 
-static func _numbers(id: String, extra: bool) -> Array:
+static func voice_ru(sim: RefCounted, id: int, variables: Dictionary = {}) -> String:
+	if _voices_ru.is_empty():
+		_voices_ru = JSON.parse_string(FileAccess.get_file_as_string(VOICES_RU))
+	var state := _context(sim)
+	state.vars = variables
+	return render(str(_voices_ru.get(str(id), "")), id, state)
+
+
+static func article(number: int, russian := true) -> Array:
+	var id := str(number)
+	var source: Array = _load_data().articles[id]
+	if not russian:
+		return source
+	if _articles_ru.is_empty():
+		_articles_ru = JSON.parse_string(FileAccess.get_file_as_string(PRESS_RU))
+	var translated: Array = _articles_ru[id]
+	return [source[0], translated[0], translated[1]]
+
+
+# Index immutable source records only. Rendered pilot names and balances
+# must never leak across pilots or appear as searchable template syntax.
+static var _search_terms := {}
+static var _previous_filter := ""
+static var _results: Array = []
+
+
+static func _fold(line: String) -> String:
+	return line.to_lower().replace("ё", "е").replace("’", "'").replace("\n", " ")
+
+
+static func _numbers(id: String, extra: bool, query := "") -> Array:
 	var data := _load_data()
-	return data.archive if extra else data.feeds[COLUMNS[id]]
+	var rows: Array = data.archive if extra else data.feeds[COLUMNS[id]]
+	var q := _fold(query.strip_edges())
+	if q.is_empty():
+		return rows
+	var signature := ("story" if extra else id) + "|" + q
+	if signature == _previous_filter:
+		return _results
+	var found := []
+	var number := q.trim_prefix("№").trim_prefix("#").strip_edges()
+	for n in rows:
+		var key := int(n)
+		if number.is_valid_int() and (q.begins_with("№") or q.begins_with("#")):
+			if key == int(number):
+				found.append(key)
+			continue
+		if not _search_terms.has(key):
+			var en := article(key, false)
+			var ru := article(key)
+			var text := "%s %s %s %s %s %s" % [key, en[0], en[1], en[2], ru[1], ru[2]]
+			_search_terms[key] = _fold(_patterns().sub(text, " ", true))
+		if String(_search_terms[key]).contains(q):
+			found.append(key)
+	_previous_filter = signature
+	_results = found
+	return found
 
 
 static func _access(sim: RefCounted, id: String) -> bool:
@@ -157,21 +224,24 @@ static func _access(sim: RefCounted, id: String) -> bool:
 	return false
 
 
-static func index(sim: RefCounted, id: String, extra: bool) -> Array[Dictionary]:
+static func index(sim: RefCounted, id: String, extra: bool, query := "") -> Array[Dictionary]:
 	var groups: Array[Dictionary] = []
 	if not _access(sim, id):
 		return groups
-	var count := _numbers(id, extra).size()
+	var count := _numbers(id, extra, query).size()
 	for begin in range(0, count, PAGE):
 		var last := mini(begin + PAGE, count)
-		groups.append({"published_at": begin, "caption": "Статьи %d–%d" % [begin + 1, last]})
+		var caption := "Статьи %d–%d" % [begin + 1, last]
+		if not query.strip_edges().is_empty():
+			caption = "Найдено %d · %d–%d" % [count, begin + 1, last]
+		groups.append({"published_at": begin, "caption": caption})
 	return groups
 
 
-static func issue(sim: RefCounted, id: String, extra: bool, begin: int) -> Dictionary:
+static func issue(sim: RefCounted, id: String, extra: bool, begin: int, russian := true, query := "") -> Dictionary:
 	if not _access(sim, id) or begin < 0 or begin % PAGE != 0:
 		return {}
-	var numbers := _numbers(id, extra)
+	var numbers := _numbers(id, extra, query)
 	if begin >= numbers.size():
 		return {}
 	var items: Array[Dictionary] = []
@@ -179,7 +249,7 @@ static func issue(sim: RefCounted, id: String, extra: bool, begin: int) -> Dicti
 	var title := "Сюжетные материалы" if extra else str(PAPERS[COLUMNS[id]])
 	for pos in range(begin, mini(begin + PAGE, numbers.size())):
 		var number := int(numbers[pos])
-		var item: Array = _data.articles[str(number)]
+		var item := article(number, russian)
 		items.append({"id": "ffe-%d" % number, "source": "%s   /   %s   /   № %d" % [title, item[0], number],
 			"title": render(item[1], number, state), "text": render(item[2], number, state),
 			"action": "", "related_available": false})

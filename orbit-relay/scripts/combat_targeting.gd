@@ -11,6 +11,10 @@ var lock_id := ""
 var mapper_fitted := false
 
 
+static func reach(sim: RefCounted) -> float:
+	return SCANNER_RANGE * (1.5 if sim.combat.auxiliary_ready(20) else 1.0)
+
+
 static func airborne(sim: RefCounted) -> bool:
 	return Ambient.airborne(sim)
 
@@ -43,7 +47,7 @@ func current(sim: RefCounted) -> Dictionary:
 	if lock_id.is_empty():
 		return {}
 	var contact: Dictionary = attackable(sim).get(lock_id, {})
-	if contact.is_empty() or sim.position.distance_squared_to(contact.position) > SCANNER_RANGE * SCANNER_RANGE:
+	if contact.is_empty() or sim.position.distance_squared_to(contact.position) > reach(sim) * reach(sim):
 		lock_id = ""
 		return {}
 	return contact
@@ -58,7 +62,7 @@ func select(sim: RefCounted, id: String) -> bool:
 
 
 static func can_lock(sim: RefCounted, contact: Dictionary) -> bool:
-	return not contact.is_empty() and sim.position.distance_squared_to(contact.position) <= SCANNER_RANGE * SCANNER_RANGE \
+	return not contact.is_empty() and sim.position.distance_squared_to(contact.position) <= reach(sim) * reach(sim) \
 		and sim.combat_line_clear(sim.position, contact.position)
 
 
@@ -71,7 +75,7 @@ func scanner(sim: RefCounted, contacts: Array[Dictionary]) -> Array[Dictionary]:
 	for contact: Dictionary in contacts:
 		var offset: Vector3 = contact.position - sim.position
 		var distance := offset.length()
-		if distance > SCANNER_RANGE:
+		if distance > reach(sim):
 			continue
 		var drift: Vector3 = contact.velocity - sim.velocity
 		result.append({

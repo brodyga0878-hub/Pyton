@@ -31,6 +31,11 @@ var _article_touch := -1
 
 var _dos_mode := 0
 var _archive_toggle: Button
+var _search_row: HBoxContainer
+var _search: LineEdit
+var _clear_query: Button
+var _language: Button
+var _russian := true
 var _archive_title: Label
 var _issue_buttons: Array[Button] = []
 var _archive_nav: HBoxContainer
@@ -69,6 +74,22 @@ func _ready() -> void:
 	for id: String in Periodicals.FEEDS:
 		_feed_button(feeds, id, Periodicals.FEEDS[id].label)
 	_archive_title = _label(archive, 23, INK)
+	_search_row = _row(archive)
+	_search_row.hide()
+	_search = LineEdit.new()
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_search.max_length = 64
+	_search.add_theme_font_size_override("font_size", 17)
+	_search_row.add_child(_search)
+	_search.text_changed.connect(_filter)
+	_search.text_submitted.connect(func(_value: String) -> void: _release_search())
+	_clear_query = _button(_search_row, "Сброс")
+	_clear_query.custom_minimum_size = Vector2(84.0, 44.0)
+	_clear_query.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_clear_query.pressed.connect(func() -> void:
+		_search.text = ""
+		_filter("")
+		_release_search())
 	for slot in range(PAGE_SIZE):
 		var button := _button(archive, "")
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -106,6 +127,8 @@ func _ready() -> void:
 	_article_number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_next_article = _button(_article_nav, "Вперёд")
 	_next_article.pressed.connect(_move_article.bind(1))
+	_language = _button(_article_nav, "EN")
+	_language.pressed.connect(_switch_language)
 	_article_actions = _row(article)
 	_related = _button(_article_actions, "Связанная заметка")
 	_related.pressed.connect(_show_related)
@@ -139,7 +162,8 @@ func _feed_button(parent: Container, id: String, caption: String) -> void:
 
 
 func reset() -> void:
-	_dos_mode = 0
+	_clear_selection()
+	_russian = true
 	_sim = null
 	_archive_system = -1
 	_archive_start = 0
@@ -170,7 +194,7 @@ func refresh(sim: RefCounted) -> void:
 	if _dos_mode > 0 and not _feed_status.get("archive_access", false):
 		_clear_selection()
 	if _dos_mode > 0:
-		_archive.assign(Press.index(_sim, _feed, _dos_mode == 2))
+		_archive.assign(Press.index(_sim, _feed, _dos_mode == 2, _search.text))
 		_archive_title.text = "Сюжетные материалы" if _dos_mode == 2 else Press.PAPERS[Press.COLUMNS[_feed]]
 	elif _feed_status.is_empty():
 		_archive.assign(_sim.news_archive(system, ARCHIVE_LIMIT))
@@ -219,7 +243,28 @@ func _cycle_archive() -> void:
 	refresh(_sim)
 
 
+func _filter(_value: String) -> void:
+	if _dos_mode == 0:
+		return
+	_archive_start = 0
+	_article_index = 0
+	_published_at = -1.0
+	_edition.clear()
+	_article_scroll.scroll_vertical = 0
+	refresh(_sim)
+
+
+func _release_search() -> void:
+	if is_instance_valid(_search) and _search.has_focus():
+		_search.release_focus()
+		if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+			DisplayServer.virtual_keyboard_hide()
+
+
 func _clear_selection() -> void:
+	_release_search()
+	if is_instance_valid(_search):
+		_search.text = ""
 	_dos_mode = 0
 	_archive_start = 0
 	_edition_system = -1
@@ -242,6 +287,15 @@ func _viewport_changed() -> void:
 
 func scroll_touch(event: InputEvent) -> bool:
 	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled and _search.is_visible_in_tree() and _search.get_global_rect().has_point(event.position):
+			_search.grab_focus()
+			_search.caret_column = _search.text.length()
+			if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+				DisplayServer.virtual_keyboard_show(_search.text, _search.get_global_rect(),
+					DisplayServer.KEYBOARD_TYPE_DEFAULT, _search.max_length, _search.caret_column)
+			return true
+		if event.pressed:
+			_release_search()
 		if event.pressed and _article_touch < 0 and _article_scroll.get_global_rect().has_point(event.position):
 			_article_touch = event.index
 			return true
@@ -255,7 +309,8 @@ func scroll_touch(event: InputEvent) -> bool:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+		_release_search()
 		_article_touch = -1
 
 
@@ -267,6 +322,10 @@ func button_at(point: Vector2) -> Button:
 
 
 func _render_archive() -> void:
+	_search_row.visible = _dos_mode > 0
+	_archive_title.visible = _dos_mode == 0
+	_search.placeholder_text = "Поиск · " + ("сюжет" if _dos_mode == 2 else _archive_title.text)
+	_clear_query.disabled = _search.text.is_empty()
 	_newer.text = "Новее" if _dos_mode == 0 else "Ранее"
 	_older.text = "Старее" if _dos_mode == 0 else "Далее"
 	var visible_slots := _visible_slots()
@@ -289,21 +348,27 @@ func _render_edition() -> void:
 	var has_article := not articles.is_empty()
 	_issue_stamp.visible = has_article
 	_article_source.visible = has_article
-	_article_nav.visible = articles.size() > 1
+	_language.visible = _dos_mode > 0 and has_article
+	_language.text = "EN" if _russian else "РУС"
+	_article_nav.visible = articles.size() > 1 or _language.visible
 	_article_actions.hide()
 	_related.hide()
 	_story.hide()
 	if not has_article:
+		if _dos_mode > 0:
+			_article_title.text = "Совпадений нет"
+			_article_text.text = "Введите фрагмент на русском или английском языке либо номер со знаком №. Поиск идёт в выбранном архиве."
+			return
 		_article_title.text = "Архив по подписке" if not _feed_status.is_empty() else "В этой системе ещё нет выпусков"
 		_article_text.text = "Выберите срок кнопкой рядом с ценой. Разовый выпуск доступен до следующего номера. Подписка также открывает архив DOS." \
 			if not _feed_status.is_empty() else ""
 		if not _feed_status.is_empty() and _term != "week":
 			var offer := 213 + Periodicals.TERMS.keys().find(_term)
-			_article_text.text += "\n\n" + Press.voice(_sim, offer, {"Vn1": _feed_status.price})
+			_article_text.text += "\n\n" + Press.voice_ru(_sim, offer, {"Vn1": _feed_status.price})
 		return
 	_article_index = clampi(_article_index, 0, articles.size() - 1)
 	var article: Dictionary = articles[_article_index]
-	_issue_stamp.text = "Архив DOS · английский оригинал" if _dos_mode > 0 else _sim.calendar_stamp(float(_edition.published_at))
+	_issue_stamp.text = ("Архив DOS · перевод" if _russian else "Архив DOS · оригинал") if _dos_mode > 0 else _sim.calendar_stamp(float(_edition.published_at))
 	_article_title.text = article.title
 	_article_source.text = article.source
 	_article_text.text = article.text
@@ -376,8 +441,20 @@ func _open_edition(system: int, published_at: float, article_id := "") -> bool:
 
 func _issue(system: int, published_at: float) -> Dictionary:
 	if _dos_mode > 0:
-		return Press.issue(_sim, _feed, _dos_mode == 2, int(published_at))
+		return Press.issue(_sim, _feed, _dos_mode == 2, int(published_at), _russian, _search.text)
 	return _sim.news_edition(system, published_at) if _feed.is_empty() else _sim.news_publication_issue(_feed, published_at)
+
+
+func _switch_language() -> void:
+	if _dos_mode == 0:
+		return
+	_russian = not _russian
+	_edition = _issue(_edition_system, _published_at)
+	_article_scroll.scroll_vertical = 0
+	if _edition.is_empty():
+		refresh(_sim)
+	else:
+		_render_edition()
 
 
 func _move_article(step: int) -> void:

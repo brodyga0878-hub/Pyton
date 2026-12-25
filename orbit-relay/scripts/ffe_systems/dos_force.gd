@@ -52,7 +52,7 @@ func velocity_of(body: PackedByteArray) -> Vector3:
 	return v
 
 
-func acceleration(relative: Vector3) -> Vector3:
+func acceleration(relative: Vector3, smooth_field := true) -> Vector3:
 	var kick := Kernel.update(body_at(relative), parent, SAMPLE_TICKS)
 	if kick.is_empty():
 		return Vector3.ZERO
@@ -62,6 +62,8 @@ func acceleration(relative: Vector3) -> Vector3:
 	# same orbit does not gain a factor of two when the ship turns.
 	if not kick.trace.get("velocity_written", false):
 		return Vector3.ZERO
+	if not smooth_field:
+		return velocity_of(kick.body) * (TICKS_PER_SECOND / SAMPLE_TICKS)
 	var exponent := Numbers.s16(int(kick.trace.distance_packed) >> 16)
 	var scale_factor := pow(2.0, int(kick.trace.truncate_shift) - exponent - 1)
 	return velocity_of(kick.body) * (TICKS_PER_SECOND / SAMPLE_TICKS * scale_factor)

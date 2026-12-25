@@ -4,6 +4,7 @@ extends RefCounted
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Trade := preload("res://scripts/dos_trade.gd")
 const Fit := preload("res://scripts/dos_outfitting.gd")
+const Motion := preload("res://scripts/commander_flight.gd")
 const SOURCE := "dos_origin"
 const STARPORT_BASE := 0x44a
 const STARPORT_STRIDE := 0x322
@@ -36,18 +37,63 @@ static func extract(game: PackedByteArray, raw: Dictionary) -> void:
 		raw["roster"] = roster
 	var count := game.decode_s32(0x442)
 	var index := game.decode_u16(0x20e)
-	if int(raw.phase) not in [0x2a, 0x30] or count < 1 or count > 18 or index >= count:
+	if count < 1 or count > 18:
 		return
-	var at := STARPORT_BASE + index * STARPORT_STRIDE
-	if game[at + 0x130] != game[0xc5] or game[0xc5] == 0:
-		return
+	var moored := int(raw.phase) in [0x2a, 0x30]
+	var rows := []
+	var objects := {}
+	var order := []
+	for n in range(count):
+		var at := STARPORT_BASE + n * STARPORT_STRIDE
+		var slot := int(game[at + 0x130])
+		if slot == 0 or objects.has(slot):
+			continue
+		objects[slot] = true
+		order.append(Motion.LAST_SLOT + 1 - slot)
+		var stock := []
+		for i in range(Trade.ITEMS.size()):
+			stock.append(maxi(0, game.decode_s32(at + 8 * i + 4)))
+		var row := {"index": n, "count": count, "orbital": (game[at + 0x131] & 16) != 0, "stock": stock}
+		if moored and n == index and slot == game[0xc5]:
+			raw["port_market"] = row
+		rows.append(row)
+	# Keep the old single-dock fallback for incomplete Commander tables.
+	if rows.size() == count and (not moored or raw.has("port_market")):
+		# A complete F927 bank identifies ports even when the market list
+		# uses a different order than the system catalogue.
+		var system := system_for(int(raw.get("system_code", -1)))
+		if not Catalog.has_dos_system(system):
+			return
+		var ports := _ports(system)
+		if ports.size() != count:
+			return
+		var sorted := []
+		for id: int in ports:
+			var n := order.find(Catalog.site(id).dos_index)
+			if n < 0 or bool(rows[n].orbital) == Catalog.site(id).has("ground_body"):
+				return
+			sorted.append(rows[n])
+		for n in range(sorted.size()):
+			sorted[n].index = n
+		raw["markets"] = sorted
+
+
+static func _market(port: Variant) -> Dictionary:
+	if not port is Dictionary or port.size() != 4 or not _unsigned(port.get("count"), 18) \
+			or not _unsigned(port.get("index"), int(port.count) - 1) or not port.get("orbital") is bool \
+			or not port.get("stock") is Array or port.stock.size() != Trade.ITEMS.size():
+		return {}
 	var stock := []
-	for i in range(Trade.ITEMS.size()):
-		stock.append(maxi(0, game.decode_s32(at + 8 * i + 4)))
-	raw["port_market"] = {"index": index, "count": count, "orbital": (game[at + 0x131] & 16) != 0, "stock": stock}
+	for value: Variant in port.stock:
+		if not _unsigned(value, 0x7fffffff):
+			return {}
+		stock.append(int(value))
+	return {"index": int(port.index), "count": int(port.count), "orbital": port.orbital, "stock": stock}
 
 
 static func normalize(raw: Dictionary, record: Dictionary) -> bool:
+	if not Motion.normalize(raw, record):
+		return false
 	if raw.has("cargo"):
 		if not raw.cargo is Dictionary or raw.cargo.is_empty() or not raw.has("hydrogen_tonnes"):
 			return false
@@ -74,17 +120,22 @@ static func normalize(raw: Dictionary, record: Dictionary) -> bool:
 			jobs.append(job)
 		record["roster"] = jobs
 	if raw.has("port_market"):
-		var port: Variant = raw.port_market
-		if not port is Dictionary or port.size() != 4 or not _unsigned(port.get("count"), 18) \
-				or not _unsigned(port.get("index"), int(port.count) - 1) or not port.get("orbital") is bool \
-				or not port.get("stock") is Array or port.stock.size() != Trade.ITEMS.size() or record.get("phase") not in [0x2a, 0x30]:
+		var port := _market(raw.port_market)
+		if port.is_empty() or record.get("phase") not in [0x2a, 0x30]:
 			return false
-		var stock := []
-		for value: Variant in port.stock:
-			if not _unsigned(value, 0x7fffffff):
+		record["port_market"] = port
+	if raw.has("markets"):
+		if not raw.markets is Array or raw.markets.is_empty() or raw.markets.size() > 18 or not record.has("system_code"):
+			return false
+		var rows := []
+		for source: Variant in raw.markets:
+			var row := _market(source)
+			if row.is_empty() or row.count != raw.markets.size() or row.index != rows.size():
 				return false
-			stock.append(int(value))
-		record["port_market"] = {"index": int(port.index), "count": int(port.count), "orbital": port.orbital, "stock": stock}
+			rows.append(row)
+		if record.get("phase") in [0x2a, 0x30] and (not record.has("port_market") or record.port_market not in rows):
+			return false
+		record["markets"] = rows
 	return true
 
 
@@ -105,6 +156,15 @@ static func system_for(code: int) -> int:
 	return -1
 
 
+static func _ports(system: int) -> Array[int]:
+	var ports: Array[int] = []
+	for id: int in Catalog.ports_for(system):
+		if Catalog.is_dos_site(id):
+			ports.append(id)
+	ports.sort_custom(func(a: int, b: int) -> bool: return Catalog.site(a).dos_index < Catalog.site(b).dos_index)
+	return ports
+
+
 static func origin(record: Dictionary) -> Dictionary:
 	var model := int(record.get("model_id", -1))
 	var spec := Fit.ship(model)
@@ -117,17 +177,23 @@ static func origin(record: Dictionary) -> Dictionary:
 	if not Fit.accepts(model, drive):
 		drive = spec.drive
 	var port := -1
-	var ports: Array[int] = []
-	for id: int in Catalog.ports_for(system):
-		if Catalog.is_dos_site(id):
-			ports.append(id)
-	ports.sort_custom(func(a: int, b: int) -> bool: return Catalog.site(a).dos_index < Catalog.site(b).dos_index)
+	var ports := _ports(system)
 	var market: Dictionary = record.get("port_market", {})
 	if not market.is_empty() and ports.size() == int(market.count):
 		var candidate := ports[int(market.index)]
 		if bool(market.orbital) != Catalog.site(candidate).has("ground_body"):
 			port = candidate
-	return {"system": system, "model": model, "drive": drive, "port": port, "name": spec.name,
+	var stocks := {}
+	if record.has("markets") and ports.size() == record.markets.size():
+		for n in range(ports.size()):
+			var row: Dictionary = record.markets[n]
+			if bool(row.orbital) == Catalog.site(ports[n]).has("ground_body"):
+				stocks.clear()
+				break
+			stocks[ports[n]] = row.stock
+	if stocks.is_empty() and port >= 0:
+		stocks[port] = market.stock
+	return {"system": system, "model": model, "drive": drive, "port": port, "name": spec.name, "stocks": stocks,
 		"location": Catalog.site(port).name if port >= 0 else Catalog.system(system).name}
 
 

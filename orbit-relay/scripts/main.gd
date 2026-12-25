@@ -292,7 +292,7 @@ func _update_display(delta: float) -> void:
 	if instruments_visible and (combat_aim or _hud.ship_markers_enabled()):
 		targetable = flight.combat_targetable_contacts()
 		if combat_aim:
-			var scanner_range: float = Flight.CombatTargeting.SCANNER_RANGE
+			var scanner_range: float = Flight.CombatTargeting.reach(flight)
 			for contact: Dictionary in targetable.values():
 				if flight.position.distance_squared_to(contact.position) <= scanner_range * scanner_range:
 					aim_lock_available = true
@@ -1546,8 +1546,8 @@ func _map_orbit_action(focus_id: int) -> void:
 		_update_display(0.0)
 
 
-func _map_gravity_model(local: bool) -> void:
-	if _map.is_open() and flight.set_local_gravity(local):
+func _map_gravity_model(local: bool, historical := false) -> void:
+	if _map.is_open() and flight.set_local_gravity(local, historical):
 		_map.refresh_gravity_model()
 		_deliver_notice()
 		_save()

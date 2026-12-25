@@ -83,6 +83,8 @@ const NPC_BEAMS := [
 ]
 
 var _raider_damage := {}
+var _sorties := {}
+const CRITICAL_HULL := 32.0
 var _engaged_system := -1
 var _engaged_cycle := -1
 var _next_attack := 0.0
@@ -232,8 +234,17 @@ func _take_hit(sim: RefCounted, amount: float) -> Dictionary:
 	var absorbed := minf(amount, maxf(0.0, float(profile.shield) - previous - scheduled))
 	var total := minf(maximum, previous + amount)
 	var remaining := minf(RAIDER_HULL, maxf(0.0, maximum - total - scheduled))
+	if _sorties.has(system) and _sorties[system].cycle != cycle:
+		_sorties.erase(system)
 	_raider_damage[system] = {"cycle": cycle, "damage": total, "defeated": epoch if remaining <= 0.0 else -1.0}
 	if remaining > 0.0:
+		if _historical_lane(system) and remaining <= CRITICAL_HULL and phase < float(profile.leave):
+			var order := _sortie(system, cycle)
+			if order.withdraw < 0.0:
+				order.withdraw = phase
+				_sorties[system] = order
+				_clear_engagement()
+				return {"ok": true, "event": "ambient_fire", "message": "%s отступает. Корпус %.0f%%." % [profile.name, remaining]}
 		if absorbed > 0.0:
 			return {"ok": true, "event": "ambient_fire", "message": "Щит рейдера поглотил %.0f ед. Корпус %.0f%%." % [absorbed, remaining]}
 		return {"ok": true, "event": "ambient_fire", "message": "Попадание. Корпус рейдера %.0f%%." % remaining}
@@ -288,6 +299,10 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 		result["hardened"] = bool(profile.hardened)
 		result["message"] = "Фланговый рейдер открыл скоростной огонь." if profile.id == FLANKER else "Защищённый рейдер атаковал тяжёлым излучателем."
 	if target.has("outfit"):
+		# A beam can still hit after all missile rails have been emptied.
+		result["missile_type"] = int(target.outfit.missile_type) if int(target.outfit.missiles) > 0 else 0
+		result["cycle"] = cycle
+		result["hardened"] = result.missile_type >= 3
 		result.message = "%s открыл огонь · %s." % [target.name, target.weapon]
 	return result
 
@@ -307,7 +322,7 @@ func _step_support(sim: RefCounted, target: Dictionary, epoch: float, cycle: int
 		firepower *= clampf(escort.outfit.mobility, 0.8, 1.15)
 	var hit := _take_hit(sim, firepower)
 	var defeated: bool = hit.get("event", "") == "ambient_victory"
-	if not defeated:
+	if not defeated and _support_local(sim.system_id, cycle):
 		_escort_support["ready_at"] = epoch + SUPPORT_CADENCE
 		var profile := _loadout(sim.system_id, cycle)
 		_next_attack = maxf(_next_attack, epoch + float(profile.get("support_reacquire", SUPPORT_REACQUIRE)))
@@ -345,6 +360,31 @@ func beams(sim: RefCounted = null) -> Array[Dictionary]:
 	return result
 
 
+func _sortie(system: int, cycle: int) -> Dictionary:
+	var order: Dictionary = _sorties.get(system, {})
+	return order if order.get("cycle", -1) == cycle else {"cycle": cycle, "spent": 0, "withdraw": -1.0}
+
+
+func launch(sim: RefCounted, result: Dictionary) -> bool:
+	var system := int(sim.system_id)
+	var epoch := float(sim.orbit_time)
+	var cycle := _cycle(system, epoch)
+	if result.missile_type == 0 or result.cycle != cycle or not _historical_lane(system):
+		return false
+	var order := _sortie(system, cycle)
+	var fit := Npc.plan(system, cycle, "raider")
+	if order.spent >= fit.missiles or order.withdraw >= 0.0 or result.missile_type != fit.missile_type:
+		return false
+	var aim := Npc.intercept(result.source, sim.position, sim.velocity, sim.combat.PROJECTILE_SPEED, sim.combat.PROJECTILE_LIFETIME)
+	if not aim.is_finite() or not sim.combat_line_clear(result.source, aim):
+		return false
+	if not sim.combat.incoming_shot(result.source, aim, system, epoch, result.missile_type >= 3):
+		return false
+	order.spent += 1
+	_sorties[system] = order
+	return true
+
+
 func snapshot() -> Dictionary:
 	var damage := {}
 	for system: int in _raider_damage:
@@ -353,6 +393,11 @@ func snapshot() -> Dictionary:
 		"engaged_cycle": _engaged_cycle, "next_attack": _next_attack}
 	if not _escort_support.is_empty():
 		saved["escort_support"] = _escort_support.duplicate()
+	if not _sorties.is_empty():
+		var orders := {}
+		for system: int in _sorties:
+			orders[str(system)] = _sorties[system].duplicate()
+		saved["sorties"] = orders
 	if not _legacy_raids.is_empty():
 		var legacy := {}
 		for system: int in _legacy_raids:
@@ -362,9 +407,10 @@ func snapshot() -> Dictionary:
 
 
 func restore(raw: Variant, epoch: float, allow_support := true, allow_loadouts := true) -> bool:
+	var has_orders: bool = raw is Dictionary and raw.has("sorties")
 	var has_support: bool = raw is Dictionary and raw.has("escort_support")
 	var has_legacy: bool = raw is Dictionary and raw.has("legacy_raids")
-	if not raw is Dictionary or raw.size() != 4 + int(has_support) + int(has_legacy) or not raw.get("raider_damage") is Dictionary:
+	if not raw is Dictionary or raw.size() != 4 + int(has_support) + int(has_legacy) + int(has_orders) or not raw.get("raider_damage") is Dictionary:
 		return false
 	var engaged := _integer(raw.get("engaged_system"), -2)
 	var cycle := _integer(raw.get("engaged_cycle"), -2)
@@ -449,6 +495,39 @@ func restore(raw: Variant, epoch: float, allow_support := true, allow_loadouts :
 			if float(amount) + volley_damage < health:
 				return false
 		damage[system] = {"cycle": raid, "damage": float(amount), "defeated": float(defeated)}
+	var orders := {}
+	if has_orders:
+		if not allow_loadouts or not raw.sorties is Dictionary or raw.sorties.is_empty() or raw.sorties.size() > Catalog.DosFlight.Index.SYSTEMS.size():
+			return false
+		for key: Variant in raw.sorties:
+			if not key is String or not key.is_valid_int() or key != str(int(key)) or not _historical_lane(int(key)):
+				return false
+			var system := int(key)
+			var order: Variant = raw.sorties[key]
+			if not order is Dictionary or order.size() != 3 or not _number(order.get("withdraw")):
+				return false
+			var raid := _integer(order.get("cycle"), -1)
+			var spent := _integer(order.get("spent"), -1)
+			var withdraw := float(order.withdraw)
+			if raid < 0 or raid > _cycle(system, epoch) or spent < 0 or (spent == 0 and withdraw == -1.0):
+				return false
+			var available := epoch - raid * PERIOD
+			var fit := Npc.plan(system, raid, "raider")
+			if spent > fit.missiles or (spent > 0 and available < RAID + FIRST_ATTACK_DELAY):
+				return false
+			if withdraw != -1.0:
+				var entry: Dictionary = damage.get(system, {})
+				if withdraw < APPROACH or withdraw >= fit.leave or withdraw > available or entry.get("cycle", -1) != raid:
+					return false
+				var damage_at_exit := float(entry.damage)
+				var profile := _profile_for(system, raid, legacy_raids)
+				for beam: Array in NPC_BEAMS:
+					if beam[2] == "raider" and float(beam[0]) <= withdraw:
+						damage_at_exit += _volley_damage(beam, profile)
+				if RAIDER_HULL + float(profile.shield) - damage_at_exit > CRITICAL_HULL + 0.00001:
+					return false
+			orders[system] = {"cycle": raid, "spent": spent, "withdraw": withdraw}
+	_sorties = orders
 	_raider_damage = damage
 	_engaged_system = engaged
 	_engaged_cycle = cycle
@@ -505,12 +584,13 @@ func _raider(sim: RefCounted, port: int, phase: float, epoch: float) -> Dictiona
 	var received := float(damage.get("damage", 0.0)) + _scheduled_damage("raider", system, phase, epoch)
 	var hull := minf(RAIDER_HULL, maxf(0.0, RAIDER_HULL + float(profile.shield) - received))
 	var leave := float(profile.get("leave", RETREAT))
-	var stage := "approach" if phase < RAID else ("attack" if phase < leave else "retreat")
+	var stage := "retreat" if phase >= leave else ("approach" if phase < RAID else "attack")
 	var contact := _contact(sim, port, phase, RAIDER, "raider", str(profile.name), stage, hull, leave if leave < RETREAT and phase >= leave else -1.0, profile)
 	if profile.id != CLASSIC:
 		contact["shield"] = maxf(0.0, float(profile.shield) - received)
 		contact["shield_capacity"] = float(profile.shield)
-		contact["hardened_missiles"] = bool(profile.hardened)
+		if not contact.has("outfit"):
+			contact["hardened_missiles"] = bool(profile.hardened)
 	return contact
 
 
@@ -536,6 +616,13 @@ func _contact(sim: RefCounted, port: int, phase: float, path: Array, role: Strin
 		contact["weapon"] = str(profile.weapon) if role == "raider" else "Прикрывающий излучатель"
 	if _historical_lane(sim.system_id):
 		var fit := Npc.current(sim.system_id, cycle, role, phase)
+		if role == "raider":
+			var spent := int(_sortie(sim.system_id, cycle).spent)
+			for i in range(spent):
+				fit.equipment.erase(fit.missile_type)
+			fit.missiles -= spent
+			fit.mass -= spent
+			contact.hardened_missiles = fit.missiles > 0 and fit.missile_type >= 3
 		contact.outfit = fit
 		contact.name = fit.name
 		contact.weapon = Npc.Fit.equipment(fit.laser).name
@@ -566,7 +653,12 @@ static func _formation_lane(lane: Dictionary, phase: float, role: String, varian
 
 
 func _loadout(system: int, cycle: int) -> Dictionary:
-	return _profile_for(system, cycle, _legacy_raids)
+	var profile := _profile_for(system, cycle, _legacy_raids)
+	if _sorties.has(system):
+		var withdraw := float(_sortie(system, cycle).withdraw)
+		if withdraw >= 0.0:
+			profile.leave = withdraw
+	return profile
 
 
 static func _profile_for(system: int, cycle: int, legacy: Dictionary) -> Dictionary:
