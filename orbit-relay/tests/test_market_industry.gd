@@ -192,6 +192,12 @@ func _test_market_interface() -> void:
 	await process_frame
 	_expect(menu._goods_buttons[CARGO].is_visible_in_tree() and not menu._goods_buttons["ore"].is_visible_in_tree(),
 		"The extra assortment stays reachable without overfilling the list")
+	viewport.size = Vector2i(854, 480)
+	for step in 3:
+		await process_frame
+	var bounds := Rect2(Vector2.ZERO, viewport.size)
+	for control: Button in [menu._close_button, menu._sell_button, menu._sell_max_button, menu._buy_button, menu._buy_max_button]:
+		_expect(bounds.encloses(control.get_global_rect()), "Small market viewport contains " + control.text)
 	_tap(viewport, menu._contact_tab, "Open the docks contact on the touch exchange")
 	await process_frame
 	_tap(viewport, menu._goods_buttons[REGULATED], "Select embargoed goods at the separate contact")
@@ -202,6 +208,10 @@ func _test_market_interface() -> void:
 	_tap(viewport, menu._buy_button, "Commit the actual contact quote by touch")
 	_expect(game.flight.market.stock(DEALER, REGULATED, true) == before - 1 and menu._trade_receipt.is_visible_in_tree()
 		and not menu._trade_receipt.text.is_empty(), "The action updates hidden inventory and reports its result on the same exchange")
+	viewport.size = Vector2i(1280,720)
+	for step in 3:
+		await process_frame
+	_expect(menu._insets.scale == Vector2.ONE and Rect2(Vector2.ZERO,viewport.size).encloses(menu._sell_button.get_global_rect()), "Return to full scale after resize")
 	var cold := Flight.new()
 	_expect(cold.restore(Session.load_state()) and cold.market.stock(DEALER, REGULATED, true) == before - 1,
 		"The real market action immediately saves the result of the secret deal")
