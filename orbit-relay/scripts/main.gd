@@ -2111,7 +2111,11 @@ func _world_action(page: String, action: String) -> void:
 		"business": done = flight.director.act(flight, action)
 		"bases", "law": done = flight.underworld.act(flight, action)
 		"haul": done = flight.piracy_action(action)
-	if done and action in ["locate", "wait", "plot_job", "plot_base", "police"]:
+		"company", "fleet": done = flight.company.act(flight, action)
+		"territory": done = flight.territory.act(flight, action)
+		"cartels": done = flight.piracy.cartels.act(flight, action)
+		"hive": done = flight.hive_council.act(flight, action)
+	if done and action in ["locate", "wait", "plot_job", "plot_base", "police", "territory_route", "hive_route", "ring_route"]:
 		_close_world()
 		if action == "police":
 			_open_comms()

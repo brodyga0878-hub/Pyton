@@ -31,6 +31,7 @@ const PROJECT_FIELDS := ["phase", "sponsor_port", "sponsor", "scan_index", "buil
 var _projects: Array[Dictionary] = [_new_project(), _new_project()]
 var lunar := LunarOutpost.new()
 var _strategy: RefCounted
+var territory: RefCounted
 var civilization: RefCounted
 
 
@@ -46,6 +47,8 @@ func bind_strategy(strategy: RefCounted) -> void:
 
 
 func commissioned(system: int) -> bool:
+	if territory != null and territory.owner(system) >= 0:
+		return true
 	if civilization != null and civilization.controls(system):
 		return true
 	if system == Catalog.LUNAR_OUTPOST_SYSTEM:

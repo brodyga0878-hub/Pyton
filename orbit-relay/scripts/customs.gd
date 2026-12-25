@@ -137,7 +137,7 @@ static func _valid_violation(authority: int, port: int, good: String, quantity: 
 	var system := Catalog.system_of_site(port)
 	if system < Factions.CORE_OWNERS.size():
 		return Factions.CORE_OWNERS[system] == authority
-	return system in Factions.FRONTIER_SYSTEMS or Catalog.is_strategy_port(port)
+	return system in Factions.FRONTIER_SYSTEMS or Catalog.is_strategy_port(port) or Catalog.is_territory_port(port)
 
 
 static func _fine(quantity: int) -> int:

@@ -91,7 +91,7 @@ func _receive(sim: RefCounted, id: int, row: Dictionary) -> void:
 		# A convoy rolls only on arrival. It then waits safely for warehouse
 		# space, even if a save was made with a full destination.
 		var roll := _roll(id, row.sent, _clock)
-		var protection: bool = row.guard > 0 or sim.piracy.guards.has(str(FENCES[id]))
+		var protection: bool = row.guard > 0 or sim.piracy.guards.has(str(FENCES[id])) or sim.hive_council.protecting(id, _clock)
 		var risk := (2400 if row.war > 0 else 1400) / (5 if protection else 1)
 		if roll < risk:
 			if roll < risk / 4:
@@ -110,8 +110,21 @@ func _receive(sim: RefCounted, id: int, row: Dictionary) -> void:
 		return
 	row.due = 0
 	row.delivered += 1
+	sim.hive_council.receive(sim, id, row.sent)
 	_adjust(row, 3)
 	_note(id, "Доставка · %s ×3 → %s" % [Economy.good_name(lot.good), Catalog.site(lot.to).name])
+
+
+func council_relief(sim: RefCounted, id: int, embassy: bool) -> void:
+	var row: Dictionary = _rows[id]
+	var before := _phase(row)
+	_adjust(row, 15)
+	if row.war > 0:
+		_settlement(id, row, true)
+	elif row.blockade > 0:
+		row.blockade = 0
+	_note(id, ("Консульство" if embassy else "Помощь экипажа") + " · отношения %+d" % row.score)
+	_publish_change(sim, id, before)
 
 
 func _settlement(id: int, row: Dictionary, peace: bool) -> void:
@@ -199,6 +212,10 @@ func _politics(sim: RefCounted, id: int, row: Dictionary, new_sites: int) -> voi
 	if row.war > 0:
 		var human := 6 + int(sim.factions.owner(Catalog.LUNAR_OUTPOST_SYSTEM) == id)
 		var hive: int = 2 + sim.thargoids.fleet / 4 + int(row.guard > 0)
+		# A flight of drones can hold an approach, but it does not end a
+		# war immediately the way an accepted humanitarian mission does.
+		if sim.hive_council.protecting(id, _clock):
+			hive += 4
 		row.pressure += human - hive
 		row.war -= 1
 		if row.war == 0:

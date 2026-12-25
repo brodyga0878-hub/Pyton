@@ -4,13 +4,18 @@ signal world_requested(page: String, action: String)
 const Catalog := preload("res://scripts/sector_catalog.gd")
 const Guild := preload("res://scripts/hunters_guild.gd")
 const PAGES := {"guild":"Гильдия", "pilots":"Пилоты", "business":"Предприятия", "haul":"Торговля", "bases":"Базы", "law":"Полиция"}
+const STRATEGY := {"territory":"Территории", "cartels":"Группировки", "company":"Компания", "fleet":"Мой флот", "hive":"Улей"}
 const AMBER := Color("#ffc47b")
 const DEEP := Color("#09141e")
 const SEA := Color("#122934")
 const EDGE := Color("#284755")
-const CONFIRM := ["invest", "trade_open", "cancel", "report_base", "take_job", "return_job", "hire"]
+const CONFIRM := ["invest", "trade_open", "cancel", "report_base", "take_job", "return_job", "hire",
+	"ring_pass", "ring_patrol", "ring_attack", "support_defence", "support_assault", "hive_aid", "hive_shield",
+	"co_open", "co_fund", "co_withdraw", "co_loan", "co_repay", "co_buy", "co_hire", "co_sell", "co_send", "co_auto", "co_restart"]
 var page := "guild"
 var _pending := ""
+var _last_standard := "guild"
+var _last_strategy := "territory"
 var _trip := 0
 var _ship := 0
 var _head: Label
@@ -28,6 +33,47 @@ var _from_scroll := 0
 class Emblem extends Control:
 	var level := -1
 	var badge := false
+	var symbol := ""
+
+	func _polygon(center: Vector2, radius: float, n: int, rotation: float) -> PackedVector2Array:
+		var points := PackedVector2Array()
+		for i in range(n + 1):
+			points.append(center + Vector2.UP.rotated(rotation + i * TAU / n) * radius)
+		return points
+
+	func _symbol(center: Vector2, r: float, ink: Color) -> void:
+		var accent := Color("#ffc47b")
+		match symbol:
+			"hive":
+				for i in 6:
+					var petal := center + Vector2.UP.rotated(TAU * i / 6) * r * 0.53
+					draw_polyline(_polygon(petal, r * 0.25, 6, PI / 6), ink, 2.0, true)
+				draw_colored_polygon(_polygon(center, r * 0.24, 6, PI / 6), accent)
+			"cartels":
+				for i in 3:
+					var point := center + Vector2.UP.rotated(i * TAU / 3) * r * 0.52
+					draw_arc(point, r * 0.16, 0, TAU, 28, ink, 2.5, true)
+					draw_arc(center, r * 0.72, i * TAU / 3 - 1.28, i * TAU / 3 + 0.24, 28, ink, 2.0, true)
+				draw_polyline(_polygon(center, r * 0.26, 3, PI), accent, 2.5, true)
+			"territory":
+				for i in 3:
+					var point := center + Vector2.UP.rotated(i * TAU / 3) * r * 0.54
+					var color := ink if i == 0 else accent
+					draw_line(center, point, color, 2.0, true)
+					draw_circle(point, r * 0.12, color)
+				draw_polyline(_polygon(center, r * 0.77, 6, 0), ink, 2.2, true)
+			"fleet":
+				for offset: Vector2 in [Vector2(0,-0.36), Vector2(-0.4,0.26), Vector2(0.4,0.26)]:
+					var ship := PackedVector2Array()
+					for point: Vector2 in [Vector2(0,-0.36), Vector2(0.23,0.26), Vector2(0,0.16), Vector2(-0.23,0.26), Vector2(0,-0.36)]:
+						ship.append(center + (offset + point) * r)
+					draw_polyline(ship, accent if offset.x == 0 else ink, 2.5, true)
+			"company":
+				draw_polyline(_polygon(center + Vector2.UP * r * 0.32, r * 0.46, 3, 0), ink, 2.3, true)
+				for i in 3:
+					var x := Vector2.RIGHT * (i - 1) * r * 0.33
+					draw_line(center + x, center + x + Vector2.DOWN * r * 0.45, ink, 4.0, true)
+				draw_line(center + Vector2(-0.51,0.56) * r, center + Vector2(0.51,0.56) * r, accent, 3.0, true)
 
 	func _draw() -> void:
 		var center := size * 0.5
@@ -36,7 +82,9 @@ class Emblem extends Control:
 		draw_circle(center, r, Color("#0a1a26"))
 		for i in range(12):
 			draw_arc(center, r, i * PI / 6.0, i * PI / 6.0 + 0.42, 16, Color("#325667"), 2.0, true)
-		if badge:
+		if not symbol.is_empty():
+			_symbol(center, r, ink)
+		elif badge:
 			var polygon := PackedVector2Array()
 			for offset: Vector2 in [Vector2(-0.49,-0.48), Vector2(0,-0.62), Vector2(0.49,-0.48), Vector2(0.44,0.2), Vector2(0,0.68), Vector2(-0.44,0.2), Vector2(-0.49,-0.48)]:
 				polygon.append(center + offset * r)
@@ -105,13 +153,18 @@ func build() -> void:
 	_balance = _label(header, "", 18, AMBER)
 	_balance.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var switch := _key(header, "strategy", "Стратегия  ›")
+	switch.add_theme_color_override("font_color", AMBER)
+	switch.add_theme_stylebox_override("normal", _skin(Color("#332b21"), Color("#705638")))
+	switch.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var close_key := _key(header, "close", "Закрыть")
 	close_key.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	rows.add_child(tabs)
-	for id: String in PAGES:
-		_key(tabs, "tab_" + id, PAGES[id]).toggle_mode = true
+	for group: Dictionary in [PAGES, STRATEGY]:
+		for id: String in group:
+			_key(tabs, "tab_" + id, group[id]).toggle_mode = true
 	var card := PanelContainer.new()
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", _skin(Color("#0e202d"), EDGE))
@@ -233,7 +286,9 @@ func _captain_page(fleet: RefCounted) -> Dictionary:
 func refresh(message := "") -> void:
 	if not is_open():
 		return
-	_head.text = "Мир  /  " + str(Catalog.system(_sim.system_id).name)
+	var strategic := STRATEGY.has(page)
+	_buttons.strategy.text = "‹  Обзор" if strategic else "Стратегия  ›"
+	_head.text = ("Стратегия  /  " if strategic else "Мир  /  ") + str(Catalog.system(_sim.system_id).name)
 	_balance.text = "%d кр." % _sim.credits
 	var info: Dictionary
 	match page:
@@ -243,11 +298,20 @@ func refresh(message := "") -> void:
 		"bases": info = _sim.underworld.status(_sim)
 		"law": info = _sim.underworld.police_status(_sim)
 		"haul": info = _haul()
+		"territory": info = _sim.territory.status(_sim)
+		"company": info = _sim.company.status(_sim)
+		"fleet": info = _sim.company.fleet_status(_sim)
+		"cartels": info = _sim.piracy.cartels.status(_sim)
+		"hive": info = _sim.hive_council.status(_sim)
+	_emblem.symbol = page if strategic else ""
 	_emblem.badge = page in ["guild","law"]
 	_emblem.level = int(info.get("rank", -1))
 	_emblem.queue_redraw()
-	for id: String in PAGES:
-		_buttons["tab_" + id].set_pressed_no_signal(page == id)
+	for group: Dictionary in [PAGES, STRATEGY]:
+		for id: String in group:
+			var tab: Button = _buttons["tab_" + id]
+			tab.visible = group.has(page)
+			tab.set_pressed_no_signal(page == id)
 	_title.text = info.title
 	_detail.text = info.text
 	_hint.text = info.hint
@@ -270,6 +334,9 @@ func refresh(message := "") -> void:
 			var entry: Dictionary = info.actions[i]
 			button.disabled = not entry.enabled
 			button.text = entry.name
+			var width := get_viewport().get_visible_rect().size.x
+			var compact: bool = width < 1000 and info.actions.size() >= 4
+			button.add_theme_font_size_override("font_size", 14 if compact else 16)
 			_commands[id] = entry.id
 
 
@@ -281,9 +348,16 @@ func _request(key: String) -> void:
 	if key == "close":
 		dismissed.emit()
 		return
-	if key.begins_with("tab_"):
+	if key == "strategy" or key.begins_with("tab_"):
 		_pending = ""
-		page = key.trim_prefix("tab_")
+		if key == "strategy":
+			page = _last_standard if STRATEGY.has(page) else _last_strategy
+		else:
+			page = key.trim_prefix("tab_")
+			if STRATEGY.has(page):
+				_last_strategy = page
+			else:
+				_last_standard = page
 		_ship = 0
 		refresh()
 		return

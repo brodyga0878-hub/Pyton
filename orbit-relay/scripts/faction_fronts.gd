@@ -24,6 +24,7 @@ const SHIPMENTS := ["Запасные узлы", "Энергоячейки"]
 var _frontiers: Array[Dictionary] = [_new_frontier(), _new_frontier()]
 var _news: Array[String] = []
 var _strategy: RefCounted
+var territory: RefCounted
 var civilization: RefCounted
 
 
@@ -45,6 +46,8 @@ func controller(system: int) -> int:
 
 # Human jurisdiction. Non-human governments cannot issue human contracts.
 func owner(system: int) -> int:
+	if territory != null and territory.owner(system) >= 0:
+		return territory.owner(system)
 	if system >= 0 and system < CORE_OWNERS.size():
 		return CORE_OWNERS[system]
 	var index := _frontier_index(system)
@@ -54,6 +57,8 @@ func owner(system: int) -> int:
 
 
 func system_state(system: int) -> Dictionary:
+	if territory != null and territory.owner(system) >= 0:
+		return territory.control(system)
 	var index := _frontier_index(system)
 	if index < 0:
 		var authority := controller(system)

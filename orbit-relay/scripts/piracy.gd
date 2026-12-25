@@ -9,6 +9,7 @@ const Havens := preload("res://scripts/pirate_ports.gd")
 const Identity := preload("res://scripts/dos_identity.gd")
 const VETERAN := 3
 const EMPTY_CREW := {"generation":0, "deliveries":0, "robbed":0, "tonnes":0}
+const Cartels := preload("res://scripts/pirate_cartels.gd")
 const CAPACITY := 24
 const CAPITAL := 12000
 const GUARD_PRICE := 150
@@ -17,6 +18,7 @@ const REFIT := 5
 const HISTORY := 12
 const FLOAT_CASH := 6000
 
+var cartels := Cartels.new()
 var routes := []
 var replacements := {}
 var capital := CAPITAL
@@ -172,7 +174,7 @@ func breach(sim: RefCounted) -> String:
 func risk(system: int) -> int:
 	if guards.has(str(system)):
 		return 4
-	return 64 if Havens.port_for(system) >= 0 else 8
+	return cartels.risk(system)
 
 
 func victory(system: int) -> void:

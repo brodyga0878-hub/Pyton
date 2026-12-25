@@ -41,7 +41,7 @@ func _addresses() -> void:
 				ports += 1
 				_check(id in Catalog.ports_for(system), "Operational port " + row.name)
 	print("New DOS objects %d including %d ports" % [seen.size(), ports])
-	_check(seen.size() == 150 and ports == 51 and seen.has(Catalog.FIRST_STORY_SITE) and seen.has(Catalog.SITE_ID_LIMIT - 1), "Append-only addresses")
+	_check(seen.size() == 150 and ports == 51 and seen.has(Catalog.FIRST_STORY_SITE) and seen.has(Catalog.FIRST_TERRITORY_SITE - 1) and not seen.has(Catalog.FIRST_TERRITORY_SITE), "Append-only addresses")
 	for key in Jobs.ORDERS:
 		for id: int in [Jobs.ORDERS[key].from, Jobs.ORDERS[key].to]:
 			_check(id == -1 or Catalog.is_port(id) or key in ["tj", "rock"], "Stage destination " + key)

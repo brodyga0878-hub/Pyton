@@ -28,7 +28,7 @@ func _run() -> void:
 
 
 func _test_addresses_and_legacy_geometry() -> void:
-	_expect(Catalog.FIRST_STRATEGY_PORT_SITE == 1764890071 and Catalog.FIRST_DOS_SITE == 1764890076 and Catalog.FIRST_THARGOID_SITE == 1764891752 and Catalog.FIRST_STORY_SITE == 1764891758 and Catalog.SITE_ID_LIMIT == 1764891908
+	_expect(Catalog.FIRST_STRATEGY_PORT_SITE == 1764890071 and Catalog.FIRST_DOS_SITE == 1764890076 and Catalog.FIRST_THARGOID_SITE == 1764891752 and Catalog.FIRST_STORY_SITE == 1764891758 and Catalog.FIRST_TERRITORY_SITE == 1764891908 and Catalog.SITE_ID_LIMIT == 1764891912
 		and Catalog.is_settlement_port(Catalog.FIRST_STRATEGY_PORT_SITE - 1)
 		and not Catalog.is_strategy_port(Catalog.FIRST_STRATEGY_PORT_SITE - 1)
 		and not Catalog.is_site_id(Catalog.SITE_ID_LIMIT),

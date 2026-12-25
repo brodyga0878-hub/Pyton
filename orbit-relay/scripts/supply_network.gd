@@ -97,12 +97,14 @@ func advance(sim: RefCounted, epoch: float) -> void:
 	for key: String in _systems:
 		_shift(sim, int(key), _systems[key], epoch, listings, deferred, export_first)
 	if international:
+		sim.company.dispatch(sim, listings, epoch)
+		listings = listings.filter(func(row: Dictionary) -> bool: return not sim.company.busy(row.port))
 		var count: int = sim.piracy.routes.size()
 		sim.piracy.dispatch(sim, _systems, listings)
 		for index in range(count, sim.piracy.routes.size()):
 			sim.director.departed(sim.piracy.routes[index])
 	for group in deferred:
-		var free: Array = group.offers.filter(func(row: Dictionary) -> bool: return not sim.piracy.busy(row.port))
+		var free: Array = group.offers.filter(func(row: Dictionary) -> bool: return not sim.piracy.busy(row.port) and not sim.company.busy(row.port))
 		if free.size() > 1:
 			for order: Dictionary in Merchant.choose(free, epoch, group.limit):
 				_dispatch(sim.market, group.region, order)
@@ -125,6 +127,7 @@ func _shift(sim: RefCounted, system: int, region: Dictionary, epoch: float, list
 		_consume(sim.market, region, firm, port, local)
 		var entry := _offer(sim.market, region, port, local)
 		sim.piracy.account_for(entry)
+		sim.company.account_for(entry)
 		for good: String in GOODS:
 			shortage[good] = int(shortage.get(good, 0)) + _shortfall(entry, good)
 		offers.append(entry)
@@ -146,7 +149,7 @@ func _shift(sim: RefCounted, system: int, region: Dictionary, epoch: float, list
 	for route: Dictionary in region.routes:
 		busy[route.source] = true
 		busy[route.destination] = true
-	offers = offers.filter(func(row: Dictionary) -> bool: return not busy.has(row.port) and not sim.piracy.busy(row.port))
+	offers = offers.filter(func(row: Dictionary) -> bool: return not busy.has(row.port) and not sim.piracy.busy(row.port) and not sim.company.busy(row.port))
 	if export_first and limit > 0 and offers.size() > 1:
 		deferred.append({"region": region, "offers": offers, "limit": limit})
 	elif limit > 0 and offers.size() > 1:
@@ -333,6 +336,7 @@ func status(sim: RefCounted) -> Dictionary:
 	var routes := []
 	var entry := _offer(sim.market, region, port, sim.market_profile(port))
 	sim.piracy.account_for(entry)
+	sim.company.account_for(entry)
 	for good: String in GOODS:
 		if _shortfall(entry, good) > 0:
 			orders.append({"good": good, "stock": entry.stock[good], "target": entry.targets[good],

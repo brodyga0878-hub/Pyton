@@ -110,7 +110,8 @@ func _month() -> void:
 				"All markets and in-flight shipments agree after a direct skip and serial reloads")
 			old._advance_world_calendar(end - old.orbit_time)
 			# Schema 87 has no alien stations. Its first trade starts eight
-			# shifts after migration, so only the barter goods can differ.
+			# shifts after migration. The delayed barter schedule affects
+			# clinic output as well as export and return inventories.
 			var old_stock := old.market.snapshot()
 			var live_stock := sim.market.snapshot()
 			for stock in [old_stock, live_stock]:
@@ -121,6 +122,12 @@ func _month() -> void:
 								stock[str(port)].erase(good)
 								if stock[str(port)].is_empty():
 									stock.erase(str(port))
+			# Domestic freighters deliver the additional medicine to port 3.
+			# Account for every tonne rather than excluding the commodity.
+			var batches := int(old.hive_council.snapshot().rows[0].clinics) - int(sim.hive_council.snapshot().rows[0].clinics)
+			var difference := old.market.stock(3, "medical") - sim.market.stock(3, "medical")
+			_check(difference == 2 * batches, "All changes to medical stock are backed by real clinic output")
+			old_stock["3"].medical -= 2 * batches
 			_check(old_stock == live_stock and old.industrial_development_status() == development
 				and old.industrial_ledger_status() == ledger and old.state_finance_status().treasuries == accounts,
 				"A one-day skip, stepwise advances, migration and serial reloads agree")

@@ -17,6 +17,9 @@ const FirstContact := preload("res://scripts/first_contact.gd")
 const Thargoids := preload("res://scripts/thargoid_civilization.gd")
 const ThargoidSurvey := preload("res://scripts/thargoid_survey.gd")
 const Piracy := preload("res://scripts/piracy.gd")
+const Territory := preload("res://scripts/territory.gd")
+const HiveCouncil := preload("res://scripts/hive_council.gd")
+const Company := preload("res://scripts/company.gd")
 const Underworld := preload("res://scripts/underworld.gd")
 const PilotRoster := preload("res://scripts/pilot_roster.gd")
 const HuntersGuild := preload("res://scripts/hunters_guild.gd")
@@ -83,7 +86,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 95
+const SAVE_SCHEMA := 96
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -268,6 +271,9 @@ var thargoids := Thargoids.new()
 var diplomacy := Diplomacy.new()
 var first_contact := FirstContact.new()
 var piracy := Piracy.new()
+var territory := Territory.new()
+var hive_council := HiveCouncil.new()
+var company := Company.new()
 var underworld := Underworld.new()
 var roster := PilotRoster.new()
 var guild := HuntersGuild.new()
@@ -397,6 +403,8 @@ func _init() -> void:
 	_faction_strategy.configure(Catalog.strategy_colonies(), orbit_time)
 	factions.bind_strategy(_faction_strategy)
 	expedition.bind_strategy(_faction_strategy)
+	factions.territory = territory
+	expedition.territory = territory
 	factions.civilization = thargoids
 	expedition.civilization = thargoids
 
@@ -907,7 +915,7 @@ func local_ports() -> Array:
 
 func _site_available(index: int, progress: RefCounted, atlas: RefCounted = null) -> bool:
 	var system := Catalog.system_of_site(index)
-	if (index == Catalog.LUNAR_OUTPOST_PORT or Catalog.is_strategy_port(index) or Catalog.is_thargoid_port(index)) and not progress.commissioned(system):
+	if (index == Catalog.LUNAR_OUTPOST_PORT or Catalog.is_strategy_port(index) or Catalog.is_thargoid_port(index) or Catalog.is_territory_port(index)) and not progress.commissioned(system):
 		return false
 	if system >= 0 and system < Catalog.CORE_SYSTEM_COUNT:
 		return true
@@ -2574,7 +2582,8 @@ func market_profile(port: int) -> Dictionary:
 		# Civilian access remains safe even when the supply lane is contested.
 		profile["blockaded"] = true
 		return profile
-	if (Catalog.is_strategy_port(port) and _development.upgraded(port)) or thargoids.level(port) >= 2:
+	if (Catalog.is_strategy_port(port) and _development.upgraded(port)) or thargoids.level(port) >= 2 \
+			or (Catalog.is_territory_port(port) and territory.upgraded(port)):
 		profile["upgraded"] = true
 	return profile
 
@@ -2588,7 +2597,7 @@ func piracy_action(action: String, good := "") -> bool:
 
 
 func pirate_truce(cycle: int) -> bool:
-	return piracy.truce.get(str(system_id), -1) == cycle
+	return piracy.truce.get(str(system_id), -1) == cycle or (guild.bounty(system_id, cycle) == 0 and piracy.cartels.pass_valid(system_id, orbit_time))
 
 
 func pirate_demand() -> Dictionary:
@@ -7310,6 +7319,11 @@ func _background_interval(delta: float) -> void:
 		underworld.advance(self, floori(orbit_time / Economy.SUPPLY_INTERVAL))
 	if floori(previous / Thargoids.SHIFT) != floori(orbit_time / Thargoids.SHIFT):
 		diplomacy.advance(self, orbit_time)
+		var tick := floori(orbit_time / Economy.SUPPLY_INTERVAL)
+		territory.advance(self, tick)
+		piracy.cartels.advance(self, tick)
+		company.advance(self, tick)
+		hive_council.advance(self, tick)
 
 
 func _advance_market_clock(previous: float) -> void:
@@ -8472,7 +8486,8 @@ func snapshot() -> Dictionary:
 	var race := _race.snapshot()
 	if not race.is_empty():
 		state["wiccan_ware"] = race
-	for entry in [["pilot_roster", roster], ["guild", guild], ["trade_director", director], ["underworld", underworld]]:
+	for entry in [["pilot_roster", roster], ["guild", guild], ["trade_director", director], ["underworld", underworld],
+			["territory", territory], ["cartels", piracy.cartels], ["company", company], ["hive_council", hive_council]]:
 		var payload: Dictionary = entry[1].snapshot()
 		if not payload.is_empty():
 			state[entry[0]] = payload
@@ -8794,6 +8809,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_THARGOID_SITE
 		elif schema < 94:
 			site_limit = Catalog.FIRST_STORY_SITE
+		elif schema < 96:
+			site_limit = Catalog.FIRST_TERRITORY_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -8822,6 +8839,11 @@ func restore(state: Dictionary) -> bool:
 	elif not restored_thargoids.restore(state.get("thargoids"), restored_epoch):
 		return false
 	restored_expedition.civilization = restored_thargoids
+	var restored_territory := Territory.new()
+	if schema >= 96 and not restored_territory.restore(state.get("territory", {}), restored_epoch, null, []):
+		return false
+	restored_factions.territory = restored_territory
+	restored_expedition.territory = restored_territory
 	restored_factions.civilization = restored_thargoids
 	restored_expedition.bind_strategy(restored_strategy)
 	restored_factions.bind_strategy(restored_strategy)
@@ -8858,6 +8880,8 @@ func restore(state: Dictionary) -> bool:
 			if site >= site_limit or not _site_available(site, restored_expedition, restored_cartography):
 				return false
 	var known := _known_systems(restored_expedition, restored_cartography)
+	if not restored_territory.compatible(known):
+		return false
 	# Geometry belongs to this flight, never to the process-wide catalog.
 	# Pre-index saves may move to the new field only if every known address
 	# is stable. This includes the endpoints of any prepaid jump.
@@ -8915,6 +8939,9 @@ func restore(state: Dictionary) -> bool:
 			if int(customs_notice.authority) != restored_strategy.owner(colony_system) \
 					or issued_at < restored_strategy.commissioned_at(colony_system):
 				return false
+		elif Catalog.is_territory_port(issuing_port) and not restored_territory.valid_notice(
+				issuing_port, int(customs_notice.authority), issued_at):
+			return false
 		# A frontier can change hands after an inspection. The original authority keeps its claim.
 		elif issuing_port == Catalog.LUNAR_OUTPOST_PORT and issued_at < restored_expedition.lunar.commissioned_at():
 			return false
@@ -9187,11 +9214,22 @@ func restore(state: Dictionary) -> bool:
 	var restored_network := SupplyNetwork.new()
 	if schema >= 90 and not restored_network.restore(state.get("supply_network"), restored_epoch, available_port):
 		return false
+	if not restored_territory.valid_network(restored_network):
+		return false
+	var restored_hive_council := HiveCouncil.new()
+	if schema >= 96 and (not restored_hive_council.restore(state.get("hive_council", {}), restored_epoch, restored_network, known) \
+			or not restored_hive_council.compatible(restored_thargoids, restored_diplomacy)):
+		return false
+	var restored_company := Company.new()
+	if schema >= 96 and not restored_company.restore(state.get("company", {}), restored_epoch, restored_network, known, legacy_layout):
+		return false
 	var restored_underworld := Underworld.new()
 	if state.has("underworld") and (schema < 95 or not restored_underworld.restore(state.underworld, restored_epoch, restored_network, legacy_layout)):
 		return false
 	var restored_piracy := Piracy.new()
 	if schema >= 91 and not restored_piracy.restore(state.get("piracy"), restored_epoch, restored_network, legacy_layout):
+		return false
+	if schema >= 96 and not restored_piracy.cartels.restore(state.get("cartels", {}), restored_epoch):
 		return false
 	if pre_freight:
 		restored_freight.reset(restored_epoch)
@@ -9833,6 +9871,9 @@ func restore(state: Dictionary) -> bool:
 	roster = restored_roster
 	guild = restored_guild
 	director = restored_director
+	territory = restored_territory
+	hive_council = restored_hive_council
+	company = restored_company
 	underworld = restored_underworld
 	thargoids = restored_thargoids
 	diplomacy = restored_diplomacy

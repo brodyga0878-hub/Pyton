@@ -100,7 +100,12 @@ const THARGOID_SYSTEMS := [419885686, 419885695, 419885691, 414463183, 414383184
 const THARGOID_SPECIALTIES := ["research", "mining", "industry", "research", "transit", "recycling"]
 const FIRST_STORY_SITE := FIRST_THARGOID_SITE + len(THARGOID_SYSTEMS)
 const FIRST_STORY_PORT := FIRST_STORY_SITE + 2
-const SITE_ID_LIMIT := FIRST_STORY_SITE + DosFlight.Index.STORY_COUNT
+const FIRST_TERRITORY_SITE := FIRST_STORY_SITE + DosFlight.Index.STORY_COUNT
+# Vacant DOS map addresses outside Lave. The stations themselves are
+# campaign objects and never count as DOS port rows.
+const TERRITORY_SYSTEMS := [949680, 949678, 935184, 935181]
+const TERRITORY_SPECIALTIES := ["industry", "research", "mining", "recycling"]
+const SITE_ID_LIMIT := FIRST_TERRITORY_SITE + len(TERRITORY_SYSTEMS)
 const LAVE_SYSTEM := 949734
 const HOTICE_SYSTEM := 949959
 const GATEWAY_SYSTEM := 921404
@@ -272,7 +277,41 @@ static var _dos_systems: Dictionary[int, Dictionary] = {}
 
 
 static func is_dos_site(id: int) -> bool:
-	return (id >= FIRST_DOS_SITE and id < FIRST_THARGOID_SITE) or (id >= FIRST_STORY_SITE and id < SITE_ID_LIMIT)
+	return (id >= FIRST_DOS_SITE and id < FIRST_THARGOID_SITE) or (id >= FIRST_STORY_SITE and id < FIRST_TERRITORY_SITE)
+
+
+static func _add_territory_orbit(entry: Dictionary, region: int) -> void:
+	var index := TERRITORY_SYSTEMS.find(region)
+	var port := FIRST_TERRITORY_SITE + index
+	var system_data: Dictionary = entry.system.duplicate(true)
+	var label: String = sector_reference(region).name
+	var previous: String = system_data.name
+	var locations: Array = entry.sites.duplicate(true)
+	for body: Dictionary in locations:
+		body.name = str(body.name).replace(previous, label)
+		body.make_read_only()
+	locations.make_read_only()
+	system_data.name = label
+	system_data.description = "Система «%s». Под строительство орбитальной станции выделена внешняя орбита." % label
+	for field: String in ["ports", "targets"]:
+		system_data[field] = system_data[field] + [port]
+		system_data[field].make_read_only()
+	system_data.make_read_only()
+	var ray := Vector3.BACK.rotated(Vector3.UP, 0.41 + index * 1.17).rotated(Vector3.RIGHT, 0.17 + index * 0.045)
+	var station := {"name": "Орбитальная станция · " + label, "kind": "port",
+		"center": Vector3(locations[0].center) + ray * (3300.0 + index * 110.0),
+		"orbit_parent": system_data.star, "orbital_elements": Vector3(0.0, 0.0, 21.0 + index * 3.0),
+		"radius": 32.0, "pad_offset": 8.0, "gate_offset": 70.0,
+		"spin": 0.13 + index * 0.012, "angle": 0.6 + index * 0.89,
+		"accent": Color("#aabfdb"), "specialty": TERRITORY_SPECIALTIES[index]}
+	station.make_read_only()
+	entry["territory_station"] = station
+	entry.system = system_data
+	entry.sites = locations
+
+
+static func is_territory_port(id: int) -> bool:
+	return id >= FIRST_TERRITORY_SITE and id < SITE_ID_LIMIT
 
 
 static func is_thargoid_port(id: int) -> bool:
@@ -359,6 +398,8 @@ static func site(id: int) -> Dictionary:
 static func _base_site(id: int) -> Dictionary:
 	if not is_site_id(id):
 		return {}
+	if is_territory_port(id):
+		return _streamed_for(system_of_site(id)).territory_station
 	if is_thargoid_port(id):
 		return _streamed_for(system_of_site(id)).thargoid_station
 	if is_strategy_port(id):
@@ -562,7 +603,7 @@ static func is_procedural_surface_port(id: int) -> bool:
 static func is_procedural_port(id: int) -> bool:
 	if is_dos_site(id):
 		return site(id).kind == "port"
-	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id) or is_settlement_port(id) or is_strategy_port(id) or is_thargoid_port(id)
+	return id == LUNAR_OUTPOST_PORT or is_streamed_port(id) or is_procedural_surface_port(id) or is_settlement_port(id) or is_strategy_port(id) or is_thargoid_port(id) or is_territory_port(id)
 
 
 static func is_flyby(id: int) -> bool:
@@ -717,6 +758,8 @@ static func _streamed_for(id: int) -> Dictionary:
 				entry.sites = locations
 		if id in THARGOID_SYSTEMS or id == 419885690: # Quwaack, the neighbouring departure star
 			_add_thargoid_orbit(entry, id, THARGOID_SYSTEMS.find(id))
+		if id in TERRITORY_SYSTEMS:
+			_add_territory_orbit(entry, id)
 	_streamed[id] = entry
 	return entry
 
@@ -906,6 +949,8 @@ static func system_of_site(id: int) -> int:
 		return _dos_owners[id]
 	if not is_site_id(id):
 		return -1
+	if is_territory_port(id):
+		return TERRITORY_SYSTEMS[id - FIRST_TERRITORY_SITE]
 	if is_thargoid_port(id):
 		return THARGOID_SYSTEMS[id - FIRST_THARGOID_SITE]
 	if is_strategy_port(id):

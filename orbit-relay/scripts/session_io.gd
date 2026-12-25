@@ -210,6 +210,8 @@ func _write_report_archive(destination: String, capture: Dictionary) -> Error:
 		summary["piracy"] = capture.piracy
 	if capture.has("living_world"):
 		summary["living_world"] = capture.living_world
+	if capture.has("strategy"):
+		summary["strategy"] = capture.strategy
 	if capture.has("local_supply"):
 		summary["local_supply"] = capture.local_supply
 	result = _pack(zip, "report.json", JSON.stringify(summary, "\t", true, true).to_utf8_buffer())
@@ -303,6 +305,20 @@ static func _report_capture(bytes: PackedByteArray, source: String, flight: Flig
 			"loot_inbound": rings.inbound.size(), "fence_shipments": rings.routes.size(), "sealed_tonnes": rings.tonnes(),
 			"guild_rank": guild.rank_index() if guild.joined_at >= 0.0 else -1, "bounties": guild.claims,
 			"bounty_income": guild.earnings(), "warrant_active": guild.hunting()}
+		var firm := flight.company.snapshot()
+		var fronts := {"ports":0, "plants":0, "wars":0, "captures":0}
+		for row: Dictionary in flight.territory._rows:
+			fronts.ports += int(row.open > 0)
+			fronts.plants += int(row.plant > 0)
+			fronts.wars += row.wars
+			fronts.captures += row.captures
+		var services := []
+		for row: Dictionary in flight.hive_council._rows:
+			services.append(row.level)
+		capture["strategy"] = {"territory":fronts, "hive_services":services,
+			"cartel_raids":fleet.cartels.ledger.attacks, "takeovers":fleet.cartels.ledger.victories,
+			"fleet":firm.get("ships", []).size(), "company_balance":firm.get("cash", 0),
+			"company_debt":firm.get("debt", 0), "defaults":firm.get("failed", 0)}
 		var supply := flight.supply_status()
 		if supply.available:
 			capture["local_supply"] = {"port": supply.port, "rounds": supply.rounds,
