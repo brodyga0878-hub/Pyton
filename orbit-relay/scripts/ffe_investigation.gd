@@ -18,9 +18,23 @@ const WRECK := 1764891677
 const SHUTTLE := 1764891696
 const HIVE := Catalog.FIRST_THARGOID_SITE
 const BUNKER := 2850003
+const WERNER := Catalog.FIRST_STORY_PORT
+const AGENT_DELAY := 20.0
+const ANSWER_WINDOW := 30.0
+const EXTRACTION_FEE := 100000
+const INRA_PAYMENT := 100000
 const BOUNTY := 5000
 const TICKET := 100
 const SERVICE_DELAY := 3600.0
+# Only group adjacent lines belonging to the current choice. The primary
+# letter remains a valid reference for earlier readers of status.voice.
+const TRANSCRIPTS := {
+	"agent_offer": [78, 79, 82], "agent_call": [85, 86, 88, 90],
+	"destination": [89, 90], "warning": [87, 90], "evacuation": [91, 92],
+	"debrief": [94, 95], "proposal": [101, 102, 103, 104],
+	"container": [105, 106, 107, 108, 109, 110], "terms": [111, 112, 113, 114, 115],
+	"stolen": [142, 143, 134],
+}
 const CHAPTERS := {
 	"offer": {"site": -1, "voice": 42, "title": "Послание Джо Мерион",
 		"text": "Командир [Pn, Джо Мерион просит лично передать сообщение в AAAI на Алиоте. Речь идёт о гибели Мика Тёрнера. Гонорар не предусмотрен.",
@@ -47,7 +61,58 @@ const CHAPTERS := {
 	"wreck": {"site": WRECK, "voice": 18, "title": "Последний рейс Turner’s Quest",
 		"text": "Бортовой самописец остался у Pleione 3c. Подойдите к спутнику и примите сигнал. Данные войдут в ваш атлас.",
 		"hint": "Нужны близкое сканирование и скорость до 34 м/с.",
-		"choices": {"survey": ["Считать запись", "recorder"]}},
+		"choices": {"survey": ["Считать запись", "recorder"], "abandon": ["Только фото", "no_recorder"]}},
+	"no_recorder": {"site": AAAI, "voice": 78, "title": "Снимки без самописца",
+		"text": "Вы увезли с Pleione 3c только снимки. Передайте камеру в New Rossyth. Мередит предлагает найти того, кто видел спасательную капсулу Тёрнера.",
+		"hint": "Сдайте материалы в AAAI.",
+		"choices": {"report": ["Сдать снимки", "agent_offer"]}},
+	"agent_offer": {"site": AAAI, "voice": 78, "title": "Второй шанс",
+		"text": "AAAI разрешает оставить Quest для тайного рейса в Liaethfa. У агента на планете Gold могут быть сведения о Тёрнере. При отказе расчёт составит 100 000 кр.",
+		"hint": "Для эвакуации потребуется одно место.",
+		"choices": {"accept": ["Согласиться", "rendezvous"], "decline": ["Отказ", "done_paid"]}},
+	"rendezvous": {"site": WERNER, "voice": 83, "title": "Северная база INRA",
+		"text": "На Gold в системе Liaethfa (0,7) пристыкуйтесь в Werner Starport. Проверьте объявление о цветах. Красный код — ответить. Зелёный — немедленно вернуться.",
+		"hint": "Объявление можно прочесть в Werner Starport.",
+		"choices": {"flowers": ["Объявление", "roses"]}},
+	"roses": {"site": WERNER, "voice": 84, "title": "Срочная доставка роз",
+		"text": "Intergalactic Flora and Fauna просит до завтра доставить староанглийские розы на Красную площадь. Код красный. После ответа на посадку агента будет 30 секунд.",
+		"hint": "Освободите одно место, прежде чем ответить.",
+		"choices": {"contact": ["Ответить", "agent_call"], "leave": ["Отмена", "aborted"]}},
+	"agent_call": {"site": WERNER, "voice": 85, "title": "Под прикрытием",
+		"text": "Агент узнал ваш корабль по регистрационному номеру. Пункт назначения совпадает с вашим портом отправления. Возьмётесь за доставку?",
+		"hint": "Время ограничено.",
+		"choices": {"agent": ["На борт", "evacuation"], "proof": ["Куда?", "destination"], "decline": ["Отказ", "warning"], "_arrest": ["", "done_arrested"]}},
+	"destination": {"site": WERNER, "voice": 89, "title": "Опасный груз",
+		"text": "«Немедленно отвезите меня в New Rossyth! Здесь меня найдут». Это сам агент. Ему нужно одно место в каюте.",
+		"hint": "INRA уже заметила корабль.",
+		"choices": {"agent": ["На борт", "evacuation"], "decline": ["Отказ", "warning"], "_arrest": ["", "done_arrested"]}},
+	"warning": {"site": WERNER, "voice": 87, "title": "Наблюдение INRA",
+		"text": "«Если меня арестуют, вы пойдёте со мной». Вы ещё можете взять агента на борт. Если сдадитесь, дозор задержит ваш корабль.",
+		"hint": "Выберите, кому доверять.",
+		"choices": {"agent": ["На борт", "evacuation"], "arrest": ["Сдаться", "done_arrested"], "_arrest": ["", "done_arrested"]}},
+	"done_arrested": {"site": -1, "voice": 93, "title": "Раскрытие сети",
+		"text": "INRA задержала агента и объявила вас в розыск. Эвакуация сорвана. Если корабль задержан, дождитесь освобождения или урегулируйте дело по связи.",
+		"hint": "", "choices": {}},
+	"evacuation": {"site": AAAI, "voice": 92, "title": "Агент на борту",
+		"text": "Срочно покиньте базу. Одно пассажирское место занято агентом. Доставьте его в New Rossyth в системе Alioth.",
+		"hint": "В порту передайте пассажира службе AAAI.",
+		"choices": {"deliver": ["Высадить", "debrief"]}},
+	"debrief": {"site": AAAI, "voice": 95, "title": "Доклад агента",
+		"text": "Агент покинул корабль. Арджент опрашивает его и сверяет записи с вашими снимками. Закройте панель и дождитесь окончания проверки.",
+		"hint": "Получите отчёт в New Rossyth.",
+		"choices": {"report": ["Получить отчёт", "capsule"]}},
+	"capsule": {"site": AAAI, "voice": 96, "title": "Журнал капсулы Тёрнера",
+		"text": "Агент вывез журнал спасательной капсулы. В нём сохранились координаты шаттла в Polaris. Арджент предлагает отправиться туда на поиски.",
+		"hint": "Вторая экспедиция начинается в New Rossyth.",
+		"choices": {"accept": ["Продолжить", "polaris"], "decline": ["Расчёт", "done_paid"]}},
+	"aborted": {"site": AAAI, "voice": 94, "title": "Возвращение без агента",
+		"text": "Вы вышли из операции. За снимки без записи AAAI заплатит половину гонорара. Доложите об отмене в New Rossyth.",
+		"hint": "К выплате 50 000 кр.",
+		"choices": {"report": ["Расчёт", "done_partial"]}},
+	"done_partial": {"site": -1, "voice": 97, "title": "Неполный отчёт",
+		"text": "На счёт поступило 50 000 кр. Сведений о шаттле недостаточно для второй экспедиции.", "hint": "", "choices": {}},
+	"done_paid": {"site": -1, "voice": 80, "title": "Окончательный расчёт",
+		"text": "AAAI перечислила 100 000 кр. Арджент поручит дальнейшие поиски другому командиру.", "hint": "", "choices": {}},
 	"recorder": {"site": AAAI, "voice": 41, "title": "След INRA",
 		"text": "На записи видна передача опознавательного кода корабля военному спутнику. Вернитесь с самописцем в AAAI.",
 		"hint": "Сдайте самописец в New Rossyth.",
@@ -61,9 +126,40 @@ const CHAPTERS := {
 		"hint": "Узел отмечен на карте Polaris как «????».",
 		"choices": {"proof": ["Изучить шаттл", "inra"]}},
 	"inra": {"site": SHUTTLE, "voice": 100, "title": "Вызов контрразведки INRA",
-		"text": "Шаттл прибыл из Miackce. Контрразведка предлагает деньги за маршрут. Если передать координаты INRA, переговоры с таргоидами сорвутся.",
+		"text": "Шаттл прибыл из Miackce. Можно продолжить поиски, продать маршрут за 5 000 кр. или выслушать предложение INRA о секретной доставке.",
 		"hint": "Ответьте на запрос на борту шаттла в Polaris.",
-		"choices": {"cooperate": ["К таргоидам", "clones"], "inra": ["INRA · 5 000 кр.", "done_inra"]}},
+		"choices": {"cooperate": ["К улью", "clones"], "inra": ["5 000 кр.", "done_inra"], "deal": ["Условия", "proposal"]}},
+	"proposal": {"site": SHUTTLE, "voice": 102, "title": "Предложение INRA",
+		"text": "Контрразведка просит доставить контейнер в систему таргоидов. Единственный способ узнать условия — продолжить переговоры.",
+		"hint": "Вы вправе отклонить предложение.",
+		"choices": {"proof": ["Что внутри?", "container"], "deal": ["Оплата", "terms"], "cooperate": ["Отказ", "clones"]}},
+	"container": {"site": SHUTTLE, "voice": 106, "title": "Содержимое контейнера",
+		"text": "«Усовершенствованная версия прежнего подарка». На вопрос о заразности груза представитель INRA отвечать не стал.",
+		"hint": "Узнайте условия контракта.",
+		"choices": {"deal": ["Оплата", "terms"], "cooperate": ["Отказ", "clones"]}},
+	"terms": {"site": SHUTTLE, "voice": 112, "title": "Аванс контрразведки",
+		"text": "INRA предлагает 100 000 кр. сейчас и ещё столько же после удара по улью Miackce. В случае успеха INRA также обещает погасить штрафы и снять розыск.",
+		"hint": "При отказе можно начать мирные переговоры.",
+		"choices": {"accept": ["Взять аванс", "delivery"], "cooperate": ["Отказ", "clones"]}},
+	"delivery": {"site": HIVE, "voice": 116, "title": "Контейнер INRA",
+		"text": "Аванс получен. Кассета с ракетой опечатана. В Miackce решите, передать её лидеру клонов в доке или подготовить удар по улью в открытом космосе.",
+		"hint": "При сдаче ракеты второго платежа не будет.",
+		"choices": {"defect": ["Отдать", "confession"], "strike": ["К атаке", "armed"]}},
+	"armed": {"site": HIVE, "voice": 143, "title": "Приказ INRA",
+		"text": "Удар по улью сорвёт переговоры. Выберите его целью, наведите нос корабля и подтвердите пуск. Решение можно отменить до старта ракеты.",
+		"hint": "Дистанция 70–600 м. Нужна прямая видимость.",
+		"choices": {"confirm": ["Пуск", "strike_flight"], "withdraw": ["Отмена", "delivery"]}},
+	"strike_flight": {"site": HIVE, "voice": 144, "title": "Ракета выпущена",
+		"text": "Ракета наводится на улей Miackce. Дождитесь сообщения лидера клонов. Док закрыт.",
+		"hint": "Для полёта закройте панель.",
+		"choices": {"_arrived": ["", "quarantine"]}},
+	"quarantine": {"site": WERNER, "voice": 117, "title": "Карантин в Miackce",
+		"text": "Лидер клонов запретил стыковку и отозвал корабли к передовой базе. Вернитесь в Werner Starport на планете Gold и доложите INRA.",
+		"hint": "Курс на Liaethfa (0,7).",
+		"choices": {"report": ["Доложить", "done_strike"]}},
+	"done_strike": {"site": -1, "voice": 114, "title": "Отчёт контрразведке",
+		"text": "INRA подтвердила получение отчёта. Карантин завершён. Отношения с таргоидами испорчены. Переговоры через Арджент сорваны.",
+		"hint": "", "choices": {}},
 	"done_inra": {"site": -1, "voice": 100, "title": "Маршрут передан INRA",
 		"text": "Контрразведка перечислила 5 000 кр. и закрыла канал связи. Экспедиция завершена.", "hint": "", "choices": {}},
 	"clones": {"site": HIVE, "voice": 118, "title": "Голос из улья",
@@ -101,9 +197,9 @@ const CHAPTERS := {
 		"hint": "Выберите перехватчик на сканере и откройте огонь.",
 		"choices": {"surrender": ["Сбросить груз", "stolen"], "_hit": ["", "defence"], "_kill": ["", "safe"]}},
 	"stolen": {"site": HIVE, "voice": 134, "title": "Вакцина похищена",
-		"text": "INRA забрала вакцину и оставила ракету. Вернитесь в Miackce. Сдайте ракету как улику или установите маяк для погони за похитителем.",
+		"text": "INRA забрала вакцину и оставила ракету. В Miackce в полёте можно атаковать улей. В доке можно сдать ракету как улику или начать погоню за похитителем.",
 		"hint": "Сообщите о случившемся в доке улья.",
-		"choices": {"track": ["Маяк", "pursuit"], "defect": ["Улика", "confession"], "decline": ["Отказ", "done_failed"]}},
+		"choices": {"track": ["Маяк", "pursuit"], "defect": ["Улика", "confession"], "decline": ["Отказ", "done_failed"], "strike": ["К атаке", "armed"]}},
 	"confession": {"site": HIVE, "voice": 133, "title": "Разоружение в улье",
 		"text": "Вы отказались выполнять приказ INRA и передали ракету лидеру клонов. Улей предложил корабль за помощь или артефакт для торговли.",
 		"hint": "Корабль заменит ваш нынешний борт и вооружение.",
@@ -141,13 +237,19 @@ const CHAPTERS := {
 		"hint": "За расчётом обратитесь к лидеру клонов.",
 		"choices": {"report": ["Забрать корабль", "done_service"]}},
 	"done_trade": {"site": -1, "voice": 132, "title": "Почётный гость",
-		"text": "Вакцина передана. Лидер клонов вручил вам инопланетный артефакт. Проверьте правила ввоза перед продажей.", "hint": "", "choices": {}},
+		"text": "Лидер клонов вручил вам инопланетный артефакт. Проверьте правила ввоза перед продажей.", "hint": "", "choices": {}},
 	"done_service": {"site": -1, "voice": 132, "title": "Возвращение из Miackce",
 		"text": "Улей спасён. Корпус восстановлен, и на ваш счёт переведено 5 000 кр.", "hint": "", "choices": {}},
 }
 
 # The DOS papers are historical parallels, separate from the local bulletin.
 const BULLETINS := {
+	"agent_offer": ["science", 392, "Капсула Тёрнера", "В AAAI получены снимки, но нет самописца. Начаты поиски капсулы."],
+	"done_arrested": ["navigation", 406, "Арест агента", "В Werner Starport сорвана эвакуация агента AAAI."],
+	"capsule": ["frontier", 400, "Архив с Gold", "Пассажир из Liaethfa доставил в New Rossyth запись из капсулы Тёрнера."],
+	"delivery": ["dispatch", 436, "Контракт INRA", "Контрразведка оплатила доставку контейнера в Miackce."],
+	"quarantine": ["science", 465, "Карантин", "Улей Miackce прекратил приём кораблей после попадания ракеты."],
+	"done_strike": ["dispatch", 452, "INRA завершила операцию", "В Werner Starport принят отчёт об ударе по улью."],
 	"done_failed": ["frontier", 562, "Срыв переговоров", "Улей не получил вакцину. Переговоры с Альянсом сорвались."],
 	"stolen": ["dispatch", 530, "Пропажа вакцины", "Патруль INRA перехватил контейнер после взлёта с Hotice 1."],
 	"confession": ["science", 454, "Улика из Hotice", "Лидер клонов принял у пилота ракету INRA."],
@@ -189,6 +291,18 @@ func permits_ship(model: int) -> bool:
 	return true
 
 
+func occupied_seats() -> int:
+	return int(_stage == "evacuation")
+
+
+func requires_mycoid() -> bool:
+	return _stage in ["stolen", "delivery", "armed"]
+
+
+func hive_quarantined() -> bool:
+	return _stage in ["strike_flight", "quarantine"]
+
+
 func collecting(site: int) -> bool:
 	return _stage == "excavate" and site == BUNKER
 
@@ -214,12 +328,58 @@ func at_storage(sim: RefCounted) -> bool:
 	return collecting(sim.landed_site) and _storage_patch(sim.landing_direction)
 
 
+func _answer_until() -> float:
+	# The interview clock starts on answering the advert. Asking a question
+	# or reconsidering a refusal never restarts it.
+	for entry in _log:
+		if entry.action == "contact":
+			return float(entry.at) + ANSWER_WINDOW
+	return INF
+
+
+func _detain(sim: RefCounted) -> void:
+	var authority := maxi(0, sim.law_authority()) if sim.docked == WERNER else 0
+	sim._law.record(authority, "evasion", sim.orbit_time, true)
+	sim._law.record(authority, "permit", sim.orbit_time, true)
+	if sim.docked == WERNER and sim.station_services_available():
+		sim._apply_service_result(sim._law.arrive(authority, WERNER, sim.orbit_time))
+
+
+func _settle_inra(sim: RefCounted) -> void:
+	# D1699, 112 and 114. The sponsor covers outstanding fines. Keep the
+	# incident history and do not touch commercial loans or future offences.
+	for side in 2:
+		var record: Dictionary = sim._law.status(side, sim.orbit_time)
+		sim._law.pay(side, record.debt)
+		sim.customs.pay(side, sim.customs.status(side).debt)
+		sim._law.release(side, sim.customs.status(side).debt, sim.orbit_time)
+
+
+func _diplomatic_shift(sim: RefCounted, amount: int, reason: String) -> void:
+	# Apply once on the actual decision, never while replaying the log.
+	# Trading, armistices and conflicts then run on their own supply clocks.
+	for side in 2:
+		var row: Dictionary = sim.diplomacy._rows[side]
+		sim.diplomacy._adjust(row, amount)
+		sim.diplomacy._note(side, "%s · отношения %+d" % [reason, row.score])
+
+
 func jammed(sim: RefCounted) -> bool:
 	return _stage in ["return", "ultimatum", "defence"] and sim.system_id == Catalog.system_of_site(BUNKER)
 
 
 func advance_flight(sim: RefCounted, previous: float) -> void:
-	if _stage == "return" and not sim.landed and sim.docked < 0 and jammed(sim):
+	if _stage == "wreck" and sim.docked == AAAI and _recorded("photo"):
+		_advance(sim, "abandon")
+	elif _stage in ["agent_call", "destination", "warning"] and sim.orbit_time >= _answer_until():
+		_detain(sim)
+		_advance(sim, "_arrest")
+		sim.reset_time_scale()
+	elif _stage == "strike_flight" and sim.orbit_time >= Tracker.strike_time(HIVE, _log.back()):
+		_diplomatic_shift(sim, -100, "Удар по Miackce")
+		_advance(sim, "_arrived")
+		sim.reset_time_scale()
+	elif _stage == "return" and not sim.landed and sim.docked < 0 and jammed(sim):
 		_advance(sim, "_jam")
 		sim.reset_time_scale()
 		sim._announce("operation_progress", "INRA блокирует привод. Ответьте через «Особые операции» → «Тёрнер».")
@@ -239,6 +399,8 @@ static func _impact_at(entry: Dictionary) -> float:
 
 
 func projectile(sim: RefCounted) -> Dictionary:
+	if _stage == "strike_flight":
+		return Tracker.strike_trail(sim, HIVE, _log.back())
 	return Tracker.trail(sim, BUNKER, _log.back()) if _stage == "missile" else {}
 
 
@@ -288,6 +450,8 @@ func _ready_at(sim: RefCounted, site: int) -> bool:
 		return sim.station_services_available()
 	if sim.system_id != Catalog.system_of_site(site):
 		return false
+	if _stage in ["stolen", "delivery", "armed"]:
+		return not sim.landed
 	if _stage in ["ultimatum", "defence", "pursuit", "debris"]:
 		return not sim.landed and sim.docked < 0
 	if _stage == "excavate":
@@ -300,8 +464,37 @@ func _ready_at(sim: RefCounted, site: int) -> bool:
 	return sim.docked == site and sim.station_services_available()
 
 
+func _signed_contract() -> bool:
+	# Hearing the proposal and declining it does not entitle a pilot
+	# coerced later at Hotice to either of the promised payments.
+	return _recorded("deal") and not _recorded("cooperate")
+
+
+func _payment(action: String) -> int:
+	if _stage == "terms" and action == "accept":
+		return INRA_PAYMENT
+	if _stage == "quarantine" and action == "report" and _signed_contract():
+		return INRA_PAYMENT
+	if _stage in ["agent_offer", "capsule"] and action == "decline":
+		return EXTRACTION_FEE
+	if _stage == "aborted" and action == "report":
+		return EXTRACTION_FEE >> 1
+	return 0
+
+
 func _enabled(sim: RefCounted, action: String) -> bool:
+	if sim.credits > 1000000000 - _payment(action):
+		return false
+	if _stage in ["agent_call", "destination", "warning"] and sim.orbit_time >= _answer_until():
+		return false
+	if _stage in ["stolen", "delivery"] and action != "strike" and not (sim.docked == HIVE and sim.station_services_available()):
+		return false
 	match action:
+		"abandon": return _recorded("photo")
+		"agent": return int(sim.passenger_status().free_seats) > 0
+		"contact": return _stage != "roses" or int(sim.passenger_status().free_seats) > 0
+		"strike": return sim.has_story_equipment(8) and sim.docked < 0 and sim.station_operational(HIVE)
+		"confirm": return Tracker.strike_denial(sim, HIVE).is_empty()
 		"buy": return sim.credits >= TICKET and sim.orbit_time < requiem_at(sim.orbit_time)
 		"donate": return sim.credits >= DONATION
 		"quest": return Hangar.denial(sim, DOS.QUEST).is_empty()
@@ -314,6 +507,8 @@ func _enabled(sim: RefCounted, action: String) -> bool:
 		"build": return Hangar.denial(sim, DOS.WARSHIP).is_empty()
 		"inra", "service": return sim.credits <= 1000000000 - BOUNTY
 		"report":
+			if _stage == "debrief":
+				return sim.orbit_time >= _log.back().at + AGENT_DELAY
 			if _stage == "service":
 				return sim.credits <= 1000000000 - BOUNTY and sim.orbit_time >= _log.back().at + SERVICE_DELAY
 			if _stage == "construction":
@@ -327,14 +522,37 @@ func status(sim: RefCounted) -> Dictionary:
 	var ready := _ready_at(sim, site)
 	var items: Array[Dictionary] = []
 	for id: String in chapter.choices:
+		if id == "strike" and (sim.docked >= 0 or not ready):
+			continue
+		if _stage == "stolen" and ready and sim.docked < 0 and id != "strike":
+			continue
 		if id.begins_with("_") or (id == "drill" and sim.mining.phase != Rig.STOWED) \
-				or (id == "recover" and sim.mining.phase == Rig.STOWED):
+				or (id == "recover" and sim.mining.phase == Rig.STOWED) \
+				or (id == "abandon" and not _recorded("photo")):
 			continue
 		items.append({"id": id, "name": chapter.choices[id][0], "enabled": ready and _enabled(sim, id)})
 	var hint := str(chapter.hint)
 	if site >= 0 and sim.system_id != Catalog.system_of_site(site):
 		var distance := Catalog.jump_distance(sim.system_id, Catalog.system_of_site(site), sim.legacy_galaxy())
 		hint = "%.1f св. лет. После прыжка обновите курс. Следите за топливом." % distance
+	if _stage in ["agent_call", "destination", "warning"] and is_finite(_answer_until()):
+		hint = "До задержания %d с." % maxi(0, ceili(_answer_until() - sim.orbit_time))
+	if _stage in ["roses", "agent_call", "destination", "warning"] and int(sim.passenger_status().free_seats) < 1:
+		hint = "В каюте нет свободного места для агента."
+	if _stage == "debrief" and ready:
+		var remaining := ceili(float(_log.back().at) + AGENT_DELAY - sim.orbit_time)
+		if remaining > 0:
+			hint = "До окончания опроса %d с." % remaining
+	if _stage == "armed" and ready:
+		var denial := Tracker.strike_denial(sim, HIVE)
+		hint = "Цель захвачена. После пуска решения не изменить." if denial.is_empty() else denial
+	if _stage in ["stolen", "delivery"] and ready:
+		hint = "Для удара взлетите к улью." if sim.docked == HIVE else "Для мирного решения войдите в док."
+	if _stage == "quarantine" and _signed_contract():
+		hint = "Werner Starport · 100 000 кр. и снятие розыска."
+	for option in items:
+		if sim.credits > 1000000000 - _payment(option.id):
+			hint = "Освободите место на счёте для выплаты."
 	if _stage in ["letter", "requiem"]:
 		var until := requiem_at(sim.orbit_time)
 		hint = "Реквием · " + Calendar.stamp(until, sim.watch_calendar) if sim.orbit_time < until else "Реквием завершён. Фонд Тёрнера ещё принимает взносы."
@@ -362,7 +580,7 @@ func status(sim: RefCounted) -> Dictionary:
 		hint = "Сначала освободите место на счёте для 5 000 кр."
 	return {"site": site, "time": 0.0, "title": chapter.title, "text": Press.render(chapter.text, chapter.voice, Press._context(sim)),
 		"stage": _stage, "lock": _stage in ["pursuit", "defence"] and ready,
-		"voice": chapter.voice, "reward": 0, "hint": hint, "actions": items}
+		"voice": chapter.voice, "voices": TRANSCRIPTS.get(_stage, [chapter.voice]).duplicate(), "reward": 0, "hint": hint, "actions": items}
 
 
 func _follow(sim: RefCounted, site: int) -> bool:
@@ -417,7 +635,23 @@ func act(sim: RefCounted, action: String) -> bool:
 		return _follow(sim, site)
 	if action.begins_with("_") or not chapter.choices.has(action) or not _ready_at(sim, site) or not _enabled(sim, action):
 		return false
+	var payment := _payment(action)
 	match action:
+		"arrest":
+			_detain(sim)
+		"withdraw":
+			# Arming itself is reversible. Never let repeated cancellation
+			# exhaust save capacity, replay a payment or lose a stolen case.
+			_log.pop_back()
+			_stage = "delivery" if _signed_contract() else "stolen"
+			sim._announce("operation_progress", CHAPTERS[_stage].title)
+			return true
+		"confirm":
+			var relative: Vector3 = sim.position - sim.target_position(HIVE)
+			sim.set_story_equipment(8, false)
+			_advance(sim, action)
+			_log.back()["offset"] = [relative.x, relative.y, relative.z]
+			return true
 		"drill", "recover":
 			return sim.mine_action()
 		"quest":
@@ -435,6 +669,11 @@ func act(sim: RefCounted, action: String) -> bool:
 		"cooperate":
 			sim.set_story_equipment(62, true)
 		"accept":
+			if _stage == "terms":
+				sim.set_story_equipment(8, true)
+			if _stage in ["assignment", "capsule"] and sim.ship.dos_model == DOS.QUEST:
+				sim.ship.military_fuel = sim.ship.military_capacity()
+				sim.ship.military_waste = 0
 			if _stage == "offer_aid":
 				sim.set_story_equipment(64, true)
 				Hangar.upgrade(sim)
@@ -460,6 +699,12 @@ func act(sim: RefCounted, action: String) -> bool:
 				sim._activate_cargo_tractor(pod.position)
 			sim.set_story_equipment(63, false)
 		"report":
+			if _stage == "quarantine" and _signed_contract():
+				_settle_inra(sim)
+			if _stage == "no_recorder":
+				sim.set_story_equipment(61, false)
+			if _stage == "homecoming":
+				_diplomatic_shift(sim, 45, "Посольство Арджент")
 			if _stage == "recorder" and _recorded("photo"):
 				sim.set_story_equipment(61, false)
 				_advance(sim, "_debrief")
@@ -469,6 +714,7 @@ func act(sim: RefCounted, action: String) -> bool:
 				sim.ship.hull = 100.0
 			if _stage == "construction":
 				Hangar.handover(sim, DOS.WARSHIP)
+	sim.credits += payment
 	_advance(sim, action)
 	return true
 
@@ -524,6 +770,7 @@ func restore(raw: Variant, epoch: float, atlas: RefCounted) -> bool:
 	var stage := "offer"
 	var previous := 0.0
 	var log_copy: Array[Dictionary] = []
+	var answer_until := INF
 	for entry: Variant in raw:
 		if not entry is Dictionary or not entry.get("action") is String \
 				or not (entry.get("at") is int or entry.get("at") is float):
@@ -531,21 +778,38 @@ func restore(raw: Variant, epoch: float, atlas: RefCounted) -> bool:
 		var action := str(entry.action)
 		var at := float(entry.at)
 		var choices: Dictionary = CHAPTERS[stage].choices
-		if not is_finite(at) or at < previous or at > epoch or not choices.has(action) or action in ["drill", "recover"]:
+		if not is_finite(at) or at < previous or at > epoch or not choices.has(action) or action in ["drill", "recover", "withdraw"]:
 			return false
-		if entry.size() != (3 if action in ["_launch", "_hit"] else 2):
+		if entry.size() != (3 if action in ["_launch", "_hit", "confirm"] else 2):
 			return false
-		if action == "_launch":
+		if stage == "roses" and action == "contact":
+			answer_until = at + ANSWER_WINDOW
+		if stage in ["agent_call", "destination", "warning"] \
+				and ((action == "_arrest" and at + 0.00001 < answer_until) or (action != "_arrest" and at >= answer_until)):
+			return false
+		if stage == "debrief" and at + 0.00001 < previous + AGENT_DELAY:
+			return false
+		if action == "abandon" and not log_copy.any(func(record: Dictionary) -> bool: return record.action == "photo"):
+			return false
+		if action in ["_launch", "confirm"]:
 			if not entry.get("offset") is Array or entry.offset.size() != 3:
 				return false
 			for axis: Variant in entry.offset:
 				if not (axis is float or axis is int) or not is_finite(float(axis)):
 					return false
 			var offset := Vector3(entry.offset[0], entry.offset[1], entry.offset[2])
-			var ground := Tracker.bunker_offset(BUNKER, at)
-			if not offset.is_finite() or offset.length() > float(Catalog.site(BUNKER).radius) + 145.01 \
-					or offset.normalized().distance_to(ground.normalized()) * ground.length() > Tracker.PATCH_RADIUS + 0.01:
+			if not offset.is_finite():
 				return false
+			if action == "confirm":
+				if offset.length() < Tracker.MIN_LAUNCH_RANGE - 0.01 or offset.length() > Tracker.MAX_LAUNCH_RANGE + 0.01:
+					return false
+			else:
+				var ground := Tracker.bunker_offset(BUNKER, at)
+				if offset.length() > float(Catalog.site(BUNKER).radius) + 145.01 \
+						or offset.normalized().distance_to(ground.normalized()) * ground.length() > Tracker.PATCH_RADIUS + 0.01:
+					return false
+		if action == "_arrived" and at + 0.001 < Tracker.strike_time(HIVE, log_copy.back()):
+			return false
 		if action == "_impact" and at + 0.001 < _impact_at(log_copy.back()):
 			return false
 		if action == "_hit" and (log_copy.back().action == "_hit" or not (entry.get("damage") is float or entry.get("damage") is int) \

@@ -98,7 +98,9 @@ const FIRST_THARGOID_SITE := FIRST_DOS_SITE + DosFlight.Index.COUNT
 # dossier, settlement, procedural site or previous save address is renumbered.
 const THARGOID_SYSTEMS := [419885686, 419885695, 419885691, 414463183, 414383184, 410729973]
 const THARGOID_SPECIALTIES := ["research", "mining", "industry", "research", "transit", "recycling"]
-const SITE_ID_LIMIT := FIRST_THARGOID_SITE + len(THARGOID_SYSTEMS)
+const FIRST_STORY_SITE := FIRST_THARGOID_SITE + len(THARGOID_SYSTEMS)
+const FIRST_STORY_PORT := FIRST_STORY_SITE + 2
+const SITE_ID_LIMIT := FIRST_STORY_SITE + DosFlight.Index.STORY_COUNT
 const LAVE_SYSTEM := 949734
 const HOTICE_SYSTEM := 949959
 const GATEWAY_SYSTEM := 921404
@@ -270,11 +272,11 @@ static var _dos_systems: Dictionary[int, Dictionary] = {}
 
 
 static func is_dos_site(id: int) -> bool:
-	return id >= FIRST_DOS_SITE and id < FIRST_THARGOID_SITE
+	return (id >= FIRST_DOS_SITE and id < FIRST_THARGOID_SITE) or (id >= FIRST_STORY_SITE and id < SITE_ID_LIMIT)
 
 
 static func is_thargoid_port(id: int) -> bool:
-	return id >= FIRST_THARGOID_SITE and id < SITE_ID_LIMIT
+	return id >= FIRST_THARGOID_SITE and id < FIRST_STORY_SITE
 
 
 static func thargoid_colonies() -> Array[Dictionary]:
@@ -324,14 +326,14 @@ static func _add_thargoid_orbit(entry: Dictionary, id: int, index: int) -> void:
 
 
 static func has_dos_system(id: int) -> bool:
-	return DosFlight.Index.SYSTEMS.has(id)
+	return DosFlight.Index.all_systems.has(id)
 
 
 static func dos_policy(system_id: int, legacy := false) -> Dictionary:
 	if not is_system_id(system_id) or (legacy and system_id != SOLAR_SYSTEM):
 		return {}
 	if has_dos_system(system_id):
-		return DosPolicy.read(DosFlight.Index.SYSTEMS[system_id][0])
+		return DosPolicy.read(DosFlight.Index.all_systems[system_id][0])
 	var historical := sector_reference(system_id)
 	return DosPolicy.read(historical.id) if not historical.is_empty() else {}
 

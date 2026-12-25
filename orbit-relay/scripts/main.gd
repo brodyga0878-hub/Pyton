@@ -2093,7 +2093,7 @@ func _operation_action(id: String, action: String) -> void:
 		return
 	var done := flight.operation_action(id, action)
 	var message := flight.status_message if done else "Команда пока недоступна."
-	if done and action == "follow":
+	if done and action in ["follow", "wait_dos"]:
 		_close_operations()
 	else:
 		_operations_panel.refresh(message)

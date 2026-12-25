@@ -52,7 +52,7 @@ static func _context(sim: RefCounted) -> Dictionary:
 		"ship": sim.ship.active_name(), "registration": str(hull.id),
 		"epoch": float(sim.orbit_time), "requiem": sim._turner.requiem_at(sim.orbit_time), "watch": bool(sim.watch_calendar),
 		"city": sim.target_name(sim.docked) if sim.docked >= 0 else "—",
-		"system_id": str(sim.system_id), "planet": sim.target_name(sim.target), "vars": {}}
+		"system_id": str(sim.system_id), "planet": sim.target_name(sim.target), "vars": sim._race.press_vars()}
 
 
 static func _replace(token: RegExMatch, seed: int, state: Dictionary) -> String:
@@ -93,7 +93,7 @@ static func _replace(token: RegExMatch, seed: int, state: Dictionary) -> String:
 			var hi := int(words[-1])
 			var value := lo + pick % maxi(1, hi - lo + 1)
 			if kind == "Nu":
-				return str(value)
+				return str(state.vars.get("Nu:" + param, value)) if seed == 462 else str(value)
 			if kind == "Da":
 				value = -hi
 			var when := int(Calendar.START_UNIX + state.epoch) + 86400 * value
@@ -166,7 +166,7 @@ static func voice(sim: RefCounted, id: int, variables: Dictionary = {}) -> Strin
 	if _voices.is_empty():
 		_voices = JSON.parse_string(FileAccess.get_file_as_string(VOICES))
 	var state := _context(sim)
-	state.vars = variables
+	state.vars.merge(variables, true)
 	return render(str(_voices.get(str(id), "")), id, state)
 
 
@@ -174,7 +174,7 @@ static func voice_ru(sim: RefCounted, id: int, variables: Dictionary = {}) -> St
 	if _voices_ru.is_empty():
 		_voices_ru = JSON.parse_string(FileAccess.get_file_as_string(VOICES_RU))
 	var state := _context(sim)
-	state.vars = variables
+	state.vars.merge(variables, true)
 	return render(str(_voices_ru.get(str(id), "")), id, state)
 
 

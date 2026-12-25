@@ -3,6 +3,7 @@ extends Control
 const ICE := Color("78d8ea")
 const AMBER := Color("ffc772")
 const GREEN := Color("96f8c5")
+const ROSE := Color("ff838e")
 var _scene := ""
 var _clock := 0.0
 var _tick := -1
@@ -42,6 +43,15 @@ func _draw() -> void:
 	if _scene in ["clones", "offer_aid", "done_refused", "return", "reward", "service", "done_service", "done_trade", "stolen", "pursuit", "debris", "safe", "construction", "homecoming", "done_failed", "confession"]:
 		ink = GREEN
 		title = "MIACKCE"
+	elif _scene in ["rendezvous", "roses", "agent_call", "destination", "warning", "done_arrested", "evacuation"]:
+		ink = GREEN if _scene == "evacuation" else ROSE
+		title = "WERNER"
+	elif _scene in ["proposal", "container", "terms", "done_strike"]:
+		ink = AMBER
+		title = "INRA"
+	elif _scene in ["delivery", "armed", "strike_flight", "quarantine"]:
+		ink = ROSE
+		title = "MIACKCE"
 	elif _scene in ["photograph", "wreck", "recorder", "polaris", "inra", "done_inra"]:
 		ink = AMBER
 		title = "PLEIONE" if _scene in ["photograph", "wreck", "recorder"] else "POLARIS"
@@ -63,7 +73,15 @@ func _draw() -> void:
 				dial + Vector2.from_angle(angle + 0.77) * 21, dial + Vector2.from_angle(angle + 0.63) * 11])
 			draw_colored_polygon(wing, Color(ink, 0.45 + 0.24 * sin(_clock * 2.0 + index)))
 		draw_circle(dial, 9.0, ink, false, 1.2, true)
-		draw_circle(dial, 4.0 + sin(_clock * 3.2), GREEN)
+		draw_circle(dial, 4.0 + sin(_clock * 3.2), ink)
+	elif title == "WERNER":
+		for n in range(10):
+			var angle := n * PI / 5.0 + _clock * 0.3
+			var petal := dial + Vector2.from_angle(angle) * (15.0 if n % 2 == 0 else 8.0)
+			var radius := 13.0 if n % 2 == 0 else 8.0
+			draw_circle(petal, radius, Color(ink, 0.14))
+			draw_arc(petal, radius, angle - 1.5, angle + 2.2, 20, ink, 1.1, true)
+		draw_circle(dial, 3.0, ink)
 	elif title == "HOTICE 1":
 		var level := dial.y + 8
 		for i in range(-4, 5):

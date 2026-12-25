@@ -68,6 +68,8 @@ const BranchingStory = preload("res://scripts/branching_story.gd")
 const FlightText := preload("res://scripts/flight_text.gd")
 const SectorNews = preload("res://scripts/sector_news.gd")
 const Turner = preload("res://scripts/ffe_investigation.gd")
+const Assignments = preload("res://scripts/dos_assignments.gd")
+const Race = preload("res://scripts/wiccan_ware.gd")
 const Periodicals = preload("res://scripts/periodicals.gd")
 const Reconnaissance = preload("res://scripts/reconnaissance.gd")
 const OperationPrograms := preload("res://scripts/operation_programs.gd")
@@ -77,7 +79,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 93
+const SAVE_SCHEMA := 94
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -312,6 +314,8 @@ var career := PilotCareer.new()
 var story := BranchingStory.new()
 var news := SectorNews.new()
 var _turner := Turner.new()
+var _assignments := Assignments.new()
+var _race := Race.new()
 var _periodicals := Periodicals.new()
 var _mining_beam: Dictionary = {}
 var _wing_beam: Dictionary = {}
@@ -731,6 +735,8 @@ func system_faction_name(index: int) -> String:
 
 
 func station_operational(index: int) -> bool:
+	if index == Turner.HIVE and _turner.hive_quarantined():
+		return false
 	return Catalog.is_port(index) and _site_available(index, expedition)
 
 
@@ -1386,7 +1392,7 @@ func courier_offer() -> Dictionary:
 	if offer.is_empty():
 		return offer
 	var required := int(CivicReputation.CONTRACT_REQUIREMENTS.get(offer.id, 0))
-	var score := _civic.reputation(deliveries)
+	var score := _civic.reputation(deliveries + _race.reputation())
 	offer.allowed = station_services_available() and score >= required
 	offer.access_hint = "Гражданская репутация %d / %d. Помогите фонду экипажей или завершите обычные рейсы." % [score, required] if score < required else ""
 	var duration := float(offer.get("duration", 0.0))
@@ -1551,7 +1557,7 @@ func port_account_status() -> Dictionary:
 
 
 func civic_status() -> Dictionary:
-	return _civic.status(deliveries, credits, station_services_available())
+	return _civic.status(deliveries + _race.reputation(), credits, station_services_available())
 
 
 func autopilot_equipment_status() -> Dictionary:
@@ -3118,7 +3124,7 @@ func passenger_board(premium := false, advance_percent := 25) -> Array[Dictionar
 	var interstellar := _nearest_interstellar_port()
 	if interstellar >= 0:
 		offers.append(Passengers.offer(docked, interstellar, premium, advance_percent, legacy_galaxy()))
-	var seats_available := int(current.capacity) + ship.extra_passenger_seats() - _missing_person.occupied_seats() - int(current.seats)
+	var seats_available := int(current.capacity) + ship.extra_passenger_seats() - _reserved_seats() - int(current.seats)
 	offers = offers.filter(func(offer: Dictionary) -> bool: return not offer.is_empty())
 	for offer in offers:
 		var reason := ""
@@ -3139,11 +3145,16 @@ func passenger_board(premium := false, advance_percent := 25) -> Array[Dictionar
 	return offers
 
 
+func _reserved_seats() -> int:
+	return _missing_person.occupied_seats() + _turner.occupied_seats() + _assignments.occupied_seats()
+
+
+
 func passenger_status() -> Dictionary:
 	var status := passengers.status(orbit_time)
 	status.capacity = int(status.capacity) + ship.extra_passenger_seats()
 	status["premium_cabin"] = ship.premium_cabin
-	status.rescue_seats = _missing_person.occupied_seats()
+	status.rescue_seats = _reserved_seats()
 	status.free_seats = int(status.capacity) - int(status.seats) - int(status.rescue_seats)
 	var at_berth := station_services_available()
 	var at_origin: bool = status.active and docked == status.origin and not status.overdue
@@ -3209,7 +3220,7 @@ func passenger_accept(destination: int, premium := false, advance_percent := 25)
 	for offer in passenger_board(premium, advance_percent):
 		if int(offer.destination) == destination and offer.available:
 			return _apply_service_result(passengers.begin(docked, destination, orbit_time, premium, advance_percent,
-				Passengers.CABIN_CAPACITY + ship.extra_passenger_seats() - _missing_person.occupied_seats()))
+				Passengers.CABIN_CAPACITY + ship.extra_passenger_seats() - _reserved_seats()))
 	return false
 
 
@@ -3293,6 +3304,10 @@ func _apply_service_result(result: Dictionary) -> bool:
 
 
 func operation_status(id: String) -> Dictionary:
+	if id == "race":
+		return _race.status(self)
+	if id in Assignments.ORDERS:
+		return _assignments.status(self, id)
 	if id == "turner":
 		return _turner.status(self)
 	return _operations.status(self, id)
@@ -3300,10 +3315,14 @@ func operation_status(id: String) -> Dictionary:
 
 func operation_contact() -> Dictionary:
 	var raider := _turner.contact(self)
+	if raider.is_empty():
+		raider = _assignments.contact(self)
 	return _operations.courier(self) if raider.is_empty() else raider
 
 
 func _operation_hit(id: String, damage: float) -> Dictionary:
+	if id.begins_with(Assignments.CONTACT_PREFIX):
+		return _assignments.hit(self, id, damage)
 	if id == Turner.Tracker.ID:
 		return _turner.hit(self, id, damage)
 	return _operations.hit_courier(self, id, damage)
@@ -3311,6 +3330,8 @@ func _operation_hit(id: String, damage: float) -> Dictionary:
 
 func operation_marker() -> Dictionary:
 	var tracking := _turner.marker(self)
+	if tracking.is_empty():
+		tracking = _assignments.contact(self)
 	if not tracking.is_empty():
 		return tracking
 	if _tracked_operation.is_empty() or docked >= 0 or landed:
@@ -3319,6 +3340,10 @@ func operation_marker() -> Dictionary:
 
 
 func operation_action(id: String, action: String) -> bool:
+	if id == "race":
+		return _race.act(self, action)
+	if id in Assignments.ORDERS:
+		return _assignments.act(self, id, action)
 	if id == "turner":
 		return _turner.act(self, action)
 	if action != "follow":
@@ -3519,6 +3544,8 @@ func news_publication_archive(id: String, limit := 12) -> Array[Dictionary]:
 func news_publication_issue(id: String, published_at: float) -> Dictionary:
 	var edition := _periodicals.issue(id, published_at, orbit_time, known_systems(), news)
 	_turner.enrich(self, id, edition)
+	_assignments.enrich(self, id, edition)
+	_race.enrich(self, id, edition)
 	return edition
 
 
@@ -3834,6 +3861,8 @@ func set_story_equipment(index: int, installed: bool) -> bool:
 
 
 func has_story_equipment(index: int) -> bool:
+	if _assignments.issued(index):
+		return true
 	# The special launch tube is sealed by headquarters. The order record
 	# alone determines whether its one shot is still available.
 	if index == 9:
@@ -3855,6 +3884,8 @@ func dos_item_offer(id: int, slot := "nose") -> Dictionary:
 	var reason := "Недоступно на этой верфи"
 	if id == 13:
 		reason = "Резерв DOS · в продаже отсутствует"
+	elif _assignments.issued(id):
+		reason = "Выдано для задания «Военный спутник»"
 	elif id == 9:
 		reason = "На борту по приказу" if has_story_equipment(id) else "Выдаётся по приказу «Удар»"
 	elif id in CombatSystems.MISSION_KIT:
@@ -4299,6 +4330,7 @@ func repair_unit_price() -> int:
 
 func traffic_contacts() -> Array[Dictionary]:
 	var contacts := Traffic.contacts(self)
+	contacts.append_array(_race.contacts(self))
 	var fighter := DosEquipment.wing_contact(self)
 	if not fighter.is_empty():
 		contacts.append(fighter)
@@ -4884,6 +4916,8 @@ func _damage_player(amount: float) -> float:
 		return 0.0
 	var damage := ship.apply_damage(amount, true)
 	_maintenance.record_impact(orbit_time, damage)
+	if damage > 0.0:
+		_assignments.damaged(self)
 	if damage > 0.0 and ship.hull == 0.0:
 		_begin_escape("ship_destroyed", "Корабль разрушен. Капсула отделилась. Передайте сигнал бедствия.")
 	return damage
@@ -4930,6 +4964,8 @@ func _begin_escape(event: String, message: String) -> void:
 	_entry_site = -1
 	_cargo_pods.tracked = -1
 	orbital_mining = OrbitalMining.new()
+	_assignments.lose_cargo(self)
+	_race.advance(self)
 	for good: String in Economy.ALL_GOODS:
 		var quantity := mining.cargo_amount(good)
 		if quantity > 0:
@@ -4986,7 +5022,7 @@ func _finish_rescue() -> void:
 	var fee := 0 if _escape_fighter() else mini(credits, EscapePod.RESCUE_FEE)
 	credits -= fee
 	var manifest := passengers.status(orbit_time)
-	var seats := int(manifest.seats) + _missing_person.occupied_seats()
+	var seats := int(manifest.seats) + _reserved_seats()
 	_escape = EscapePod.new()
 	ship = ShipSystems.new()
 	# The rescue station must have room for a manifest carried over from the old ship.
@@ -5943,10 +5979,10 @@ func _port_account_action(action: String) -> bool:
 			_announce("berth_permit", "Порт разрешил выход в долг. Счёт остаётся к оплате в этом порту.")
 			return true
 		"civic_donate":
-			if not _civic.donate(docked, orbit_time, credits, deliveries):
+			if not _civic.donate(docked, orbit_time, credits, deliveries + _race.reputation()):
 				return false
 			credits -= CivicReputation.COST
-			_announce("civic_donation", "Фонд помощи экипажам получил %d кр. Гражданская репутация: %d." % [CivicReputation.COST, _civic.reputation(deliveries)])
+			_announce("civic_donation", "Фонд помощи экипажам получил %d кр. Гражданская репутация: %d." % [CivicReputation.COST, _civic.reputation(deliveries + _race.reputation())])
 			return true
 	return false
 
@@ -7104,6 +7140,7 @@ func _dock() -> void:
 			_announce("dos_return", "Закрыто контрактов DOS · %d. Начислено %d кр." % [settled.count, settled.reward])
 	_inspect_docked_cargo()
 	_apply_service_result(_law.arrive(law_authority(), docked, orbit_time))
+	_race.advance(self)
 
 
 func _hold_docked_pose() -> void:
@@ -7170,6 +7207,8 @@ func _fast_wait_stop_epoch() -> float:
 	var deadline := minf(career.next_event_time(), _missing_person.next_deadline())
 	deadline = minf(deadline, _reconnaissance.deadline())
 	deadline = minf(deadline, _operations.deadline())
+	deadline = minf(deadline, _race.deadline())
+	deadline = minf(deadline, _assignments.deadline())
 	deadline = minf(deadline, _pilot_power_tender.next_event_time())
 	if contract_stage == 1:
 		deadline = minf(deadline, _contract_due_at)
@@ -7399,6 +7438,8 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 	var remainder := maxf(0.0, arrival_epoch - orbit_time)
 	if remainder > 0.0:
 		_advance_background_clock(remainder)
+	_race.advance(self)
+	_assignments.advance(self)
 	if _player_transport.pending_credit() > 0 and credits < 1000000000:
 		_apply_transport_result(_player_transport.collect_receipt(1000000000 - credits, orbit_time))
 	if in_hyperspace:
@@ -7609,6 +7650,8 @@ func _step(delta: float, steer: Vector2, bank: float, boost_requested: bool, bra
 	if _escape.active:
 		return
 	var operation_shot := _operations.counterfire(self, delta)
+	if operation_shot.is_empty():
+		operation_shot = _assignments.counterfire(self, delta)
 	if not operation_shot.is_empty():
 		_apply_hostile_beam("operation_hostile_beam", operation_shot)
 	if not _escape.active:
@@ -8397,6 +8440,12 @@ func snapshot() -> Dictionary:
 	var turner := _turner.snapshot()
 	if not turner.is_empty():
 		state["turner"] = turner
+	var orders := _assignments.snapshot()
+	if not orders.is_empty():
+		state["dos_assignments"] = orders
+	var race := _race.snapshot()
+	if not race.is_empty():
+		state["wiccan_ware"] = race
 	var lunar := expedition.lunar.snapshot()
 	if not lunar.is_empty():
 		state["lunar_outpost"] = lunar
@@ -8713,6 +8762,8 @@ func restore(state: Dictionary) -> bool:
 			site_limit = Catalog.FIRST_DOS_SITE
 		elif schema < 92:
 			site_limit = Catalog.FIRST_THARGOID_SITE
+		elif schema < 94:
+			site_limit = Catalog.FIRST_STORY_SITE
 		else:
 			site_limit = Catalog.SITE_ID_LIMIT
 	if not _integer(state.get("docked"), -1, site_limit - 1) or (int(state.docked) >= 0 and not Catalog.is_port(int(state.docked))):
@@ -8946,6 +8997,12 @@ func restore(state: Dictionary) -> bool:
 	var restored_turner := Turner.new()
 	if state.has("turner") and (schema < 93 or not restored_turner.restore(state.turner, restored_epoch, restored_cartography)):
 		return false
+	var restored_assignments := Assignments.new()
+	if state.has("dos_assignments") and (schema < 94 or not restored_assignments.restore(state.dos_assignments, restored_epoch)):
+		return false
+	var restored_race := Race.new()
+	if state.has("wiccan_ware") and (schema < 94 or not restored_race.restore(state.wiccan_ware, restored_epoch)):
+		return false
 	var restored_periodicals := Periodicals.new()
 	if schema >= 51 and not restored_periodicals.restore(state.get("periodicals"), restored_epoch, schema >= 71, schema >= 72, schema >= 93):
 		return false
@@ -9022,7 +9079,7 @@ func restore(state: Dictionary) -> bool:
 	var restored_manifest := restored_passengers.status(restored_epoch)
 	if restored_manifest.any_premium and not restored_ship.premium_cabin:
 		return false
-	if int(restored_manifest.seats) + restored_missing.occupied_seats() > int(restored_manifest.capacity) + restored_ship.extra_passenger_seats():
+	if int(restored_manifest.seats) + restored_missing.occupied_seats() + restored_turner.occupied_seats() + restored_assignments.occupied_seats() > int(restored_manifest.capacity) + restored_ship.extra_passenger_seats():
 		return false
 	if schema < 57 and restored_ship.cargo_tractor:
 		return false
@@ -9168,7 +9225,7 @@ func restore(state: Dictionary) -> bool:
 	var mining_count := Catalog.SITE_COUNT if pre_galaxy else site_count
 	if schema >= 2 and not restored_mining.restore(state.get("mining"), schema == 2, mining_count,
 			restored_ship.cargo_capacity(), not pre_economy, pre_dual_fuel, pre_assortment, not pre_extended, restored_thargoids.mined,
-			restored_turner.case_site(state.get("landing_direction"))):
+			restored_turner.case_site(state.get("landing_direction")), restored_assignments.tonnes()):
 		return false
 	if not pre_extended:
 		if restored_mining.site_id >= site_limit or (restored_mining.site_id >= Catalog.DESTINATION_COUNT
@@ -9423,6 +9480,10 @@ func restore(state: Dictionary) -> bool:
 	if not restored_combat.dos_denial(restored_ship.dos_model).is_empty() or \
 			(restored_combat.dos_gun >= 0 and DosFit.ship(restored_ship.dos_model).guns < 1):
 		return false
+	if restored_turner.requires_mycoid() and 8 not in restored_combat.mission_kit:
+		return false
+	if restored_turner.hive_quarantined() and restored_dock == Turner.HIVE:
+		return false
 	if not restored_turner.permits_ship(restored_ship.dos_model):
 		return false
 	if restored_ship.dos_model >= 0:
@@ -9629,7 +9690,8 @@ func restore(state: Dictionary) -> bool:
 	if restored_in_flight:
 		var obstacle := _obstacle_at(restored_position, restored_system, restored_epoch, restored_expedition, restored_cartography)
 		if obstacle >= 0:
-			if not pre_dos_sites or not Catalog.is_dos_site(obstacle):
+			var added_site := (pre_dos_sites and Catalog.is_dos_site(obstacle)) or (schema < 94 and obstacle >= Catalog.FIRST_STORY_SITE)
+			if not added_site:
 				if not legacy_frames:
 					return false
 				# Only resolve intersections introduced by the frame migration.
@@ -9775,6 +9837,8 @@ func restore(state: Dictionary) -> bool:
 	story = restored_story
 	news = restored_news
 	_turner = restored_turner
+	_assignments = restored_assignments
+	_race = restored_race
 	_periodicals = restored_periodicals
 	speed_hold = restored_speed
 	_mining_beam.clear()

@@ -6,6 +6,13 @@ const Economy := preload("res://scripts/port_economy.gd")
 const Freight := preload("res://scripts/npc_freight.gd")
 const Text := preload("res://scripts/flight_text.gd")
 const SpecialFleet := preload("res://scripts/special_fleet.gd")
+const CONVOY_ORDERS := {
+	"intercept":["Перехват", "Intercepting"], "attack":["Атака", "Attacking"],
+	"dodge":["Уклонение", "Evading"], "divert":["Бой с вами", "Engaging you"],
+	"flee":["Уход из боя", "Escaping"], "retreat":["Отступление", "Retreating"],
+	"regroup":["Возврат в строй", "Rejoining"], "loot":["Груз захвачен", "Cargo seized"],
+	"lost":["Транспорт уничтожен", "Transport destroyed"],
+}
 const EMERGENCY_FUEL := 6.0
 const TRANSFER_RANGE := 260.0
 
@@ -177,6 +184,13 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 			if contact.has("outfit"):
 				var fit: Dictionary = contact.outfit
 				reply = "Масса %.1f т · топливо %.1f т · экипаж %d · %s · ракет %d" % [fit.mass, fit.fuel, fit.crew, contact.weapon, fit.missiles]
+				if CONVOY_ORDERS.has(contact.get("tactic", "")):
+					var order: Array = CONVOY_ORDERS[contact.tactic]
+					var status := Text.field({"line":order[0], "line_en":order[1]}, "line")
+					reply = Text.field({
+						"line":"%s · щит %.0f · груз %d т · масса %.1f т · топливо %.1f т · экипаж %d · %s · ракет %d",
+						"line_en":"%s · shield %.0f · cargo %d t · mass %.1f t · fuel %.1f t · crew %d · %s · missiles %d",
+					}, "line") % [status, contact.get("shield", 0.0), fit.cargo, fit.mass, fit.fuel, fit.crew, contact.weapon, fit.missiles]
 			var shipment: Dictionary = contact.get("freight", {})
 			if shipment.get("planetary", false) or shipment.get("id", "") == Freight.LUNAR_ROUTE_ID:
 				var cargo := Text.text("LINK_CARGO_AMOUNT") % [Economy.good_name(shipment.good), shipment.amount] \

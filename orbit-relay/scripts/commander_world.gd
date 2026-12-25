@@ -146,8 +146,8 @@ static func _unsigned(value: Variant, ceiling: int) -> bool:
 static func system_for(code: int) -> int:
 	if code < 0:
 		return -1
-	for system: int in Catalog.DosFlight.Index.SYSTEMS:
-		if int(Catalog.DosFlight.Index.SYSTEMS[system][0]) == code:
+	for system: int in Catalog.DosFlight.Index.all_systems:
+		if int(Catalog.DosFlight.Index.all_systems[system][0]) == code:
 			return system
 	var sector := Vector2i(code & 8191, (code >> 13) & 8191) - Catalog.Density.OFFSET
 	for id: int in Catalog.sector_system_ids(sector):

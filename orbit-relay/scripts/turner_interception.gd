@@ -8,6 +8,8 @@ const STANDOFF := 170.0
 const SPEED := 11.0
 const MISSILE_SPEED := 72.0
 const PATCH_RADIUS := 26.0
+const MIN_LAUNCH_RANGE := 70.0
+const MAX_LAUNCH_RANGE := 600.0
 
 
 static func bunker_offset(site: int, epoch: float) -> Vector3:
@@ -60,3 +62,37 @@ static func pickup(sim: RefCounted, pod: Dictionary) -> Dictionary:
 	if not sim.combat_line_clear(sim.position, pod.position):
 		return {"reason": "На пути к контейнеру препятствие."}
 	return sim._cargo_pickup_status(pod.position, sim.position.distance_to(pod.position), sim.velocity.distance_to(pod.velocity))
+
+
+static func strike_denial(sim: RefCounted, site: int) -> String:
+	if not sim.has_story_equipment(8):
+		return "Нет ракеты INRA."
+	if not sim.station_operational(site):
+		return "Улей ещё не введён в строй."
+	if sim.docked >= 0 or sim.landed or sim.jump_seconds_left > 0.0:
+		return "Взлетите для пуска."
+	if sim.target != site:
+		return "Выберите целью улей Miackce."
+	var radial: Vector3 = sim.position - sim.target_position(site)
+	if radial.length() < MIN_LAUNCH_RANGE or radial.length() > MAX_LAUNCH_RANGE:
+		return "Дистанция %.0f м. Требуется 70–600 м." % radial.length()
+	if sim.forward().dot(-radial.normalized()) < cos(deg_to_rad(15.0)):
+		return "Наведите нос корабля на улей."
+	var rim: Vector3 = sim.target_position(site) + radial.normalized() * float(Catalog.site(site).radius)
+	if not sim.combat_line_clear(sim.position, rim):
+		return "Линия огня перекрыта."
+	return ""
+
+
+static func strike_time(site: int, entry: Dictionary) -> float:
+	var offset := Vector3(entry.offset[0], entry.offset[1], entry.offset[2])
+	return float(entry.at) + (offset.length() - float(Catalog.site(site).radius)) / MISSILE_SPEED
+
+
+static func strike_trail(sim: RefCounted, site: int, entry: Dictionary) -> Dictionary:
+	if sim.system_id != Catalog.system_of_site(site):
+		return {}
+	var origin := Vector3(entry.offset[0], entry.offset[1], entry.offset[2])
+	var front: Vector3 = sim.target_position(site) + origin.normalized() * maxf(float(Catalog.site(site).radius),
+		origin.length() - (sim.orbit_time - entry.at) * MISSILE_SPEED)
+	return {"from": front, "to": front + origin.normalized() * 4.0, "hostile": false}

@@ -14,8 +14,8 @@ const LAST_SLOT := Coast.LAST_SLOT
 static func _parent(code: int, row: int, word: int) -> int:
 	if row <= 0 or row > LAST_SLOT or (word & 0x7fff) == 0:
 		return -1
-	for system: int in Catalog.DosFlight.Index.SYSTEMS:
-		if int(Catalog.DosFlight.Index.SYSTEMS[system][0]) != code:
+	for system: int in Catalog.DosFlight.Index.all_systems:
+		if int(Catalog.DosFlight.Index.all_systems[system][0]) != code:
 			continue
 		var id := Catalog.dos_target(system, row)
 		if id < 0 or Catalog.is_port(id):

@@ -26,8 +26,8 @@ const SOLAR_ORBITS := {2: 164.0, 5: 433.0, 16: 84.0, 19: 390.0, 28: 92.0, 39: 14
 
 static func owners(first_site: int) -> Dictionary:
 	var lookup := {}
-	for system: int in Index.SYSTEMS:
-		var bank: Array = Index.SYSTEMS[system]
+	for system: int in Index.all_systems:
+		var bank: Array = Index.all_systems[system]
 		for old: int in bank[3].values():
 			lookup[old] = system
 		for i in range(bank[2]):
@@ -36,7 +36,7 @@ static func owners(first_site: int) -> Dictionary:
 
 
 static func build(system_id: int, base: Dictionary, first_site: int, original: Callable) -> Dictionary:
-	var bank: Array = Index.SYSTEMS[system_id]
+	var bank: Array = Index.all_systems[system_id]
 	var profile := Profile.read(bank[0])
 	var solar: bool = profile.name == "Sol"
 	var rows: Array = profile.rows

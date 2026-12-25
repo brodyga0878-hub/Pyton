@@ -145,6 +145,7 @@ func _expedition() -> void:
 	_dock(sim, Turner.HIVE)
 	_check(not sim.operation_action("turner", "deliver"), "No reward without the case")
 	_act(_copy(sim, "case lost"), "decline", "done_failed")
+	_coerced(_copy(sim, "no contract at Hotice"))
 	var evidence := _copy(sim, "INRA missile")
 	_check(evidence.has_story_equipment(8), "Equipment issued by INRA")
 	_act(evidence, "defect", "confession")
@@ -215,3 +216,31 @@ func _destroy(sim: Flight) -> bool:
 			_check(not sim.restore(forged), "Impossible armour rejected")
 		sim._advance_world_calendar(0.6)
 	return _check(false, "Vessel destroyed within six shots")
+
+
+func _coerced(sim: Flight) -> void:
+	var before := sim.credits
+	_launch_at_hive(sim)
+	_act(sim, "strike", "armed")
+	_act(sim, "withdraw", "stolen")
+	_act(sim, "strike", "armed")
+	if not _act(sim, "confirm", "strike_flight"):
+		return
+	sim = _copy(sim, "coerced launch")
+	for n in 240:
+		sim.update(1.0 / 60.0, Vector2.ZERO, 0.0, false, false)
+		if _stage(sim) == "quarantine":
+			break
+	_check(_stage(sim) == "quarantine", "Forced strike reaches the hive")
+	_dock(sim, Turner.WERNER)
+	_act(sim, "report", "done_strike")
+	_check(sim.credits == before, "No payment without a prior contract")
+
+
+func _launch_at_hive(sim: Flight) -> void:
+	_dock(sim, Turner.HIVE)
+	sim._launch()
+	sim.target = Turner.HIVE
+	sim.position = sim.target_position(Turner.HIVE) + Vector3.BACK * 180.0
+	sim.velocity = sim.target_velocity(Turner.HIVE)
+	sim._set_orientation(Quaternion.IDENTITY)
