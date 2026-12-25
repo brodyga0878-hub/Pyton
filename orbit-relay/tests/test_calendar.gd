@@ -109,6 +109,7 @@ func _test_midnight_and_freight() -> void:
 			and accelerated_state.industrial_exports == normal_state.industrial_exports
 			and accelerated_state.industrial_power_supply == normal_state.industrial_power_supply
 			and accelerated_state.trade_ledger == normal_state.trade_ledger
+			and resumed.hive_council.snapshot() == reference.hive_council.snapshot()
 			and _supplies(resumed) == supplies,
 			"Normal and accelerated clocks agree across freight, construction and manufacturing at t=%.2f" % through)
 	_expect(resumed.clock_status().stamp == "03.01.2478 · 00:00:00",
@@ -435,6 +436,10 @@ func _supplies(flight: Flight) -> Dictionary:
 	totals.ore -= int(development.mined)
 	totals.circuits += int(flight.industrial_export_status().loaded) - int(industry.produced)
 	totals.circuits += int(development.consumed) + int(development.local_sales)
+	# Both treaty ports are core warehouses. Each completed clinic batch
+	# adds two tonnes of medicine, including stock later sent by freighter.
+	for treaty: Dictionary in flight.hive_council._rows:
+		totals.medical -= 2 * int(treaty.clinics)
 	return totals
 
 

@@ -2030,7 +2030,8 @@ func _update_insets() -> void:
 	var height := viewport_size.y - insets.y - insets.w
 	var zoom := 1.0
 	if _market_page.visible and available > 0.0 and height > 0.0:
-		zoom = clampf(minf(available / 1090.0, height / 680.0), 0.1, 1.0)
+		# Reserve space for the unscaled hit targets above the order form.
+		zoom = clampf(minf(available / 1090.0, (height - 92.0) / 588.0), 0.1, 1.0)
 	_insets.scale = Vector2.ONE * zoom
 	_insets.offset_right = floorf(viewport_size.x / zoom) - viewport_size.x
 	_insets.offset_bottom = floorf(viewport_size.y / zoom) - viewport_size.y
@@ -2043,7 +2044,8 @@ func _update_insets() -> void:
 	_compact_passengers = compact or height < 500.0
 	_station.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
 	for button: Button in [_market_tab, _courier_tab, _passenger_tab, _freight_tab, _industry_tab, _contact_tab]:
-		button.custom_minimum_size.x = 112.0 if compact else 145.0
+		button.custom_minimum_size = Vector2(112.0 if compact else 145.0, ceilf(44.0 / zoom))
+	_close_button.custom_minimum_size.y = ceilf(48.0 / zoom)
 	_passenger_offer_panel.custom_minimum_size.x = 380.0 if compact else 530.0
 	_passenger_manifest_panel.custom_minimum_size.x = 322.0 if compact else 414.0
 	_passenger_offer_panel.get_child(0).add_theme_constant_override("separation", 5 if _compact_passengers else 9)
