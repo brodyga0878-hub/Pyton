@@ -6,6 +6,7 @@ signal story_requested(action: String)
 signal subscription_requested(id: String, term: String)
 signal calendar_wait_requested(epoch: float)
 signal calendar_mode_requested(watch: bool)
+signal world_requested()
 signal operations_requested()
 signal surface_outpost_requested()
 signal rig_selected(slot: int)
@@ -118,6 +119,7 @@ var _story_choices: GridContainer
 var _story_options: Array[Dictionary] = []
 var _operations_button: Button
 var _outpost_button: Button
+var _world_button: Button
 var _close_button: Button
 var _follow_buttons: Dictionary[String, Button] = {}
 var _touches: Dictionary[int, Button] = {}
@@ -157,6 +159,9 @@ func build() -> void:
 	_outpost_button = _button(header, Text.text("JOURNAL_OUTPOST"))
 	_outpost_button.pressed.connect(surface_outpost_requested.emit)
 	_outpost_button.hide()
+	_world_button = _button(header, "Мир")
+	_world_button.custom_minimum_size.x = 98
+	_world_button.pressed.connect(world_requested.emit)
 	_close_button = _button(header, "Закрыть")
 	_close_button.custom_minimum_size.x = 128.0
 	_close_button.pressed.connect(func() -> void: dismissed.emit())
@@ -1039,6 +1044,8 @@ func _track_story_drag(event: InputEvent) -> bool:
 func _button_at(point: Vector2) -> Button:
 	if _passenger_cycle.is_visible_in_tree() and _passenger_cycle.get_global_rect().has_point(point):
 		return _passenger_cycle
+	if _world_button.get_global_rect().has_point(point):
+		return _world_button
 	if _close_button.get_global_rect().has_point(point):
 		return _close_button
 	if _outpost_button.is_visible_in_tree() and _outpost_button.get_global_rect().has_point(point):
@@ -1120,6 +1127,7 @@ func _update_insets() -> void:
 
 func _refresh_locale() -> void:
 	_journal_heading.text = Text.text("JOURNAL_TITLE")
+	_world_button.text = "World" if Text.text("NAV_CLOSE") == "Close" else "Мир"
 	_close_button.text = Text.text("NAV_CLOSE")
 	_clock_readout.tooltip_text = Text.text("JOURNAL_CALENDAR")
 	_work_tab.text = Text.text("JOURNAL_WORK")

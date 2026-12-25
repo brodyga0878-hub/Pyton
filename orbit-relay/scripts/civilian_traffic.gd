@@ -233,7 +233,7 @@ func missile_hit(sim: RefCounted, id: String, amount: float) -> Dictionary:
 	return _take_hit(sim, amount)
 
 
-func _take_hit(sim: RefCounted, amount: float) -> Dictionary:
+func _take_hit(sim: RefCounted, amount: float, support := false) -> Dictionary:
 	var epoch: float = sim.orbit_time
 	var system: int = sim.system_id
 	var cycle := _cycle(system, epoch)
@@ -266,6 +266,7 @@ func _take_hit(sim: RefCounted, amount: float) -> Dictionary:
 			return {"ok": true, "event": "ambient_fire", "message": "Щит рейдера поглотил %.0f ед. Корпус %.0f%%." % [absorbed, remaining]}
 		return {"ok": true, "event": "ambient_fire", "message": "Попадание. Корпус рейдера %.0f%%." % remaining}
 	_clear_engagement()
+	sim.roster.defeated(system, cycle, support)
 	var message := "Пират обезврежен. Путь свободен." if Havens.port_for(system) >= 0 else "Рейдер обезврежен. Транспорт продолжает рейс."
 	if autonomous and _encounter(system, cycle).reason == "lost" and phase >= _encounter(system, cycle).leave:
 		message = "Рейдер обезврежен. Транспорт погиб."
@@ -294,6 +295,10 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 		_engaged_system = system
 		_engaged_cycle = cycle
 		_next_attack = epoch + (PIRATE_WARNING if pirate else FIRST_ATTACK_DELAY)
+		if sim.roster.wary(system, cycle):
+			# A raider which recently escaped this commander waits for a
+			# confirmed firing solution instead of risking the first volley.
+			_next_attack += 0.6
 		if pirate:
 			return {"event": "ambient_engaged", "message": "Пират на связи. До обстрела %d с. Ответьте или уходите." % int(PIRATE_WARNING)}
 		return {"event": "ambient_engaged", "message": "Рейдер взял ваш корабль на прицел."}
@@ -311,7 +316,8 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 	# Home's familiar encounter stays unchanged. Other escorts respond only
 	# after this raider has actually fired at the player, never on proximity alone.
 	if not pirate and system != Catalog.HOME_SYSTEM and _escort_support.is_empty():
-		_escort_support = {"system": system, "cycle": cycle, "ready_at": epoch + SUPPORT_DELAY}
+		var delay := SUPPORT_DELAY * (0.5 if sim.roster.friendly(system, cycle) else 1.0)
+		_escort_support = {"system": system, "cycle": cycle, "ready_at": epoch + delay}
 	var result := {"event": "ambient_enemy_hit", "message": "Рейдер обстрелял ваш корабль.",
 		"damage": float(profile.damage), "source": target.position}
 	if profile.id != CLASSIC:
@@ -337,6 +343,15 @@ func step(sim: RefCounted, delta: float) -> Dictionary:
 	return result
 
 
+func cover(sim: RefCounted, cycle: int) -> void:
+	# Player spent a favour. Lock immediately, without waiting to be shot.
+	if _engaged_system != sim.system_id or _engaged_cycle != cycle:
+		_engaged_system = sim.system_id
+		_engaged_cycle = cycle
+		_next_attack = sim.orbit_time + FIRST_ATTACK_DELAY
+	_escort_support = {"system":sim.system_id, "cycle":cycle, "ready_at":sim.orbit_time}
+
+
 func _step_support(sim: RefCounted, target: Dictionary, epoch: float, cycle: int) -> Dictionary:
 	if not _support_local(sim.system_id, cycle) or epoch < float(_escort_support.ready_at):
 		return {}
@@ -350,7 +365,7 @@ func _step_support(sim: RefCounted, target: Dictionary, epoch: float, cycle: int
 	var firepower := float(SUPPORT_DAMAGE)
 	if escort.has("outfit"):
 		firepower *= clampf(escort.outfit.mobility, 0.8, 1.15)
-	var hit := _take_hit(sim, firepower)
+	var hit := _take_hit(sim, firepower, true)
 	var defeated: bool = hit.get("event", "") == "ambient_victory"
 	if not defeated and _support_local(sim.system_id, cycle):
 		_escort_support["ready_at"] = epoch + SUPPORT_CADENCE
@@ -483,7 +498,7 @@ func restore(raw: Variant, epoch: float, allow_support := true, allow_loadouts :
 			var last_classic := current if phase >= APPROACH else current - 1
 			if last_classic >= 1:
 				legacy_raids[system] = last_classic
-	var maximum_delay := PIRATE_WARNING if pirate else FIRST_ATTACK_DELAY
+	var maximum_delay := PIRATE_WARNING if pirate else FIRST_ATTACK_DELAY + 0.6
 	if engaged >= 0:
 		maximum_delay = maxf(maximum_delay, float(_profile_for(engaged, cycle, legacy_raids).cadence))
 	if engaged < 0:
@@ -669,7 +684,7 @@ func _pirate(sim: RefCounted, port: int, epoch: float) -> Dictionary:
 	return {"id": "ambient-raider-%d-%d" % [system, cycle], "name": "Портовый пират",
 		"role": "raider", "cycle": cycle, "position": at, "velocity": velocity,
 		"forward": tangent.normalized(), "hull": hull, "phase": "attack", "hostile": true,
-		"ambient": true, "pirate": true}
+		"ambient": true, "pirate": true, "pilot":sim.roster.profile(system, "raider", cycle)}
 
 
 func _raider(sim: RefCounted, port: int, phase: float, epoch: float) -> Dictionary:
@@ -732,7 +747,8 @@ func _contact(sim: RefCounted, port: int, phase: float, path: Array, role: Strin
 		forward = frame * ai.forward
 	var contact := {"id": "ambient-%s-%d-%d" % [role, sim.system_id, cycle], "name": name, "role": role, "cycle": cycle,
 		"position": sample.position, "velocity": sample.velocity, "forward": forward,
-		"hull": hull, "phase": stage, "hostile": role == "raider", "ambient": true}
+		"hull": hull, "phase": stage, "hostile": role == "raider", "ambient": true,
+		"pilot":sim.roster.profile(sim.system_id, role, cycle)}
 	if not profile.is_empty() and profile.id != CLASSIC:
 		contact["variant"] = str(profile.id)
 		contact["formation"] = "flank" if profile.id == FLANKER else "screen"
@@ -754,6 +770,8 @@ func _contact(sim: RefCounted, port: int, phase: float, path: Array, role: Strin
 			if role != "raider":
 				contact["shield"] = ai.shield
 				contact["shield_capacity"] = Convoy.SHIELD_UNIT * int(fit.generators)
+		if fit.cargo > 0:
+			contact["manifest_good"] = sim.roster.cargo(sim.system_id, cycle)
 		contact.outfit = fit
 		contact.name = fit.name
 		contact.weapon = Npc.Fit.equipment(fit.laser).name

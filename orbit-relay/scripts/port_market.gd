@@ -954,7 +954,10 @@ func _refresh_piracy(status: Dictionary) -> void:
 	_piracy_hire.visible = not pirate_system and not status.guards
 	_piracy_hire.text = "Охрана на 12 смен · %d кр." % status.price
 	_piracy_quote(_piracy_hire, "hire", "", status.price, 0, _piracy_hire.visible and status.can_hire)
-	if status.haven:
+	if status.get("blockade", false):
+		_piracy_title.text = "Скупщик закрыт"
+		_piracy_rules.text = "Дозор опечатал склад. Срок блокады указан в журнале на вкладке «Полиция»."
+	elif status.haven:
 		_piracy_title.text = "Скупщик краденого"
 		_piracy_rules.text = "Налёты и ваши продажи пополняют склад пиратов. Покупки уменьшают запас. Цены в кр. за 1 ед."
 	elif pirate_system:

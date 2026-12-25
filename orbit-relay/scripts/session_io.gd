@@ -208,6 +208,8 @@ func _write_report_archive(destination: String, capture: Dictionary) -> Error:
 		summary["thargoids"] = capture.thargoids
 	if capture.has("piracy"):
 		summary["piracy"] = capture.piracy
+	if capture.has("living_world"):
+		summary["living_world"] = capture.living_world
 	if capture.has("local_supply"):
 		summary["local_supply"] = capture.local_supply
 	result = _pack(zip, "report.json", JSON.stringify(summary, "\t", true, true).to_utf8_buffer())
@@ -294,6 +296,13 @@ static func _report_capture(bytes: PackedByteArray, source: String, flight: Flig
 			"in_transit": fleet.routes.size(), "awaiting_replacement": fleet.replacements.size(),
 			"capital": fleet.capital, "escrow": fleet.escrow, "guarded_systems": fleet.guards.size(),
 			"systems_boarded": fleet.boarded.size(), "systems_paid": fleet.truce.size()}
+		var guild := flight.guild
+		var rings := flight.underworld
+		capture["living_world"] = {"pilot_systems": flight.roster._books.size(), "radio_watch": flight.roster._watch,
+			"councils": flight.director._councils.size(), "plants": flight.director._plants.size(),
+			"loot_inbound": rings.inbound.size(), "fence_shipments": rings.routes.size(), "sealed_tonnes": rings.tonnes(),
+			"guild_rank": guild.rank_index() if guild.joined_at >= 0.0 else -1, "bounties": guild.claims,
+			"bounty_income": guild.earnings(), "warrant_active": guild.hunting()}
 		var supply := flight.supply_status()
 		if supply.available:
 			capture["local_supply"] = {"port": supply.port, "rounds": supply.rounds,

@@ -281,7 +281,7 @@ func status(sim: RefCounted) -> Dictionary:
 		var eta := "Смен до прибытия · %d" % lot.turns if lot.turns > 0 else "склад полон"
 		trips.append("%s · %s" % [_label(lot), eta])
 	var rows := []
-	if base == port:
+	if base == port and not sim.underworld.closed(port):
 		var balance := int(cash.get(str(port), FLOAT_CASH))
 		var stock: Dictionary = loot.get(str(port), {})
 		for good: String in Economy.ALL_GOODS:
@@ -297,7 +297,7 @@ func status(sim: RefCounted) -> Dictionary:
 			rows.append({"good": good, "stock": units, "buy": buy, "sell": sell,
 				"can_buy": units > 0 and sim.credits >= buy and sim.mining.free_capacity() > 0,
 				"can_sell": held > 0 and balance >= sell and sim.credits + sell <= 1000000000})
-	return {"available": true, "haven": port == base, "base_name": Catalog.site(base).name if base >= 0 else "",
+	return {"available": true, "haven": port == base, "blockade": sim.underworld.closed(port), "base_name": Catalog.site(base).name if base >= 0 else "",
 		"risk": risk(sim.system_id), "guards": guards.has(key), "guard_left": guards.get(key, 0),
 		"price": GUARD_PRICE, "can_hire": base < 0 and not guards.has(key) and sim.credits >= GUARD_PRICE,
 		"fleet": CAPACITY - replacements.size(), "capacity": CAPACITY, "delay": delay,
@@ -360,7 +360,7 @@ func restore(raw: Variant, epoch: float, network: RefCounted, legacy: bool) -> b
 		history.append(line)
 	for field: String in ["cash", "guards", "replacements", "boarded", "truce"]:
 		var values: Variant = raw.get(field)
-		if not values is Dictionary or values.size() > 119:
+		if not values is Dictionary or values.size() > Catalog.DosFlight.Index.all_systems.size():
 			return false
 		var target: Dictionary = get(field)
 		for k: Variant in values:

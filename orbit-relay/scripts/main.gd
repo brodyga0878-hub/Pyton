@@ -18,6 +18,7 @@ const PortServices = preload("res://scripts/port_services.gd")
 const PortMarket = preload("res://scripts/port_market.gd")
 const DisplaySettings = preload("res://scripts/display_settings.gd")
 const PresentationMenu = preload("res://scripts/presentation_menu.gd")
+const WorldPanel := preload("res://scripts/world_panel.gd")
 const MissionJournal = preload("res://scripts/mission_journal.gd")
 const ExpansionBoard = preload("res://scripts/expansion_board.gd")
 const ReconPanel = preload("res://scripts/recon_panel.gd")
@@ -52,6 +53,7 @@ var _galaxy := GalaxyMap.new()
 var _services := PortServices.new()
 var _market := PortMarket.new()
 var _settings := PresentationMenu.new()
+var _world := WorldPanel.new()
 var _journal := MissionJournal.new()
 var _frontier := ExpansionBoard.new()
 var _recon := ReconPanel.new()
@@ -165,6 +167,11 @@ func _ready() -> void:
 	_journal.career_requested.connect(_career_dispatch)
 	_journal.story_requested.connect(_story_action)
 	_journal.operations_requested.connect(_open_operations)
+	_journal.world_requested.connect(_open_world)
+	add_child(_world)
+	_world.build()
+	_world.world_requested.connect(_world_action)
+	_world.dismissed.connect(_close_world)
 	_journal.surface_outpost_requested.connect(_open_surface_outpost_from_journal)
 	_journal.rig_selected.connect(_select_rig_slot)
 	_journal.subscription_requested.connect(_subscribe_news)
@@ -232,7 +239,7 @@ func _process(delta: float) -> void:
 
 
 func _overlay_open() -> bool:
-	return _combat_computer.visible or _voyages.is_open() or _report.visible or _map.is_open() or _galaxy.is_open() or _services.is_open() or _market.is_open() or _settings.is_open() or _journal.is_open() or _frontier.is_open() or _recon.is_open() or _operations_panel.is_open() or _comms.is_open() or _surface_outpost.is_open()
+	return _combat_computer.visible or _voyages.is_open() or _report.visible or _map.is_open() or _galaxy.is_open() or _services.is_open() or _market.is_open() or _settings.is_open() or _journal.is_open() or _world.is_open() or _frontier.is_open() or _recon.is_open() or _operations_panel.is_open() or _comms.is_open() or _surface_outpost.is_open()
 
 
 func _physics_process(delta: float) -> void:
@@ -1230,6 +1237,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if event.physical_keycode == KEY_ESCAPE:
 			_close_settings()
 		return
+	if _world.is_open():
+		if event.physical_keycode == KEY_ESCAPE:
+			_close_world()
+		return
 	if _journal.is_open():
 		if event.physical_keycode == KEY_ESCAPE:
 			_close_journal()
@@ -1349,6 +1360,8 @@ func _notification(what: int) -> void:
 			_close_market()
 		elif _settings.is_open():
 			_close_settings()
+		elif _world.is_open():
+			_close_world()
 		elif _journal.is_open():
 			_close_journal()
 		elif _frontier.is_open():
@@ -2078,6 +2091,38 @@ func _recon_action(action: String) -> void:
 
 func _close_recon() -> void:
 	_recon.close()
+	_hud.set_input_enabled(true)
+
+
+func _open_world() -> void:
+	_journal.close()
+	_hud.set_input_enabled(false)
+	_world.open(flight)
+
+
+func _world_action(page: String, action: String) -> void:
+	if not _world.is_open() or page != _world.page:
+		return
+	var done := false
+	var previous := flight.status_message
+	match page:
+		"guild": done = flight.guild.act(flight, action)
+		"pilots": done = flight.roster.act(flight, action)
+		"business": done = flight.director.act(flight, action)
+		"bases", "law": done = flight.underworld.act(flight, action)
+		"haul": done = flight.piracy_action(action)
+	if done and action in ["locate", "wait", "plot_job", "plot_base", "police"]:
+		_close_world()
+		if action == "police":
+			_open_comms()
+	else:
+		var note := "" if previous == flight.status_message else flight.status_message
+		_world.refresh(note if done else "Действие недоступно. Проверьте условия и остаток средств.")
+	_deliver_notice()
+
+
+func _close_world() -> void:
+	_world.close()
 	_hud.set_input_enabled(true)
 
 

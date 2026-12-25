@@ -30,9 +30,10 @@ var site_id: int:
 	get:
 		return _site_id
 var story_tonnes := 0
+var contraband_tonnes := 0
 var ore_hold: int:
 	get:
-		return _hold_size(_cargo) + story_tonnes
+		return _hold_size(_cargo) + story_tonnes + contraband_tonnes
 var reserve: int:
 	get:
 		return reserve_at(_site_id)
@@ -204,7 +205,7 @@ func snapshot(faction_draws: Dictionary = {}) -> Dictionary:
 
 func restore(value: Variant, legacy := false, reserve_slots := Catalog.DESTINATION_COUNT,
 		capacity := CAPACITY, market_cargo := false, pre_hydrogen := false, pre_assortment := false,
-		allow_extended := false, faction_draws: Dictionary = {}, case_site := -1, reserved_tonnes := 0) -> bool:
+		allow_extended := false, faction_draws: Dictionary = {}, case_site := -1, reserved_tonnes := 0, sealed_tonnes := 0) -> bool:
 	if legacy and value is Dictionary and value.size() == LEGACY_SAVE_FIELDS.size() and value.has_all(LEGACY_SAVE_FIELDS):
 		value = _upgrade_legacy(value)
 	if not value is Dictionary or not value.has_all(SAVE_FIELDS):
@@ -297,7 +298,7 @@ func restore(value: Variant, legacy := false, reserve_slots := Catalog.DESTINATI
 		if not _integer_in_range(value.cargo[good], 0, limit):
 			return false
 		restored_cargo[good] = int(value.cargo[good])
-	var restored_hold := _hold_size(restored_cargo) + reserved_tonnes
+	var restored_hold := _hold_size(restored_cargo) + reserved_tonnes + sealed_tonnes
 	if restored_hold > capacity:
 		return false
 	var remaining: int
@@ -315,6 +316,7 @@ func restore(value: Variant, legacy := false, reserve_slots := Catalog.DESTINATI
 
 	_recover_case = retrieving
 	story_tonnes = reserved_tonnes
+	contraband_tonnes = sealed_tonnes
 	_site_id = restored_site
 	phase = restored_phase
 	phase_seconds = restored_seconds

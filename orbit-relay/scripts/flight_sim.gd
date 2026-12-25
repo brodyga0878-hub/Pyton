@@ -17,6 +17,10 @@ const FirstContact := preload("res://scripts/first_contact.gd")
 const Thargoids := preload("res://scripts/thargoid_civilization.gd")
 const ThargoidSurvey := preload("res://scripts/thargoid_survey.gd")
 const Piracy := preload("res://scripts/piracy.gd")
+const Underworld := preload("res://scripts/underworld.gd")
+const PilotRoster := preload("res://scripts/pilot_roster.gd")
+const HuntersGuild := preload("res://scripts/hunters_guild.gd")
+const TradeDirector := preload("res://scripts/trade_director.gd")
 const SupplyNetwork := preload("res://scripts/supply_network.gd")
 const Economy = preload("res://scripts/port_economy.gd")
 const NpcFreight = preload("res://scripts/npc_freight.gd")
@@ -79,7 +83,7 @@ const LawNetwork := preload("res://scripts/law_network.gd")
 const FlightRadio := preload("res://scripts/flight_radio.gd")
 const ShipHangar := preload("res://scripts/ship_hangar.gd")
 const CommanderRecord := preload("res://scripts/commander_record.gd")
-const SAVE_SCHEMA := 94
+const SAVE_SCHEMA := 95
 const INDUSTRY_SOURCE := 0
 const INDUSTRY_SOURCES := [INDUSTRY_SOURCE, 1, Catalog.FRINGE_SECOND_PORT]
 const INDUSTRY_DESTINATION := InterstateIndustry.MARKET_PORT
@@ -264,6 +268,10 @@ var thargoids := Thargoids.new()
 var diplomacy := Diplomacy.new()
 var first_contact := FirstContact.new()
 var piracy := Piracy.new()
+var underworld := Underworld.new()
+var roster := PilotRoster.new()
+var guild := HuntersGuild.new()
+var director := TradeDirector.new()
 var supply_network := SupplyNetwork.new()
 var _interstate_industry := InterstateIndustry.new()
 var _state_finance := StateFinance.new()
@@ -3473,6 +3481,7 @@ func _wanted_raider() -> Dictionary:
 	if not target.hostile:
 		return {}
 	var reward := PilotCareer.bounty_offer(system_id, int(target.get("cycle", -1)), factions.owner(system_id))
+	reward += guild.bounty(system_id, int(target.get("cycle", -1)))
 	return {"name": target.name, "id": target.id, "reward": reward} if reward > 0 else {}
 
 
@@ -4345,6 +4354,7 @@ func traffic_contacts() -> Array[Dictionary]:
 	for contact: Dictionary in ambient.contacts(self):
 		if contact.role == "raider":
 			var award := PilotCareer.bounty_offer(system_id, int(contact.cycle), issuer)
+			award += guild.bounty(system_id, int(contact.cycle))
 			if award > 0:
 				contact.bounty = award
 				contact.name += " · в розыске"
@@ -4965,6 +4975,7 @@ func _begin_escape(event: String, message: String) -> void:
 	_cargo_pods.tracked = -1
 	orbital_mining = OrbitalMining.new()
 	_assignments.lose_cargo(self)
+	underworld.lose_cargo(self)
 	_race.advance(self)
 	for good: String in Economy.ALL_GOODS:
 		var quantity := mining.cargo_amount(good)
@@ -5337,10 +5348,16 @@ func _apply_ambient_result(result: Dictionary) -> void:
 			return
 		credits += int(award.paid)
 		piracy.victory(region)
+		var warrant := guild.victory(self, region, cycle)
+		if not warrant.is_empty():
+			message += " " + warrant
+			underworld.enforce(self, region)
 		if award.paid > 0:
 			message += " Премия за розыск %d кр." % int(award.paid)
 		if career.prove_order("intercept", region, orbit_time):
 			message += " Перехват подтверждён. Доложите в порту выдачи приказа."
+	if event == "ambient_support_victory":
+		guild.advance(self)
 	if event == "ambient_engaged":
 		reset_time_scale()
 		piracy.hail(self)
@@ -7139,6 +7156,7 @@ func _dock() -> void:
 			credits += int(settled.reward)
 			_announce("dos_return", "Закрыто контрактов DOS · %d. Начислено %d кр." % [settled.count, settled.reward])
 	_inspect_docked_cargo()
+	underworld.inspect(self)
 	_apply_service_result(_law.arrive(law_authority(), docked, orbit_time))
 	_race.advance(self)
 
@@ -7208,6 +7226,7 @@ func _fast_wait_stop_epoch() -> float:
 	deadline = minf(deadline, _reconnaissance.deadline())
 	deadline = minf(deadline, _operations.deadline())
 	deadline = minf(deadline, _race.deadline())
+	deadline = minf(deadline, guild.deadline())
 	deadline = minf(deadline, _assignments.deadline())
 	deadline = minf(deadline, _pilot_power_tender.next_event_time())
 	if contract_stage == 1:
@@ -7283,6 +7302,9 @@ func _background_interval(delta: float) -> void:
 	for unit: RefCounted in _rig_fleet.units:
 		unit.advance(mining, orbit_time)
 	_advance_market_clock(previous)
+	roster.advance(self, previous)
+	if floori(previous / Economy.SUPPLY_INTERVAL) != floori(orbit_time / Economy.SUPPLY_INTERVAL):
+		underworld.advance(self, floori(orbit_time / Economy.SUPPLY_INTERVAL))
 	if floori(previous / Thargoids.SHIFT) != floori(orbit_time / Thargoids.SHIFT):
 		diplomacy.advance(self, orbit_time)
 
@@ -7440,6 +7462,7 @@ func _advance_world_calendar(duration: float, in_hyperspace := false) -> void:
 		_advance_background_clock(remainder)
 	_race.advance(self)
 	_assignments.advance(self)
+	guild.advance(self)
 	if _player_transport.pending_credit() > 0 and credits < 1000000000:
 		_apply_transport_result(_player_transport.collect_receipt(1000000000 - credits, orbit_time))
 	if in_hyperspace:
@@ -8446,6 +8469,10 @@ func snapshot() -> Dictionary:
 	var race := _race.snapshot()
 	if not race.is_empty():
 		state["wiccan_ware"] = race
+	for entry in [["pilot_roster", roster], ["guild", guild], ["trade_director", director], ["underworld", underworld]]:
+		var payload: Dictionary = entry[1].snapshot()
+		if not payload.is_empty():
+			state[entry[0]] = payload
 	var lunar := expedition.lunar.snapshot()
 	if not lunar.is_empty():
 		state["lunar_outpost"] = lunar
@@ -9157,6 +9184,9 @@ func restore(state: Dictionary) -> bool:
 	var restored_network := SupplyNetwork.new()
 	if schema >= 90 and not restored_network.restore(state.get("supply_network"), restored_epoch, available_port):
 		return false
+	var restored_underworld := Underworld.new()
+	if state.has("underworld") and (schema < 95 or not restored_underworld.restore(state.underworld, restored_epoch, restored_network, legacy_layout)):
+		return false
 	var restored_piracy := Piracy.new()
 	if schema >= 91 and not restored_piracy.restore(state.get("piracy"), restored_epoch, restored_network, legacy_layout):
 		return false
@@ -9225,7 +9255,7 @@ func restore(state: Dictionary) -> bool:
 	var mining_count := Catalog.SITE_COUNT if pre_galaxy else site_count
 	if schema >= 2 and not restored_mining.restore(state.get("mining"), schema == 2, mining_count,
 			restored_ship.cargo_capacity(), not pre_economy, pre_dual_fuel, pre_assortment, not pre_extended, restored_thargoids.mined,
-			restored_turner.case_site(state.get("landing_direction")), restored_assignments.tonnes()):
+			restored_turner.case_site(state.get("landing_direction")), restored_assignments.tonnes(), restored_underworld.tonnes()):
 		return false
 	if not pre_extended:
 		if restored_mining.site_id >= site_limit or (restored_mining.site_id >= Catalog.DESTINATION_COUNT
@@ -9464,6 +9494,19 @@ func restore(state: Dictionary) -> bool:
 				return false
 		var engaged := int(ambient_state.engaged_system)
 		if engaged != -1 and (engaged != restored_system or restored_dock >= 0 or restored_landing >= 0 or not restored_transit.is_empty()):
+			return false
+	var restored_roster := PilotRoster.new()
+	var restored_guild := HuntersGuild.new()
+	var restored_director := TradeDirector.new()
+	if schema < 95 and state.has("guild"):
+		return false
+	if schema >= 95:
+		if state.has("pilot_roster") and not restored_roster.restore(state.pilot_roster, restored_epoch, known):
+			return false
+		if state.has("guild") and (not restored_guild.restore(state.guild, restored_epoch) or not restored_guild.compatible(
+				restored_career, restored_ambient, restored_roster)):
+			return false
+		if not restored_director.restore(state.get("trade_director", {}), restored_epoch, restored_network):
 			return false
 	var restored_speed := SpeedHold.new()
 	if not pre_speed_hold and not restored_speed.restore(state.get("speed_hold")):
@@ -9784,6 +9827,10 @@ func restore(state: Dictionary) -> bool:
 	market = restored_market
 	supply_network = restored_network
 	piracy = restored_piracy
+	roster = restored_roster
+	guild = restored_guild
+	director = restored_director
+	underworld = restored_underworld
 	thargoids = restored_thargoids
 	diplomacy = restored_diplomacy
 	first_contact = restored_contact

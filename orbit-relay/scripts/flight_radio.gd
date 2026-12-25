@@ -191,6 +191,10 @@ static func execute(sim: RefCounted, network: RefCounted, action: String, id: St
 						"line":"%s · щит %.0f · груз %d т · масса %.1f т · топливо %.1f т · экипаж %d · %s · ракет %d",
 						"line_en":"%s · shield %.0f · cargo %d t · mass %.1f t · fuel %.1f t · crew %d · %s · missiles %d",
 					}, "line") % [status, contact.get("shield", 0.0), fit.cargo, fit.mass, fit.fuel, fit.crew, contact.weapon, fit.missiles]
+			if contact.has("pilot"):
+				reply = "%s · %s · %s" % [contact.pilot.name, contact.pilot.registration, reply]
+				if contact.has("manifest_good"):
+					reply += " · " + Economy.good_name(contact.manifest_good)
 			var shipment: Dictionary = contact.get("freight", {})
 			if shipment.get("planetary", false) or shipment.get("id", "") == Freight.LUNAR_ROUTE_ID:
 				var cargo := Text.text("LINK_CARGO_AMOUNT") % [Economy.good_name(shipment.good), shipment.amount] \

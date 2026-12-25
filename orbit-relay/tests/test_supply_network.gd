@@ -198,7 +198,9 @@ func _preexisting() -> void:
 	pilot._hold_docked_pose()
 	var data := pilot.snapshot()
 	data.schema = 89
-	data.erase("supply_network")
+	# Schema 89 predates both the network and the businesses using it.
+	for field in ["supply_network", "underworld", "pilot_roster", "trade_director", "guild"]:
+		data.erase(field)
 	var next := Flight.new()
 	if not _check(next.restore(data), "Old flights have no regional records"):
 		return

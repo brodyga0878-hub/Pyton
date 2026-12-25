@@ -43,6 +43,7 @@ var _dispatch: Dictionary = {}
 var _order: Dictionary = {}
 var _last_raiders := _empty_raiders()
 var _last_pirates: Dictionary[String, int] = {}
+var _last_convoys: Dictionary[String, int] = {}
 var _bounty_awards := 0
 var _bounty_credits := 0
 
@@ -98,7 +99,21 @@ static func bounty_offer(system: int, cycle: int, owner: int) -> int:
 		and system < Catalog.AUTHORED_SYSTEM_COUNT and cycle >= 0 and (cycle + system) % 3 == 1 else 0
 
 
+func last_victory(system: int) -> int:
+	if system >= 0 and system < _last_raiders.size():
+		return _last_raiders[system]
+	return int(_last_convoys.get(str(system), _last_pirates.get(str(system), -1)))
+
+
 func note_ambient_victory(system: int, cycle: int, owner: int, funds: int) -> Dictionary:
+	# Generated DOS addresses have no dense array index. Keep a sparse
+	# victory stamp for rating and for the separately commissioned warrant.
+	if Ambient._historical_lane(system) and system >= Catalog.AUTHORED_SYSTEM_COUNT:
+		if cycle <= last_victory(system) or Catalog.ports_for(system).is_empty():
+			return {}
+		_last_convoys[str(system)] = cycle
+		_award_combat(1)
+		return {"paid": 0, "marked": false}
 	if Havens.port_for(system) >= 0:
 		# There is no faction bounty for defending a cargo at a pirate port.
 		# Keep sparse DOS addresses out of the original convoy award array.
@@ -314,6 +329,8 @@ func finish_dispatch(port: int, epoch: float) -> Dictionary:
 
 func snapshot() -> Dictionary:
 	var bounty := {"last_raiders": _last_raiders.duplicate(), "awards": _bounty_awards, "credits": _bounty_credits}
+	if not _last_convoys.is_empty():
+		bounty["last_convoys"] = _last_convoys.duplicate()
 	if not _last_pirates.is_empty():
 		bounty["last_pirates"] = _last_pirates.duplicate()
 	return {
@@ -343,10 +360,13 @@ func restore(raw: Variant, epoch: float, legacy := false) -> bool:
 	_order = {} if legacy else raw.order.duplicate()
 	_last_raiders = _empty_raiders()
 	_last_pirates.clear()
+	_last_convoys.clear()
 	_bounty_awards = 0
 	_bounty_credits = 0
 	if not legacy:
 		_last_raiders.assign(raw.bounty.last_raiders)
+		for key: String in raw.bounty.get("last_convoys", {}):
+			_last_convoys[key] = int(raw.bounty.last_convoys[key])
 		for key: String in raw.bounty.get("last_pirates", {}):
 			_last_pirates[key] = int(raw.bounty.last_pirates[key])
 		_bounty_awards = int(raw.bounty.awards)
@@ -462,6 +482,17 @@ static func _valid_bounty(raw: Variant, epoch: float, combat: int) -> bool:
 					or not _integer(pirates[key], 0, Ambient._cycle(int(key), epoch)):
 				return false
 		fields = BOUNTY_FIELDS + ["last_pirates"]
+	if raw.has("last_convoys"):
+		var convoys: Variant = raw.last_convoys
+		if not convoys is Dictionary or convoys.is_empty() or convoys.size() > Catalog.DosFlight.Index.all_systems.size() \
+				or convoys.size() + raw.get("last_pirates", {}).size() > combat:
+			return false
+		for key: Variant in convoys:
+			if not key is String or not key.is_valid_int() or key != str(int(key)) or int(key) < Catalog.AUTHORED_SYSTEM_COUNT \
+					or not Ambient._historical_lane(int(key)) or Catalog.ports_for(int(key)).is_empty() \
+					or not _integer(convoys[key], 0, floori((epoch - Ambient.APPROACH) / Ambient.PERIOD)):
+				return false
+		fields = fields + ["last_convoys"]
 	if not _exact_fields(raw, fields) or not raw.last_raiders is Array \
 			or raw.last_raiders.size() != Catalog.AUTHORED_SYSTEM_COUNT or not _integer(raw.awards, 0, combat) \
 			or not _integer(raw.credits, 0, MAX_BOUNTY_CREDITS):

@@ -89,13 +89,27 @@ func advance(sim: RefCounted, epoch: float) -> void:
 		activate(sim.system_id)
 	sim.piracy.before_shift(sim, epoch, _systems)
 	var listings: Array[Dictionary] = []
+	var international := _systems.size() > 1
+	# Every sixth shift cross-system traffic has first refusal. Remaining
+	# berths stay available for local shipments during this same shift.
+	var export_first := international and floori(epoch / INTERVAL) % 6 == 0
+	var deferred: Array[Dictionary] = []
 	for key: String in _systems:
-		_shift(sim, int(key), _systems[key], epoch, listings)
-	if _systems.size() > 1:
+		_shift(sim, int(key), _systems[key], epoch, listings, deferred, export_first)
+	if international:
+		var count: int = sim.piracy.routes.size()
 		sim.piracy.dispatch(sim, _systems, listings)
+		for index in range(count, sim.piracy.routes.size()):
+			sim.director.departed(sim.piracy.routes[index])
+	for group in deferred:
+		var free: Array = group.offers.filter(func(row: Dictionary) -> bool: return not sim.piracy.busy(row.port))
+		if free.size() > 1:
+			for order: Dictionary in Merchant.choose(free, epoch, group.limit):
+				_dispatch(sim.market, group.region, order)
 
 
-func _shift(sim: RefCounted, system: int, region: Dictionary, epoch: float, listings: Array[Dictionary]) -> void:
+func _shift(sim: RefCounted, system: int, region: Dictionary, epoch: float, listings: Array[Dictionary],
+		deferred: Array[Dictionary], export_first: bool) -> void:
 	region.rounds += 1
 	_arrivals(sim.market, region)
 	var offers: Array[Dictionary] = []
@@ -114,20 +128,33 @@ func _shift(sim: RefCounted, system: int, region: Dictionary, epoch: float, list
 		for good: String in GOODS:
 			shortage[good] = int(shortage.get(good, 0)) + _shortfall(entry, good)
 		offers.append(entry)
+	sim.director.review(sim, system, region, offers, shortage)
 	for entry: Dictionary in offers:
 		_produce(sim, system, region, entry, shortage)
+		if sim.director.can_rerun(entry.port, region.rounds):
+			# The second shift sees new stocks, actual deposits and updated
+			# prices. A lack of demand or inputs can still idle the new line.
+			var factory: Dictionary = region.ports[str(entry.port)]
+			var before: int = factory.mined + factory.made
+			var first: String = factory.production
+			_produce(sim, system, region, entry, shortage)
+			var amount: int = factory.mined + factory.made - before
+			sim.director.record_output(entry.port, amount)
+			factory.production = first + (" · доп. %d т" % amount if amount else "")
 	var limit: int = maxi(1, ceili(ids.size() / 4.0)) - region.routes.size()
 	var busy := {}
 	for route: Dictionary in region.routes:
 		busy[route.source] = true
 		busy[route.destination] = true
 	offers = offers.filter(func(row: Dictionary) -> bool: return not busy.has(row.port) and not sim.piracy.busy(row.port))
-	if limit > 0 and offers.size() > 1:
+	if export_first and limit > 0 and offers.size() > 1:
+		deferred.append({"region": region, "offers": offers, "limit": limit})
+	elif limit > 0 and offers.size() > 1:
 		for order: Dictionary in Merchant.choose(offers, epoch, limit):
 			_dispatch(sim.market, region, order)
 			busy[order.source] = true
 			busy[order.destination] = true
-	# Local carriers have first refusal. Only idle berths can accept a jump.
+	# Only idle berths can accept a jump.
 	for entry: Dictionary in offers:
 		if not busy.has(entry.port):
 			listings.append(entry)
@@ -330,7 +357,7 @@ func snapshot() -> Dictionary:
 # Decode into a detached graph. JSON turns integers into floats. Reject
 # fractional balances, missing ports and any shipment with an unbacked escrow.
 func restore(raw: Variant, epoch: float, available: Callable) -> bool:
-	if not raw is Dictionary or raw.size() > 119:
+	if not raw is Dictionary or raw.size() > Catalog.DosFlight.Index.all_systems.size():
 		return false
 	var decoded := {}
 	for key: Variant in raw:
@@ -369,7 +396,8 @@ func restore(raw: Variant, epoch: float, available: Callable) -> bool:
 					return false
 			if not _numbers(saved, firm, ["cash", "mined", "made", "consumed", "unmet"]):
 				return false
-			if firm.mined + firm.made > region.rounds * 5 or firm.consumed + firm.unmet > 6:
+			# TradeDirector.restore checks the actual installation dates and units.
+			if firm.mined + firm.made > region.rounds * 10 or firm.consumed + firm.unmet > 6:
 				return false
 			total += int(firm.cash)
 		if not item.get("routes") is Array or item.routes.size() > cap or (region.rounds == 0 and not item.routes.is_empty()):

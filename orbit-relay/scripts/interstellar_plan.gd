@@ -145,6 +145,13 @@ static func _connect(lanes: Dictionary, rows: Dictionary, origin: Book, target: 
 			var premium := _insurance(src.risk, dest.risk, src.get("pirate_risk", 0), dest.get("pirate_risk", 0))
 			if margin > premium:
 				var lane := Lane.new(seller, buyer, fare + premium, turns, margin - premium)
+				if dest.get("priority", "") == buyer.good:
+					# Preference changes dispatch order, not the physical price,
+					# credit limit, insurance, or required positive margin.
+					var allied: bool = int(dest.get("allegiance", 0)) > 0 and src.get("allegiance", -1) == dest.allegiance
+					var factor := 2.0 if allied else 1.5
+					lane.weight *= factor
+					lane.ceiling *= factor
 				if not lanes.has(lane.ceiling):
 					lanes[lane.ceiling] = []
 				lanes[lane.ceiling].append(lane)
