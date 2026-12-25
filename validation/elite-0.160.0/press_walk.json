@@ -1,0 +1,37 @@
+{
+  "apk_sha256": "3b46b5071819e3829b74e613d9af6fdf0e187fd30ba7327020f179356dcb8a1c",
+  "errors": 0,
+  "first_errors": [],
+  "runtime": "4.6.3-stable (official)",
+  "scope": "Journal controls in Godot subviewports, no physical touchscreen or Android keyboard",
+  "screens": [
+    {
+      "bilingual_views": 1314,
+      "occurrences_of_92": 2,
+      "sections": {
+        "cargo": 114,
+        "dispatch": 73,
+        "frontier": 65,
+        "navigation": 52,
+        "science": 49,
+        "story": 304
+      },
+      "unique": 656,
+      "viewport": "(854, 480)"
+    },
+    {
+      "bilingual_views": 1314,
+      "occurrences_of_92": 2,
+      "sections": {
+        "cargo": 114,
+        "dispatch": 73,
+        "frontier": 65,
+        "navigation": 52,
+        "science": 49,
+        "story": 304
+      },
+      "unique": 656,
+      "viewport": "(1544, 720)"
+    }
+  ]
+}

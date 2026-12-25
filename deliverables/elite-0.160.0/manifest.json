@@ -1,0 +1,82 @@
+{
+  "name": "Elite",
+  "version": "0.160.0",
+  "status": "test_candidate",
+  "source_commit": "926ff686e1c989de2f06856ff4b8a692e342f45b",
+  "runtime_export_commit": "926ff686e1c989de2f06856ff4b8a692e342f45b",
+  "source_archive_files": 526,
+  "source_archive_regular_files": 510,
+  "content": {
+    "save_schema": 93,
+    "previous_save_schema": 93,
+    "equipment_records": 66,
+    "equipment_active": 65,
+    "turner_states": 34,
+    "turner_endings": 7,
+    "russian_articles": 656,
+    "russian_messages": 468,
+    "human_review_complete": false,
+    "manually_translated_article_bodies": 24,
+    "machine_translated_article_bodies": 632
+  },
+  "android": {
+    "package": "org.orbitrelay.game",
+    "version_code": 185,
+    "abi": "arm64-v8a",
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "signing": "test",
+    "signing_v2": true,
+    "signing_v3": true,
+    "zipalign_16kb": true,
+    "signer_sha256": "16f47f20a2d2aca3de1fe893ddfa01e90acf2d6b98b32ca772bb914c9ee21e25",
+    "physical_device_verified": false
+  },
+  "verification": {
+    "source_suites": 243,
+    "source_assertions": 175834,
+    "apk_suites": 33,
+    "apk_assertions": 30871,
+    "old_files": 80,
+    "story_files": 44,
+    "story_checkpoints": 22,
+    "old_checks": 788,
+    "new_checks": 5591,
+    "journal_views": 2628,
+    "test_scope": "Compiled resources under Linux, signatures and ABI. No physical device run."
+  },
+  "files": {
+    "Elite-0.160.0-London.zip": {
+      "bytes": 8017,
+      "sha256": "98a8514ee9469939bb9d8433b7c0edc2ad41d16ebe2379cbfe63220db4403268"
+    },
+    "Elite-0.160.0-arm64.apk": {
+      "bytes": 44902655,
+      "sha256": "3b46b5071819e3829b74e613d9af6fdf0e187fd30ba7327020f179356dcb8a1c"
+    },
+    "Elite-0.160.0-equipment.png": {
+      "bytes": 283089,
+      "sha256": "128d56a0bc6226f7320061b3746c26a37b41b88fa2df404b4218b2acc7408339"
+    },
+    "Elite-0.160.0-guide.pdf": {
+      "bytes": 431530,
+      "sha256": "90cb71619810229e82654601a38323492dcdf2f0318b097cebf1225f3d6530a2"
+    },
+    "Elite-0.160.0-letter.png": {
+      "bytes": 52396,
+      "sha256": "048ffd2e2f28e6a372be7c67e8bcb780df960843af81482c09be96b7a1dfa8b8"
+    },
+    "Elite-0.160.0-original.png": {
+      "bytes": 157443,
+      "sha256": "331470f36651f90797e82ad3b80eb9e9c2154826dc9ba9a127be95d2ca70ef41"
+    },
+    "Elite-0.160.0-press.png": {
+      "bytes": 158580,
+      "sha256": "a45493907b4b90949e9a3f243407805dc779c83e188cc727e1cf57cbde3fb4b4"
+    },
+    "Elite-0.160.0-source.zip": {
+      "bytes": 22286528,
+      "sha256": "0ebd8e2be325f9b0b86822e8b0a2f3b9c79982d8aeb3423408c3c8537fa721fb"
+    }
+  }
+}

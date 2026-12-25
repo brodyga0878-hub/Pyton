@@ -1,0 +1,101 @@
+{
+  "original": {
+    "FIRSTENC.EXE": "d919566140abfc298bc9929bc9141d92526586821f017be1336253a04bca1e72",
+    "MISSION.DAT": "3cf36755c7420f12281ca8a55f11dbc9787bacaeef49edc4584338f77dc94afc"
+  },
+  "apk_sha256": "3b46b5071819e3829b74e613d9af6fdf0e187fd30ba7327020f179356dcb8a1c",
+  "extraction": [
+    "press.json 808889 bytes 838fd20d6f15b8b36e2d64af4fe4f9e2e0344c97eba21af75b3806066a62ab2f",
+    "voices.json 51835 bytes defccb5a333ff8718ad3ad5d95bb74b18471a4104f7ef1ba8a2ca36ac0d0dfe2"
+  ],
+  "world": [
+    "Verified 4 blocks, 358 original strings, 337 policy rows, 327 fixed addresses, 4 exceptions",
+    "Verified 194 F880, 1179 F603, 304 F1512 and 192 F606 captured results"
+  ],
+  "trade": [
+    "SUPPLY 8",
+    "POP_PRICE 10",
+    "RISK_PRICE 8",
+    "POP_STOCK 10",
+    "RISK_STOCK 8",
+    "MARKET 33"
+  ],
+  "wiccan_ware": {
+    "mission_offset_in_exe": "0x69dc4",
+    "mission_bytes": 57560,
+    "instruction_offsets": [
+      22398,
+      57004,
+      57050
+    ],
+    "prize_register": 56,
+    "display_field_63": "1000 + F1476() % 1000",
+    "display_field_65": "floor(field_63 / 100)",
+    "scope": "Display only. Archive uses a stable pilot-derived word, no race payout or shared DOS RNG state."
+  },
+  "outfitting_table_sha256": "058c72e0ef29b3fa1716525ec2f2976c60892e6052ec569d0de99ed585bee2e4",
+  "press.json": "838fd20d6f15b8b36e2d64af4fe4f9e2e0344c97eba21af75b3806066a62ab2f",
+  "press_ru.json": "4c599dc058d80950e27ed22542f6e508de7406c3a7cf3cf6ccd640e80fccac5f",
+  "voices.json": "defccb5a333ff8718ad3ad5d95bb74b18471a4104f7ef1ba8a2ca36ac0d0dfe2",
+  "voices_ru.json": "cf3d61e82b6d56950104538719d0282d96625a42dbad6b286ecc2d37fa061e92",
+  "articles": 656,
+  "voices": 468,
+  "title_body_message_pairs": 1780,
+  "matching_fields": 692,
+  "translation": {
+    "method": "Offline Mozilla en-ru base-memory, @langle/mt-en-ru 2026.1125.0 and @browsermt/bergamot-translator 0.4.9, with manual replacements",
+    "manual_article_bodies": [
+      0,
+      1,
+      54,
+      250,
+      251,
+      252,
+      253,
+      254,
+      255,
+      256,
+      257,
+      258,
+      259,
+      368,
+      391,
+      392,
+      394,
+      405,
+      433,
+      450,
+      454,
+      530,
+      536,
+      562
+    ],
+    "reviewed_headlines": 656,
+    "reviewed_messages": 468,
+    "unchanged_labels_and_fields": [
+      15,
+      16,
+      17,
+      219,
+      220,
+      221,
+      222,
+      223,
+      224,
+      226,
+      227,
+      228,
+      229,
+      230,
+      231,
+      232,
+      259,
+      281,
+      340,
+      411
+    ],
+    "machine_translated_article_bodies": 632,
+    "complete_human_review": false
+  },
+  "scope": "Record integrity, source extraction, reference controls and APK contents. Does not certify linguistic quality or identical gameplay."
+}
