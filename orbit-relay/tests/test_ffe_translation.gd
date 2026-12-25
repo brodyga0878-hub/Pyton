@@ -69,6 +69,10 @@ func _run() -> void:
 	paper._search.text = "№391"
 	paper._filter("№391")
 	_check(paper._article_title.text.contains("Мик Тёрнер погиб") and paper._language.visible, "Single-result language toggle")
+	await process_frame
+	await process_frame
+	_check(paper._article_number.get_line_count() == 1 and paper._article_nav.size.y <= 60.0
+		and not paper._next_article.visible and not paper._previous_article.visible, "Single article does not allocate empty paging buttons")
 	paper._language.pressed.emit()
 	_check(paper._article_title.text.contains("MIC TURNER DEAD"), "Read original")
 	paper._language.pressed.emit()
@@ -79,6 +83,8 @@ func _run() -> void:
 	paper._clear_query.pressed.emit()
 	await process_frame
 	await process_frame
+	_check(paper._article_number.get_line_count() == 1 and paper._article_nav.size.y <= 60.0
+		and paper._next_article.visible, "Horizontal article count on narrow screens")
 	_check(paper._archive.size() > 1 and paper.size.x <= 854 and paper.size.y <= 480, "Phone layout and unfiltered list " + str(paper.size))
 	sim.orbit_time += 10.0 * 86400.0
 	paper.refresh(sim)

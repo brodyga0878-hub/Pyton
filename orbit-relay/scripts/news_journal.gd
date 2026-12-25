@@ -125,9 +125,13 @@ func _ready() -> void:
 	_previous_article.pressed.connect(_move_article.bind(-1))
 	_article_number = _label(_article_nav, 16, MUTED)
 	_article_number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_article_number.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_article_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_next_article = _button(_article_nav, "Вперёд")
 	_next_article.pressed.connect(_move_article.bind(1))
 	_language = _button(_article_nav, "EN")
+	_language.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_language.custom_minimum_size.x = 78.0
 	_language.pressed.connect(_switch_language)
 	_article_actions = _row(article)
 	_related = _button(_article_actions, "Связанная заметка")
@@ -350,6 +354,9 @@ func _render_edition() -> void:
 	_article_source.visible = has_article
 	_language.visible = _dos_mode > 0 and has_article
 	_language.text = "EN" if _russian else "РУС"
+	_previous_article.visible = articles.size() > 1
+	_next_article.visible = articles.size() > 1
+	_article_number.size_flags_horizontal = Control.SIZE_EXPAND_FILL if articles.size() == 1 else Control.SIZE_SHRINK_CENTER
 	_article_nav.visible = articles.size() > 1 or _language.visible
 	_article_actions.hide()
 	_related.hide()
@@ -373,6 +380,8 @@ func _render_edition() -> void:
 	_article_source.text = article.source
 	_article_text.text = article.text
 	_article_number.text = "%d из %d" % [_article_index + 1, articles.size()]
+	if _dos_mode > 0 and articles.size() == 1:
+		_article_number.text = "Показать оригинал" if _russian else "Показать перевод"
 	_previous_article.disabled = _article_index == 0
 	_next_article.disabled = _article_index == articles.size() - 1
 	_related.visible = bool(article.related_available)

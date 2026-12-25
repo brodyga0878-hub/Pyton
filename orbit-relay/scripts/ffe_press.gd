@@ -234,6 +234,8 @@ static func index(sim: RefCounted, id: String, extra: bool, query := "") -> Arra
 		var caption := "Статьи %d–%d" % [begin + 1, last]
 		if not query.strip_edges().is_empty():
 			caption = "Найдено %d · %d–%d" % [count, begin + 1, last]
+			if count == 1:
+				caption = "Найдена одна статья"
 		groups.append({"published_at": begin, "caption": caption})
 	return groups
 
