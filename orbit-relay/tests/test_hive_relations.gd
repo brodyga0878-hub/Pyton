@@ -113,6 +113,10 @@ func _replay() -> void:
 		and totals.history.size() == D.HISTORY, "Losses, theft, recovery and bounded news")
 	var old := fast.snapshot()
 	old.schema = 92
+	# A day of treaty traffic now leaves pirate base records. Schema 92
+	# predates the new warehouses and can only carry the old fence stock.
+	_check(old.has("underworld") and not Flight.new().restore(old), "A mixed-format warehouse cannot be downgraded")
+	preload("res://tests/flight_fixture.gd").remove_schema_95_from_legacy(old)
 	old.erase("diplomacy")
 	old.erase("first_contact")
 	# Real old saves cannot contain a remote change at an undiscovered hive.
